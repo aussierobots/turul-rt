@@ -11,9 +11,10 @@ members = [
   "crates/turul-task",
   "crates/turul-lambda-runtime",
   "crates/turul-aws",
+  "benchmarks/runtime-contract/harness",
 ]
 
-# One workspace version while the crates release together before 1.0 (as turul-a2a).
+# One version for every crate until turul-rt 1.0, after which each crate versions separately.
 [workspace.package]
 version = "0.0.1"
 edition = "2024"
@@ -25,7 +26,17 @@ categories = ["asynchronous", "network-programming", "wasm"]
 rust-version = "1.94"
 
 # Every dependency is declared once here and used as `{ workspace = true }`.
-# Empty for now: no crate depends on another yet. Internal crate entries
-# (`{ path = "crates/<name>", version = "0.0.1" }`) are added with their first consumer,
-# because cargo warns on unused workspace dependencies.
+# Internal crate entries are added with their first consumer, because cargo warns on
+# unused workspace dependencies.
 [workspace.dependencies]
+turul-rt = { path = "crates/turul-rt", version = "0.0.1" }
+turul-rt-tokio = { path = "crates/turul-rt-tokio", version = "0.0.1" }
+
+# Runtime-neutral crates behind turul-rt's sync and cancellation types. None of them depends on tokio.
+async-channel = { version = "2", default-features = false, features = ["std"] }
+event-listener = { version = "5", default-features = false, features = ["std"] }
+futures-channel = { version = "0.3", default-features = false, features = ["std"] }
+# Clocks for wasm32-unknown-unknown, where std's clocks panic. turul-rt depends on it for that target only.
+web-time = { version = "1", default-features = false }
+# Only turul-rt-tokio depends on tokio. `net` is what lets its runtimes enable the I/O driver.
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }

@@ -1,0 +1,14 @@
+[package]
+name = "turul-rt-contract-harness"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Benchmark harness: runs the conformance workloads through the turul-rt contract on the tokio backend"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true }

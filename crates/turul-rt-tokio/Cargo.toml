@@ -12,3 +12,7 @@ description = "Optional tokio backend for turul-rt, the only crate allowed to de
 readme = "README.md"
 documentation = "https://docs.rs/turul-rt-tokio"
 publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+tokio = { workspace = true }
