@@ -13,6 +13,8 @@ run "clippy (deny warnings)" cargo clippy --workspace --all-targets -- -D warnin
 run "test" cargo test --workspace
 # The minimum supported Rust version is declared once, in the workspace manifest.
 msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+run "clippy, tokio backend with the test clock" cargo clippy -p turul-rt-tokio --all-targets --features test-util -- -D warnings
+run "test, tokio backend with the test clock" cargo test -p turul-rt-tokio --features test-util
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
 run "wasm32-unknown-unknown" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
 run "wasm32-wasip2" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2

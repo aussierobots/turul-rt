@@ -16,6 +16,8 @@ publish = false
 [features]
 # The checks every backend must pass, and the workloads the benchmarks time.
 conformance = []
+# `#[turul_rt::test]`, which runs an async test function on a runtime the test names.
+macros = ["dep:turul-rt-macros"]
 
 [dependencies]
 async-channel = { workspace = true }
@@ -24,6 +26,7 @@ crossbeam-utils = { workspace = true }
 event-listener = { workspace = true }
 pin-project-lite = { workspace = true }
 thiserror = { workspace = true }
+turul-rt-macros = { workspace = true, optional = true }
 
 # Built only with `--cfg loom`, which swaps in loom's model of the standard synchronisation types.
 [target.'cfg(loom)'.dependencies]

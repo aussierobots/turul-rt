@@ -762,6 +762,7 @@ dependencies = [
  "pin-project-lite",
  "proptest",
  "thiserror",
+ "turul-rt-macros",
  "web-time",
 ]
 
@@ -776,6 +777,11 @@ dependencies = [
 [[package]]
 name = "turul-rt-macros"
 version = "0.0.1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+]
 
 [[package]]
 name = "turul-rt-native"

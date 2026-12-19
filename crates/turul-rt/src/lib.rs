@@ -9,6 +9,7 @@
 #[cfg(feature = "conformance")]
 pub mod conformance;
 pub mod sync;
+pub mod testing;
 
 mod cancel;
 mod context;
@@ -24,3 +25,5 @@ pub use marker::{BoxFuture, MaybeSend, MaybeSync};
 pub use scope::TaskScope;
 pub use task::{JoinError, JoinHandle};
 pub use time::{Duration, Instant, SystemTime};
+#[cfg(feature = "macros")]
+pub use turul_rt_macros::test;

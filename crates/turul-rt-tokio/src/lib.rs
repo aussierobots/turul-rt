@@ -8,6 +8,7 @@
 use std::future::Future;
 use std::io;
 
+use turul_rt::testing::{TestOptions, TestRuntime};
 use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
 
 /// A tokio runtime with the I/O and timer drivers enabled (`enable_all`).
@@ -50,6 +51,57 @@ impl Runtime {
         let _entered = self.handle.enter();
         self.inner.block_on(future)
     }
+}
+
+impl TestRuntime for Runtime {
+    fn new(options: &TestOptions) -> io::Result<Self> {
+        let mut builder = match options.worker_threads {
+            Some(workers) => {
+                let mut builder = tokio::runtime::Builder::new_multi_thread();
+                builder.worker_threads(workers);
+                builder
+            }
+            None => tokio::runtime::Builder::new_current_thread(),
+        };
+        builder.enable_all();
+        if options.start_paused {
+            Self::pause(&mut builder, options)?;
+        }
+        Ok(Self::new(builder.build()?))
+    }
+
+    fn block_on<F: Future>(&self, future: F) -> F::Output {
+        Self::block_on(self, future)
+    }
+}
+
+impl Runtime {
+    #[cfg(feature = "test-util")]
+    fn pause(builder: &mut tokio::runtime::Builder, options: &TestOptions) -> io::Result<()> {
+        if options.worker_threads.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "a paused clock needs a runtime that runs on the test thread, so `worker_threads` cannot be set",
+            ));
+        }
+        builder.start_paused(true);
+        Ok(())
+    }
+
+    #[cfg(not(feature = "test-util"))]
+    fn pause(_: &mut tokio::runtime::Builder, _: &TestOptions) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "`start_paused` needs the `test-util` feature of turul-rt-tokio",
+        ))
+    }
+}
+
+/// Moves a paused clock forward by `duration`. Timers that fall due in that span fire, in deadline order, before this
+/// returns. Call it inside a runtime that was built with `start_paused`.
+#[cfg(feature = "test-util")]
+pub async fn advance(duration: turul_rt::Duration) {
+    tokio::time::advance(duration).await;
 }
 
 struct TokioBackend {

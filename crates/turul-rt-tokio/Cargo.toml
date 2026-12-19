@@ -13,12 +13,17 @@ readme = "README.md"
 documentation = "https://docs.rs/turul-rt-tokio"
 publish = false
 
+[features]
+# A runtime whose clock starts stopped and moves when a test advances it. tokio's own `test-util` slows every clock
+# read, so it is never on by default.
+test-util = ["tokio/test-util"]
+
 [dependencies]
 turul-rt = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
-turul-rt = { workspace = true, features = ["conformance"] }
+turul-rt = { workspace = true, features = ["conformance", "macros"] }
 dhat = { workspace = true }
 proptest = { workspace = true }
 tokio-util = { workspace = true }
@@ -27,3 +32,7 @@ tokio-util = { workspace = true }
 name = "allocations"
 # A plain `main`: the default test harness allocates on other threads, which would disturb the counts.
 harness = false
+
+[[test]]
+name = "virtual_time"
+required-features = ["test-util"]
