@@ -12,3 +12,26 @@ description = "Server-sent events encoder and io-free decoder"
 readme = "README.md"
 documentation = "https://docs.rs/turul-sse"
 publish = false
+
+[features]
+# `EventStream`: server-sent events written into an HTTP response body.
+stream = ["dep:turul-http", "dep:turul-rt"]
+
+[dependencies]
+bytes = { workspace = true }
+thiserror = { workspace = true }
+turul-http = { workspace = true, optional = true }
+turul-rt = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+turul-http = { workspace = true, features = ["hyper", "rt-tokio", "conformance"] }
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true }
+bytes = { workspace = true }
+futures-io = { workspace = true }
+http-body = { workspace = true }
+
+[[test]]
+name = "stream"
+required-features = ["stream"]

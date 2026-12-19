@@ -10,3 +10,8 @@ pub use std::time::{Instant, SystemTime};
 // std's clocks panic on wasm32-unknown-unknown, so the same types come from web-time there.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub use web_time::{Instant, SystemTime};
+
+/// A deadline passed before the future finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("deadline elapsed")]
+pub struct Elapsed;

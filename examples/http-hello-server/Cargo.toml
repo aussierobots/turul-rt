@@ -1,0 +1,15 @@
+[package]
+name = "example-http-hello-server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Serve requests with a closure handler and call it with the client"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true }
+turul-http = { workspace = true, features = ["hyper", "rt-tokio"] }

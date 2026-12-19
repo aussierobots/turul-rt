@@ -1,0 +1,367 @@
+use std::convert::Infallible;
+use std::future::{Future, poll_fn};
+use std::io;
+use std::net::SocketAddr;
+use std::pin::{Pin, pin};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use bytes::Bytes;
+use event_listener::Event;
+use futures_io::{AsyncRead, AsyncWrite};
+use http::{Request, Response, StatusCode, header};
+use http_body::{Frame, SizeHint};
+use hyper::body::Incoming;
+use hyper::server::conn::http1;
+use turul_rt::{CancellationToken, JoinHandle, RuntimeHandle, ScopeHandle, TaskScope};
+
+use super::bridge::Io;
+use super::race::{Either, race};
+use super::timer::RuntimeTimer;
+use crate::{Body, BodyError, Handler, Limits, Listener, RequestContext, RequestId};
+
+/// How a server behaves. The defaults suit a server behind a front end.
+#[derive(Debug, Clone, Copy)]
+pub struct Config {
+    pub limits: Limits,
+    /// Time allowed until a handler has produced its response head, after which the server answers 503. `None`
+    /// leaves the handler unbounded.
+    pub request_timeout: Option<Duration>,
+    /// Time allowed for a client to send a request head after connecting or after its previous response.
+    pub header_read_timeout: Option<Duration>,
+    pub keep_alive: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            limits: Limits::default(),
+            request_timeout: Some(Duration::from_secs(30)),
+            header_read_timeout: Some(Duration::from_secs(30)),
+            keep_alive: true,
+        }
+    }
+}
+
+struct Shared {
+    runtime: RuntimeHandle,
+    config: Config,
+    scope: ScopeHandle,
+    shutdown: CancellationToken,
+    connections: AtomicUsize,
+    idle: Event,
+    next_request: AtomicU64,
+}
+
+/// Counts a connection while it lives.
+struct Connection(Arc<Shared>);
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        if self.0.connections.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.0.idle.notify(usize::MAX);
+        }
+    }
+}
+
+/// A running HTTP/1.1 server. Dropping it stops it at once; [`Server::shutdown`] stops it gracefully.
+pub struct Server {
+    local_addr: SocketAddr,
+    shared: Arc<Shared>,
+    scope: TaskScope,
+    accept: JoinHandle<io::Result<()>>,
+}
+
+impl Server {
+    /// Starts serving `listener` with `handler` on `runtime`.
+    pub fn bind<L: Listener, H: Handler>(
+        listener: L,
+        handler: H,
+        config: Config,
+        runtime: &RuntimeHandle,
+    ) -> io::Result<Server> {
+        let local_addr = listener.local_addr()?;
+        let scope = runtime.scope();
+        let shared = Arc::new(Shared {
+            runtime: runtime.clone(),
+            config,
+            scope: scope.handle(),
+            shutdown: CancellationToken::new(),
+            connections: AtomicUsize::new(0),
+            idle: Event::new(),
+            next_request: AtomicU64::new(1),
+        });
+        let accept = scope.spawn(accept_loop(
+            listener,
+            Arc::new(handler),
+            Arc::clone(&shared),
+        ));
+        Ok(Server {
+            local_addr,
+            shared,
+            scope,
+            accept,
+        })
+    }
+
+    pub fn local_addr(&self) -> SocketAddr {
+        self.local_addr
+    }
+
+    /// Resolves with the error that ended the accept loop, which only a fatal accept error does.
+    pub async fn failed(&mut self) -> io::Error {
+        match (&mut self.accept).await {
+            Ok(Err(error)) => error,
+            Ok(Ok(())) | Err(_) => std::future::pending().await,
+        }
+    }
+
+    /// Stops accepting, lets requests in flight finish for up to `grace`, then cancels what is left. Streams that
+    /// watch [`RequestContext::shutdown`] end at once.
+    pub async fn shutdown(self, grace: Duration) {
+        let shared = &self.shared;
+        shared.shutdown.cancel();
+        let deadline = shared.runtime.now() + grace;
+        loop {
+            if shared.connections.load(Ordering::SeqCst) == 0 {
+                break;
+            }
+            let listener = shared.idle.listen();
+            if shared.connections.load(Ordering::SeqCst) == 0 {
+                break;
+            }
+            if let Either::Second(()) = race(listener, shared.runtime.sleep_until(deadline)).await {
+                break;
+            }
+        }
+        self.scope.cancel();
+    }
+}
+
+/// Whether an accept error is the connection's, or a passing shortage, and the loop carries on.
+fn retryable(error: &io::Error) -> bool {
+    use io::ErrorKind::*;
+    matches!(
+        error.kind(),
+        ConnectionAborted | ConnectionReset | Interrupted | WouldBlock | TimedOut
+    ) || matches!(error.raw_os_error(), Some(23 | 24))
+}
+
+async fn accept_loop<L: Listener, H: Handler>(
+    listener: L,
+    handler: Arc<H>,
+    shared: Arc<Shared>,
+) -> io::Result<()> {
+    loop {
+        let accepted = match race(shared.shutdown.cancelled(), listener.accept()).await {
+            Either::First(()) => return Ok(()),
+            Either::Second(accepted) => accepted,
+        };
+        match accepted {
+            Ok((io, peer)) => {
+                shared.connections.fetch_add(1, Ordering::SeqCst);
+                let counted = Connection(Arc::clone(&shared));
+                shared.scope.spawn(serve(
+                    io,
+                    peer,
+                    Arc::clone(&handler),
+                    Arc::clone(&shared),
+                    counted,
+                ));
+            }
+            Err(error) if retryable(&error) => {
+                shared
+                    .runtime
+                    .sleep_until(shared.runtime.now() + Duration::from_millis(50))
+                    .await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+async fn serve<I, H>(
+    io: I,
+    peer: SocketAddr,
+    handler: Arc<H>,
+    shared: Arc<Shared>,
+    _counted: Connection,
+) where
+    I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    H: Handler,
+{
+    let abort = CancellationToken::new();
+    let limits = shared.config.limits;
+    let service = Service {
+        handler,
+        shared: Arc::clone(&shared),
+        peer,
+        abort: abort.clone(),
+    };
+    let connection = http1::Builder::new()
+        .timer(RuntimeTimer(shared.runtime.clone()))
+        .header_read_timeout(shared.config.header_read_timeout)
+        .max_headers(limits.max_headers)
+        .max_header_size(limits.max_header_bytes)
+        .keep_alive(shared.config.keep_alive)
+        .serve_connection(Io::new(io), service);
+    let mut connection = pin!(connection);
+    let mut shutdown = pin!(shared.shutdown.cancelled());
+    let mut aborted = pin!(abort.cancelled());
+    let mut shutting_down = false;
+    // An error here is the client's (reset, malformed request) and has no one to report to.
+    let _ = poll_fn(|cx| {
+        if !shutting_down && shutdown.as_mut().poll(cx).is_ready() {
+            shutting_down = true;
+            connection.as_mut().graceful_shutdown();
+        }
+        if aborted.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(Ok(()));
+        }
+        connection.as_mut().poll(cx)
+    })
+    .await;
+}
+
+struct Service<H> {
+    handler: Arc<H>,
+    shared: Arc<Shared>,
+    peer: SocketAddr,
+    abort: CancellationToken,
+}
+
+type ServiceFuture = Pin<Box<dyn Future<Output = Result<Response<Guarded>, Infallible>> + Send>>;
+
+impl<H: Handler> hyper::service::Service<Request<Incoming>> for Service<H> {
+    type Response = Response<Guarded>;
+    type Error = Infallible;
+    type Future = ServiceFuture;
+
+    fn call(&self, request: Request<Incoming>) -> Self::Future {
+        let handler = Arc::clone(&self.handler);
+        let shared = Arc::clone(&self.shared);
+        let abort = self.abort.clone();
+        let peer = self.peer;
+        Box::pin(async move { Ok(respond(handler, shared, abort, peer, request).await) })
+    }
+}
+
+fn status_response(status: StatusCode, scope: Arc<TaskScope>) -> Response<Guarded> {
+    let mut response = Response::new(Guarded {
+        body: Body::empty(),
+        _scope: scope,
+    });
+    *response.status_mut() = status;
+    response
+}
+
+async fn respond<H: Handler>(
+    handler: Arc<H>,
+    shared: Arc<Shared>,
+    abort: CancellationToken,
+    peer: SocketAddr,
+    request: Request<Incoming>,
+) -> Response<Guarded> {
+    // The scope lives while the request does: this future, and then the response body, hold it. When hyper drops
+    // them because the client went away, the last drop cancels everything spawned on it.
+    let scope = Arc::new(shared.scope.child());
+    let limits = shared.config.limits;
+    let declared = request
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<usize>().ok());
+    if declared.is_some_and(|length| length > limits.max_body_bytes) {
+        return status_response(StatusCode::PAYLOAD_TOO_LARGE, scope);
+    }
+    let deadline = shared
+        .config
+        .request_timeout
+        .map(|timeout| shared.runtime.now() + timeout);
+    let (parts, incoming) = request.into_parts();
+    let body = Body::wrap(Wire(incoming)).limited(limits.max_body_bytes);
+    let context = RequestContext::new(
+        RequestId(shared.next_request.fetch_add(1, Ordering::Relaxed)),
+        scope.handle(),
+        shared.shutdown.clone(),
+        deadline,
+        Some(peer),
+    );
+    let handled = handler.handle(Request::from_parts(parts, body), context);
+    let response = match deadline {
+        Some(deadline) => match race(handled, shared.runtime.sleep_until(deadline)).await {
+            Either::First(response) => response,
+            Either::Second(()) => return status_response(StatusCode::SERVICE_UNAVAILABLE, scope),
+        },
+        None => handled.await,
+    };
+    let (parts, body) = response.into_parts();
+    if let Some(failed) = body.failure_signal() {
+        // A producer that fails its body has a client that stopped reading; hyper is not polling the body and has no
+        // write timeout, so the connection is dropped here.
+        scope.handle().spawn(async move {
+            failed.cancelled().await;
+            abort.cancel();
+        });
+    }
+    Response::from_parts(
+        parts,
+        Guarded {
+            body,
+            _scope: scope,
+        },
+    )
+}
+
+/// hyper's request body, as a turul body.
+struct Wire(Incoming);
+
+impl http_body::Body for Wire {
+    type Data = Bytes;
+    type Error = BodyError;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, BodyError>>> {
+        Pin::new(&mut self.0)
+            .poll_frame(cx)
+            .map_err(|error| BodyError::Source(Box::new(error)))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.0.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.0.size_hint()
+    }
+}
+
+/// A response body that keeps the request's scope open until the body ends or is dropped.
+struct Guarded {
+    body: Body,
+    _scope: Arc<TaskScope>,
+}
+
+impl http_body::Body for Guarded {
+    type Data = Bytes;
+    type Error = BodyError;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, BodyError>>> {
+        Pin::new(&mut self.body).poll_frame(cx)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        self.body.size_hint()
+    }
+}

@@ -22,8 +22,8 @@ mod time;
 pub use cancel::{CancellationToken, CancelledFuture};
 pub use handle::{Backend, EnterGuard, ErasedTask, RuntimeHandle, Sleep};
 pub use marker::{BoxFuture, MaybeSend, MaybeSync};
-pub use scope::TaskScope;
+pub use scope::{ScopeHandle, TaskScope};
 pub use task::{JoinError, JoinHandle, PanicPayload};
-pub use time::{Duration, Instant, SystemTime};
+pub use time::{Duration, Elapsed, Instant, SystemTime};
 #[cfg(feature = "macros")]
 pub use turul_rt_macros::test;

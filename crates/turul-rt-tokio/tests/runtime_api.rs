@@ -90,3 +90,18 @@ fn the_runtime_is_current_inside_block_on_and_not_after() {
     });
     assert_eq!(RuntimeHandle::try_current(), None);
 }
+
+#[test]
+fn timeout_returns_the_output_or_drops_the_future_at_the_deadline() {
+    use std::time::Duration;
+    let runtime = Runtime::current_thread().expect("runtime builds");
+    let handle = runtime.handle();
+    runtime.block_on(async {
+        let quick = handle.timeout(Duration::from_secs(5), async { 7 }).await;
+        assert_eq!(quick, Ok(7));
+        let slow = handle
+            .timeout(Duration::from_millis(10), std::future::pending::<()>())
+            .await;
+        assert_eq!(slow, Err(turul_rt::Elapsed));
+    });
+}

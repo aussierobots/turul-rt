@@ -18,6 +18,11 @@ members = [
   "examples/timeouts-and-intervals",
   "examples/mpsc-pipeline",
   "examples/paused-clock-test",
+  "examples/http-hello-server",
+  "examples/http-json-echo",
+  "examples/sse-ticker",
+  "examples/http-client",
+  "examples/http-graceful-shutdown",
   "benchmarks/runtime-contract/harness",
 ]
 
@@ -39,6 +44,8 @@ rust-version = "1.94"
 turul-rt = { path = "crates/turul-rt", version = "0.0.1" }
 turul-rt-macros = { path = "crates/turul-rt-macros", version = "0.0.1" }
 turul-rt-tokio = { path = "crates/turul-rt-tokio", version = "0.0.1" }
+turul-http = { path = "crates/turul-http", version = "0.0.1" }
+turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
 
 # Runtime-neutral crates behind turul-rt's sync and cancellation types. None of them depends on tokio.
 async-channel = { version = "2", default-features = false, features = ["std"] }
@@ -62,8 +69,23 @@ async-executor = { version = "1", default-features = false }
 parking_lot = { version = "0.12", default-features = false }
 # Clocks for wasm32-unknown-unknown, where std's clocks panic. turul-rt depends on it for that target only.
 web-time = { version = "1", default-features = false }
+# The byte-stream traits of sockets, which futures-rustls and the native reactor's sockets also speak.
+futures-io = { version = "0.3", default-features = false, features = ["std"] }
+# Polls a channel receiver as a stream, for streaming bodies.
+futures-core = { version = "0.3", default-features = false, features = ["std"] }
+# HTTP messages, bodies and the HTTP/1 implementation behind the native adapter. hyper reaches tokio's `sync` feature
+# only with these features; its `http2` feature and hyper-util's helpers reach more and are not used.
+bytes = { version = "1", default-features = false, features = ["std"] }
+http = { version = "1", default-features = false, features = ["std"] }
+http-body = { version = "1", default-features = false }
+hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
+# Makes a boxed sleep `Sync`, which hyper's timer requires.
+sync_wrapper = { version = "1", default-features = false, features = ["futures"] }
 # Only turul-rt-tokio depends on tokio. `net` is what lets its runtimes enable the I/O driver.
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }
+
+# JSON for the examples.
+serde_json = { version = "1", default-features = false, features = ["std"] }
 
 # Tests and benchmarks only.
 # Timers of the test backend that owns an executor.

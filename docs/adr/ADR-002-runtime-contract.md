@@ -206,3 +206,4 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | Date | Change |
 | --- | --- |
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass: scope of G stated against the scheduler milestone, D4 and D1 text corrected, D10 made an open question, `is_finished` fix for aborting a finished task, dependencies moved behind the `executor` feature |
+| 2026-12-21 | `ScopeHandle` (a non-owning spawn and cancellation handle, from `TaskScope::handle`), `RuntimeHandle::timeout` and `Elapsed` added for the HTTP contract (ADR-003 D4). |

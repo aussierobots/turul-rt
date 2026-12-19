@@ -1,0 +1,81 @@
+//! TCP sockets on tokio's reactor, as `futures_io` byte streams, so the same transport code runs over them as over any
+//! other backend's sockets. The tokio types stay private.
+
+use std::io;
+use std::net::SocketAddr;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+
+use tokio::io::{AsyncRead as _, AsyncWrite as _, ReadBuf};
+
+/// A listening TCP socket. Must be created and used inside a task of this backend.
+pub struct TcpListener(tokio::net::TcpListener);
+
+impl TcpListener {
+    /// Binds to `addr`. Port 0 picks a free port, which [`TcpListener::local_addr`] reports.
+    pub async fn bind(addr: SocketAddr) -> io::Result<Self> {
+        tokio::net::TcpListener::bind(addr).await.map(Self)
+    }
+
+    /// Waits for the next connection.
+    pub async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
+        let (stream, peer) = self.0.accept().await?;
+        // A peer that has already reset the connection makes this fail on some platforms; the connection is then
+        // dead, and one such client must not stop the listener.
+        let _ = stream.set_nodelay(true);
+        Ok((TcpStream(stream), peer))
+    }
+
+    pub fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.0.local_addr()
+    }
+}
+
+/// A connected TCP socket.
+pub struct TcpStream(tokio::net::TcpStream);
+
+impl TcpStream {
+    /// Resolves `host` and connects to the first address that accepts.
+    pub async fn connect(host: &str, port: u16) -> io::Result<Self> {
+        let stream = tokio::net::TcpStream::connect((host, port)).await?;
+        stream.set_nodelay(true)?;
+        Ok(Self(stream))
+    }
+
+    pub fn peer_addr(&self) -> io::Result<SocketAddr> {
+        self.0.peer_addr()
+    }
+}
+
+impl futures_io::AsyncRead for TcpStream {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut [u8],
+    ) -> Poll<io::Result<usize>> {
+        let mut read_buf = ReadBuf::new(buf);
+        match Pin::new(&mut self.0).poll_read(cx, &mut read_buf) {
+            Poll::Ready(Ok(())) => Poll::Ready(Ok(read_buf.filled().len())),
+            Poll::Ready(Err(error)) => Poll::Ready(Err(error)),
+            Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+impl futures_io::AsyncWrite for TcpStream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_flush(cx)
+    }
+
+    fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.0).poll_shutdown(cx)
+    }
+}

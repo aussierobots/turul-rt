@@ -30,9 +30,19 @@ check_root() { # $1 = workspace root; returns 0 when every guarantee holds
   if cargo tree --workspace -e normal --prefix none 2>/dev/null | grep -q '^tokio '; then
     # With depth markers, a node listed directly under a `tokio feature "X"` node enables X. It is either the crate
     # itself or one of the crate's own features that forwards to X; either way its first word is the crate name.
-    bad=$(cargo tree --workspace -e normal,features -i tokio --prefix depth 2>/dev/null | awk '
+    # tokio's own `default` feature is empty, so a dependent that keeps default features enables nothing by it. The
+    # exemption holds only while that is true, so it is read from the resolved metadata and not assumed.
+    local default_ok=0
+    if cargo metadata --format-version 1 2>/dev/null | python3 -c '
+import json, sys
+packages = json.load(sys.stdin)["packages"]
+sys.exit(0 if all(p["features"].get("default") == [] for p in packages if p["name"] == "tokio") else 1)'; then
+      default_ok=1
+    fi
+    bad=$(cargo tree --workspace -e normal,features -i tokio --prefix depth 2>/dev/null | awk -v default_ok="$default_ok" '
       { match($0, /^[0-9]+/); depth = substr($0, 1, RLENGTH) + 0; node = substr($0, RLENGTH + 1); at[depth] = node }
-      depth > 0 && at[depth - 1] ~ /^tokio feature "/ && at[depth - 1] !~ /^tokio feature "sync"/ {
+      depth > 0 && at[depth - 1] ~ /^tokio feature "/ && at[depth - 1] !~ /^tokio feature "sync"/ \
+          && !(default_ok == 1 && at[depth - 1] ~ /^tokio feature "default"/) {
         split(node, parts, " ")
         if (parts[1] != "tokio" && parts[1] != "turul-rt-tokio") print parts[1] " enables " at[depth - 1]
       }' | sort -u)
@@ -63,9 +73,10 @@ make_fixture() { # $1 = dir, $2 = turul-http manifest lines after [dependencies]
 }
 
 self_test() {
-  local tmp rc_pass rc_fail rc_forward ok=0
+  local tmp rc_pass rc_fail rc_forward rc_default ok=0
   tmp=$(mktemp -d) || return 1
   make_fixture "$tmp/sync-only" 'tokio = { version = "1", default-features = false, features = ["sync"] }'
+  make_fixture "$tmp/sync-default" 'tokio = { version = "1", features = ["sync"] }'
   make_fixture "$tmp/tokio-rt" 'tokio = { version = "1", default-features = false, features = ["rt"] }'
   make_fixture "$tmp/tokio-forwarded" 'tokio = { version = "1", default-features = false, optional = true }
 
@@ -76,8 +87,10 @@ server = ["dep:tokio", "tokio/net"]'
   "$SELF" --root "$tmp/sync-only" > "$tmp/pass.log" 2>&1; rc_pass=$?
   "$SELF" --root "$tmp/tokio-rt" > "$tmp/fail.log" 2>&1; rc_fail=$?
   "$SELF" --root "$tmp/tokio-forwarded" > "$tmp/forward.log" 2>&1; rc_forward=$?
+  "$SELF" --root "$tmp/sync-default" > "$tmp/default.log" 2>&1; rc_default=$?
 
   if [ "$rc_pass" -eq 0 ]; then echo "  ok   sync-only tokio passes"; else echo "  BAD  sync-only tokio should pass"; cat "$tmp/pass.log"; ok=1; fi
+  if [ "$rc_default" -eq 0 ]; then echo "  ok   sync with tokio default features passes"; else echo "  BAD  sync with default features should pass"; cat "$tmp/default.log"; ok=1; fi
   if [ "$rc_fail" -ne 0 ]; then echo "  ok   tokio rt fails"; else echo "  BAD  tokio rt should fail"; cat "$tmp/fail.log"; ok=1; fi
   if [ "$rc_forward" -ne 0 ]; then echo "  ok   tokio feature forwarded by a crate feature fails"; else echo "  BAD  forwarded tokio feature should fail"; cat "$tmp/forward.log"; ok=1; fi
 

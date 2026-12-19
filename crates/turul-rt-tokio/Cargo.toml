@@ -21,6 +21,7 @@ test-util = ["tokio/test-util"]
 [dependencies]
 turul-rt = { workspace = true }
 tokio = { workspace = true }
+futures-io = { workspace = true }
 
 [dev-dependencies]
 turul-rt = { workspace = true, features = ["conformance", "macros"] }

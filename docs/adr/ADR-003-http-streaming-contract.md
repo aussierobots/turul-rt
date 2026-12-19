@@ -37,16 +37,16 @@ Both frameworks call tokio directly for serving today and expose its types. The 
 | A. I/O traits in `turul-rt` (`turul_rt::net`) | Contradicts ADR-001's "No I/O" in the 1.0 surface; a stable runtime contract would carry sockets that three of five hosts lack |
 | B. Hyper's own `rt::{Read, Write}` as the seam | Backends would depend on hyper; the native sockets and `futures-rustls` do not speak it |
 | C. `tokio::io` traits | A tokio type in a public API (criterion 1) |
-| D. `futures_io::{AsyncRead, AsyncWrite}` as the byte stream, with `Listener` and `Connector` traits in `turul-http`, and concrete socket types in each backend crate | **Chosen.** One seam that `futures-rustls`, `async-io` and the tokio compat layer all meet; no backend depends on `turul-http`; wasm hosts simply have no `Listener` |
+| D. `futures_io::{AsyncRead, AsyncWrite}` as the byte stream, with `Listener` and `Connector` traits in `turul-http`, and concrete socket types in each backend crate | **Chosen.** One seam that `futures-rustls`, `async-io` and the tokio socket wrapper (written by hand over `tokio::io::ReadBuf`; `tokio-util`'s `compat` is allowed only as a dev-dependency) all meet; no backend depends on `turul-http`; wasm hosts simply have no `Listener` |
 
 ## Decision outcome
 
 ### D1. Crates, features and what each depends on
 
 - `turul-http`: no dependency on hyper or any socket by default. Modules: `body`, `handler`, `client`, `limits`, `context`, `error`. Feature `hyper` adds `turul_http::hyper` (the server and client adapters). Features `rt-tokio` and `rt-native` implement `Listener` and `Connector` for the socket types of `turul-rt-tokio` and `turul-rt-native`. Dependencies: `turul-rt`, `http`, `http-body`, `bytes`, `futures-io`, `thiserror`; `hyper` (features `http1`, `server`, `client`) and `sync_wrapper` only under `hyper`. There is no `hyper-util` and no `h2`. `forbid(unsafe_code)`.
-- `turul-sse`: the encoder and the io-free decoder depend on `bytes` only. The glue that writes events into an HTTP body (`EventStream`) depends on `turul-http` and `turul-rt`. `forbid(unsafe_code)`.
+- `turul-sse`: the encoder and the io-free decoder depend on `bytes` only. The glue that writes events into an HTTP body (`EventStream`) sits behind the feature `stream`, which depends on `turul-http`; the io-free part builds on wasm32. `forbid(unsafe_code)`.
 - `turul-rt-tokio` gains a `net` module: `TcpListener` and `TcpStream` that wrap tokio's and implement `futures_io::{AsyncRead, AsyncWrite}`. The tokio types stay private. `turul-rt-native` offers the same names on `async-io` when it exists.
-- `cargo deny` keeps tokio behind its wrapper list; `hyper` is already allowlisted and nothing is added. `scripts/check-tokio.sh` extends to `turul-http` and `turul-sse`: no tokio path without `rt-tokio`, and `sync` only.
+- `cargo deny` keeps tokio behind its wrapper list; `hyper` is already allowlisted and nothing is added. `scripts/check-tokio.sh` extends to `turul-http` and `turul-sse` with `--features hyper,rt-tokio` (the default features check nothing): without `rt-tokio`, tokio is reached only through hyper and with `sync` only. The `hyper` feature does not build on wasm32, where `Sleep` is not `Send`.
 
 ### D1a. HTTP/2 is decided and not built
 
@@ -60,6 +60,7 @@ Requests and responses are `http::Request<Body>` and `http::Response<Body>`; `tu
 
 `Body` implements `http_body::Body<Data = Bytes>` and is built three ways: empty, full (`Bytes`, `String`, `&'static str`, `Vec<u8>`), and streaming. Streaming is either a bounded channel, `Body::channel(capacity) -> (BodySender, Body)`, or any `http_body::Body` wrapped (`Body::wrap`). Properties:
 
+- Capacity counts frames and a frame is at most `Limits::max_frame_bytes` (64 KiB by default; `send` splits larger `Bytes`), so a channel holds at most `capacity × max_frame_bytes`.
 - Demand-driven: a channel body is polled only when the host can accept bytes; `BodySender::send(frame).await` waits while the channel holds `capacity` frames, so back-pressure reaches the producer. Capacity counts frames, and a frame is at most one `Bytes`.
 - `BodySender::closed()` completes when the consumer drops the body (the client went away, or the host stopped reading); `send` then fails with `Disconnected`. A producer that watches it stops work at once.
 - `Body::collect(limit)` reads a body to the end and fails with `BodyError::TooLarge` as soon as the running total passes `limit`, without buffering the rest. `Body::limited(limit)` applies the same cut to a streamed body.
@@ -79,18 +80,20 @@ A closure `Fn(Request<Body>, RequestContext) -> impl Future<Output = Response<Bo
 | Field | Meaning |
 | --- | --- |
 | `request_id` | `RequestId(u64)`, unique within the server (a counter), or taken from the host |
-| `scope` | A `TaskScope` that the adapter closes when the request ends or the client disconnects. Work spawned through it is cancelled with the request |
-| `deadline` | `Option<Instant>` on the runtime's clock: the server's request timeout applied to the request start |
+| `spawn`, `cancelled()` | The adapter owns the request's `TaskScope`, and `RequestContext` lends it: `cx.spawn(future)` spawns a task on it, and `cx.cancelled()` completes when the request is cancelled. The context holds no owning scope, so a handler that returns while its tasks (a producer feeding a streaming body) run does not cancel them |
+| `shutdown()` | A `CancellationToken` that is cancelled when the server begins shutting down (level-triggered: a request that starts after it sees it cancelled). Long-lived streams watch it and end cleanly |
+| `deadline` | `Option<Instant>` on the runtime's clock: the server's request timeout applied to the request start. It bounds the time until the response head is produced; a streaming body is not subject to it |
 | `remote_addr` | `Option<SocketAddr>` |
-| `runtime` | The `RuntimeHandle` the server runs on |
 
 The principal, tenant and host capabilities that ADR-001 lists are not built: ADR-004 and ADR-005 own them and no consumer exists yet. `#[non_exhaustive]` lets them arrive without a breaking change.
 
 ### D5. Disconnect, deadline and what ends a request
 
-The request scope is cancelled when the first of these happens: the handler's future and the response body have both been dropped (the host stopped serving the request, which hyper does when the client's connection closes or the stream is reset); the deadline passes; or the server's grace period for shutdown expires. The adapter holds a guard in the service future and another in the response body, and the scope closes when the last one drops. A handler that returns a streaming body and finishes its own future still keeps the scope open until the body ends or is dropped.
+The request scope, which the adapter owns, is cancelled when the first of these happens: the handler's future and the response body have both been dropped (the host stopped serving the request, which hyper does when the client's connection closes or the stream is reset); the deadline passes; or the server's grace period for shutdown expires. The adapter holds a guard in the service future and another in the response body, and the scope closes when the last one drops. A handler that returns a streaming body and finishes its own future still keeps the scope open until the body ends or is dropped.
 
-When the deadline passes before the response head is produced, the adapter answers `504 Gateway Timeout` itself and drops the handler's future. A deadline during a streaming body ends the stream.
+When the deadline passes before the response head is produced, the adapter answers `503 Service Unavailable` itself and drops the handler's future. A streaming body has no deadline; the handler ends it, or the client or shutdown does.
+
+Disconnect is seen only while hyper is reading or writing the connection. Not detected until the handler or the deadline ends the request: a pipelined request already buffered behind the one being handled; a request body the handler has not read once hyper's body buffer is full. A client that half-closes after sending is treated as gone (hyper's default). The conformance table lists the detected cases by name and tests each.
 
 ### D6. The I/O seam
 
@@ -102,7 +105,7 @@ pub trait Listener: MaybeSend + MaybeSync + 'static {
 }
 pub trait Connector: MaybeSend + MaybeSync + 'static {
     type Io: AsyncRead + AsyncWrite + Unpin + MaybeSend + 'static;
-    fn connect(&self, host: &str, port: u16) -> BoxFuture<'static, io::Result<Self::Io>>;
+    fn connect(&self, uri: &Uri) -> BoxFuture<'static, io::Result<Self::Io>>;
 }
 ```
 
@@ -112,33 +115,67 @@ pub trait Connector: MaybeSend + MaybeSync + 'static {
 
 `turul_http::hyper::Server::bind(listener, handler, config, runtime)` returns a `Server` that serves until `shutdown`.
 
-- HTTP/1.1 through `hyper::server::conn::http1::Builder::serve_connection`, with the hyper `Service` written for `Handler`, hyper's `Timer` over `RuntimeHandle::sleep_until` and its tasks over `RuntimeHandle::spawn`. `Sleep` must be `Sync`, so the boxed sleep sits in `sync_wrapper::SyncFuture`. The I/O is `Listener::Io` behind a small safe bridge from `futures_io` to `hyper::rt::{Read, Write}` that reads through a scratch buffer, so `turul-http` needs no `unsafe`.
-- One accept loop. Each connection runs as a task on a connection scope; each request gets a child `TaskScope` (D5). An `accept` error that is not fatal (file descriptors exhausted, a connection reset before accept) is logged to the configured sink and retried after a short delay; a fatal one ends the server with an error.
+- HTTP/1.1 through `hyper::server::conn::http1::Builder::serve_connection`, with the hyper `Service` written for `Handler`, hyper's `Timer` over `RuntimeHandle::sleep_until` (HTTP/1 takes no executor; the timer is required because the header read timeout is on by default). `Sleep` must be `Sync`, so the boxed sleep sits in `sync_wrapper::SyncFuture`. The I/O is `Listener::Io` behind a small safe bridge from `futures_io` to `hyper::rt::{Read, Write}` that reads through a scratch buffer, so `turul-http` needs no `unsafe`.
+- One accept loop. Each connection runs as a task on a connection scope; each request gets a child `TaskScope` (D5). An `accept` error of kind `ConnectionAborted`, `ConnectionReset`, `Interrupted` or a file-descriptor limit is retried after a short delay; any other ends the server with that error. Nothing is logged: no sink exists yet, and `tracing` arrives with the cross-cutting work.
 - `Config` carries `Limits` (D8), the request timeout, the HTTP/1 settings the tests need (keep-alive, header read timeout) and nothing more.
-- `Server::shutdown(grace)`: stop accepting; for each connection call `Connection::graceful_shutdown`, which lets hyper finish the request in flight and close; wait up to `grace` for the connection tasks to end (the server counts them and an `event-listener` signals the last); then cancel the server scope, which closes every request scope and drops the connections. A request that finishes within the grace period completes normally. The server tracks its own connections because `hyper-util`'s helper is outside the dependency rule (Context).
+- `Server::shutdown(grace)`: stop accepting; cancel the shutdown token (each connection task selects on it and calls `Connection::graceful_shutdown`, which must run inside that task; a connection accepted as shutdown begins sees the token already cancelled), which lets hyper finish the request in flight and close; wait up to `grace` for the connection tasks to end (the server counts them and an `event-listener` signals the last. Open streams end through `cx.shutdown()` at once, so they do not hold the grace period); then cancel the server scope, which closes every request scope and drops the connections. A request that finishes within the grace period completes normally. The server tracks its own connections because `hyper-util`'s helper is outside the dependency rule (Context).
 - `Server::local_addr()` for tests that bind to port 0.
 
 ### D8. Limits
 
-`Limits { max_header_bytes, max_headers, max_body_bytes, max_sse_event_bytes }` lives in `turul_http::limits` with defaults (64 KiB, 100, 8 MiB, 64 KiB). The hyper adapter configures hyper's header limits from it; `Body::collect` and `Body::limited` take the body limit from it; the SSE encoder takes the event limit. A request over a header limit is answered by hyper with `431`; over the body limit, `413` from whoever collects the body. The same `Limits` applies on every host adapter.
+`Limits { max_header_bytes, max_headers, max_body_bytes, max_frame_bytes, max_sse_event_bytes }` lives in `turul_http::limits` with defaults (64 KiB, 100, 8 MiB, 64 KiB). The hyper adapter configures hyper's header limits from it; `Body::collect` and `Body::limited` take the body limit from it; the SSE encoder takes the event limit. A request over a header limit is answered by hyper with `431`. The adapter wraps every incoming body in `Body::limited`, so a handler that streams the body is cut too, and answers `413` before dispatch when `Content-Length` is over the limit. The same `Limits` applies on every host adapter.
 
 ### D9. The hyper client adapter
 
-`turul_http::hyper::Client::new(connector, runtime, config)` implements `HttpClient` on `hyper::client::conn::http1`: it connects through `Connector`, runs hyper's connection task on the runtime, and keeps idle connections in a small pool keyed by scheme, host and port. A pooled sender is reused only when `ready()` says the connection is open; the pool has a per-authority limit and an idle timeout, evicted on use and by a sweep on the runtime's clock. `hyper-util`'s client is outside the dependency rule (Context), so the pool is ours: about a hundred lines, tested against a server that counts accepts. The `Timer` is that of D7.
+`turul_http::hyper::Client::new(connector, runtime, config)` implements `HttpClient` on `hyper::client::conn::http1`: it connects through `Connector`, runs hyper's connection task on the runtime, and keeps idle connections in a small pool keyed by scheme, host and port. A pooled sender is reused only when `ready()` says the connection is open; the pool has a per-authority limit and an idle timeout, evicted when checked out and when released on the runtime's clock. `hyper-util`'s client is outside the dependency rule (Context), so the pool is ours: about a hundred lines, tested against a server that counts accepts. The `Timer` is that of D7.
 
-`HttpClient::send(req, SendOptions) -> Result<Response<Body>, HttpError>`. `SendOptions { deadline: Option<Instant>, cancel: Option<CancellationToken> }`. The deadline covers connecting and the response head; a body deadline is the caller's (`Body::limited` and a timeout). A cancelled token or a passed deadline drops the request future, which closes or recycles the connection. `HttpError` (thiserror): `Connect`, `Timeout`, `Cancelled`, `Protocol`, `Body`, `InvalidRequest`. Redirects are not followed, and proxies are not used: callers that want either build them over the contract.
+`HttpClient::send(req, SendOptions) -> Result<Response<Body>, HttpError>`. `SendOptions { deadline: Option<Instant>, cancel: Option<CancellationToken> }`. The deadline covers connecting and the response head; a body deadline is the caller's (`Body::limited` and a timeout). A cancelled token or a passed deadline drops the request future, which closes that connection: after a drop mid-flight an HTTP/1 connection is in an unknown state. A connection returns to the pool only once the response body has reached its end. `ready()` is a hint, so a reused connection may turn out stale; the client retries on a fresh connection only when hyper hands the request back unsent (`try_send_request` and `TrySendError::take_message`), never otherwise, so a non-idempotent POST is not sent twice. A sender serves one request at a time: no pipelining. `HttpError` (thiserror): `Connect`, `Timeout`, `Cancelled`, `Protocol`, `Body`, `InvalidRequest`. Redirects are not followed, and proxies are not used: callers that want either build them over the contract.
 
 ### D10. SSE
 
+SSE is the framing of a streamed HTTP response; it is not a transport. The `Decoder` reads the chunks of any response body, for a POST or a GET, and nothing here uses the browser `EventSource` API. Which protocol flows, headers and cancellation rules ride on a stream belongs to the framework (ADR-001, Transport rule 5).
+
 `turul-sse` has three parts.
 
-- **Event and encoder.** `Event { id, event, data, retry }`, `Event::encode(&self, limit) -> Result<Bytes, EncodeError>`: fields per the WHATWG specification, `data` split on every line terminator, a comment line for keep-alives, `EncodeError::TooLarge` past `max_sse_event_bytes`, and no field value that contains a newline in `id` or `event` (rejected).
-- **Decoder.** An io-free `Decoder::push(&mut self, Bytes) -> impl Iterator<Item = Event>` that accepts chunks split anywhere, including inside a line terminator or a UTF-8 sequence, strips one leading BOM, handles CR, LF and CRLF, ignores comments, and returns `retry` and `id` as fields. It is the decoder of turul-a2a-client's `sse.rs`, re-derived against the specification's grammar and its test strings, and tested with a property test that any split of any valid stream decodes to the same events.
-- **`EventStream`.** `EventStream::new(runtime, config) -> (EventSender, Body)`. `EventSender::send(Event).await` encodes and writes to a bounded `Body::channel`. Keep-alive comments go out every `keep_alive` interval while the stream is idle, sent by a task on the request scope. A send that cannot complete within `send_grace` (the buffer stayed full, the client is behind) fails with `SendError::SlowClient` and closes the body, which ends the response and so the request scope (D5). `EventSender::closed()` completes when the client goes away.
+- **Event and encoder.** `Event { id, event, data, retry }`, `Event::encode(&self, limit) -> Result<Bytes, EncodeError>`: fields per the WHATWG specification, `data` split on every line terminator, a comment line for keep-alives, `EncodeError::TooLarge` past `max_sse_event_bytes`, and `id` with NUL, or `id` or `event` with CR or LF, rejected.
+- **Decoder.** An io-free `Decoder::push(&mut self, Bytes) -> impl Iterator<Item = Item>`, where `Item` is `Event(Event)` or `Retry(u64)`, and the decoder keeps `last_event_id` across events as the specification does (a block with only an `id` sets it and dispatches nothing). It accepts chunks split anywhere, including inside a line terminator or a UTF-8 sequence, strips one leading BOM, handles CR, LF and CRLF, ignores comments, ignores an `id` containing NUL, counts `retry` only when it is all ASCII digits, and dispatches nothing for an empty data buffer. A lone CR inside `data` comes back as LF. It is the decoder of turul-a2a-client's `sse.rs`, re-derived against the specification's grammar and its test strings, and tested with a property test that any split of any valid stream decodes to the same events.
+- **`EventStream`.** `EventStream::channel(config) -> (EventSender, Body)`. `EventSender::send(Event).await` encodes and writes to a bounded `Body::channel`. The body produces keep-alive comments itself, in its poll, whenever it has been idle for `keep_alive`: no task and no scope is needed, and it stays demand-driven. The stream also ends when `cx.shutdown()` is cancelled. A send that cannot complete within `send_grace` (the buffer stayed full, the client is behind) fails with `SendError::SlowClient`, and the body then yields an error frame, so hyper aborts the connection rather than writing a clean end into a full window (hyper has no write timeout) and the client can tell a cut from a finished stream. `EventSender::closed()` completes when the client goes away.
 
 ### D11. HTTP conformance, parameterised by backend
 
-`turul_http::conformance` (feature `conformance`) holds a table of checks like `turul_rt::conformance::CHECKS`, each taking a `Backend` fixture `(RuntimeHandle, Listener, Connector)`: request and response; echo of a body larger than the channel capacity (back-pressure); streaming in both directions; SSE end to end including keep-alive; client disconnect cancelling the request scope; slow-client disconnect after grace; deadline answered with 504; graceful shutdown with requests in flight; body and header limits; many concurrent connections; the pooled client reusing a connection. `turul-http`'s tests run it on the tokio backend; `turul-rt-native` runs the same table on its own sockets. No check is written twice.
+`turul_http::conformance` (feature `conformance`) holds a table of checks like `turul_rt::conformance::CHECKS`, each taking a `Backend` fixture `(RuntimeHandle, Listener, Connector)`: request and response; echo of a body larger than the channel capacity (back-pressure); streaming in both directions; SSE end to end including keep-alive; client disconnect cancelling the request scope; slow-client disconnect after grace; deadline answered with 503; a task spawned on the request scope surviving the handler's return of a streaming body; disconnect detected while writing a stream and while the handler awaits (and the undetected cases named in D5 shown to end at the deadline); graceful shutdown with requests in flight; body and header limits; many concurrent connections; the pooled client reusing a connection. `turul-http`'s tests run it on the tokio backend; `turul-rt-native` runs the same table on its own sockets. No check is written twice.
+
+## As built, and known gaps
+
+Where the code differs from the decisions above, or is not yet covered. Each is a defect to close or a decision to take, not a settled design.
+
+Built shape that differs from the text above:
+
+- `Body::channel(capacity, max_frame_bytes)` takes the frame limit; `Decoder::push` returns `Result<Vec<Item>, DecodeError>` (`Decoder::with_limit` bounds a line and the data of one event; `Decoder::new` is unbounded, for trusted streams); `EventStream::channel(config, shutdown)` returns `(EventSender, Body)`, takes the shutdown token and ends the body when it is cancelled, dropping events still queued; `EventSender::send(&Event)`.
+- Keep-alive is `Body::heartbeat`, a general body combinator, which `EventStream` applies. `Body::until` ends a body when a token is cancelled. `Body::failure_signal` and `BodySender::fail` are the slow-client cut between the crates: `fail` ends the body with an error ahead of queued frames and cancels the signal, and the adapter then drops the connection. Also public: `BodySender::{send_trailers, is_closed}`, `Server::failed`, `Client::idle_connections`, `turul_sse::encode_comment`.
+- `turul-rt` gains `ScopeHandle` (D4), `RuntimeHandle::timeout` and `Elapsed`; ADR-002 records them.
+- `TokioConnector` (feature `rt-tokio`) is a connector over `turul_rt_tokio::net`. `conformance::{Transport, RawIo, TokioTransport, within}` are the fixture; a backend implements `Transport` (serve, client, connect), not a `(RuntimeHandle, Listener, Connector)` triple.
+- `turul-http` also depends on `async-channel`, `futures-core` and (hyper adapter) `event-listener`; `turul-sse`'s `stream` feature depends on `turul-http` and `turul-rt`.
+- Request scopes are children of the server scope, not of a per-connection scope; dropping the connection drops its request guards, so behaviour matches.
+- The pool evicts a connection that is closed when released, and one that is closed or past its idle timeout when checked out. Keys whose entries all went stale stay in the map until the next checkout of that key.
+
+Known gaps:
+
+- The conformance table does not yet hold the SSE checks (they run in `turul-sse/tests/stream.rs` against the tokio transport only), the undetected-disconnect cases ending at the deadline, accept-error retry, shutdown with a zero grace, the stale-pooled-connection retry of an unsent request, and the server closing an idle pooled connection. The retry branch (`try_send_request` returning the unsent message) has no test.
+- A producer that drops its `BodySender`, by returning, panicking or being cancelled, ends the body cleanly, and the client cannot tell that from completion. A producer that fails must call `fail`.
+- With `max_sse_event_bytes` above `max_frame_bytes`, an event is split into several frames, and a keep-alive can land between them. The defaults are equal.
+- Outside a runtime, `EventSender::send` waits with no grace and the heartbeat never fires.
+- `Body::limited` still passes trailers after the limit is hit. `turul-http` limits the head and body; `max_headers` and the head limit have no at-the-limit test.
+- The accept loop's retry list names raw OS errors 23 and 24, which are Unix numbers.
+- Four places select between two futures (`hyper/race.rs`, `RuntimeHandle::timeout`, the client's deadline-or-cancel poll, `Body::until`), and the conformance and SSE tests each have a `raw_write`.
+
+## Open questions for the maintainer
+
+These are not decided here.
+
+1. HTTP/2 (D1a): relax ADR-001 criterion 2 to "no runtime feature" and allowlist `h2` and `tokio-util`, or rely on front-end termination.
+2. TLS (D6): ADR-001 lists rustls on the native server; it is staged until a consumer needs direct TLS. Is that acceptable?
+3. Connection cap: not built; a server with no cap is open to descriptor exhaustion, which the front end normally bounds.
 
 ## Consequences
 
@@ -162,7 +199,7 @@ Drawbacks and risks:
 | --- | --- |
 | D3 | Unit tests per `Body` constructor; back-pressure test (`send` blocks at capacity); `collect` stops at the limit; a body dropped by the consumer completes `closed()` |
 | D4, D5 | Conformance: the request scope is cancelled on client disconnect, on deadline and on shutdown grace; a task spawned in it is dropped each time |
-| D6 | Socket types pass the same conformance table; `scripts/check-tokio.sh` shows no tokio path from `turul-http` or `turul-sse` without `rt-tokio` |
+| D6 | Socket types pass the same conformance table; `scripts/check-tokio.sh` shows tokio reached only through hyper, `sync` only, without `rt-tokio` |
 | D1a, D1 | `scripts/check-tokio.sh` and `cargo deny` pass with `turul-http` features `hyper` and `rt-tokio` on: tokio resolves with `sync` only outside `turul-rt-tokio` |
 | D7 | Graceful shutdown with a request in flight completes it; with grace 0 cancels it; accept errors retried |
 | D8 | Header, body and event limits each have a test at the boundary and one past it |
@@ -191,4 +228,5 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 
 | Date | Change |
 | --- | --- |
-| 2026-12-20 | Proposed |
+| 2026-12-20 | Proposed. Reviewed by a separate Opus pass; request scope ownership, disconnect limits, shutdown signal, slow-client cut, pool rules, body limits, SSE decoder items and dependency checks corrected |
+| 2026-12-21 | Opus review of the built code: the as-built shape and the known gaps are recorded; fixed in code: an accept no longer fails on a `set_nodelay` error, `Host` no longer carries credentials, IPv6 literals connect, the decoder dispatches CR-only streams at once and has a memory bound, and `EventStream` ends on shutdown. |

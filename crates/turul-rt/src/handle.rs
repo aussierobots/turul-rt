@@ -12,7 +12,7 @@ use crate::context;
 use crate::marker::{BoxFuture, MaybeSend, MaybeSync};
 use crate::scope::TaskScope;
 use crate::task::{self, JoinError, JoinHandle};
-use crate::time::{Instant, SystemTime};
+use crate::time::{Duration, Elapsed, Instant, SystemTime};
 
 /// A spawned task as a backend receives it: a future that carries its own handle, output, abort and panic handling.
 pub type ErasedTask = BoxFuture<'static, ()>;
@@ -111,6 +111,26 @@ impl RuntimeHandle {
     /// Completes at or after `deadline`.
     pub fn sleep_until(&self, deadline: Instant) -> Sleep {
         Sleep(self.backend.sleep_until(deadline))
+    }
+
+    /// Runs `future` for at most `duration` of the runtime's clock. The future is dropped if it has not finished by then.
+    pub async fn timeout<F: Future>(
+        &self,
+        duration: Duration,
+        future: F,
+    ) -> Result<F::Output, Elapsed> {
+        let mut sleep = self.sleep_until(self.now() + duration);
+        let mut future = std::pin::pin!(future);
+        std::future::poll_fn(|cx| {
+            if let Poll::Ready(output) = future.as_mut().poll(cx) {
+                return Poll::Ready(Ok(output));
+            }
+            if Pin::new(&mut sleep).poll(cx).is_ready() {
+                return Poll::Ready(Err(Elapsed));
+            }
+            Poll::Pending
+        })
+        .await
     }
 
     /// Spawns a task whose result may be an error imposed by the caller (a scope's cancellation).

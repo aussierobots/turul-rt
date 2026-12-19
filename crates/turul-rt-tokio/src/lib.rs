@@ -8,6 +8,8 @@
 use std::future::Future;
 use std::io;
 
+pub mod net;
+
 use turul_rt::testing::{TestOptions, TestRuntime};
 use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
 

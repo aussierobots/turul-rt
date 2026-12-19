@@ -1,0 +1,16 @@
+[package]
+name = "example-http-graceful-shutdown"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Shut a server down while a request is in flight and a stream is open"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true }
+turul-http = { workspace = true, features = ["hyper", "rt-tokio"] }
+turul-sse = { workspace = true, features = ["stream"] }

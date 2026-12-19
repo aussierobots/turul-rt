@@ -137,3 +137,30 @@ fn a_scope_cancelled_task_reports_cancelled_not_panicked() {
     };
     assert!(matches!(error, JoinError::Cancelled));
 }
+
+#[test]
+fn a_scope_handle_spawns_on_the_scope_without_owning_it() {
+    let (handle, backend) = handle();
+    let scope = handle.scope();
+    let scope_handle = scope.handle();
+    let mut task = scope_handle.spawn(pending::<()>());
+    drop(scope_handle.clone());
+    backend.run();
+    assert!(!scope_handle.is_cancelled());
+    assert!(poll_join(&mut task).is_pending());
+
+    drop(scope);
+    assert!(scope_handle.is_cancelled());
+    backend.run();
+    assert!(matches!(
+        poll_join(&mut task),
+        Poll::Ready(Err(JoinError::Cancelled))
+    ));
+
+    let mut late = scope_handle.spawn(async { 1 });
+    backend.run();
+    assert!(matches!(
+        poll_join(&mut late),
+        Poll::Ready(Err(JoinError::Cancelled))
+    ));
+}

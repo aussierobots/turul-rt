@@ -35,3 +35,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ADR-001's milestones follow the maintainer's order: no framework is ported until `turul-rt-native` works. M1 is `turul-rt` and `turul-rt-tokio`, M2 is `turul-http`, `turul-sse` and the hyper adapter on tokio, and M3 is the native backend and native HTTP, then A2A, then MCP.
 
 The workspace stays at 0.0.1. Nothing is published or deployed, so there is no version to bump.
+- `RuntimeHandle::timeout` and `Elapsed`: run a future for at most a duration of the runtime's clock. `ScopeHandle`: a non-owning handle that spawns on a scope and watches its cancellation.
+- `turul-http`: `Handler`, `HttpClient`, `Body` (empty, full, channel with back-pressure, wrap, limited, heartbeat, until), `Listener` and `Connector` over `futures-io`, `Limits`, `RequestContext`. Behind the `hyper` feature, an HTTP/1.1 server (per-request scope, 503 on a missed deadline, graceful shutdown, slow-client cut) and a pooled client on hyper 1 without hyper-util or h2. `rt-tokio` supplies the sockets from `turul_rt_tokio::net`; `conformance` holds the 13 transport checks every backend's sockets must pass.
+- `turul-sse`: `Event` with an encoder, an io-free `Decoder` for any chunking of any response body, and with the `stream` feature `EventStream` with keep-alives, back-pressure and a cut for clients that fall behind.
+- Five HTTP examples: hello server, JSON echo, SSE ticker, HTTP client and graceful shutdown.
+- `scripts/check-tokio.sh` ignores tokio's empty `default` feature, which hyper keeps on while enabling only `sync`; the read from cargo metadata fails the gate if that default stops being empty.
+- ADR-001 separates Streamable HTTP (the MCP transport) from SSE (response framing); the spec checks are recorded in `docs/plans/adr-001-evidence.md`.
