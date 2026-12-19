@@ -138,3 +138,24 @@ A second ChatGPT review on 2026-12-19 worked from a summary of the revised ADR, 
 | Stateless protocol is not stateless application | Adopted | Context |
 | Milestones M0 to M8, M7 failure does not undo the rest | Adopted | Implementation milestones |
 | Follow-on ADR list | Adopted as ADR-002 to ADR-012, numbered per the turul ADR convention | Open questions and follow-on ADRs |
+
+## Crate name availability on crates.io
+
+Checked 2026-12-19 with the read-only API (`GET https://crates.io/api/v1/crates/<name>`). A control name (`serde`) returned 200, so a 404 means the name is unclaimed at the time of the check. Not a reservation: names can be taken before publishing.
+
+| Crate | HTTP status |
+| --- | --- |
+| turul-rt, turul-rt-macros, turul-rt-native, turul-rt-tokio, turul-rt-wasm | 404 (unclaimed) |
+| turul-http, turul-sse, turul-task, turul-lambda-runtime, turul-aws | 404 (unclaimed) |
+
+Crates are `publish = false` until release. Re-check immediately before the first publish.
+
+## Workflow action references
+
+Checked 2026-12-19 against the GitHub API (read-only). `.github/workflows/ci.yml` uses:
+
+| Reference | Ref checked | Commit |
+| --- | --- | --- |
+| `actions/checkout@v5` | tag `v5` | fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 |
+| `dtolnay/rust-toolchain@stable` | branch `stable` | e3de266d830a87de7ef0d2a8fd0427848d6e58f1 |
+| `taiki-e/install-action@v2` | tag `v2` | 17db32337b3715288dea8304bf85edea507ed2df |

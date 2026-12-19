@@ -46,3 +46,6 @@ rustc-ice-*.txt
 #  JetBrains specific template is maintained in a separate JetBrains.gitignore that can
 #  be found at https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
 #.idea/
+
+# M0 inputs: fresh clones of the framework repos at their pinned commits (never the originals)
+benchmarks/m0/.inputs/

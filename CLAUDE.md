@@ -34,7 +34,14 @@ Four foundations, kept separate:
 
 ## Workspace conventions
 
-Follow the standards of turul-a2a and turul-mcp-framework: `resolver = "3"` workspace with an explicit `members` list, crates under `crates/`, examples under `examples/`, shared metadata in `[workspace.package]`, every dependency declared once in `[workspace.dependencies]` and used as `{ workspace = true }`, crate manifests inheriting `*.workspace = true` fields, `LICENSE-MIT` and `LICENSE-APACHE`, `CHANGELOG.md`, `AGENTS.md` beside this file, gate scripts in `scripts/`, `.claude/agents/` tracked. Where the two frameworks differ, `docs/plans/bootstrap.md` records which convention this repo takes. Check those repos before inventing a convention.
+Follow the standards of turul-a2a and turul-mcp-framework: `resolver = "3"` workspace with an explicit `members` list, crates under `crates/`, examples under `examples/`, shared metadata in `[workspace.package]`, every dependency declared once in `[workspace.dependencies]` and used as `{ workspace = true }`, crate manifests inheriting `*.workspace = true` fields, `LICENSE-MIT` and `LICENSE-APACHE`, `CHANGELOG.md`, `AGENTS.md` beside this file, gate scripts in `scripts/`, `.claude/agents/` tracked. Where the two frameworks differ, this repo takes:
+
+- one workspace version while the crates release together before 1.0, switching to per-crate versions at `turul-rt` 1.0 (as turul-mcp-framework does);
+- `rust-version = "1.94"` (turul-a2a);
+- a committed `Cargo.lock` (turul-a2a), so `scripts/check-tokio.sh` runs on a reproducible graph;
+- `homepage` left out until the maintainer supplies a URL.
+
+Check those repos before inventing a convention.
 
 ## ADRs
 
@@ -50,8 +57,8 @@ cargo build --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo check -p turul-rt -p turul-sse -p turul-http --target wasm32-unknown-unknown
-cargo check -p turul-rt -p turul-sse --target wasm32-wasip2
+cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
+cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
 scripts/check-tokio.sh        # tokio guarantees from ADR-001 "Dependency policy"
 ```
 

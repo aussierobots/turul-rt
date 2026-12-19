@@ -14,6 +14,7 @@ run "test" cargo test --workspace
 run "wasm32-unknown-unknown" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
 run "wasm32-wasip2" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
 run "cargo-deny" cargo deny check
+run "tokio check self-test (both paths)" ./scripts/check-tokio.sh --self-test
 run "tokio guarantees" ./scripts/check-tokio.sh
 
 exit "$fail"
