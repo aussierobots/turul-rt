@@ -63,7 +63,37 @@ def evidence_check():
     rows = list(csv.DictReader(open(os.path.join(here, "evidence-check.tsv")), delimiter="\t"))
     return table_from(rows, ["repo", "scope", "counted", "claimed", "match"])
 
+def median_across_runs(path, keys, values):
+    import statistics
+    from collections import defaultdict
+    rows = list(csv.DictReader(open(os.path.join(here, path)), delimiter="\t"))
+    groups = defaultdict(list)
+    for r in rows:
+        groups[tuple(r[k] for k in keys)].append(r)
+    out = []
+    for g, rs in groups.items():
+        row = dict(zip(keys, g))
+        row["runs"] = str(len(rs))
+        for v in values:
+            vals = [float(r[v]) for r in rs]
+            row[v + " (median)"] = f"{statistics.median(vals):.4g}"
+            row[v + " (min-max)"] = f"{min(vals):.4g}-{max(vals):.4g}"
+        out.append(row)
+    return out
+
+def framework_summary():
+    rows = median_across_runs("framework-samples.tsv", ["flavour", "server", "endpoint"], ["rps", "p50_ms", "p99_ms"])
+    cols = ["flavour", "server", "endpoint", "runs", "rps (median)", "rps (min-max)", "p50_ms (median)", "p99_ms (median)", "p99_ms (min-max)"]
+    return table_from(rows, cols)
+
+def lambda_summary():
+    rows = median_across_runs("lambda-samples.tsv", ["server", "endpoint"], ["first_invocation_ms", "rps", "p50_ms", "p99_ms"])
+    cols = ["server", "endpoint", "runs", "first_invocation_ms (median)", "rps (median)", "rps (min-max)", "p50_ms (median)", "p99_ms (median)"]
+    return table_from(rows, cols)
+
 BLOCKS = {
+    "framework-summary": framework_summary,
+    "lambda-summary": lambda_summary,
     "evidence-check": evidence_check,
     "pins": pins,
     "env": env,

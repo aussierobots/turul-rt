@@ -15,15 +15,17 @@ generated from the TSV files in this directory by `render.py`; no figure is type
 | M0a | Dependency-audit reproduction (`depgraph.sh`, `depgraph-*.tsv`, `audit.tsv`) | done |
 | M0a | Public-API tokio report (`public_api.sh`, `public-api-*.tsv`) | done |
 | M0b | Tokio microbenchmarks, multi-thread and current-thread (`run_micro.sh`) | done (5 runs; findings in `docs/plans/m0-baselines.md`) |
-| M0b | Framework workloads (A2A and MCP, multi-thread and current-thread) | not started |
-| M0b | Lambda baseline via `cargo lambda` local emulator | not started |
+| M0b | Framework workloads (A2A and MCP, multi-thread and current-thread; `run_frameworks.sh`) | done (3 runs) |
+| M0b | Lambda through `cargo lambda watch` emulator (`run_lambda.sh`); no Docker, not RIE, not real Lambda | done (3 runs); cold start and x86_64 not measured |
+| M0 | Exit criterion (reproducible inventories and numbers recorded) | met, with the open items below |
 
 ## Open items
 
-- **Lambda baseline uses the cargo-lambda local emulator, not RIE.** Docker is not used (instruction from the maintainer). Emulator timings are not the Lambda runtime's; any claim must say so.
+- **Lambda uses the cargo-lambda local emulator, not RIE.** Docker is not used (maintainer's instruction). Emulator timings are not Lambda's; cold start, init time and x86_64 are **not measured**, and ADR-001's Lambda gate is not met by this run.
 - **Linux hosts:** not provided. Every result records the Apple M5 Max host in `env.tsv`; Linux runs stay open.
 - **AWS:** no AWS resources are used. Any real deployment needs the maintainer's explicit go-ahead.
-- **Dev-dependency graph:** not yet audited (ADR-001 "Dependency policy" puts dev-dependencies in a separate check).
+- **Dev-dependency graph:** not audited (ADR-001 "Dependency policy" puts dev-dependencies in a separate check; the MCP client's dev graph pulls a published turul-mcp-server 0.3.47).
+- **A2A task cancel:** not measured (the echo agent has no cancellable task).
 
 ## Reproduce
 
@@ -37,6 +39,9 @@ Run from the repository root. Each command re-creates its artifact.
 | Dependency audit | `benchmarks/m0/depgraph.sh` | `cargo tree --locked`, no build |
 | Public-API report | `benchmarks/m0/public_api.sh` | Needs `cargo +nightly`; builds rustdoc JSON for 36 library crates |
 | Microbenchmarks | `RUNS=5 benchmarks/m0/run_micro.sh` | Quiet machine; 5 independent processes per workload and flavour |
+| Framework workloads | `RUNS=3 benchmarks/m0/run_frameworks.sh` | Builds the two examples in the clones; `oha` on this host; patches only `#[tokio::main]` in the clones and reverts |
+| Lambda (emulator) | `RUNS=3 benchmarks/m0/run_lambda.sh` | `cargo lambda watch`; no Docker |
+| Evidence-doc recount | `benchmarks/m0/evidence_check.sh` | Re-counts the `#[tokio::test]` figures in `adr-001-evidence.md` |
 | Findings tables | `benchmarks/m0/render.py` | Rewrites the generated blocks in the two findings docs |
 
 ## Rules for this directory

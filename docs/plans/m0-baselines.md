@@ -60,11 +60,55 @@ Harness fixes made during M0b, recorded here so the history is clear:
 
 ## Framework workloads
 
-Not started. Planned: turul-a2a `echo-agent` and an MCP 2026-07-28 example server, built in release in their clones, driven with a fixed-concurrency HTTP load tool, in multi-thread and current-thread (a one-line `flavor = "current_thread"` change applied to the clone, recorded by the script). Workloads follow ADR-001: A2A agent card, send, get, cancel; MCP `tools/list` and `tools/call`.
+turul-a2a `echo-agent` (0.2.16 at the pinned commit) and turul-mcp-framework `minimal-server` (2026-07-28 default lane), each built in release from a plain clone under `.inputs/`. Flavour changes only the server's `#[tokio::main]` attribute in the clone (multi-thread with six workers, or current-thread). Three independent runs per flavour; each run restarts the server, warms up, and measures 15 s at 50 connections with `oha` 1.17.0 on this host.
 
-## Lambda
+<!-- BEGIN GENERATED: framework-summary -->
+| flavour | server | endpoint | runs | rps (median) | rps (min-max) | p50_ms (median) | p99_ms (median) | p99_ms (min-max) |
+|---|---|---|---|---|---|---|---|---|
+| mt | a2a | agent-card | 3 | 1.464e+05 | 1.46e+05-1.474e+05 | 0.3396 | 0.4421 | 0.4373-0.4447 |
+| mt | a2a | message-send | 3 | 4.908e+04 | 4.77e+04-4.969e+04 | 0.9923 | 1.183 | 1.158-1.442 |
+| mt | a2a | task-get | 3 | 1.39e+05 | 1.379e+05-1.402e+05 | 0.3589 | 0.4835 | 0.4614-0.4892 |
+| mt | mcp | tools-list | 3 | 1.386e+05 | 1.383e+05-1.387e+05 | 0.3593 | 0.4578 | 0.4576-0.4618 |
+| mt | mcp | tools-call | 3 | 1.383e+05 | 1.381e+05-1.394e+05 | 0.3594 | 0.4587 | 0.4535-0.4595 |
+| ct | a2a | agent-card | 3 | 1.4e+05 | 1.365e+05-1.401e+05 | 0.3525 | 0.426 | 0.4243-0.608 |
+| ct | a2a | message-send | 3 | 4.133e+04 | 4.122e+04-4.136e+04 | 1.173 | 1.54 | 1.538-1.549 |
+| ct | a2a | task-get | 3 | 1.306e+05 | 1.296e+05-1.308e+05 | 0.3768 | 0.4782 | 0.459-0.5308 |
+| ct | mcp | tools-list | 3 | 8.508e+04 | 8.19e+04-8.579e+04 | 0.4355 | 1.062 | 1.014-1.484 |
+| ct | mcp | tools-call | 3 | 8.703e+04 | 8.609e+04-8.723e+04 | 0.4225 | 1.008 | 1.006-1.013 |
+<!-- END GENERATED: framework-summary -->
 
-Not started. The local path is `cargo lambda` (installed on this host). Docker is not used. The `cargo lambda` local emulator is not the Lambda runtime: it does not reproduce runtime initialisation or cold starts, so Lambda figures from it are invocation-path measurements only and must be labelled that way.
+Findings:
+
+- **Multi-thread has higher throughput on every framework endpoint here.** Tail latency follows the same direction for the MCP endpoints, where current-thread p99 is roughly double the multi-thread p99. For the A2A agent card the two flavours' p99 are about the same, so no tail-latency claim is made for it.
+- **Message send is the expensive A2A path** on both flavours (it creates a task each time); agent card and task get are cheap reads.
+- Every request in the run returned HTTP 200 (success rate 1.0 in `framework-samples.tsv`). Message send creates tasks in memory and is not bounded by a store in this example.
+- **The load generator shares the host.** `oha` runs on the same 18-core machine, so these figures measure the server and client together, not the server alone. They are a like-for-like comparison between flavours, not an absolute capacity figure.
+- A2A task cancel is not measured: the echo agent has no cancellable task.
+
+## Lambda (cargo-lambda local emulator)
+
+Run through `cargo lambda watch` on this host (arm64, release, default flavour), not Docker and not AWS RIE. Three runs; each restarts the emulator; 15 s at 10 connections after a 5 s warm-up. `first_invocation_ms` is the first request after the emulator starts, which is **not** a cold start: it excludes runtime init on Lambda and is shown only as a label for the emulator path.
+
+<!-- BEGIN GENERATED: lambda-summary -->
+| server | endpoint | runs | first_invocation_ms (median) | rps (median) | rps (min-max) | p50_ms (median) | p99_ms (median) |
+|---|---|---|---|---|---|---|---|
+| mcp-lambda | tools-list | 3 | 3.446 | 8327 | 8168-8611 | 1.174 | 1.485 |
+| a2a-lambda | agent-card | 3 | 13.95 | 9484 | 9436-9590 | 1.052 | 1.133 |
+| a2a-lambda | message-send | 3 | 13.88 | 7315 | 7301-7334 | 1.355 | 1.512 |
+<!-- END GENERATED: lambda-summary -->
+
+Findings:
+
+- **The emulator path is an order of magnitude slower than the direct servers** (about 8,000 to 9,500 requests per second against more than 100,000 for the same endpoint classes served directly). The emulator writes an INFO log line per request, which is part of this path, and it is not the Lambda service.
+- Within the emulator the three endpoints are close together, so the request path, not the endpoint, dominates.
+- These figures cannot be compared with Lambda's own cold-start or warm-invocation numbers. ADR-001's Lambda gate (cold start and init time on arm64 and x86_64, at several memory sizes) is **not met** by this run and needs real Lambda, which needs the maintainer's go-ahead before any AWS use.
+
+## Open items for M0b
+
+- Lambda cold start, init time and memory: not measured (needs real Lambda; AWS is not used without the maintainer's go-ahead).
+- Lambda on x86_64: not run (this host is arm64).
+- Linux hosts: not provided.
+- A2A task cancel: not measured.
 
 ## Differences from ADR-001
 

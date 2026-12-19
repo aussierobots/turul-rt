@@ -1,0 +1,10 @@
+run	server	endpoint	first_invocation_ms	rps	p50_ms	p99_ms	success_rate	status_codes
+1	mcp-lambda	tools-list	3.8130	8610.7	1.1555	1.2690	1.0000	200:129160
+1	a2a-lambda	agent-card	14.7070	9589.9	1.0399	1.1333	1.0000	200:143860
+1	a2a-lambda	message-send	13.6510	7301.0	1.3533	1.6012	1.0000	200:109513
+2	mcp-lambda	tools-list	3.4370	8168.4	1.1739	2.2787	1.0000	200:122533
+2	a2a-lambda	agent-card	13.9450	9483.5	1.0523	1.1255	1.0000	200:142262
+2	a2a-lambda	message-send	15.9680	7314.9	1.3553	1.5124	1.0000	200:109731
+3	mcp-lambda	tools-list	3.4460	8327.1	1.1830	1.4850	1.0000	200:124911
+3	a2a-lambda	agent-card	13.8280	9435.5	1.0544	1.1627	1.0000	200:141544
+3	a2a-lambda	message-send	13.8850	7333.9	1.3576	1.4463	1.0000	200:110008

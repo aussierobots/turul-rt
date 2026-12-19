@@ -18,7 +18,7 @@ Pre-release, design stage. Milestones follow ADR-001.
 | Milestone | State |
 | --- | --- |
 | Workspace scaffold (`bootstrap/workspace`) | done, committed locally, not pushed |
-| M0 Baseline (`m0/baseline`) | in progress: inventories done, benchmarks running; see [`benchmarks/m0/README.md`](benchmarks/m0/README.md) |
+| M0 Baseline (`m0/baseline`) | exit criterion met: inventories and numbers recorded; open items in [`benchmarks/m0/README.md`](benchmarks/m0/README.md) (Lambda cold start and x86_64, Linux hosts, dev-dependency graph) |
 | M1 onwards | not started; needs the maintainer's go-ahead |
 
 ## License
