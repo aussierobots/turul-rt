@@ -28,7 +28,8 @@ Kept current as work lands; detail in [`README.md`](README.md#status) and [`benc
 
 - Workspace scaffold: done (`bootstrap/workspace`, committed locally, not pushed).
 - M0 Baseline (`m0/baseline`): exit criterion met (inventories and numbers recorded). Open: Lambda cold start and x86_64 (need real Lambda, so the maintainer's go-ahead), Linux hosts, dev-dependency graph. Lambda figures so far come from the cargo-lambda emulator, not RIE; Docker is not used.
-- M1 and later: not started. Framework changes begin at M1 and need the maintainer's go-ahead.
+- M1 first half (`m1/runtime-contract`, committed locally, not pushed): `turul-rt` contract, `turul-rt-tokio` backend and conformance suite, benchmarked against the M0 tokio baseline on fig (`benchmarks/runtime-contract/`, findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md), including deviations from ADR-001). Open: the framework ports, which need the maintainer's go-ahead and the dev-dependency audit first.
+- M2 and later: not started.
 
 ## Hard rules
 
@@ -51,6 +52,18 @@ Follow the standards of turul-a2a and turul-mcp-framework: `resolver = "3"` work
 
 Check those repos before inventing a convention.
 
+## Comments and names
+
+- A comment says what the code is or does, or why a non-obvious choice holds. It never says where the code came from. No ADR or milestone numbers, no step, ticket or session references, no "as in turul-a2a", no baseline or plan names in code, manifests, scripts or tests. Those references go stale, and the framework repos show the result. Provenance belongs in `docs/`, the ADRs, `CHANGELOG.md` and commit messages, where it is corrected in one place.
+- A comment that restates the code adds nothing. Delete it.
+- A name says what a thing is or does, not when or why it was made. No milestone, phase or step labels (`m0`, `m1`, `step1`) in crate, module, file, directory, type, function or test names.
+- Documents under `docs/` and `README.md` files may cite ADRs by number: they are the record.
+
+## Dependencies
+
+- Gate a dependency by the condition it is needed under, and no wider. A platform-only crate sits under a target condition (`web-time` on wasm32-unknown-unknown). A backend sits behind its own crate and a feature (tokio only through `turul-rt-tokio`, selected by an `rt-tokio` feature on the crates that offer it). A dependency is unconditional only when every build needs it. A backend is never on by default.
+- `[workspace.dependencies]` declares each dependency once, with `default-features = false` and the features the workspace uses.
+
 ## ADRs
 
 - Location: `docs/adr/ADR-nnn-short-title.md`, numbered from ADR-001, the same convention as turul-a2a and turul-mcp-framework. Index in `docs/adr/README.md`.
@@ -67,7 +80,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
 cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
-scripts/check-tokio.sh        # tokio guarantees from ADR-001 "Dependency policy"
+scripts/check-tokio.sh        # tokio rules: absent from the runtime crates, features only through turul-rt-tokio
 ```
 
 ## Verification

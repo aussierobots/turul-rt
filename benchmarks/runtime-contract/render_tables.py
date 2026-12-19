@@ -1,0 +1,45 @@
+# Renders the generated tables in docs/plans/runtime-contract.md from the TSV files beside this script.
+# Blocks in the document look like:
+#   <!-- BEGIN GENERATED: <name> -->  ... <!-- END GENERATED: <name> -->
+# The block mechanism is the one in benchmarks/m0/render.py; this file only supplies the tables.
+# Usage: render_tables.py
+import csv, os, sys
+
+sys.dont_write_bytecode = True
+
+here = os.path.dirname(os.path.abspath(__file__))
+root = os.path.abspath(os.path.join(here, "..", ".."))
+sys.path.insert(0, os.path.join(root, "benchmarks", "m0"))
+import render as blocks  # noqa: E402
+
+
+def rows(name):
+    with open(os.path.join(here, name)) as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+def interval(row, prefix):
+    return f"{row[prefix + '_ci95_low']} to {row[prefix + '_ci95_high']}"
+
+
+def comparison():
+    out = []
+    for r in rows("comparison.tsv"):
+        out.append({
+            "workload": r["workload"], "flavour": r["flavour"], "unit": r["unit"],
+            "baseline median": r["baseline_median"], "baseline 95% CI": interval(r, "baseline"),
+            "contract median": r["contract_median"], "contract 95% CI": interval(r, "contract"),
+            "ratio": r["ratio"], "intervals overlap": r["intervals_overlap"],
+        })
+    cols = list(out[0])
+    return blocks.table_from(out, cols)
+
+
+def env():
+    return blocks.table_from(rows("env.tsv"), ["key", "value"])
+
+
+blocks.BLOCKS.update({"contract-comparison": comparison, "contract-env": env})
+
+if __name__ == "__main__":
+    blocks.fill(os.path.join(root, "docs", "plans", "runtime-contract.md"))
