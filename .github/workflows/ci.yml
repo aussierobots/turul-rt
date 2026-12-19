@@ -18,6 +18,8 @@ jobs:
         with:
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown, wasm32-wasip2
+      - name: Install the minimum supported Rust version
+        run: rustup toolchain install "$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" --profile minimal
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny

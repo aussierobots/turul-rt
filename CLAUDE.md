@@ -80,6 +80,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
 cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
+cargo +1.94 check --workspace --locked   # minimum supported Rust version (the `rust-version` in Cargo.toml)
 scripts/check-tokio.sh        # tokio rules: absent from the runtime crates, features only through turul-rt-tokio
 ```
 

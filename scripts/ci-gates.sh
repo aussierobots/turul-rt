@@ -11,6 +11,9 @@ run "rustfmt (--check)" cargo fmt --all -- --check
 run "build" cargo build --workspace
 run "clippy (deny warnings)" cargo clippy --workspace --all-targets -- -D warnings
 run "test" cargo test --workspace
+# The minimum supported Rust version is declared once, in the workspace manifest.
+msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
 run "wasm32-unknown-unknown" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
 run "wasm32-wasip2" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
 run "cargo-deny" cargo deny check
