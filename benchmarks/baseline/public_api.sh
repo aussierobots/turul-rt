@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ADR-001 M0a public-API report: for every library crate in both pinned framework repos (default
+# Public-API report: for every library crate in both pinned framework repos (default
 # features, locked resolution), build nightly rustdoc JSON and list public items that name tokio.
 # Nightly is used only for rustdoc JSON (`cargo +nightly`); turul-rt's rust-toolchain.toml is unchanged.
 # Each repo builds into its own target dir under .inputs/target/ (not the shared CARGO_TARGET_ROOT).

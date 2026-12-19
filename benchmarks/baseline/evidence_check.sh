@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ADR-001 M0a: re-count the #[tokio::test] figures that docs/plans/adr-001-evidence.md states
+# Re-counts the #[tokio::test] figures that docs/plans/adr-001-evidence.md states
 # (its "Baseline facts" first row) and compare. Counts come from grep over the pinned clones.
 # Output: evidence-check.tsv (repo, scope, counted, claimed, match).
 set -euo pipefail

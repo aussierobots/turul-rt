@@ -1,7 +1,7 @@
-# Renders generated tables into the M0 findings docs. Every number in a generated block comes from
-# a TSV written by a script in benchmarks/m0/. Blocks in a doc look like:
+# Renders generated tables into the baseline findings docs. Every number in a generated block comes from
+# a TSV written by a script in benchmarks/baseline/. Blocks in a doc look like:
 #   <!-- BEGIN GENERATED: <name> -->  ... <!-- END GENERATED: <name> -->
-# Usage: render.py   (rewrites the blocks in docs/plans/m0-inventory.md and docs/plans/m0-baselines.md)
+# Usage: render.py   (rewrites the blocks in docs/plans/baseline-inventory.md and docs/plans/baseline-benchmarks.md)
 import csv, os, re, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -115,6 +115,6 @@ def fill(path):
     print("rendered", os.path.relpath(path, root), file=sys.stderr)
 
 if __name__ == "__main__":
-    for doc in sys.argv[1:] or [os.path.join(root, "docs/plans/m0-inventory.md"), os.path.join(root, "docs/plans/m0-baselines.md")]:
+    for doc in sys.argv[1:] or [os.path.join(root, "docs/plans/baseline-inventory.md"), os.path.join(root, "docs/plans/baseline-benchmarks.md")]:
         if os.path.exists(doc):
             fill(doc)

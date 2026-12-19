@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# M0 input pinning. Reads ~/turul-a2a and ~/turul-mcp-framework as they are: records their current
-# HEAD and compares it with the commit ADR-001's evidence doc was checked against. It never checks
+# Input pinning. Reads ~/turul-a2a and ~/turul-mcp-framework as they are: records their current
+# HEAD and compares it with the commit docs/plans/adr-001-evidence.md was checked against. It never checks
 # out an older commit. Builds and benchmarks run in a plain git clone of each repo's HEAD under
-# benchmarks/m0/.inputs/ (git-ignored). No git worktrees. Nothing under ~/turul-a2a or
+# benchmarks/baseline/.inputs/ (git-ignored). No git worktrees. Nothing under ~/turul-a2a or
 # ~/turul-mcp-framework is written (only read-only git commands run there).
 # Output: TSV with repo, source HEAD, HEAD date, evidence commit, match flag.
 set -euo pipefail

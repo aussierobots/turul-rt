@@ -1,8 +1,8 @@
 # M0a: inventory, dependency audit and public-API report
 
-ADR-001 milestone M0, first half. Scope: pin the framework inputs, classify every tokio reference, reproduce the dependency audit, and report tokio types in public APIs. Baselines (benchmarks) are in [m0-baselines.md](m0-baselines.md). Harness and status: [`benchmarks/m0/README.md`](../../benchmarks/m0/README.md).
+ADR-001 milestone M0, first half. Scope: pin the framework inputs, classify every tokio reference, reproduce the dependency audit, and report tokio types in public APIs. Baselines (benchmarks) are in [baseline-benchmarks.md](baseline-benchmarks.md). Harness and status: [`benchmarks/baseline/README.md`](../../benchmarks/baseline/README.md).
 
-Nothing under `~/turul-a2a` or `~/turul-mcp-framework` was written. Builds ran in plain clones under `benchmarks/m0/.inputs/` (git-ignored), each with its own target directory. ADR-001 and `adr-001-evidence.md` were not edited. Where this report disagrees with them, the difference is listed under "Differences from ADR-001 and the evidence doc".
+Nothing under `~/turul-a2a` or `~/turul-mcp-framework` was written. Builds ran in plain clones under `benchmarks/baseline/.inputs/` (git-ignored), each with its own target directory. ADR-001 and `adr-001-evidence.md` were not edited. Where this report disagrees with them, the difference is listed under "Differences from ADR-001 and the evidence doc".
 
 ## Pins and host
 
@@ -245,7 +245,7 @@ Findings:
 ## Differences from ADR-001 and the evidence doc
 
 1. **Framework tokio `full` declarations are migration items, not policy breaches.** In the stateless build, four framework crates (`turul-a2a`, `turul-mcp-server`, `turul-http-mcp-server`, `turul-mcp-session-storage`) depend on tokio directly, and the workspace declarations enable `full`. ADR-001's dependency policy describes the end state, which these do not yet meet. This is today's state, which M1 replaces. The rows are in `docs/plans/adr-001-impact.md` under "Migration items found by M0".
-2. **Reference lock for the MCP graph.** turul-mcp-framework does not track `Cargo.lock`. The captured lock is the reference graph for every MCP figure in these reports: `benchmarks/m0/locks/turul-mcp-framework.Cargo.lock`, sha256 `be5a9651acb0a8474bf9f4aea3f20c5fc25fe087f21aab42f19dd5a2dd03deff`. The lock figures in `impact.md` come from turul-a2a's lock; for shared crates the MCP lock resolves different versions (for example hyper: see the `audit` table). Any migration estimate must name which lock it uses. Recording the captured lock is the fix.
+2. **Reference lock for the MCP graph.** turul-mcp-framework does not track `Cargo.lock`. The captured lock is the reference graph for every MCP figure in these reports: `benchmarks/baseline/locks/turul-mcp-framework.Cargo.lock`, sha256 `be5a9651acb0a8474bf9f4aea3f20c5fc25fe087f21aab42f19dd5a2dd03deff`. The lock figures in `impact.md` come from turul-a2a's lock; for shared crates the MCP lock resolves different versions (for example hyper: see the `audit` table). Any migration estimate must name which lock it uses. Recording the captured lock is the fix.
 3. **The dev-dependency graph is not in the ADR's audit.** A published framework crate (`turul-mcp-server` 0.3.47) is a dev-dependency of the MCP client. ADR-001 puts dev-dependencies in a separate check, which does not exist yet. It must be reported before M1 step 2.
 4. **turul-a2a-client** is listed in the ADR's "sync only" discussion (through reqwest), but its resolved graph enables `rt`, `net` and `time`. The ADR's "Replace" plan for reqwest on native covers this; it is not a count error.
 

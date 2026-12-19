@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ADR-001 M0a: reproduce the dependency audit (adr-001-impact.md "Dependency audit") and the
+# Reproduces the dependency audit (docs/plans/adr-001-impact.md, "Dependency audit") and the
 # tokio reachability for each framework feature set. Runs `cargo tree` (resolution only, no build)
 # in the plain clones under .inputs/ (run pin.sh first). Writes:
 #   depgraph-sets.tsv      one row per feature set: packages, tokio presence, tokio features,
@@ -22,7 +22,7 @@ mcp-lane-2025-11-25|turul-mcp-framework|-p turul-mcp-server --no-default-feature
 mcp-client|turul-mcp-framework|-p turul-mcp-client
 mcp-aws-lambda|turul-mcp-framework|-p turul-mcp-aws-lambda'
 
-# Crates ADR-001 and impact.md name in the dependency audit.
+# Crates the dependency audit names.
 AUDIT_CRATES='hyper hyper-util axum reqwest lambda_runtime lambda_http aws-config aws-smithy-runtime aws-smithy-async aws-smithy-runtime-api aws-smithy-http-client aws-sdk-dynamodb aws-sdk-sqs sqlx tonic turul-jwt-validator wiremock tokio-util tokio-stream'
 
 printf 'set\trepo\tpackages\ttokio_present\ttokio_features\ttokio_direct_dependents\tworkspace_crates\n' > "$here/depgraph-sets.tsv"

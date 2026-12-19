@@ -1,4 +1,4 @@
-# ADR-001 M0a public-API tokio report: reads one rustdoc JSON file and lists the public items of
+# Public-API tokio report: reads one rustdoc JSON file and lists the public items of
 # the local crate whose signatures reference a tokio path (directly by id, or by `tokio::` text).
 # Usage: public_api_tokio.py <rustdoc.json> <repo> <crate>
 # Prints TSV rows: repo, crate, item, item_kind, tokio_path ; then a summary row to stderr.

@@ -1,4 +1,4 @@
-# Pin the local toolchain to what CI runs (as in turul-mcp-framework).
+# Pin the local toolchain to what CI runs.
 #
 # CI uses `dtolnay/rust-toolchain@stable`. Tracking the stable channel, rather
 # than a frozen version, keeps local results and CI results in step as stable

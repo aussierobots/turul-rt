@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host and toolchain record, printed as TSV key/value. Every M0 result file cites it.
+# Host and toolchain record, printed as TSV key/value. Every result file cites it.
 set -euo pipefail
 printf 'key\tvalue\n'
 printf 'os\t%s %s\n' "$(sw_vers -productName)" "$(sw_vers -productVersion)"

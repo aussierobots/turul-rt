@@ -1,8 +1,8 @@
-# M0 baseline: benchmarks and inventories
+# Baseline: benchmarks and inventories
 
 ADR-001 milestone M0 (Baseline). Exit criterion: reproducible inventories and numbers recorded.
-Findings live in [`docs/plans/m0-inventory.md`](../../docs/plans/m0-inventory.md) (M0a) and
-[`docs/plans/m0-baselines.md`](../../docs/plans/m0-baselines.md) (M0b). The tables there are
+Findings live in [`docs/plans/baseline-inventory.md`](../../docs/plans/baseline-inventory.md) (M0a) and
+[`docs/plans/baseline-benchmarks.md`](../../docs/plans/baseline-benchmarks.md) (M0b). The tables there are
 generated from the TSV files in this directory by `render.py`; no figure is typed by hand.
 
 ## Status
@@ -14,7 +14,7 @@ generated from the TSV files in this directory by `render.py`; no figure is type
 | M0a | Classified tokio inventory (`inventory.sh`, `inventory-*.tsv`) | done, self-checked against grep |
 | M0a | Dependency-audit reproduction (`depgraph.sh`, `depgraph-*.tsv`, `audit.tsv`) | done |
 | M0a | Public-API tokio report (`public_api.sh`, `public-api-*.tsv`) | done |
-| M0b | Tokio microbenchmarks, multi-thread and current-thread (`run_micro.sh`) | done (5 runs; findings in `docs/plans/m0-baselines.md`) |
+| M0b | Tokio microbenchmarks, multi-thread and current-thread (`run_micro.sh`) | done (5 runs; findings in `docs/plans/baseline-benchmarks.md`) |
 | M0b | Framework workloads (A2A and MCP, multi-thread and current-thread; `run_frameworks.sh`) | done (3 runs) |
 | M0b | Lambda through `cargo lambda watch` emulator (`run_lambda.sh`); no Docker, not RIE, not real Lambda | done (3 runs), labelled "emulated on fig"; cold-start gate open; x86_64 not measured |
 | M0 | Exit criterion (reproducible inventories and numbers recorded) | met, with the open items below |
@@ -33,16 +33,16 @@ Run from the repository root. Each command re-creates its artifact.
 
 | Artifact | Command | Notes |
 | --- | --- | --- |
-| Pins and clones | `benchmarks/m0/pin.sh > benchmarks/m0/pins.tsv` | Reads `~/turul-a2a`, `~/turul-mcp-framework`; writes only inside `.inputs/` |
-| Host record | `benchmarks/m0/env.sh > benchmarks/m0/env.tsv` | |
-| Inventory | `benchmarks/m0/inventory.sh` | Writes `inventory-raw.tsv`, `inventory-summary.tsv`; fails if the macro self-check disagrees with grep |
-| Dependency audit | `benchmarks/m0/depgraph.sh` | `cargo tree --locked`, no build |
-| Public-API report | `benchmarks/m0/public_api.sh` | Needs `cargo +nightly`; builds rustdoc JSON for 36 library crates |
-| Microbenchmarks | `RUNS=5 benchmarks/m0/run_micro.sh` | Quiet machine; 5 independent processes per workload and flavour |
-| Framework workloads | `RUNS=3 benchmarks/m0/run_frameworks.sh` | Builds the two examples in the clones; `oha` on this host; patches only `#[tokio::main]` in the clones and reverts |
-| Lambda (emulator) | `RUNS=3 benchmarks/m0/run_lambda.sh` | `cargo lambda watch`; no Docker |
-| Evidence-doc recount | `benchmarks/m0/evidence_check.sh` | Re-counts the `#[tokio::test]` figures in `adr-001-evidence.md` |
-| Findings tables | `benchmarks/m0/render.py` | Rewrites the generated blocks in the two findings docs |
+| Pins and clones | `benchmarks/baseline/pin.sh > benchmarks/baseline/pins.tsv` | Reads `~/turul-a2a`, `~/turul-mcp-framework`; writes only inside `.inputs/` |
+| Host record | `benchmarks/baseline/env.sh > benchmarks/baseline/env.tsv` | |
+| Inventory | `benchmarks/baseline/inventory.sh` | Writes `inventory-raw.tsv`, `inventory-summary.tsv`; fails if the macro self-check disagrees with grep |
+| Dependency audit | `benchmarks/baseline/depgraph.sh` | `cargo tree --locked`, no build |
+| Public-API report | `benchmarks/baseline/public_api.sh` | Needs `cargo +nightly`; builds rustdoc JSON for 36 library crates |
+| Microbenchmarks | `RUNS=5 benchmarks/baseline/run_micro.sh` | Quiet machine; 5 independent processes per workload and flavour |
+| Framework workloads | `RUNS=3 benchmarks/baseline/run_frameworks.sh` | Builds the two examples in the clones; `oha` on this host; patches only `#[tokio::main]` in the clones and reverts |
+| Lambda (emulator) | `RUNS=3 benchmarks/baseline/run_lambda.sh` | `cargo lambda watch`; no Docker |
+| Evidence-doc recount | `benchmarks/baseline/evidence_check.sh` | Re-counts the `#[tokio::test]` figures in `adr-001-evidence.md` |
+| Findings tables | `benchmarks/baseline/render.py` | Rewrites the generated blocks in the two findings docs |
 
 ## Rules for this directory
 

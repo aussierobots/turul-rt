@@ -1,6 +1,6 @@
-//! M0b microbenchmarks on tokio. One process runs one workload in one scheduler flavour and
+//! Microbenchmarks on tokio. One process runs one workload in one scheduler flavour and
 //! prints one TSV line per sample: `workload<TAB>flavour<TAB>unit<TAB>value`.
-//! Usage: m0-tokio-baseline <workload> <mt|ct> <workers>
+//! Usage: tokio-baseline <workload> <mt|ct> <workers>
 use std::time::{Duration, Instant};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::{Notify, broadcast, mpsc};

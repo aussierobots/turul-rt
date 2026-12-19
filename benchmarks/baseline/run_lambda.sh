@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ADR-001 M0b Lambda baseline through the cargo-lambda local emulator (`cargo lambda watch`), on this
+# Lambda baseline through the cargo-lambda local emulator (`cargo lambda watch`), on this
 # host. No Docker: this is not AWS's RIE and not real Lambda. What it measures is the invocation path
 # through cargo-lambda's emulator: HTTP request in, lambda_runtime handler, response out. It does not
 # measure cold starts, init time or memory on Lambda. The first invocation after each watch start is
@@ -15,9 +15,9 @@ RUNS="${RUNS:-3}"; DUR="${DUR:-15s}"; CONC="${CONC:-10}"
 out="$here/lambda-samples.tsv"
 printf 'run\tserver\tendpoint\tfirst_invocation_ms\trps\tp50_ms\tp99_ms\tsuccess_rate\tstatus_codes\n' > "$out"
 
-MCP_META='{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"m0-load","version":"0.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}'
+MCP_META='{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"baseline-load","version":"0.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}'
 MCP_LIST="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":$MCP_META}}"
-A2A_BODY='{"message":{"messageId":"m0-load","role":"ROLE_USER","parts":[{"text":"hello"}]}}'
+A2A_BODY='{"message":{"messageId":"baseline-load","role":"ROLE_USER","parts":[{"text":"hello"}]}}'
 
 run_case() { # $1 run, $2 server, $3 repo dir, $4 package, $5 binary name, $6 port, $7 endpoint, $8 method, $9 path, $10 body-or-empty, rest: headers
   local run=$1 srv=$2 repo=$3 pkg=$4 bin=$5 port=$6 ep=$7 method=$8 path=$9 body=${10}; shift 10

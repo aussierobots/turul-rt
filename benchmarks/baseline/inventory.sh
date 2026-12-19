@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ADR-001 M0 classified tokio inventory (adr-001-impact.md, "Internal migration size").
+# Classified tokio inventory (docs/plans/adr-001-impact.md, "Internal migration size").
 # Line-level: every line of Rust source that names `tokio` is one reference, classified by
 # where it sits (production, test, example, proc-macro emission) and by the kind of tokio
 # path it names. Multi-line `use` groups are counted by their first line only (limitation).

@@ -24,7 +24,7 @@ Four foundations, kept separate:
 
 ## Status
 
-Kept current as work lands; detail in [`README.md`](README.md#status) and [`benchmarks/m0/README.md`](benchmarks/m0/README.md).
+Kept current as work lands; detail in [`README.md`](README.md#status) and [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md).
 
 - Workspace scaffold: done (`bootstrap/workspace`, committed locally, not pushed).
 - M0 Baseline (`m0/baseline`): exit criterion met (inventories and numbers recorded). Open: Lambda cold start and x86_64 (need real Lambda, so the maintainer's go-ahead), Linux hosts, dev-dependency graph. Lambda figures so far come from the cargo-lambda emulator, not RIE; Docker is not used.

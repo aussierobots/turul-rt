@@ -1,7 +1,7 @@
 # Renders the generated tables in docs/plans/runtime-contract.md from the TSV files beside this script.
 # Blocks in the document look like:
 #   <!-- BEGIN GENERATED: <name> -->  ... <!-- END GENERATED: <name> -->
-# The block mechanism is the one in benchmarks/m0/render.py; this file only supplies the tables.
+# The block mechanism is the one in benchmarks/baseline/render.py; this file only supplies the tables.
 # Usage: render_tables.py
 import csv, os, sys
 
@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.abspath(os.path.join(here, "..", ".."))
-sys.path.insert(0, os.path.join(root, "benchmarks", "m0"))
+sys.path.insert(0, os.path.join(root, "benchmarks", "baseline"))
 import render as blocks  # noqa: E402
 
 

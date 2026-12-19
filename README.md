@@ -18,7 +18,7 @@ Pre-release, design stage. Milestones follow ADR-001.
 | Milestone | State |
 | --- | --- |
 | Workspace scaffold (`bootstrap/workspace`) | done, committed locally, not pushed |
-| M0 Baseline (`m0/baseline`) | exit criterion met: inventories and numbers recorded; open items in [`benchmarks/m0/README.md`](benchmarks/m0/README.md) (Lambda cold start and x86_64, Linux hosts, dev-dependency graph) |
+| M0 Baseline (`m0/baseline`) | exit criterion met: inventories and numbers recorded; open items in [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md) (Lambda cold start and x86_64, Linux hosts, dev-dependency graph) |
 | M1 Runtime contract, first half (`m1/runtime-contract`) | `turul-rt` contract and `turul-rt-tokio` backend with a conformance suite, benchmarked against the tokio baseline on fig; findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md). Not started: the framework ports (need the maintainer's go-ahead), test macros with virtual time, the native and wasm backends |
 | M2 onwards | not started |
 

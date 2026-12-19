@@ -78,7 +78,7 @@ Reading the table, in both flavours unless stated:
 - **Intervals overlap** for `cancel_latency`, `runtime_init`, `timer_accuracy` and `wake_pingpong`: no difference larger than the spread across runs is shown.
   - `runtime_init` builds the tokio runtime before any handle exists, so it is a control and not a measure of the contract.
   - `cancel_latency` compares the own `CancellationToken` with tokio-util's, plus the contract's `JoinHandle` wait. It shows no difference at this resolution.
-  - `timer_accuracy` reads the same for both harnesses in this session. Lateness on fig is not stable between sessions: the baseline summary recorded earlier (`benchmarks/m0/micro-summary.tsv`) has a lower bound near 1.26 ms for this series, against about 1.51 ms here. Only a same-session comparison means anything, which is why the baseline is measured beside the contract.
+  - `timer_accuracy` reads the same for both harnesses in this session. Lateness on fig is not stable between sessions: the baseline summary recorded earlier (`benchmarks/baseline/micro-summary.tsv`) has a lower bound near 1.26 ms for this series, against about 1.51 ms here. Only a same-session comparison means anything, which is why the baseline is measured beside the contract.
   - `wake_pingpong` is dominated by waking and scheduling, so the channel difference below does not show in it.
 - **Intervals do not overlap** for `spawn_join`, `mpsc_throughput` and `idle_memory`.
   - `spawn_join`: the contract costs more per task, and the gap is larger on the multi-thread flavour. This is consistent with the extra allocations per spawn (see the ADR-001 points below); the causes are not separated.
@@ -90,7 +90,7 @@ No threshold is set for this half of M1, so none of the differences above is jud
 
 ## Differences between the contract harness and the baseline harness
 
-The contract harness (`benchmarks/runtime-contract/harness`) and the baseline harness (`benchmarks/m0/tokio-baseline`) run the same workloads with the same parameters, in the same session, back to back for each series, alternating which goes first. They differ as follows, so a ratio is the cost of the contract plus these differences, not the contract alone. The differences are not separated here.
+The contract harness (`benchmarks/runtime-contract/harness`) and the baseline harness (`benchmarks/baseline/tokio-baseline`) run the same workloads with the same parameters, in the same session, back to back for each series, alternating which goes first. They differ as follows, so a ratio is the cost of the contract plus these differences, not the contract alone. The differences are not separated here.
 
 | Difference | Affects |
 | --- | --- |

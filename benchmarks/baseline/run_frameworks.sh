@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ADR-001 M0b framework workloads: turul-a2a echo-agent and turul-mcp-framework minimal-server,
+# Framework workloads: turul-a2a echo-agent and turul-mcp-framework minimal-server,
 # built in release from the plain clones under .inputs/ (pin.sh first), driven by oha on this host.
 # Each flavour changes only the server's #[tokio::main] attribute in the clone (multi_thread with 6
 # workers, or current_thread) and is reverted afterwards with git in that clone. Each run restarts the server.
@@ -16,7 +16,7 @@ A2A="$inputs/turul-a2a"; MCP="$inputs/turul-mcp-framework"
 A2A_BIN="$inputs/target/turul-a2a/release/echo-agent"
 MCP_BIN="$inputs/target/turul-mcp-framework/release/minimal-server"
 A2A_FILE="examples/echo-agent/src/main.rs"; MCP_FILE="examples/minimal-server/src/main.rs"
-MCP_META='{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"m0-load","version":"0.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}'
+MCP_META='{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"baseline-load","version":"0.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}'
 out="$here/framework-samples.tsv"
 printf 'run\tflavour\tserver\tendpoint\trps\tp50_ms\tp99_ms\tsuccess_rate\tstatus_codes\n' > "$out"
 
@@ -59,7 +59,7 @@ PY
 }
 
 A2A_HDR='a2a-version: 1.0'
-A2A_BODY='{"message":{"messageId":"m0-load","role":"ROLE_USER","parts":[{"text":"hello"}]}}'
+A2A_BODY='{"message":{"messageId":"baseline-load","role":"ROLE_USER","parts":[{"text":"hello"}]}}'
 MCP_LIST="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":$MCP_META}}"
 MCP_CALL="{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"},\"_meta\":$MCP_META}}"
 MCP_HDR=('Accept: application/json, text/event-stream' 'MCP-Protocol-Version: 2026-07-28')

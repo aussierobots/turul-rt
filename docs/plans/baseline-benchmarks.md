@@ -1,6 +1,6 @@
 # M0b: tokio baselines
 
-ADR-001 milestone M0, second half. Scope: tokio microbenchmarks on this host in multi-thread and current-thread flavours, then the framework workloads (see the status at the end). Inventories and dependency audit are in [m0-inventory.md](m0-inventory.md). Harness and reproduce commands: [`benchmarks/m0/README.md`](../../benchmarks/m0/README.md).
+ADR-001 milestone M0, second half. Scope: tokio microbenchmarks on this host in multi-thread and current-thread flavours, then the framework workloads (see the status at the end). Inventories and dependency audit are in [baseline-inventory.md](baseline-inventory.md). Harness and reproduce commands: [`benchmarks/baseline/README.md`](../../benchmarks/baseline/README.md).
 
 ## Host and method
 
@@ -23,7 +23,7 @@ Every result in this report is measured on **fig**, the first host (ADR-001 Plat
 | cargo_stable | cargo 1.100.1 (3acc79c0c 2026-11-05) |
 <!-- END GENERATED: env -->
 
-- Harness: `benchmarks/m0/tokio-baseline/`, a standalone crate pinned to tokio 1.54.1 and tokio-util 0.7.20, the versions in turul-a2a's lock. Multi-thread uses 6 worker threads, the host's performance-core count. Current-thread uses one thread.
+- Harness: `benchmarks/baseline/tokio-baseline/`, a standalone crate pinned to tokio 1.54.1 and tokio-util 0.7.20, the versions in turul-a2a's lock. Multi-thread uses 6 worker threads, the host's performance-core count. Current-thread uses one thread.
 - Each workload runs in 5 independent processes per flavour, each with its own warm-up. `run_micro.sh` drives the set; `analyse_micro.py` computes each run's median and p99, then the median across runs with a 95% bootstrap CI (10,000 resamples, fixed seed). The CI is over five runs, so it is approximate.
 - Run on a quiet machine, with nothing else of this work running. The full set was run twice; the second set replaced the first after two harness fixes (noted below), so the numbers here come from one command.
 
@@ -62,6 +62,7 @@ Harness fixes made during M0b, recorded here so the history is clear:
 
 1. `idle_memory` took three passes per process. After the first pass the allocator reuses pages, so later passes read zero growth. The harness now takes one measured pass per process.
 2. The first full set was discarded for that reason and re-run as a whole; no figure mixes the two sets.
+3. After the runs, the request ids and the MCP client name in `run_frameworks.sh` and `run_lambda.sh` were renamed from `m0-load` to `baseline-load` to drop a milestone label from the scripts. The request bodies are six bytes longer than those measured; nothing was re-run.
 
 ## Framework workloads
 
@@ -119,6 +120,6 @@ Findings:
 ## Differences from ADR-001
 
 - **The baseline uses tokio's `full` feature set.** The microbenchmark harness and the framework workloads both run `full` tokio, which is the migration item in `adr-001-impact.md` ("Migration items found by M0"). An M1 backend that enables fewer features is a different build, so an M1 comparison must name its feature set.
-- **The framework workloads ran the stateless MCP build with the reference lock** recorded in `m0-inventory.md`. A2A numbers use turul-a2a's tracked lock.
+- **The framework workloads ran the stateless MCP build with the reference lock** recorded in `baseline-inventory.md`. A2A numbers use turul-a2a's tracked lock.
 
 The M0b numbers are a baseline for M1 comparisons on fig. They do not change any ADR-001 decision.

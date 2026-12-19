@@ -1,7 +1,7 @@
 # Runtime contract benchmarks
 
 Times the turul-rt contract on the tokio backend and compares it with plain tokio, using the baseline harness in
-[`../m0/`](../m0/README.md), measured in the same session. The findings are in
+[`../baseline/`](../baseline/README.md), measured in the same session. The findings are in
 [`docs/plans/runtime-contract.md`](../../docs/plans/runtime-contract.md); the tables there are generated
 from the TSV files in this directory. No figure is typed by hand.
 
@@ -36,9 +36,9 @@ python3 benchmarks/runtime-contract/render_tables.py        # rewrites the gener
 
 | File | Content |
 | --- | --- |
-| `env.tsv` | Host and toolchain record, written by `benchmarks/m0/env.sh` |
+| `env.tsv` | Host and toolchain record, written by `benchmarks/baseline/env.sh` |
 | `raw-samples.tsv`, `baseline-samples.tsv` | Every sample of the contract and of plain tokio: run, workload, flavour, unit, value |
-| `summary.tsv`, `baseline-summary.tsv` | Median of per-run medians and p99, with 95% bootstrap intervals (`benchmarks/m0/analyse_micro.py`) |
+| `summary.tsv`, `baseline-summary.tsv` | Median of per-run medians and p99, with 95% bootstrap intervals (`benchmarks/baseline/analyse_micro.py`) |
 | `comparison.tsv` | Contract against plain tokio per series, with the ratio and whether the intervals overlap (`compare.py`) |
 
 ## Reading the comparison

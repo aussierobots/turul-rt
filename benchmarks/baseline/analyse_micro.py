@@ -1,4 +1,4 @@
-# ADR-001 M0b analysis. Input: raw-micro-samples.tsv (run, workload, flavour, unit, value).
+# Microbenchmark analysis. Input: raw-micro-samples.tsv (run, workload, flavour, unit, value).
 # Per run and series: median and p99 of the samples. Across runs: median of the per-run medians
 # with a 95% bootstrap confidence interval (10,000 resamples, fixed seed), plus the same for p99.
 # Output: micro-summary.tsv.

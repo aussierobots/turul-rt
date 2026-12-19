@@ -13,11 +13,11 @@ cd "$repo"
 cargo build --release --quiet -p turul-rt-contract-harness
 target="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
 contract_bin="$target/release/turul-rt-contract-harness"
-baseline_target="$repo/benchmarks/m0/.inputs/target/tokio-baseline"
-(cd "$repo/benchmarks/m0/tokio-baseline" && CARGO_TARGET_DIR="$baseline_target" cargo build --release --quiet)
-baseline_bin="$baseline_target/release/m0-tokio-baseline"
+baseline_target="$repo/benchmarks/baseline/.inputs/target/tokio-baseline"
+(cd "$repo/benchmarks/baseline/tokio-baseline" && CARGO_TARGET_DIR="$baseline_target" cargo build --release --quiet)
+baseline_bin="$baseline_target/release/tokio-baseline"
 
-"$repo/benchmarks/m0/env.sh" > "$here/env.tsv"
+"$repo/benchmarks/baseline/env.sh" > "$here/env.tsv"
 contract_out="$here/raw-samples.tsv"
 baseline_out="$here/baseline-samples.tsv"
 for out in "$contract_out" "$baseline_out"; do printf 'run\tworkload\tflavour\tunit\tvalue\n' > "$out"; done
@@ -38,7 +38,7 @@ for run in $(seq 1 "$RUNS"); do
   done
   echo "run $run/$RUNS done" >&2
 done
-python3 "$repo/benchmarks/m0/analyse_micro.py" "$baseline_out" "$here/baseline-summary.tsv"
-python3 "$repo/benchmarks/m0/analyse_micro.py" "$contract_out" "$here/summary.tsv"
+python3 "$repo/benchmarks/baseline/analyse_micro.py" "$baseline_out" "$here/baseline-summary.tsv"
+python3 "$repo/benchmarks/baseline/analyse_micro.py" "$contract_out" "$here/summary.tsv"
 python3 "$here/compare.py" "$here/baseline-summary.tsv" "$here/summary.tsv" "$here/comparison.tsv"
 cat "$here/comparison.tsv"
