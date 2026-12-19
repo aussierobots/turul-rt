@@ -21,6 +21,8 @@ deny = [
     "aws-smithy-http-client",
     "turul-rt-tokio",
   ] },
+  # Errors are thiserror enums in libraries and a thiserror enum or Box<dyn Error> in binaries and harnesses.
+  { crate = "anyhow" },
 ]
 
 [sources]

@@ -19,7 +19,7 @@ use crate::{CancellationToken, JoinError, JoinHandle, RuntimeHandle};
 pub async fn spawn_join(handle: &RuntimeHandle, n: usize) {
     let handles: Vec<_> = (0..n).map(|i| handle.spawn(async move { i })).collect();
     for (i, task) in handles.into_iter().enumerate() {
-        assert_eq!(task.await, Ok(i));
+        assert_eq!(task.await.expect("task completes"), i);
     }
 }
 
@@ -113,22 +113,68 @@ pub async fn check_pingpong(handle: &RuntimeHandle) {
     pingpong(handle, 1000).await;
 }
 
+/// Panics unless `result` is `Err(JoinError::Cancelled)`.
+fn assert_cancelled<T>(result: Result<T, JoinError>) {
+    match result {
+        Err(error) if error.is_cancelled() => {}
+        Err(error) => panic!("expected the task to be cancelled, but it ended with: {error}"),
+        Ok(_) => panic!("expected the task to be cancelled, but it returned its output"),
+    }
+}
+
 /// Abort cancels a task that has not yet run and one that is parked, and awaiting either reports `Cancelled`.
+/// Aborting a task that has already finished does nothing, and awaiting it returns its output.
 pub async fn check_abort(handle: &RuntimeHandle) {
     let unstarted = handle.spawn(pending::<()>());
     unstarted.abort();
-    assert_eq!(unstarted.await, Err(JoinError::Cancelled));
+    assert_cancelled(unstarted.await);
 
     let parked = handle.spawn(pending::<()>());
     sleep_lateness(handle, Duration::from_millis(5)).await;
     parked.abort();
-    assert_eq!(parked.await, Err(JoinError::Cancelled));
+    assert_cancelled(parked.await);
+
+    let finished = handle.spawn(async { 41u8 });
+    while !finished.is_finished() {
+        sleep_lateness(handle, Duration::from_millis(1)).await;
+    }
+    finished.abort();
+    assert_eq!(
+        finished.await.expect("a finished task keeps its output"),
+        41
+    );
 }
 
-/// A panic is caught and reported as `Panicked`.
+/// A panic is caught and reported as `Panicked`, with the panic payload.
 pub async fn check_panic(handle: &RuntimeHandle) {
     let task: JoinHandle<()> = handle.spawn(async { panic!("conformance: expected panic") });
-    assert_eq!(task.await, Err(JoinError::Panicked));
+    let error = task.await.expect_err("the task panicked");
+    assert!(error.is_panic() && !error.is_cancelled());
+    let payload = error.into_panic();
+    assert_eq!(
+        payload.downcast_ref::<&str>(),
+        Some(&"conformance: expected panic")
+    );
+}
+
+/// A task sees the handle that spawned it, still after awaits that may move it to another worker, and a task it
+/// spawns through `RuntimeHandle::current()` belongs to the same runtime.
+pub async fn check_task_context(handle: &RuntimeHandle) {
+    let spawner = handle.clone();
+    let task = handle.spawn(async move {
+        for _ in 0..5 {
+            assert_eq!(RuntimeHandle::try_current().as_ref(), Some(&spawner));
+            sleep_lateness(&spawner, Duration::from_millis(1)).await;
+        }
+        RuntimeHandle::current()
+            .spawn(async { RuntimeHandle::current() })
+            .await
+    });
+    let grandchild_handle = task
+        .await
+        .expect("task completes")
+        .expect("child task completes");
+    assert_eq!(&grandchild_handle, handle);
 }
 
 /// Dropping a handle detaches the task, which keeps running.
@@ -145,7 +191,7 @@ pub async fn check_scope_cancels_on_drop(handle: &RuntimeHandle) {
     let scope = handle.scope();
     let task = scope.spawn(pending::<()>());
     drop(scope);
-    assert_eq!(task.await, Err(JoinError::Cancelled));
+    assert_cancelled(task.await);
 }
 
 /// Cancelling a child scope leaves its parent running; cancelling a parent reaches its children and grandchildren.
@@ -160,16 +206,16 @@ pub async fn check_scope_nesting(handle: &RuntimeHandle) {
         7u8
     });
     drop(child);
-    assert_eq!(child_task.await, Err(JoinError::Cancelled));
-    assert_eq!(survivor.await, Ok(7));
+    assert_cancelled(child_task.await);
+    assert_eq!(survivor.await.expect("the parent's task survives"), 7);
 
     let middle = parent.child();
     let grandchild = middle.child();
     let deep = grandchild.spawn(pending::<()>());
     let owned = parent.spawn(pending::<()>());
     parent.cancel();
-    assert_eq!(owned.await, Err(JoinError::Cancelled));
-    assert_eq!(deep.await, Err(JoinError::Cancelled));
+    assert_cancelled(owned.await);
+    assert_cancelled(deep.await);
 }
 
 /// Token semantics: child cancel stays below; parent cancel reaches down and wakes waiters; a cancelled token
@@ -188,7 +234,7 @@ pub async fn check_token(handle: &RuntimeHandle) {
     let waiting = token.clone();
     let waiter = handle.spawn(async move { waiting.cancelled().await });
     token.cancel();
-    assert_eq!(waiter.await, Ok(()));
+    waiter.await.expect("the waiter sees the cancel");
     assert!(sibling.is_cancelled());
 
     token.cancelled().await;
@@ -265,6 +311,7 @@ pub async fn run_all(handle: &RuntimeHandle) {
     check_pingpong(handle).await;
     check_abort(handle).await;
     check_panic(handle).await;
+    check_task_context(handle).await;
     check_detach(handle).await;
     check_scope_cancels_on_drop(handle).await;
     check_scope_nesting(handle).await;

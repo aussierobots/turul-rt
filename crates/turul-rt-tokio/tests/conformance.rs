@@ -32,6 +32,7 @@ conformance_test! {
     pingpong => conformance::check_pingpong;
     abort => conformance::check_abort;
     panic_is_reported => conformance::check_panic;
+    task_context => conformance::check_task_context;
     detach_keeps_running => conformance::check_detach;
     scope_cancels_on_drop => conformance::check_scope_cancels_on_drop;
     scope_nesting => conformance::check_scope_nesting;
@@ -61,4 +62,16 @@ fn sleep_belongs_to_its_own_runtime() {
         outside_any_runtime.await;
         inside_another_runtime.expect("sleep was created").await;
     });
+}
+
+/// The root future of `block_on` sees the runtime's handle, as spawned tasks do, and the thread is left as it was.
+#[test]
+fn block_on_makes_the_runtime_current() {
+    let runtime = Runtime::current_thread().expect("current-thread runtime builds");
+    let handle = runtime.handle();
+    assert_eq!(turul_rt::RuntimeHandle::try_current(), None);
+    runtime.block_on(async {
+        assert_eq!(turul_rt::RuntimeHandle::current(), handle);
+    });
+    assert_eq!(turul_rt::RuntimeHandle::try_current(), None);
 }

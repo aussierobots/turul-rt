@@ -52,6 +52,12 @@ Follow the standards of turul-a2a and turul-mcp-framework: `resolver = "3"` work
 
 Check those repos before inventing a convention.
 
+Errors:
+
+- Every library error type derives `Display` and `Error` with `thiserror` (`thiserror = "2.0"` in `[workspace.dependencies]`). No hand-written `Display` or `Error` impls.
+- `anyhow` is not used anywhere: library crates, examples, tests or benchmark harnesses. `deny.toml` bans it. A binary or harness that returns an error uses a small `thiserror` enum or `Result<(), Box<dyn std::error::Error>>`.
+- `JoinError::Panicked` keeps the panic payload, so a caller can inspect it or re-raise it with `std::panic::resume_unwind`.
+
 ## Comments and names
 
 - A comment says what the code is or does, or why a non-obvious choice holds. It never says where the code came from. No ADR or milestone numbers, no step, ticket or session references, no "as in turul-a2a", no baseline or plan names in code, manifests, scripts or tests. Those references go stale, and the framework repos show the result. Provenance belongs in `docs/`, the ADRs, `CHANGELOG.md` and commit messages, where it is corrected in one place.

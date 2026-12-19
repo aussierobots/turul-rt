@@ -2,13 +2,16 @@
 
 //! `turul-rt`: runtime contract: handles, task scopes, cancellation, time and sync types, with no tokio dependency.
 //!
-//! Backends implement [`Backend`] in their own crates (`turul-rt-tokio` is the tokio one). Handles are explicit:
-//! there is no process-wide default, no free-function facade and no per-task context yet.
+//! Backends implement [`Backend`] in their own crates (`turul-rt-tokio` is the tokio one). Every spawned task carries
+//! the handle that spawned it, which [`RuntimeHandle::current`] returns while the task runs; outside a task it returns
+//! the process default. There is no free-function facade yet.
 
+#[cfg(feature = "conformance")]
 pub mod conformance;
 pub mod sync;
 
 mod cancel;
+mod context;
 mod handle;
 mod marker;
 mod scope;
@@ -16,7 +19,7 @@ mod task;
 mod time;
 
 pub use cancel::{CancellationToken, CancelledFuture};
-pub use handle::{Backend, ErasedTask, RawTask, RuntimeHandle, Sleep};
+pub use handle::{Backend, EnterGuard, ErasedTask, RuntimeHandle, Sleep};
 pub use marker::{BoxFuture, MaybeSend, MaybeSync};
 pub use scope::TaskScope;
 pub use task::{JoinError, JoinHandle};

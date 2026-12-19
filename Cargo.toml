@@ -35,8 +35,20 @@ turul-rt-tokio = { path = "crates/turul-rt-tokio", version = "0.0.1" }
 # Runtime-neutral crates behind turul-rt's sync and cancellation types. None of them depends on tokio.
 async-channel = { version = "2", default-features = false, features = ["std"] }
 event-listener = { version = "5", default-features = false, features = ["std"] }
-futures-channel = { version = "0.3", default-features = false, features = ["std"] }
+# An atomic cell carries a task's output to its handle without an allocation. std's Mutex allocates on its first lock
+# on some platforms, which would add an allocation to every spawn.
+crossbeam-utils = { version = "0.8", default-features = false, features = ["std"] }
+# Derives Display and Error for every library error type.
+thiserror = { version = "2.0", default-features = false }
+# Wakes a task from another thread without a lock: the abort path and the join path of a spawned task.
+atomic-waker = { version = "1", default-features = false }
+# Pin projection without unsafe code, for the future that wraps every spawned task.
+pin-project-lite = "0.2"
 # Clocks for wasm32-unknown-unknown, where std's clocks panic. turul-rt depends on it for that target only.
 web-time = { version = "1", default-features = false }
 # Only turul-rt-tokio depends on tokio. `net` is what lets its runtimes enable the I/O driver.
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }
+
+# Tests and benchmarks only.
+# Counts heap allocations, so the allocation cost of a spawn is measured and not assumed.
+dhat = { version = "0.3", default-features = false }

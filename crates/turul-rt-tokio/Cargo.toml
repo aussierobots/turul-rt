@@ -16,3 +16,12 @@ publish = false
 [dependencies]
 turul-rt = { workspace = true }
 tokio = { workspace = true }
+
+[dev-dependencies]
+turul-rt = { workspace = true, features = ["conformance"] }
+dhat = { workspace = true }
+
+[[test]]
+name = "allocations"
+# A plain `main`: the default test harness allocates on other threads, which would disturb the counts.
+harness = false

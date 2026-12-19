@@ -7,16 +7,13 @@
 
 use std::future::Future;
 use std::io;
-use std::pin::Pin;
-use std::task::{Context, Poll};
 
-use turul_rt::{
-    Backend, BoxFuture, ErasedTask, Instant, JoinError, RawTask, RuntimeHandle, SystemTime,
-};
+use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
 
 /// A tokio runtime with the I/O and timer drivers enabled (`enable_all`).
 pub struct Runtime {
     inner: tokio::runtime::Runtime,
+    handle: RuntimeHandle,
 }
 
 impl Runtime {
@@ -24,29 +21,33 @@ impl Runtime {
     pub fn multi_thread(workers: usize) -> io::Result<Self> {
         let mut builder = tokio::runtime::Builder::new_multi_thread();
         builder.worker_threads(workers).enable_all();
-        Ok(Self {
-            inner: builder.build()?,
-        })
+        Ok(Self::new(builder.build()?))
     }
 
     /// A single-threaded runtime, driven by [`Runtime::block_on`].
     pub fn current_thread() -> io::Result<Self> {
         let mut builder = tokio::runtime::Builder::new_current_thread();
         builder.enable_all();
-        Ok(Self {
-            inner: builder.build()?,
-        })
+        Ok(Self::new(builder.build()?))
     }
 
-    /// The turul-rt handle for this runtime. Tasks spawned through it stop when this runtime is dropped.
+    fn new(inner: tokio::runtime::Runtime) -> Self {
+        let handle = RuntimeHandle::new(TokioBackend {
+            handle: inner.handle().clone(),
+        });
+        Self { inner, handle }
+    }
+
+    /// The turul-rt handle for this runtime. Every call returns a clone of the same handle. Tasks spawned through it
+    /// stop when this runtime is dropped.
     pub fn handle(&self) -> RuntimeHandle {
-        RuntimeHandle::new(TokioBackend {
-            handle: self.inner.handle().clone(),
-        })
+        self.handle.clone()
     }
 
-    /// Drives `future` to completion on the calling thread.
+    /// Drives `future` to completion on the calling thread. `RuntimeHandle::current()` returns this runtime's handle
+    /// inside it, as it does inside spawned tasks.
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
+        let _entered = self.handle.enter();
         self.inner.block_on(future)
     }
 }
@@ -56,8 +57,9 @@ struct TokioBackend {
 }
 
 impl Backend for TokioBackend {
-    fn spawn(&self, task: ErasedTask) -> Box<dyn RawTask> {
-        Box::new(TokioTask(self.handle.spawn(task)))
+    fn spawn(&self, task: ErasedTask) {
+        // The task reports its own result and is aborted through its own handle, so tokio's join handle is not kept.
+        drop(self.handle.spawn(task));
     }
 
     fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()> {
@@ -76,21 +78,5 @@ impl Backend for TokioBackend {
     #[allow(clippy::disallowed_methods)]
     fn wall_now(&self) -> SystemTime {
         SystemTime::now()
-    }
-}
-
-struct TokioTask(tokio::task::JoinHandle<()>);
-
-impl RawTask for TokioTask {
-    fn abort(&self) {
-        self.0.abort();
-    }
-
-    fn poll_end(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), JoinError>> {
-        Pin::new(&mut self.0).poll(cx).map(|result| match result {
-            Ok(()) => Ok(()),
-            Err(error) if error.is_panic() => Err(JoinError::Panicked),
-            Err(_) => Err(JoinError::Cancelled),
-        })
     }
 }

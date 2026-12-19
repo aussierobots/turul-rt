@@ -10,5 +10,5 @@ description = "Benchmark harness: runs the conformance workloads through the tur
 publish = false
 
 [dependencies]
-turul-rt = { workspace = true }
+turul-rt = { workspace = true, features = ["conformance"] }
 turul-rt-tokio = { workspace = true }

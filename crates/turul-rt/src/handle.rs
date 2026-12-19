@@ -5,26 +5,20 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
+use crate::context;
 use crate::marker::{BoxFuture, MaybeSend, MaybeSync};
 use crate::scope::TaskScope;
-use crate::task::{JoinError, JoinHandle};
+use crate::task::{self, JoinError, JoinHandle};
 use crate::time::{Instant, SystemTime};
 
-/// A spawned task as a backend receives it: a boxed future that already sends its own output.
+/// A spawned task as a backend receives it: a future that carries its own handle, output, abort and panic handling.
 pub type ErasedTask = BoxFuture<'static, ()>;
-
-/// A backend's handle on one spawned task.
-pub trait RawTask: MaybeSend {
-    /// Requests cancellation. The task is dropped at its next poll boundary.
-    fn abort(&self);
-
-    /// Reports how the task ended. Consulted only when the task produced no output.
-    fn poll_end(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), JoinError>>;
-}
 
 /// Implemented by backend crates. Object-safe: no generics and no `async fn`.
 pub trait Backend: MaybeSend + MaybeSync + 'static {
-    fn spawn(&self, task: ErasedTask) -> Box<dyn RawTask>;
+    /// Runs `task` until it completes. A backend that stops before then drops the task, which its handle reports as
+    /// cancelled.
+    fn spawn(&self, task: ErasedTask);
     fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()>;
     fn now(&self) -> Instant;
     fn wall_now(&self) -> SystemTime;
@@ -41,6 +35,33 @@ impl RuntimeHandle {
     pub fn new<B: Backend>(backend: B) -> Self {
         Self {
             backend: Arc::new(backend),
+        }
+    }
+
+    /// The handle of the task being polled on this thread, else the process default. Panics if there is neither;
+    /// [`RuntimeHandle::try_current`] reports that case instead.
+    pub fn current() -> Self {
+        Self::try_current().expect(
+            "no turul-rt runtime: `RuntimeHandle::current` ran outside a spawned task and no default is set",
+        )
+    }
+
+    /// The handle of the task being polled on this thread, else the process default, else `None`.
+    pub fn try_current() -> Option<Self> {
+        context::installed().or_else(context::default)
+    }
+
+    /// Sets the process default, which [`RuntimeHandle::current`] returns outside a spawned task. It is set once:
+    /// a later call hands its handle back unused.
+    pub fn set_default(handle: RuntimeHandle) -> Result<(), RuntimeHandle> {
+        context::set_default(handle)
+    }
+
+    /// Makes this the current handle on the calling thread until the guard drops. Backends use it around their
+    /// `block_on`, so the root future sees the handle as spawned tasks do.
+    pub fn enter(&self) -> EnterGuard {
+        EnterGuard {
+            previous: context::install(Some(self.clone())),
         }
     }
 
@@ -79,12 +100,36 @@ impl RuntimeHandle {
         T: MaybeSend + 'static,
         Fut: Future<Output = Result<T, JoinError>> + MaybeSend + 'static,
     {
-        let (tx, rx) = futures_channel::oneshot::channel();
-        let task: ErasedTask = Box::pin(async move {
-            // A detached handle has dropped `rx`; the output is then discarded.
-            let _ = tx.send(future.await);
-        });
-        JoinHandle::new(rx, self.backend.spawn(task))
+        let (task, join) = task::new(self, future);
+        self.backend.spawn(task);
+        join
+    }
+}
+
+impl std::fmt::Debug for RuntimeHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RuntimeHandle").finish_non_exhaustive()
+    }
+}
+
+/// Two handles are equal when one is a clone of the other.
+impl PartialEq for RuntimeHandle {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.backend, &other.backend)
+    }
+}
+
+impl Eq for RuntimeHandle {}
+
+/// Returned by [`RuntimeHandle::enter`]. Dropping it restores the handle that was current before.
+#[must_use = "the handle is current only while the guard is alive"]
+pub struct EnterGuard {
+    previous: Option<RuntimeHandle>,
+}
+
+impl Drop for EnterGuard {
+    fn drop(&mut self) {
+        context::install(self.previous.take());
     }
 }
 

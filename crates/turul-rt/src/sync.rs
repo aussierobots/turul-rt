@@ -46,14 +46,7 @@ pub mod mpsc {
     }
 
     /// The channel was closed before the value could be sent. Carries the value back.
-    #[derive(Debug, PartialEq, Eq)]
+    #[derive(Debug, PartialEq, Eq, thiserror::Error)]
+    #[error("sending on a closed channel")]
     pub struct SendError<T>(pub T);
-
-    impl<T> std::fmt::Display for SendError<T> {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("sending on a closed channel")
-        }
-    }
-
-    impl<T: std::fmt::Debug> std::error::Error for SendError<T> {}
 }
