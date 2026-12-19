@@ -1,0 +1,18 @@
+# ADR-001 M0b tokio microbenchmark harness. Standalone: its own (empty) workspace, so it is not a
+# member of turul-rt and its tokio pin does not enter turul-rt's graph. Versions match turul-a2a's
+# locked tokio and tokio-util (see tokio-baseline/README.md).
+[package]
+name = "m0-tokio-baseline"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "m0-tokio-baseline"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "=1.54.1", features = ["full"] }
+tokio-util = { version = "=0.7.20", features = ["rt"] }
+
+[workspace]

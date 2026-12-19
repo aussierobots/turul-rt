@@ -14,7 +14,7 @@ generated from the TSV files in this directory by `render.py`; no figure is type
 | M0a | Classified tokio inventory (`inventory.sh`, `inventory-*.tsv`) | done, self-checked against grep |
 | M0a | Dependency-audit reproduction (`depgraph.sh`, `depgraph-*.tsv`, `audit.tsv`) | done |
 | M0a | Public-API tokio report (`public_api.sh`, `public-api-*.tsv`) | done |
-| M0b | Tokio microbenchmarks, multi-thread and current-thread (`run_micro.sh`) | data collected (5 runs); findings pending |
+| M0b | Tokio microbenchmarks, multi-thread and current-thread (`run_micro.sh`) | done (5 runs; findings in `docs/plans/m0-baselines.md`) |
 | M0b | Framework workloads (A2A and MCP, multi-thread and current-thread) | not started |
 | M0b | Lambda baseline via `cargo lambda` local emulator | not started |
 
