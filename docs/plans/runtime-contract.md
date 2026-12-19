@@ -81,14 +81,23 @@ Heap allocations per spawn and join on the current-thread runtime, counted with 
 Where the multi-thread `spawn_join` gap is. Spawn and join split into the time the spawning thread spends creating tasks and the time it spends joining them, on the multi-thread runtime with six workers, median of seven processes. `plain tokio with the contract's allocations` is plain tokio spawning a boxed future that carries an `Arc` shared with the joiner, which is what the contract adds and nothing else. Source: `benchmarks/runtime-contract/spawn-phases.tsv`.
 
 <!-- BEGIN GENERATED: contract-spawn-phases -->
-| series | runs | spawn ns per task (median) | join ns per task (median) |
-|---|---|---|---|
-| plain tokio | 7 | 164 | 36 |
-| plain tokio with the contracts allocations | 7 | 254 | 45 |
-| contract | 7 | 298 | 24 |
+| series | runs | spawn ns per task (median) | spawn min to max | join ns per task (median) | join min to max |
+|---|---|---|---|---|---|
+| plain tokio | 7 | 164 | 153 to 257 | 36 | 36 to 58 |
+| plain tokio with the contracts allocations | 7 | 254 | 247 to 276 | 45 | 44 to 45 |
+| contract | 7 | 298 | 290 to 311 | 24 | 23 to 24 |
 <!-- END GENERATED: contract-spawn-phases -->
 
-The gap is on the spawning side; joining costs no more than on plain tokio. Carrying the contract's two extra allocations on plain tokio, with none of the wrapper's logic, accounts for about two thirds of the extra spawn cost (90 of 134 ns). The allocations are made on the spawning thread and freed on a worker. The remaining 44 ns is the wrapper's own work on the spawn path. On the current-thread runtime the same extra allocations cost about 11 ns, so the gap is a cross-thread cost. The split is scripted; the experiments that ruled out other causes were run once by hand on fig (nine processes each, medians, against the same session's baseline) and are not kept: replacing the output slot with a `Mutex`, removing `catch_unwind` and the handle install, removing the runner's waker registration, not cloning the runtime handle into each task, and swapping the system allocator for mimalloc in both harnesses (which did not close the gap). The allocation count was already accepted at three against one; this shows the multi-thread cost follows the allocation traffic across threads, not the join or wake path. It is not fixed: the allocations are the accepted cost of keeping `turul-rt` free of `unsafe`; the native backend must reach one allocation per spawn, which removes the cost there.
+The gap is on the spawning side; joining costs no more than on plain tokio. Carrying the contract's two extra allocations on plain tokio, with none of the wrapper's logic, accounts for about two thirds of the extra spawn cost (90 of 134 ns). The allocations are made on the spawning thread and freed on a worker. The remaining 44 ns is the wrapper's own work on the spawn path. On the current-thread runtime the same extra allocations cost about 11 ns, so the gap is a cross-thread cost. The split is scripted and is kept as a regression benchmark (`benchmarks/runtime-contract/README.md`). The experiments that ruled out other causes were run once by hand on fig and are not scripted; the table below is what they measured. Each is the multi-thread `spawn_join` median of nine processes, in nanoseconds per spawn and join, against the same session's plain-tokio figure of 179; with the contract unchanged it measured 352. | Change to the contract, hand-run | Median ns per spawn and join | Against 352 unchanged |
+| --- | --- | --- |
+| Output slot as a `Mutex` instead of an `AtomicCell` | 351 | no material change |
+| No `catch_unwind` and no handle install | 344 | no material change |
+| No registration of the runner's waker | 349 | no material change |
+| No clone of the runtime handle into each task | 338 | no material change |
+| mimalloc as the allocator in both harnesses | plain tokio 165, contract 407 | the gap did not close (the contract was slower) |
+| Plain tokio spawning a boxed future | 196 | the box alone costs 17 over plain tokio's 179 |
+
+The allocation count was already accepted at three against one; this shows the multi-thread cost follows the allocation traffic across threads, not the join or wake path. It is not fixed: the allocations are the accepted cost of keeping `turul-rt` free of `unsafe`; the native backend must reach one allocation per spawn, which removes the cost there.
 
 Contract against plain tokio, measured in the same session, five independent processes per series, six workers on the multi-thread flavour. Medians with 95% bootstrap intervals over the per-run medians. `ratio` is contract over baseline; for `mpsc_throughput` higher is better, for every other series lower is better. Source: `benchmarks/runtime-contract/comparison.tsv`.
 
@@ -165,7 +174,7 @@ Each row is a place the implementation differs from it, with the reason. Rows th
 | Handles and task context | `RuntimeHandle::current()` returns the running task's handle, else the process default; `set_default`; free functions are a facade | `current()`, `try_current()`, `set_default()` and `enter()` are implemented. The free-function facade is not | The wrapper that every backend runs installs the task's handle in a thread-local for each poll and restores the previous one after it. The process default is a `OnceLock`, and on wasm32 a thread-local, because handles are not `Send` there. A future that the wrapper drops (abort, shutdown) is dropped with its handle installed. On a multi-thread tokio worker outside a task's poll, `current()` returns the process default, as the ADR now says |
 | Task semantics | `spawn_local`, `spawn_blocking`, `shutdown(grace)` | Not implemented | Later. Dropping the tokio `Runtime` stops its tasks and each ends as `Cancelled`; there is no drain |
 | Task semantics | A handle used after its runtime has shut down | Spawning through it completes as `Cancelled`; `sleep_until` panics, which is tokio's behaviour | Not resolved: the ADR's `shutdown(grace)` (line 129) is where post-shutdown behaviour belongs |
-| Task semantics | `JoinError` | `Cancelled` and `Panicked(PanicPayload)`, with `is_cancelled`, `is_panic` and `into_panic`. It is no longer `Copy`, `Clone` or `PartialEq`; it is `Send` and `Sync` and converts into `Box<dyn Error + Send + Sync>` | `PanicPayload` holds the payload behind a `Mutex<Option<Box<dyn Any + Send>>>`, which allocates only on the panic path, so a caller can re-raise it with `resume_unwind` |
+| Task semantics | `JoinError` | `Cancelled` and `Panicked(PanicPayload)`, with `is_cancelled`, `is_panic` and `into_panic`. It is no longer `Copy`, `Clone` or `PartialEq`; it is `Send` and `Sync` and converts into `Box<dyn Error + Send + Sync>`. Its `Display` is `task panicked: {message}` when the panic carried a `&str` or `String`, and `task panicked` otherwise | `PanicPayload` holds the payload behind a `Mutex<Option<Box<dyn Any + Send>>>` and, beside it, the message read when the panic was caught (`PanicPayload::message`), both made only on the panic path, so a caller can log the message, or re-raise the payload with `resume_unwind` |
 | Task semantics | `JoinHandle` | Polling after `Ready` panics; dropping the handle releases its waker; `is_finished` is true only once the result can be taken | The handle takes no part in tokio's cooperative budget (Known limits) |
 | Handles | `AbortHandle` is in the 1.0 surface (line 466) | Not implemented; `JoinHandle::abort` only | Later |
 | Cross-cutting | `spawn` instruments the new task with the caller's `tracing` span (line 451); each backend reports a `RuntimeMetrics` snapshot (line 452) | Neither | Later; no `tracing` dependency yet |
@@ -186,15 +195,16 @@ The maintainer's decisions on the first round's findings, and what was done:
 - **`spawn_join` on the multi-thread flavour:** the cause is measured (see Results). It is not fixed.
 - **Loom model of the task record:** written; each of five ordering mutants fails a model.
 - **`JoinError` is `Send` and `Sync`;** `JoinHandle` panics when polled after `Ready` and releases its waker when dropped.
+- **`PanicPayload` keeps the message** (`&str` or `String` payloads) beside the payload, readable with `message()` and printed by `Display`, so a log line says what panicked.
 - **The paused clock may auto-advance** on the tokio backend, and `wall_now` stays real. The test macro documents both.
 - **Stale ADR wording** in the repository copy is replaced with the amended text.
 - **Deferred:** the `rt-tokio` named feature, to the framework ports.
 
 Still open: deep token nesting recurses in `cancel` and in drop, and `child_token` prunes dead children only when it pushes (neither fixed); the cooperative-budget gap.
 
-For the maintainer, from the second review, not changed:
+From the second review, not changed:
 
-- **`PanicPayload` has no way to read the payload without consuming the error.** The old public `Box<dyn Any + Send>` allowed `downcast_ref`; now the error's `Display` is `task panicked` and its `Debug` hides the payload, so a log line loses the panic message that tokio's `JoinError` prints. Nothing locks the `Mutex`, and the `Option` is never `None`: the lock exists only to make the type `Sync`. Options: keep as is; add `PanicPayload::message(&self) -> Option<String>` (reads a `&str` or `String` payload through the lock) and print it in `Display`; or drop the `Option`. Each is a small change to a public type.
+- **`PanicPayload`:** decided (the message is kept and printed). Nothing locks the `Mutex` and the `Option` is never `None`: the lock exists only to make the type `Sync`.
 - **`ended` is touched only by whoever owns the task** (`Run::poll` and the drop guard), so it need not be an atomic in the shared record. A relaxed load and store passes every test and model. Left as a swap because moving it changes the guard's shape for no measured gain.
 - **`an_abort_after_the_task_finished_does_not_cancel_it` is weak:** no mutant is caught by it alone. It checks that an abort racing the final poll cannot deadlock.
 - **Not modelled:** the panic path (it shares `finish`), two concurrent `abort` calls, and the thread-local that holds the task's handle, which loom does not model per thread.

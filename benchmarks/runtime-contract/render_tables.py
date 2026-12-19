@@ -46,10 +46,12 @@ def spawn_phases():
     out = []
     for series in dict.fromkeys(r["series"] for r in rows_):
         mine = [r for r in rows_ if r["series"] == series]
-        med = lambda key: statistics.median(float(r[key]) for r in mine)
+        values = lambda key: [float(r[key]) for r in mine]
         out.append({"series": series.replace("_", " "), "runs": str(len(mine)),
-                    "spawn ns per task (median)": f"{med('spawn_ns_per_task'):.0f}",
-                    "join ns per task (median)": f"{med('join_ns_per_task'):.0f}"})
+                    "spawn ns per task (median)": f"{statistics.median(values('spawn_ns_per_task')):.0f}",
+                    "spawn min to max": f"{min(values('spawn_ns_per_task')):.0f} to {max(values('spawn_ns_per_task')):.0f}",
+                    "join ns per task (median)": f"{statistics.median(values('join_ns_per_task')):.0f}",
+                    "join min to max": f"{min(values('join_ns_per_task')):.0f} to {max(values('join_ns_per_task')):.0f}"})
     return blocks.table_from(out, list(out[0]))
 
 

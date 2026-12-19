@@ -32,6 +32,7 @@ Quiet machine assumed. From the repository root:
 ```bash
 RUNS=5 WORKERS=6 benchmarks/runtime-contract/run_micro.sh   # both sample files, both summaries, comparison.tsv, env.tsv
 benchmarks/runtime-contract/run_allocations.sh              # allocations.tsv; exact, so machine load does not matter
+RUNS=7 benchmarks/runtime-contract/run_spawn_phases.sh      # spawn-phases.tsv; the regression benchmark below
 python3 benchmarks/runtime-contract/render_tables.py        # rewrites the generated blocks in the findings document
 ```
 
@@ -41,6 +42,7 @@ python3 benchmarks/runtime-contract/render_tables.py        # rewrites the gener
 | `raw-samples.tsv`, `baseline-samples.tsv` | Every sample of the contract and of plain tokio: run, workload, flavour, unit, value |
 | `summary.tsv`, `baseline-summary.tsv` | Median of per-run medians and p99, with 95% bootstrap intervals (`benchmarks/baseline/analyse_micro.py`) |
 | `allocations.tsv` | Heap allocations and bytes per spawn and join: plain tokio, the contract, and the contract's own cost with a backend that drops every task (`crates/turul-rt-tokio/tests/allocations.rs`, counted with dhat) |
+| `spawn-phases.tsv` | Spawn and join time per task on the multi-thread runtime, split into the spawning and the joining side, for plain tokio, plain tokio carrying the contract's two extra allocations, and the contract (`crates/turul-rt-tokio/tests/spawn_phases.rs`): run, series, spawn ns per task, join ns per task |
 | `comparison.tsv` | Contract against plain tokio per series, with the ratio and whether the intervals overlap (`compare.py`) |
 
 ## Reading the comparison
@@ -51,3 +53,8 @@ Both harnesses run in every run, back to back for each series, alternating which
 intervals are the spread of five per-run medians, so they are coarse. The comparison does not
 say whether a difference matters; no threshold is set. The differences between the two harnesses besides the
 contract itself are listed in the findings document.
+
+## Regression benchmark: spawn phases
+
+`run_spawn_phases.sh` is the regression benchmark for the spawn path. Run it after any change to `RuntimeHandle::spawn`, the task wrapper in `crates/turul-rt/src/task.rs`, or a backend's `spawn`, on a quiet machine, and compare the median spawn time of the `contract` series with the committed runs in `spawn-phases.tsv`, whose minimum and maximum the findings document tabulates. A median above the committed maximum, or a join time that grows, needs an explanation before the change lands. The `plain tokio` series is the same run's control: if it moved by the same amount, the machine moved, not the code. The script is measured, not gated: no threshold is set in CI, because the figure depends on the host.
+

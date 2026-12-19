@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::future::{pending, poll_fn};
+use std::future::{Future, pending, poll_fn};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
@@ -341,6 +341,65 @@ fn a_join_error_prints_both_variants() {
     let Poll::Ready(Err(error)) = poll_join(&mut task) else {
         panic!("the task did not panic");
     };
+    assert_eq!(error.to_string(), "task panicked: expected: printed");
+    assert_eq!(
+        format!("{error:?}"),
+        "Panicked(PanicPayload { message: Some(\"expected: printed\"), .. })"
+    );
+}
+
+/// The error a task's panic produces, once the backend has run the task.
+fn panic_error<F>(future: F) -> JoinError
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    let (handle, backend) = handle();
+    let mut task = handle.spawn(future);
+    backend.run();
+    let Poll::Ready(Err(error)) = poll_join(&mut task) else {
+        panic!("the task did not panic");
+    };
+    error
+}
+
+fn message_of(error: &JoinError) -> Option<&str> {
+    match error {
+        JoinError::Panicked(payload) => payload.message(),
+        _ => panic!("the task did not panic"),
+    }
+}
+
+#[test]
+fn a_panic_with_a_str_message_is_readable_without_consuming_the_error() {
+    let error = panic_error(async { panic!("expected: a literal") });
+    assert_eq!(message_of(&error), Some("expected: a literal"));
+    assert_eq!(error.to_string(), "task panicked: expected: a literal");
+    // The payload is still there to re-raise.
+    let payload = error.into_panic();
+    assert_eq!(payload.downcast_ref::<&str>(), Some(&"expected: a literal"));
+}
+
+#[test]
+fn a_panic_with_a_formatted_message_is_readable_without_consuming_the_error() {
+    let number = 7;
+    let error = panic_error(async move { panic!("expected: formatted {number}") });
+    assert_eq!(message_of(&error), Some("expected: formatted 7"));
+    assert_eq!(error.to_string(), "task panicked: expected: formatted 7");
+    let payload = error.into_panic();
+    assert_eq!(
+        payload.downcast_ref::<String>().map(String::as_str),
+        Some("expected: formatted 7")
+    );
+}
+
+#[test]
+fn a_panic_with_another_payload_has_no_message() {
+    let error = panic_error(async { std::panic::panic_any(7_u32) });
+    assert_eq!(message_of(&error), None);
     assert_eq!(error.to_string(), "task panicked");
-    assert_eq!(format!("{error:?}"), "Panicked(PanicPayload { .. })");
+    assert_eq!(
+        format!("{error:?}"),
+        "Panicked(PanicPayload { message: None, .. })"
+    );
+    assert_eq!(error.into_panic().downcast_ref::<u32>(), Some(&7));
 }

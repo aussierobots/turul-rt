@@ -20,14 +20,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(total, 55);
         println!("the squares of 1 to 5 add up to {total}");
 
-        // A panic is captured. The join error carries the payload, which can be inspected or re-raised.
+        // A panic is captured. The error prints the panic message, and carries the payload to inspect or to re-raise.
         let failing = handle.spawn(async { panic!("the task failed on purpose") });
         let error = failing.await.expect_err("the task panicked");
         assert!(error.is_panic());
+        println!("{error}");
+        assert_eq!(
+            error.to_string(),
+            "task panicked: the task failed on purpose"
+        );
         let payload = error.into_panic();
-        println!(
-            "the task panicked with: {}",
-            payload.downcast_ref::<&str>().expect("a string payload")
+        assert_eq!(
+            payload.downcast_ref::<&str>(),
+            Some(&"the task failed on purpose")
         );
 
         // Aborting a task that is waiting makes its handle report a cancellation.

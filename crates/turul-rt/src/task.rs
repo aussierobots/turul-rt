@@ -105,25 +105,53 @@ pub enum JoinError {
     /// Cancelled by [`JoinHandle::abort`], by its scope, or by runtime shutdown.
     #[error("task cancelled")]
     Cancelled,
-    /// The task panicked while being polled. Carries the panic payload.
-    #[error("task panicked")]
+    /// The task panicked while being polled. Carries the panic payload and, when the panic was raised with a `&str` or
+    /// a `String`, its message.
+    #[error("{}", panic_text(.0))]
     Panicked(PanicPayload),
 }
 
-/// The payload of a task's panic. It sits behind a lock so that [`JoinError`] is `Sync`, which a bare
-/// `Box<dyn Any + Send>` is not, and so converts into `Box<dyn Error + Send + Sync>`. The payload is boxed only on the
-/// panic path. Nothing locks it: [`JoinError::into_panic`] consumes it.
-pub struct PanicPayload(Mutex<Option<Box<dyn Any + Send>>>);
+/// The payload of a task's panic, and its message when there is one. The payload sits behind a lock so that
+/// [`JoinError`] is `Sync`, which a bare `Box<dyn Any + Send>` is not, and so converts into
+/// `Box<dyn Error + Send + Sync>`. Both are made only on the panic path. Nothing locks the payload:
+/// [`JoinError::into_panic`] consumes it.
+pub struct PanicPayload {
+    message: Option<String>,
+    payload: Mutex<Option<Box<dyn Any + Send>>>,
+}
 
 impl std::fmt::Debug for PanicPayload {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PanicPayload").finish_non_exhaustive()
+        f.debug_struct("PanicPayload")
+            .field("message", &self.message)
+            .finish_non_exhaustive()
     }
 }
 
 impl PanicPayload {
     fn new(payload: Box<dyn Any + Send>) -> Self {
-        Self(Mutex::new(Some(payload)))
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|message| (*message).to_owned())
+            .or_else(|| payload.downcast_ref::<String>().cloned());
+        Self {
+            message,
+            payload: Mutex::new(Some(payload)),
+        }
+    }
+
+    /// The panic message, when the panic was raised with a `&str` or a `String`, which is what `panic!` produces. A
+    /// panic raised with another payload, such as `std::panic::panic_any`, has none.
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
+}
+
+/// The text of a panicked task's error: the message follows when there is one.
+fn panic_text(payload: &PanicPayload) -> String {
+    match payload.message() {
+        Some(message) => format!("task panicked: {message}"),
+        None => "task panicked".to_owned(),
     }
 }
 
@@ -146,7 +174,7 @@ impl JoinError {
     pub fn into_panic(self) -> Box<dyn Any + Send> {
         match self {
             JoinError::Panicked(payload) => payload
-                .0
+                .payload
                 .into_inner()
                 .unwrap_or_else(PoisonError::into_inner)
                 .expect("the payload is taken only here, which consumes the error"),
