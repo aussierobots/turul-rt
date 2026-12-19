@@ -20,6 +20,8 @@ tokio = { workspace = true }
 [dev-dependencies]
 turul-rt = { workspace = true, features = ["conformance"] }
 dhat = { workspace = true }
+proptest = { workspace = true }
+tokio-util = { workspace = true }
 
 [[test]]
 name = "allocations"

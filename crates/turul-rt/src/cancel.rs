@@ -7,11 +7,49 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::PoisonError;
 use std::task::{Context, Poll};
 
 use event_listener::{Event, EventListener};
+#[cfg(loom)]
+use loom::sync::atomic::{AtomicBool, Ordering};
+#[cfg(loom)]
+use loom::sync::{Arc, Mutex};
+#[cfg(not(loom))]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(loom))]
+use std::sync::{Arc, Mutex, Weak};
+
+// A reference from a parent to a child that does not keep the child alive. Loom has no `Weak`, so the model keeps
+// children alive instead; that changes when a token is freed and nothing about how a cancel and a registration race.
+#[cfg(not(loom))]
+type ChildLink = Weak<Inner>;
+#[cfg(loom)]
+type ChildLink = Arc<Inner>;
+
+fn link(child: &Arc<Inner>) -> ChildLink {
+    #[cfg(not(loom))]
+    return Arc::downgrade(child);
+    #[cfg(loom)]
+    return Arc::clone(child);
+}
+
+fn upgrade(link: &ChildLink) -> Option<Arc<Inner>> {
+    #[cfg(not(loom))]
+    return link.upgrade();
+    #[cfg(loom)]
+    return Some(Arc::clone(link));
+}
+
+#[cfg(not(loom))]
+fn is_alive(link: &ChildLink) -> bool {
+    link.strong_count() > 0
+}
+
+#[cfg(loom)]
+fn is_alive(_: &ChildLink) -> bool {
+    true
+}
 
 /// Cancellation signal. Clones share the same state.
 #[derive(Clone)]
@@ -22,7 +60,7 @@ pub struct CancellationToken {
 struct Inner {
     cancelled: AtomicBool,
     event: Event,
-    children: Mutex<Vec<Weak<Inner>>>,
+    children: Mutex<Vec<ChildLink>>,
     // Keeps the parent alive while this token is, so a cancel reaches a descendant even after the tokens between
     // it and the cancelled ancestor have been dropped.
     _parent: Option<Arc<Inner>>,
@@ -67,8 +105,8 @@ impl CancellationToken {
         if self.inner.cancelled.load(Ordering::Acquire) {
             child.cancelled.store(true, Ordering::Release);
         } else {
-            children.retain(|weak| weak.strong_count() > 0);
-            children.push(Arc::downgrade(&child));
+            children.retain(is_alive);
+            children.push(link(&child));
         }
         Self { inner: child }
     }
@@ -100,7 +138,7 @@ fn cancel_inner(inner: &Inner) {
         inner.event.notify(usize::MAX);
         std::mem::take(&mut *children)
     };
-    for child in children.iter().filter_map(Weak::upgrade) {
+    for child in children.iter().filter_map(upgrade) {
         cancel_inner(&child);
     }
 }

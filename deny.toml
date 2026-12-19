@@ -20,6 +20,8 @@ deny = [
     "aws-smithy-runtime",
     "aws-smithy-http-client",
     "turul-rt-tokio",
+    # The differential oracle for the cancellation token: a dev-dependency of turul-rt-tokio only.
+    "tokio-util",
   ] },
   # Errors are thiserror enums in libraries and a thiserror enum or Box<dyn Error> in binaries and harnesses.
   { crate = "anyhow" },

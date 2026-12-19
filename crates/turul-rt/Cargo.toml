@@ -25,6 +25,19 @@ event-listener = { workspace = true }
 pin-project-lite = { workspace = true }
 thiserror = { workspace = true }
 
+# Built only with `--cfg loom`, which swaps in loom's model of the standard synchronisation types.
+[target.'cfg(loom)'.dependencies]
+loom = { workspace = true }
+event-listener = { workspace = true, features = ["loom"] }
+# A dependency of async-channel and event-listener; its loom support is off unless something enables it.
+concurrent-queue = { workspace = true, features = ["loom"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
+
 # std's clocks panic on wasm32-unknown-unknown; web-time provides the same types there.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 web-time = { workspace = true }
