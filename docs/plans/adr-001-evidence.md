@@ -159,3 +159,15 @@ Checked 2026-12-19 against the GitHub API (read-only). `.github/workflows/ci.yml
 | `actions/checkout@v5` | tag `v5` | fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 |
 | `dtolnay/rust-toolchain@stable` | branch `stable` | e3de266d830a87de7ef0d2a8fd0427848d6e58f1 |
 | `taiki-e/install-action@v2` | tag `v2` | 17db32337b3715288dea8304bf85edea507ed2df |
+
+## Streaming terminology, checked against the published specifications (2026-12-21)
+
+| Claim | Source |
+| --- | --- |
+| Streamable HTTP of MCP 2026-07-28 is POST-only: every client JSON-RPC message "MUST be a new HTTP POST request"; the GET stream endpoint and protocol-level sessions are removed; a server that supports only this revision answers GET or DELETE with 405 | modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http, "Sending Messages", revision notes, "Earlier Streamable HTTP Revisions" |
+| `Mcp-Method` (all requests) and `Mcp-Name` (`tools/call`, `resources/read`, `prompts/get`) are required on POST, "REQUIRED for compliance"; `MCP-Protocol-Version` is required on every POST | same page, "Request Metadata", "Standard Request Headers", "Protocol Version Header" |
+| The HTTP+SSE transport of 2024-11-05 is deprecated since 2025-03-26; new implementations SHOULD NOT adopt it | same page, "HTTP+SSE Transport (2024-11-05)" |
+| A2A HTTP+JSON binding streams with `POST /message:stream` and `POST /tasks/{id}:subscribe`, answered with `text/event-stream`; the JSON-RPC binding streams `SendStreamingMessage` and `SubscribeToTask` as SSE over the one JSON-RPC endpoint | a2a-protocol.org/latest/specification, sections 11.3.1, 11.3.2, 11.7, 6.2, 9.1, 9.4.2, 9.4.6 |
+| Not verified: A2A section 5.3 (Method Mapping Reference) was not read; the paths above come from sections 11.3 and 11.7. | |
+| Discrepancy for the turul-a2a owner: turul-a2a ADR-008 lists `GET /tasks/{id}:subscribe`, and the latest specification says `POST`. Which A2A version turul-a2a 0.3 targets decides; this repo does not touch turul-a2a. | turul-a2a `docs/adr/ADR-008-lambda-adapter-and-streaming-coordination.md`, line 44 |
+
