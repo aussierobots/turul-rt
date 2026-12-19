@@ -16,13 +16,13 @@ generated from the TSV files in this directory by `render.py`; no figure is type
 | M0a | Public-API tokio report (`public_api.sh`, `public-api-*.tsv`) | done |
 | M0b | Tokio microbenchmarks, multi-thread and current-thread (`run_micro.sh`) | done (5 runs; findings in `docs/plans/m0-baselines.md`) |
 | M0b | Framework workloads (A2A and MCP, multi-thread and current-thread; `run_frameworks.sh`) | done (3 runs) |
-| M0b | Lambda through `cargo lambda watch` emulator (`run_lambda.sh`); no Docker, not RIE, not real Lambda | done (3 runs); cold start and x86_64 not measured |
+| M0b | Lambda through `cargo lambda watch` emulator (`run_lambda.sh`); no Docker, not RIE, not real Lambda | done (3 runs), labelled "emulated on fig"; cold-start gate open; x86_64 not measured |
 | M0 | Exit criterion (reproducible inventories and numbers recorded) | met, with the open items below |
 
 ## Open items
 
-- **Lambda uses the cargo-lambda local emulator, not RIE.** Docker is not used (maintainer's instruction). Emulator timings are not Lambda's; cold start, init time and x86_64 are **not measured**, and ADR-001's Lambda gate is not met by this run.
-- **Linux hosts:** not provided. Every result records the Apple M5 Max host in `env.tsv`; Linux runs stay open.
+- **Lambda uses the cargo-lambda local emulator, not RIE.** Docker is not used (maintainer's instruction). All Lambda figures are labelled "emulated on fig" and are not Lambda's; cold start, init time and x86_64 are **not measured**, and ADR-001's Lambda gate stays open.
+- **Host:** fig (macOS aarch64, M5 Max) is the first host, per ADR-001 Platforms. Every result records the host in `env.tsv`. Linux hosts are not provided; Linux runs stay open until the maintainer approves one.
 - **AWS:** no AWS resources are used. Any real deployment needs the maintainer's explicit go-ahead.
 - **Dev-dependency graph:** not audited (ADR-001 "Dependency policy" puts dev-dependencies in a separate check; the MCP client's dev graph pulls a published turul-mcp-server 0.3.47).
 - **A2A task cancel:** not measured (the echo agent has no cancellable task).

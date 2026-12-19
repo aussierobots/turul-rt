@@ -75,3 +75,20 @@ Reference counts estimate size only. The M0 inventory classifies dependence by k
 | turul-jwt-validator 0.3.5 | Depends on tokio and reqwest | 0.4 on `turul-rt` and `turul-http` |
 | wiremock 0.6.5 | Requires tokio `rt` | Dev-only; tests run on the tokio backend |
 | tokio-util 0.7.20, tokio-stream | Wrappers, `StreamReader`, `CancellationToken` | Replaced by `turul-rt` and `turul-sse` |
+
+## Migration items found by M0
+
+These are today's tokio declarations in the pinned framework repositories (turul-a2a `83e9a6d`, turul-mcp-framework `dc8a74e`). They are migration work, not policy breaches: ADR-001's dependency policy describes the end state. Line numbers are as pinned. The M1 column is the milestone that removes the declaration; the milestone that moves the code behind it is in the last column.
+
+| Crate | Manifest site | Today | Plan | Removed by | Code moves in |
+| --- | --- | --- | --- | --- | --- |
+| turul-a2a | `Cargo.toml` line 55, `[workspace.dependencies]`: `tokio = { version = "1", features = ["full"] }`; `crates/turul-a2a/Cargo.toml` line 46: `tokio = { workspace = true }` | Full tokio feature set for every member | Depend on `turul-rt`; tokio only through `rt-tokio` | M1 | M1 (A2A 0.3 on runtime handles) |
+| turul-mcp-server | Root `Cargo.toml` line 237: tokio `full`; lines 242–243: tokio-stream and tokio-util `full`; `crates/turul-mcp-server/Cargo.toml` line 73: `tokio.workspace = true` in `[dependencies]` | Direct, full-feature tokio in the stateless build | Depend on `turul-rt`; tokio only through `rt-tokio` | M1 | M1 (MCP 0.5 on runtime handles) |
+| turul-http-mcp-server | `crates/turul-http-mcp-server/Cargo.toml` line 37: `tokio.workspace = true`; line 40: `tokio-stream.workspace = true` | Direct tokio; server built on `hyper_util::rt::TokioIo` | Drop the direct dependency; transport on `turul-http` | M1 (dependency) | M2 (`turul-http`, `turul-sse`) |
+| turul-mcp-session-storage | `crates/turul-mcp-session-storage/Cargo.toml` line 28: `tokio.workspace = true` | Direct tokio | Depend on `turul-rt` | M1 | M1 |
+
+Dev-dependency item, not a migration row. It is reported with the dev-dependency audit:
+
+| Crate | Manifest site | Today | Plan |
+| --- | --- | --- | --- |
+| turul-mcp-client | `crates/turul-mcp-client/Cargo.toml` line 134, in `[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]`: `turul-mcp-server-legacy = { package = "turul-mcp-server", version = "=0.3.47" }` | A published 0.3.47 server is a dev-dependency for one legacy-server probe test | Not a runtime dependency. Recorded in the dev-dependency audit; the frozen crate is the test's oracle, so it stays unless the maintainer decides otherwise |

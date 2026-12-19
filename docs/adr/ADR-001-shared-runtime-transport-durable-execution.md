@@ -455,7 +455,7 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 | Panics | Captured per task on native; documented as aborting on wasm32-unknown; a panic in a`  Control ` task is logged at error level |
 | Memory bounds | Every queue, channel, SSE buffer, task map and work queue has a configured limit and a documented overflow behaviour (reject, lag, or disconnect) |
 | DNS | Native backend resolves on the blocking pool; never blocks a worker |
-| Platforms | Tier 1: Linux x86\_64 and aarch64 (tested, benchmarked). Tier 2: macOS aarch64 (tested). Windows: open question. wasm32-unknown-unknown and wasm32-wasip2: tested per host |
+| Platforms | First host: macOS aarch64 on fig (M5 Mac Studio), where all development, tests and benchmarks run first. Linux x86\_64 and aarch64 and AWS Lambda follow once fig results exist and Nick approves the hosts. |
 | MSRV | One policy for all turul crates: the higher of the two frameworks’ (A2A declares Rust 1.94, edition 2024; MCP declares none today) |
 | Unsafe code | Confined to `turul-rt-native` scheduler and task record, and own sync internals; `#![forbid(unsafe_code)]` everywhere else |
 
@@ -520,7 +520,7 @@ The native backend becomes a framework’s default only when it passes this benc
 | Overload (2× saturation for 10 minutes) | Memory bounded, no crash, recovers within 30 s |
 | Soak (24 h mixed load) | No leak, hang or unexplained error |
 
-Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel throughput, broadcast fan-out, timer accuracy, cancellation, idle memory per task, runtime init); framework benchmarks (A2A agent card, send, task get, cancel, streaming updates; MCP tools/list, tools/call trivial and with network I/O, concurrent subscriptions/listen streams, tasks create-and-poll; SSE fan-out to 1,000 clients; mixed short and long tasks; client connection pooling); Lambda cold start and warm invocation on arm64 and x86\_64 at 128, 512 and 1,769 MB. Repeated independent runs with warm-up, fixed hardware, and bootstrap confidence intervals; raw results kept in the repository.
+Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel throughput, broadcast fan-out, timer accuracy, cancellation, idle memory per task, runtime init); framework benchmarks (A2A agent card, send, task get, cancel, streaming updates; MCP tools/list, tools/call trivial and with network I/O, concurrent subscriptions/listen streams, tasks create-and-poll; SSE fan-out to 1,000 clients; mixed short and long tasks; client connection pooling); Lambda cold start and warm invocation on arm64 and x86\_64 at 128, 512 and 1,769 MB, deferred until AWS runs are approved; until then Lambda mode is measured on fig through a local emulator and reported as such. Repeated independent runs with warm-up, fixed hardware, and bootstrap confidence intervals; raw results kept in the repository.
 
 ## Implementation milestones
 

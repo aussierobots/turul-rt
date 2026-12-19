@@ -22,6 +22,9 @@ Host and toolchain, recorded with every result:
 |---|---|
 | os | macOS 27.3 |
 | kernel | Darwin 27.3.0 arm64 |
+| hostname | fig.local |
+| computer_name | fig |
+| hw_model | Mac17,14 |
 | cpu | Apple M5 Max |
 | logical_cpus | 18 |
 | performance_cores | 6 |
@@ -241,12 +244,12 @@ Findings:
 
 ## Differences from ADR-001 and the evidence doc
 
-1. **ADR-001's dependency policy assumes framework crates enable only what allowlisted crates enable.** In the stateless build, three framework crates (and `turul-a2a`) depend on tokio directly with `full`. `impact.md`'s dependency audit has no row for them. This is a gap in the audit, not a count error.
-2. **The lock figures in `impact.md` come from turul-a2a's lock.** For the shared crates the MCP repo's captured lock resolves different versions (for example hyper: see the `audit` table, where the MCP sets show a later version than turul-a2a). Any migration estimate must name which lock it uses.
-3. **The dev-dependency graph is not in the ADR's audit.** A published framework crate is a dev-dependency of the MCP client. ADR-001 puts dev-dependencies in a separate check, which does not exist yet.
+1. **Framework tokio `full` declarations are migration items, not policy breaches.** In the stateless build, four framework crates (`turul-a2a`, `turul-mcp-server`, `turul-http-mcp-server`, `turul-mcp-session-storage`) depend on tokio directly, and the workspace declarations enable `full`. ADR-001's dependency policy describes the end state, which these do not yet meet. This is today's state, which M1 replaces. The rows are in `docs/plans/adr-001-impact.md` under "Migration items found by M0".
+2. **Reference lock for the MCP graph.** turul-mcp-framework does not track `Cargo.lock`. The captured lock is the reference graph for every MCP figure in these reports: `benchmarks/m0/locks/turul-mcp-framework.Cargo.lock`, sha256 `be5a9651acb0a8474bf9f4aea3f20c5fc25fe087f21aab42f19dd5a2dd03deff`. The lock figures in `impact.md` come from turul-a2a's lock; for shared crates the MCP lock resolves different versions (for example hyper: see the `audit` table). Any migration estimate must name which lock it uses. Recording the captured lock is the fix.
+3. **The dev-dependency graph is not in the ADR's audit.** A published framework crate (`turul-mcp-server` 0.3.47) is a dev-dependency of the MCP client. ADR-001 puts dev-dependencies in a separate check, which does not exist yet. It must be reported before M1 step 2.
 4. **turul-a2a-client** is listed in the ADR's "sync only" discussion (through reqwest), but its resolved graph enables `rt`, `net` and `time`. The ADR's "Replace" plan for reqwest on native covers this; it is not a count error.
 
-No ADR-001 decision is changed by these findings. They are recorded here for a new ADR or for the maintainer.
+No ADR-001 decision is changed by these findings. Items 1 and 2 are a migration item and a reference graph; item 3 is an open audit. ADR-001 is not edited.
 
 ## Open items
 

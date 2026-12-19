@@ -4,6 +4,9 @@ set -euo pipefail
 printf 'key\tvalue\n'
 printf 'os\t%s %s\n' "$(sw_vers -productName)" "$(sw_vers -productVersion)"
 printf 'kernel\t%s\n' "$(uname -srm)"
+printf 'hostname\t%s\n' "$(hostname)"
+printf 'computer_name\t%s\n' "$(scutil --get ComputerName 2>/dev/null || echo n/a)"
+printf 'hw_model\t%s\n' "$(sysctl -n hw.model)"
 printf 'cpu\t%s\n' "$(sysctl -n machdep.cpu.brand_string 2>/dev/null || sysctl -n hw.model)"
 printf 'logical_cpus\t%s\n' "$(sysctl -n hw.logicalcpu)"
 printf 'performance_cores\t%s\n' "$(sysctl -n hw.perflevel0.logicalcpu 2>/dev/null || echo n/a)"

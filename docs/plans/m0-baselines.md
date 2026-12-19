@@ -4,11 +4,16 @@ ADR-001 milestone M0, second half. Scope: tokio microbenchmarks on this host in 
 
 ## Host and method
 
+Every result in this report is measured on **fig**, the first host (ADR-001 Platforms row). The table below is generated from `env.tsv`, which records the hostname, ComputerName and hardware model as well as the chip.
+
 <!-- BEGIN GENERATED: env -->
 | key | value |
 |---|---|
 | os | macOS 27.3 |
 | kernel | Darwin 27.3.0 arm64 |
+| hostname | fig.local |
+| computer_name | fig |
+| hw_model | Mac17,14 |
 | cpu | Apple M5 Max |
 | logical_cpus | 18 |
 | performance_cores | 6 |
@@ -85,9 +90,9 @@ Findings:
 - **The load generator shares the host.** `oha` runs on the same 18-core machine, so these figures measure the server and client together, not the server alone. They are a like-for-like comparison between flavours, not an absolute capacity figure.
 - A2A task cancel is not measured: the echo agent has no cancellable task.
 
-## Lambda (cargo-lambda local emulator)
+## Lambda: emulated on fig (cargo-lambda local emulator)
 
-Run through `cargo lambda watch` on this host (arm64, release, default flavour), not Docker and not AWS RIE. Three runs; each restarts the emulator; 15 s at 10 connections after a 5 s warm-up. `first_invocation_ms` is the first request after the emulator starts, which is **not** a cold start: it excludes runtime init on Lambda and is shown only as a label for the emulator path.
+Every figure in this section is **emulated on fig**. Run through `cargo lambda watch` on fig (arm64, release, default flavour), not Docker and not AWS RIE. Three runs; each restarts the emulator; 15 s at 10 connections after a 5 s warm-up. `first_invocation_ms` is the first request after the emulator starts, which is **not** a cold start: it excludes runtime init on Lambda and is shown only as a label for the emulator path.
 
 <!-- BEGIN GENERATED: lambda-summary -->
 | server | endpoint | runs | first_invocation_ms (median) | rps (median) | rps (min-max) | p50_ms (median) | p99_ms (median) |
@@ -101,15 +106,19 @@ Findings:
 
 - **The emulator path is an order of magnitude slower than the direct servers** (about 8,000 to 9,500 requests per second against more than 100,000 for the same endpoint classes served directly). The emulator writes an INFO log line per request, which is part of this path, and it is not the Lambda service.
 - Within the emulator the three endpoints are close together, so the request path, not the endpoint, dominates.
-- These figures cannot be compared with Lambda's own cold-start or warm-invocation numbers. ADR-001's Lambda gate (cold start and init time on arm64 and x86_64, at several memory sizes) is **not met** by this run and needs real Lambda, which needs the maintainer's go-ahead before any AWS use.
+- These figures are emulated on fig and cannot be compared with Lambda's own cold-start or warm-invocation numbers.
+- **The cold-start gate stays open.** ADR-001's Lambda gate (cold start and init time on arm64 and x86_64, at several memory sizes) is **not met** by this run. Closing it needs real Lambda, which needs the maintainer's explicit go-ahead; no AWS resource is used.
 
 ## Open items for M0b
 
 - Lambda cold start, init time and memory: not measured (needs real Lambda; AWS is not used without the maintainer's go-ahead).
-- Lambda on x86_64: not run (this host is arm64).
-- Linux hosts: not provided.
+- Lambda on x86_64: not run (fig is arm64).
+- Linux hosts: not provided. fig is the first host; Linux runs stay open until the maintainer approves a host.
 - A2A task cancel: not measured.
 
 ## Differences from ADR-001
 
-None so far. The M0b numbers are a baseline for M1 comparisons on this host; they do not change any ADR-001 decision.
+- **The baseline uses tokio's `full` feature set.** The microbenchmark harness and the framework workloads both run `full` tokio, which is the migration item in `adr-001-impact.md` ("Migration items found by M0"). An M1 backend that enables fewer features is a different build, so an M1 comparison must name its feature set.
+- **The framework workloads ran the stateless MCP build with the reference lock** recorded in `m0-inventory.md`. A2A numbers use turul-a2a's tracked lock.
+
+The M0b numbers are a baseline for M1 comparisons on fig. They do not change any ADR-001 decision.
