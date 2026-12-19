@@ -1,0 +1,5 @@
+repo	scope	counted	claimed	match
+turul-a2a	all .rs	983	983	same
+turul-a2a	crates/	944	944	same
+turul-mcp-framework	all .rs	1541	1541	same
+turul-mcp-framework	crates/	983	983	same

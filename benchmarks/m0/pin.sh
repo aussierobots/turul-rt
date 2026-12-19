@@ -19,10 +19,21 @@ pin() { # $1 name, $2 source repo, $3 evidence-doc commit (short)
     git clone -q --no-hardlinks "$src" "$dst"
   fi
   git -C "$dst" checkout -q --detach "$head"
+  # A repo that does not track Cargo.lock (turul-mcp-framework) gets a lock captured once into
+  # locks/ and reused on every run, so resolved versions are reproducible. Commit the captured lock.
+  if ! git -C "$dst" ls-files --error-unmatch Cargo.lock >/dev/null 2>&1; then
+    if [ ! -f "$here/locks/$name.Cargo.lock" ]; then
+      (cd "$dst" && cargo generate-lockfile >/dev/null 2>&1)
+      cp "$dst/Cargo.lock" "$here/locks/$name.Cargo.lock"
+    fi
+    cp "$here/locks/$name.Cargo.lock" "$dst/Cargo.lock"
+  fi
   if [ "$(git -C "$src" rev-parse --verify "$evidence^{commit}")" = "$head" ]; then match=same; else match=differs; fi
-  printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$head" "$date" "$evidence" "$match"
+  local lock lsha
+  if git -C "$dst" ls-files --error-unmatch Cargo.lock >/dev/null 2>&1; then lock=tracked; lsha=$(git -C "$dst" hash-object Cargo.lock); else lock=captured; lsha=$(shasum -a 256 "$here/locks/$name.Cargo.lock" | cut -d' ' -f1); fi
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$head" "$date" "$evidence" "$match" "$lock" "$lsha"
 }
 
-printf 'repo\tsource_head\thead_date\tevidence_commit\tvs_evidence\n'
+printf 'repo\tsource_head\thead_date\tevidence_commit\tvs_evidence\tlock\tlock_sha256\n'
 pin turul-a2a "$HOME/turul-a2a" 83e9a6d
 pin turul-mcp-framework "$HOME/turul-mcp-framework" dc8a74e

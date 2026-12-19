@@ -22,6 +22,14 @@ Four foundations, kept separate:
 | Durable execution | `turul-task` | Acceptance, dispatch, claims and fenced leases, recovery, distributed cancellation, authorisation |
 | Host integration | `turul-lambda-runtime`, `turul-aws` | Lambda Runtime API, AWS SDK adapter, SQS and Lambda dispatchers |
 
+## Status
+
+Kept current as work lands; detail in [`README.md`](README.md#status) and [`benchmarks/m0/README.md`](benchmarks/m0/README.md).
+
+- Workspace scaffold: done (`bootstrap/workspace`, committed locally, not pushed).
+- M0 Baseline: in progress on `m0/baseline`. M0a inventories and reports done; M0b microbenchmarks running; framework workloads and Lambda (via `cargo lambda`, no Docker) not started.
+- M1 and later: not started. Framework changes begin at M1 and need the maintainer's go-ahead.
+
 ## Hard rules
 
 - `turul-rt`, `turul-rt-native` and `turul-rt-wasm` have no tokio dependency, direct or transitive. Only `turul-rt-tokio` may depend on the tokio runtime.

@@ -11,7 +11,15 @@ turul-rt holds the shared foundations for [turul-a2a](https://github.com/aussier
 
 The governing design is [ADR-001](docs/adr/ADR-001-shared-runtime-transport-durable-execution.md).
 
-Status: pre-release, design stage.
+## Status
+
+Pre-release, design stage. Milestones follow ADR-001.
+
+| Milestone | State |
+| --- | --- |
+| Workspace scaffold (`bootstrap/workspace`) | done, committed locally, not pushed |
+| M0 Baseline (`m0/baseline`) | in progress: inventories done, benchmarks running; see [`benchmarks/m0/README.md`](benchmarks/m0/README.md) |
+| M1 onwards | not started; needs the maintainer's go-ahead |
 
 ## License
 
