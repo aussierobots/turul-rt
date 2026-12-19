@@ -61,8 +61,10 @@ impl JoinError {
 struct Shared<T> {
     /// Holds the result until the handle takes it.
     output: AtomicCell<Option<Result<T, JoinError>>>,
-    /// Set by whoever ends the task first, before the result is stored.
+    /// Set by whoever ends the task first, before the result is stored. Decides who delivers the result.
     ended: AtomicBool,
+    /// Set after the result is stored, so a handle that sees it can take the result.
+    delivered: AtomicBool,
     aborted: AtomicBool,
     /// The task's waker as of its latest poll, so that `abort` can schedule the task.
     runner: AtomicWaker,
@@ -75,6 +77,7 @@ impl<T> Shared<T> {
         Self {
             output: AtomicCell::new(None),
             ended: AtomicBool::new(false),
+            delivered: AtomicBool::new(false),
             aborted: AtomicBool::new(false),
             runner: AtomicWaker::new(),
             joiner: AtomicWaker::new(),
@@ -87,6 +90,7 @@ impl<T> Shared<T> {
             return;
         }
         self.output.store(Some(result));
+        self.delivered.store(true, Ordering::SeqCst);
         self.runner.take();
         self.joiner.wake();
     }
@@ -106,9 +110,10 @@ impl<T> JoinHandle<T> {
         self.shared.runner.wake();
     }
 
-    /// Whether the task has ended, by returning, panicking or being cancelled.
+    /// Whether the task has ended, by returning, panicking or being cancelled. Polling the handle then returns the
+    /// result at once.
     pub fn is_finished(&self) -> bool {
-        self.shared.ended.load(Ordering::SeqCst)
+        self.shared.delivered.load(Ordering::SeqCst)
     }
 }
 
@@ -135,6 +140,14 @@ impl<T> Drop for DropGuard<T> {
     }
 }
 
+/// Drops the future with the task's handle current, as it is during a poll, and without letting a panic in a
+/// destructor reach the backend: the task has already ended.
+fn drop_future<Fut>(mut future: Pin<&mut Option<Fut>>, handle: &mut Option<RuntimeHandle>) {
+    let previous = context::install(handle.take());
+    let _ = catch_unwind(AssertUnwindSafe(|| future.set(None)));
+    *handle = context::install(previous);
+}
+
 pin_project! {
     /// The future a backend runs for one spawned task. It installs the task's runtime handle around each poll,
     /// drops the future when the task is aborted, catches a panic, and delivers the result to the handle.
@@ -146,6 +159,14 @@ pin_project! {
         // The handle is moved into the thread's slot for a poll and moved back after, so polling touches no
         // reference count.
         handle: Option<RuntimeHandle>,
+    }
+
+    impl<Fut, T> PinnedDrop for Run<Fut, T> {
+        fn drop(this: Pin<&mut Self>) {
+            // A task dropped by its backend drops its future here, with its handle current.
+            let this = this.project();
+            drop_future(this.future, this.handle);
+        }
     }
 }
 
@@ -161,7 +182,7 @@ where
         // Register before checking the flag: an abort between the two then wakes this poll.
         shared.runner.register(cx.waker());
         if shared.aborted.load(Ordering::SeqCst) {
-            this.future.set(None);
+            drop_future(this.future.as_mut(), this.handle);
             shared.finish(Err(JoinError::Cancelled));
             return Poll::Ready(());
         }
@@ -174,12 +195,12 @@ where
         match polled {
             Ok(Poll::Pending) => Poll::Pending,
             Ok(Poll::Ready(result)) => {
-                this.future.set(None);
+                drop_future(this.future.as_mut(), this.handle);
                 shared.finish(result);
                 Poll::Ready(())
             }
             Err(payload) => {
-                this.future.set(None);
+                drop_future(this.future.as_mut(), this.handle);
                 shared.finish(Err(JoinError::Panicked(payload)));
                 Poll::Ready(())
             }

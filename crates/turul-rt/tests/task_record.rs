@@ -196,3 +196,75 @@ fn a_captured_panic_can_be_resumed_with_its_payload() {
 fn into_panic_on_a_cancelled_error_panics() {
     let _ = JoinError::Cancelled.into_panic();
 }
+
+/// Records what `RuntimeHandle::try_current` returns while it is dropped.
+struct SeesHandleOnDrop(Arc<std::sync::Mutex<Option<Option<RuntimeHandle>>>>);
+
+impl Drop for SeesHandleOnDrop {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap() = Some(RuntimeHandle::try_current());
+    }
+}
+
+#[test]
+fn an_aborted_task_is_dropped_with_its_handle_current() {
+    let (handle, backend) = handle();
+    let seen = Arc::default();
+    let guard = SeesHandleOnDrop(Arc::clone(&seen));
+    let task = handle.spawn(async move {
+        let _guard = guard;
+        pending::<()>().await;
+    });
+    backend.run();
+    task.abort();
+    backend.run();
+    assert_eq!(*seen.lock().unwrap(), Some(Some(handle)));
+}
+
+#[test]
+fn a_task_dropped_by_its_backend_is_dropped_with_its_handle_current() {
+    let (handle, backend) = handle();
+    let seen = Arc::default();
+    let guard = SeesHandleOnDrop(Arc::clone(&seen));
+    let _task = handle.spawn(async move {
+        let _guard = guard;
+        pending::<()>().await;
+    });
+    backend.run();
+    backend.drop_tasks();
+    assert_eq!(*seen.lock().unwrap(), Some(Some(handle)));
+}
+
+struct PanicsOnDrop;
+
+impl Drop for PanicsOnDrop {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            panic!("expected: a destructor panicked");
+        }
+    }
+}
+
+#[test]
+fn a_destructor_that_panics_on_abort_does_not_escape_the_backend() {
+    let (handle, backend) = handle();
+    let mut task = handle.spawn(async {
+        let _guard = PanicsOnDrop;
+        pending::<()>().await;
+    });
+    backend.run();
+    task.abort();
+    backend.run();
+    assert_cancelled(poll_join(&mut task));
+}
+
+#[test]
+fn an_enter_guard_stays_on_its_thread() {
+    trait AmbiguousIfSend<A> {
+        fn check() {}
+    }
+    impl<T: ?Sized> AmbiguousIfSend<()> for T {}
+    impl<T: ?Sized + Send> AmbiguousIfSend<u8> for T {}
+    // Does not compile if `EnterGuard` is `Send`: the call is then ambiguous.
+    <turul_rt::EnterGuard as AmbiguousIfSend<_>>::check();
+}

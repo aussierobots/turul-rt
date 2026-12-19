@@ -32,7 +32,7 @@ turul-rt-macros = { workspace = true, optional = true }
 [target.'cfg(loom)'.dependencies]
 loom = { workspace = true }
 event-listener = { workspace = true, features = ["loom"] }
-# A dependency of async-channel and event-listener; its loom support is off unless something enables it.
+# A dependency of async-channel; its loom support is off unless something enables it.
 concurrent-queue = { workspace = true, features = ["loom"] }
 
 [dev-dependencies]

@@ -34,8 +34,10 @@ fn a_child_created_during_a_cancel_is_cancelled() {
 }
 
 /// Dropping the token between a root and its descendant while the root is cancelled still cancels the descendant.
+/// The model holds children strongly, so this checks the race and not that the token is kept alive; the property and
+/// differential tests check that.
 #[test]
-fn a_cancel_reaches_below_a_token_dropped_during_it() {
+fn a_cancel_reaches_a_leaf_while_its_middle_token_is_dropped() {
     loom::model(|| {
         let root = CancellationToken::new();
         let middle = root.child_token();

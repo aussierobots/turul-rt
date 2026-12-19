@@ -135,9 +135,10 @@ fn cancel_inner(inner: &Inner) {
         if inner.cancelled.swap(true, Ordering::AcqRel) {
             return;
         }
-        inner.event.notify(usize::MAX);
         std::mem::take(&mut *children)
     };
+    // Woken after the lock is released, so a waker may use the token.
+    inner.event.notify(usize::MAX);
     for child in children.iter().filter_map(upgrade) {
         cancel_inner(&child);
     }

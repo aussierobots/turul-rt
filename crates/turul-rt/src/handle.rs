@@ -62,6 +62,7 @@ impl RuntimeHandle {
     pub fn enter(&self) -> EnterGuard {
         EnterGuard {
             previous: context::install(Some(self.clone())),
+            _not_send: std::marker::PhantomData,
         }
     }
 
@@ -125,6 +126,9 @@ impl Eq for RuntimeHandle {}
 #[must_use = "the handle is current only while the guard is alive"]
 pub struct EnterGuard {
     previous: Option<RuntimeHandle>,
+    // The slot it restores belongs to one thread, so the guard stays on it. Guards drop in the reverse order of
+    // their creation.
+    _not_send: std::marker::PhantomData<*const ()>,
 }
 
 impl Drop for EnterGuard {
