@@ -5,9 +5,14 @@
 #   devgraph-sets.tsv      one row per set: package counts, tokio features and direct dependents, each for the
 #                          normal graph and for what the dev graph adds
 #   devgraph-packages.tsv  every package only the dev graph reaches (set, package, version)
+# With --check the tables are written to a temporary directory and compared with the committed ones; the script exits
+# non-zero when they differ, which is how CI enforces the dev-dependency graph.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 inputs="$here/.inputs"
+out="$here"
+check=no
+if [ "${1:-}" = "--check" ]; then check=yes; out="$(mktemp -d)"; fi
 
 # set | repo | cargo tree arguments
 SETS='turul-a2a-default|turul-a2a|-p turul-a2a
@@ -23,8 +28,8 @@ mcp-aws-lambda|turul-mcp-framework|-p turul-mcp-aws-lambda
 turul-a2a-workspace|turul-a2a|--workspace
 turul-mcp-workspace|turul-mcp-framework|--workspace'
 
-printf 'set\trepo\tnormal_packages\tdev_only_packages\ttokio_features_normal\ttokio_features_added_by_dev\ttokio_dependents_added_by_dev\tpublished_server_0_3_in_dev_graph\n' > "$here/devgraph-sets.tsv"
-printf 'set\tpackage\tversion\n' > "$here/devgraph-packages.tsv"
+printf 'set\trepo\tnormal_packages\tdev_only_packages\ttokio_features_normal\ttokio_features_added_by_dev\ttokio_dependents_added_by_dev\tpublished_server_0_3_in_dev_graph\n' > "$out/devgraph-sets.tsv"
+printf 'set\tpackage\tversion\n' > "$out/devgraph-packages.tsv"
 
 # Packages as "name version", one per line, sorted.
 packages() { awk '{print $1 " " $2}' | sort -u; }
@@ -52,7 +57,7 @@ while IFS='|' read -r set repo args; do
   # shellcheck disable=SC2086
   with_dev=$(cd "$root" && cargo tree --locked $args -e normal,dev --prefix none -f '{p}' | packages)
   dev_only=$(comm -13 <(printf '%s\n' "$normal") <(printf '%s\n' "$with_dev"))
-  printf '%s\n' "$dev_only" | awk -v s="$set" 'NF {print s "\t" $1 "\t" $2}' >> "$here/devgraph-packages.tsv"
+  printf '%s\n' "$dev_only" | awk -v s="$set" 'NF {print s "\t" $1 "\t" $2}' >> "$out/devgraph-packages.tsv"
 
   normal_features=none; added_features=none; added_dependents=none
   if printf '%s\n' "$with_dev" | grep -q '^tokio '; then
@@ -70,7 +75,16 @@ while IFS='|' read -r set repo args; do
 
   normal_count=$(printf '%s\n' "$normal" | grep -c . || true)
   dev_count=$(printf '%s\n' "$dev_only" | grep -c . || true)
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$set" "$repo" "$normal_count" "$dev_count" "$normal_features" "$added_features" "$added_dependents" "$legacy" >> "$here/devgraph-sets.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$set" "$repo" "$normal_count" "$dev_count" "$normal_features" "$added_features" "$added_dependents" "$legacy" >> "$out/devgraph-sets.tsv"
   echo "done $set" >&2
 done <<< "$SETS"
-column -t -s $'\t' "$here/devgraph-sets.tsv" >&2
+column -t -s $'\t' "$out/devgraph-sets.tsv" >&2
+
+if [ "$check" = yes ]; then
+  status=0
+  for table in devgraph-sets.tsv devgraph-packages.tsv; do
+    diff -u "$here/$table" "$out/$table" || status=1
+  done
+  [ "$status" = 0 ] && echo "the dev-dependency graph matches the committed audit" >&2
+  exit "$status"
+fi

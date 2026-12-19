@@ -16,9 +16,10 @@ msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
 run "clippy, tokio backend with the test clock" cargo clippy -p turul-rt-tokio --all-targets --features test-util -- -D warnings
 run "test, tokio backend with the test clock" cargo test -p turul-rt-tokio --features test-util
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
-run "wasm32-unknown-unknown" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
-run "wasm32-wasip2" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
+run "wasm32-unknown-unknown" cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
+run "wasm32-wasip2" cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
 run "cargo-deny" cargo deny check
+run "examples" ./scripts/run-examples.sh
 run "loom models" ./scripts/check-loom.sh
 run "tokio check self-test (both paths)" ./scripts/check-tokio.sh --self-test
 run "tokio guarantees" ./scripts/check-tokio.sh

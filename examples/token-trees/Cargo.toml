@@ -1,0 +1,14 @@
+[package]
+name = "example-token-trees"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Cancel a tree of cancellation tokens"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true }

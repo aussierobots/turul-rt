@@ -1,0 +1,5 @@
+error: expected `runtime = <path to a type that implements turul_rt::testing::TestRuntime>`
+ --> tests/ui/macro/runtime_missing.rs:2:10
+  |
+2 | async fn names_no_runtime() {}
+  |          ^^^^^^^^^^^^^^^^

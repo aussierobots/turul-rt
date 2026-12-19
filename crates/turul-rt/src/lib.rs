@@ -23,7 +23,7 @@ pub use cancel::{CancellationToken, CancelledFuture};
 pub use handle::{Backend, EnterGuard, ErasedTask, RuntimeHandle, Sleep};
 pub use marker::{BoxFuture, MaybeSend, MaybeSync};
 pub use scope::TaskScope;
-pub use task::{JoinError, JoinHandle};
+pub use task::{JoinError, JoinHandle, PanicPayload};
 pub use time::{Duration, Instant, SystemTime};
 #[cfg(feature = "macros")]
 pub use turul_rt_macros::test;

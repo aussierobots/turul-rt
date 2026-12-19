@@ -84,11 +84,12 @@ cargo build --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
-cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
+cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
+cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
 cargo +1.94 check --workspace --locked   # minimum supported Rust version (the `rust-version` in Cargo.toml)
 scripts/check-tokio.sh        # tokio rules: absent from the runtime crates, features only through turul-rt-tokio
-scripts/check-loom.sh         # loom models of the cancellation token
+scripts/check-loom.sh         # loom models of the cancellation token and the task record
+scripts/run-examples.sh       # runs every example under examples/
 ```
 
 ## Verification

@@ -8,18 +8,96 @@ use std::any::Any;
 use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::task::{Context, Poll};
 
-use atomic_waker::AtomicWaker;
-use crossbeam_utils::atomic::AtomicCell;
 use pin_project_lite::pin_project;
 use thiserror::Error;
 
 use crate::context;
 use crate::handle::{ErasedTask, RuntimeHandle};
 use crate::marker::MaybeSend;
+use primitives::{Arc, AtomicBool, AtomicWaker, Ordering, Slot};
+
+/// The synchronisation primitives the shared state is built from. Loom replaces them with its own models, so the
+/// completion, abort and join protocol can be checked under every interleaving.
+#[cfg(not(loom))]
+mod primitives {
+    pub(super) use atomic_waker::AtomicWaker;
+    pub(super) use std::sync::Arc;
+    pub(super) use std::sync::atomic::{AtomicBool, Ordering};
+
+    use crossbeam_utils::atomic::AtomicCell;
+
+    /// Holds a value until it is taken. Lock-free to read and write, and it allocates nothing (a `Mutex` allocates on
+    /// its first lock on some platforms).
+    pub(super) struct Slot<T>(AtomicCell<Option<T>>);
+
+    impl<T> Slot<T> {
+        pub(super) fn new() -> Self {
+            Self(AtomicCell::new(None))
+        }
+
+        pub(super) fn store(&self, value: T) {
+            self.0.store(Some(value));
+        }
+
+        pub(super) fn take(&self) -> Option<T> {
+            self.0.take()
+        }
+    }
+}
+
+#[cfg(loom)]
+mod primitives {
+    pub(super) use loom::future::AtomicWaker;
+    pub(super) use loom::sync::Arc;
+    pub(super) use loom::sync::atomic::{AtomicBool, Ordering};
+
+    pub(super) struct Slot<T>(loom::sync::Mutex<Option<T>>);
+
+    impl<T> Slot<T> {
+        pub(super) fn new() -> Self {
+            Self(loom::sync::Mutex::new(None))
+        }
+
+        pub(super) fn store(&self, value: T) {
+            *self.0.lock().unwrap() = Some(value);
+        }
+
+        pub(super) fn take(&self) -> Option<T> {
+            self.0.lock().unwrap().take()
+        }
+    }
+}
+
+/// An `AtomicWaker` registers a waker by reference on loom and by reference everywhere else.
+trait Register {
+    fn register_waker(&self, waker: &std::task::Waker);
+    fn take_waker(&self) -> Option<std::task::Waker>;
+}
+
+#[cfg(not(loom))]
+impl Register for AtomicWaker {
+    fn register_waker(&self, waker: &std::task::Waker) {
+        self.register(waker);
+    }
+
+    fn take_waker(&self) -> Option<std::task::Waker> {
+        self.take()
+    }
+}
+
+#[cfg(loom)]
+impl Register for AtomicWaker {
+    fn register_waker(&self, waker: &std::task::Waker) {
+        self.register_by_ref(waker);
+    }
+
+    fn take_waker(&self) -> Option<std::task::Waker> {
+        AtomicWaker::take_waker(self)
+    }
+}
 
 /// Why a task produced no output.
 #[derive(Debug, Error)]
@@ -30,7 +108,24 @@ pub enum JoinError {
     Cancelled,
     /// The task panicked while being polled. Carries the panic payload.
     #[error("task panicked")]
-    Panicked(Box<dyn Any + Send>),
+    Panicked(PanicPayload),
+}
+
+/// The payload of a task's panic. It sits behind a lock so that [`JoinError`] is `Sync`, which a bare
+/// `Box<dyn Any + Send>` is not, and so converts into `Box<dyn Error + Send + Sync>`. The lock allocates only on the
+/// panic path.
+pub struct PanicPayload(Mutex<Option<Box<dyn Any + Send>>>);
+
+impl std::fmt::Debug for PanicPayload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PanicPayload").finish_non_exhaustive()
+    }
+}
+
+impl PanicPayload {
+    fn new(payload: Box<dyn Any + Send>) -> Self {
+        Self(Mutex::new(Some(payload)))
+    }
 }
 
 impl JoinError {
@@ -51,7 +146,11 @@ impl JoinError {
     /// Panics if the task did not panic.
     pub fn into_panic(self) -> Box<dyn Any + Send> {
         match self {
-            JoinError::Panicked(payload) => payload,
+            JoinError::Panicked(payload) => payload
+                .0
+                .into_inner()
+                .unwrap_or_else(PoisonError::into_inner)
+                .expect("the payload is taken only here, which consumes the error"),
             JoinError::Cancelled => panic!("`into_panic` called on a cancelled task"),
         }
     }
@@ -60,7 +159,7 @@ impl JoinError {
 /// What a task and its handle share.
 struct Shared<T> {
     /// Holds the result until the handle takes it.
-    output: AtomicCell<Option<Result<T, JoinError>>>,
+    output: Slot<Result<T, JoinError>>,
     /// Set by whoever ends the task first, before the result is stored. Decides who delivers the result.
     ended: AtomicBool,
     /// Set after the result is stored, so a handle that sees it can take the result.
@@ -75,7 +174,7 @@ struct Shared<T> {
 impl<T> Shared<T> {
     fn new() -> Self {
         Self {
-            output: AtomicCell::new(None),
+            output: Slot::new(),
             ended: AtomicBool::new(false),
             delivered: AtomicBool::new(false),
             aborted: AtomicBool::new(false),
@@ -89,9 +188,9 @@ impl<T> Shared<T> {
         if self.ended.swap(true, Ordering::SeqCst) {
             return;
         }
-        self.output.store(Some(result));
+        self.output.store(result);
         self.delivered.store(true, Ordering::SeqCst);
-        self.runner.take();
+        self.runner.take_waker();
         self.joiner.wake();
     }
 }
@@ -99,6 +198,15 @@ impl<T> Shared<T> {
 /// Handle to a spawned task. Await it for the output. Dropping it detaches the task.
 pub struct JoinHandle<T> {
     shared: Arc<Shared<T>>,
+    /// Set once the handle has returned its result.
+    returned: bool,
+}
+
+impl<T> Drop for JoinHandle<T> {
+    fn drop(&mut self) {
+        // Nobody awaits the task any more, so its waker (and what the waker keeps alive) is released now.
+        self.shared.joiner.take_waker();
+    }
 }
 
 impl<T> JoinHandle<T> {
@@ -120,12 +228,21 @@ impl<T> JoinHandle<T> {
 impl<T> Future for JoinHandle<T> {
     type Output = Result<T, JoinError>;
 
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let shared = &self.shared;
+    /// # Panics
+    ///
+    /// Panics if polled again after it returned `Ready`, as the other futures of this crate do.
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        assert!(
+            !self.returned,
+            "`JoinHandle` polled after it returned its result"
+        );
         // Register before looking, so that a task that finishes in between wakes this poll.
-        shared.joiner.register(cx.waker());
-        match shared.output.take() {
-            Some(result) => Poll::Ready(result),
+        self.shared.joiner.register_waker(cx.waker());
+        match self.shared.output.take() {
+            Some(result) => {
+                self.returned = true;
+                Poll::Ready(result)
+            }
             None => Poll::Pending,
         }
     }
@@ -180,7 +297,7 @@ where
         let mut this = self.project();
         let shared = &this.ended.0;
         // Register before checking the flag: an abort between the two then wakes this poll.
-        shared.runner.register(cx.waker());
+        shared.runner.register_waker(cx.waker());
         if shared.aborted.load(Ordering::SeqCst) {
             drop_future(this.future.as_mut(), this.handle);
             shared.finish(Err(JoinError::Cancelled));
@@ -201,7 +318,7 @@ where
             }
             Err(payload) => {
                 drop_future(this.future.as_mut(), this.handle);
-                shared.finish(Err(JoinError::Panicked(payload)));
+                shared.finish(Err(JoinError::Panicked(PanicPayload::new(payload))));
                 Poll::Ready(())
             }
         }
@@ -221,5 +338,11 @@ where
         ended: DropGuard(Arc::clone(&shared)),
         handle: Some(handle.clone()),
     });
-    (task, JoinHandle { shared })
+    (
+        task,
+        JoinHandle {
+            shared,
+            returned: false,
+        },
+    )
 }

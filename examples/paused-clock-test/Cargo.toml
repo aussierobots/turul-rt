@@ -1,0 +1,17 @@
+[package]
+name = "example-paused-clock-test"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Test time-dependent code on a paused clock"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+
+[dev-dependencies]
+turul-rt = { workspace = true, features = ["macros"] }
+turul-rt-tokio = { workspace = true, features = ["test-util"] }

@@ -1,0 +1,14 @@
+[package]
+name = "example-mpsc-pipeline"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Connect producers and a consumer with a bounded channel"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true }

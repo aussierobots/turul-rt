@@ -268,3 +268,79 @@ fn an_enter_guard_stays_on_its_thread() {
     // Does not compile if `EnterGuard` is `Send`: the call is then ambiguous.
     <turul_rt::EnterGuard as AmbiguousIfSend<_>>::check();
 }
+
+#[test]
+fn a_join_error_is_send_and_sync_and_converts_into_a_boxed_error() {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<JoinError>();
+    let boxed: Box<dyn std::error::Error + Send + Sync> = JoinError::Cancelled.into();
+    assert_eq!(boxed.to_string(), "task cancelled");
+}
+
+#[test]
+fn a_panic_payload_survives_the_conversion_to_a_shared_error() {
+    let (handle, backend) = handle();
+    let mut task = handle.spawn(async { panic!("expected: shared") });
+    backend.run();
+    let Poll::Ready(Err(error)) = poll_join(&mut task) else {
+        panic!("the task did not panic");
+    };
+    // Sharing the error across threads does not lose what the task panicked with.
+    let error = std::thread::scope(|scope| scope.spawn(move || error).join().unwrap());
+    let payload = error.into_panic();
+    assert_eq!(payload.downcast_ref::<&str>(), Some(&"expected: shared"));
+}
+
+#[test]
+#[should_panic(expected = "polled after it returned its result")]
+fn polling_a_join_handle_after_it_returned_panics() {
+    let (handle, backend) = handle();
+    let mut task = handle.spawn(async { 1 });
+    backend.run();
+    assert!(matches!(poll_join(&mut task), Poll::Ready(Ok(1))));
+    let _ = poll_join(&mut task);
+}
+
+#[test]
+fn dropping_a_join_handle_releases_its_waker() {
+    let (handle, backend) = handle();
+    let task = handle.spawn(pending::<()>());
+    backend.run();
+    let wakes = Arc::new(common::Wakes::default());
+    let waker = Waker::from(Arc::clone(&wakes));
+    let mut task = task;
+    assert!(
+        Pin::new(&mut task)
+            .poll(&mut Context::from_waker(&waker))
+            .is_pending()
+    );
+    assert_eq!(Arc::strong_count(&wakes), 3);
+    drop(task);
+    drop(waker);
+    assert_eq!(Arc::strong_count(&wakes), 1, "the handle kept its waker");
+}
+
+#[test]
+fn a_task_polled_again_after_it_finished_is_ready_and_changes_nothing() {
+    let (handle, backend) = handle();
+    let mut join = handle.spawn(async { 3 });
+    let mut task = backend.take_tasks().pop().expect("one task");
+    let mut cx = Context::from_waker(Waker::noop());
+    assert_eq!(task.as_mut().poll(&mut cx), Poll::Ready(()));
+    assert_eq!(task.as_mut().poll(&mut cx), Poll::Ready(()));
+    assert!(matches!(poll_join(&mut join), Poll::Ready(Ok(3))));
+}
+
+#[test]
+fn a_join_error_prints_both_variants() {
+    assert_eq!(format!("{:?}", JoinError::Cancelled), "Cancelled");
+    assert_eq!(JoinError::Cancelled.to_string(), "task cancelled");
+    let (handle, backend) = handle();
+    let mut task = handle.spawn(async { panic!("expected: printed") });
+    backend.run();
+    let Poll::Ready(Err(error)) = poll_join(&mut task) else {
+        panic!("the task did not panic");
+    };
+    assert_eq!(error.to_string(), "task panicked");
+    assert_eq!(format!("{error:?}"), "Panicked(PanicPayload { .. })");
+}

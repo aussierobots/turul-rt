@@ -36,7 +36,10 @@ event-listener = { workspace = true, features = ["loom"] }
 concurrent-queue = { workspace = true, features = ["loom"] }
 
 [dev-dependencies]
+# Enables the features its own tests need.
+turul-rt = { workspace = true, features = ["macros", "conformance"] }
 proptest = { workspace = true }
+trybuild = { workspace = true }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }

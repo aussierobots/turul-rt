@@ -111,7 +111,7 @@ A `RuntimeHandle` is the unit of runtime ownership. Framework objects take one a
 ### Handles and task context
 
 - `RuntimeHandle` is cheap to clone and wraps an erased backend. Several handles may coexist in one process: an A2A server and an MCP client can run on different runtimes, and each test builds its own.
-- Every task records the handle that spawned it in its task context, which turul-rt’s task wrapper installs around every poll of that task, so it works on any backend (a backend may use its own task-local instead). `RuntimeHandle::current()` returns the running task’s handle, else the process default. Context therefore follows the task across worker threads; there is no thread-local override.
+- Every task records the handle that spawned it in its task context, which turul-rt’s task wrapper installs around every poll of that task, so it works on any backend (a backend may use its own task-local instead). `RuntimeHandle::current()` returns the running task’s handle, else the process default. Context therefore follows the task across worker threads. Outside a task’s poll (a bare worker thread), `current()` returns the process default.
 - The process default is set once (`RuntimeHandle::set_default`), or by a framework builder that finds none, using the backend its features select: native on native targets, wasm on wasm32, tokio only with `rt-tokio` and without `rt-native`.
 - Builders: `A2aServer::builder().runtime(handle)` and `McpServer::builder().runtime(handle)`, defaulting to `current()`.
 
@@ -180,19 +180,18 @@ impl RuntimeHandle {
 
 /// Implemented by backend crates. Object-safe: no generics, no async fns.
 pub trait Backend: MaybeSend + MaybeSync + 'static {
-    fn spawn(&self, task: ErasedTask, ctx: TaskContext) -> Box<dyn RawTask>;
-    fn spawn_local(&self, task: LocalErasedTask, ctx: TaskContext) -> Box<dyn RawTask>;
-    fn spawn_blocking(&self, job: BlockingJob) -> Result<Box<dyn RawTask>, Unsupported>;
+    fn spawn(&self, task: ErasedTask);
+    fn spawn_local(&self, task: LocalErasedTask);
+    fn spawn_blocking(&self, job: BlockingJob) -> Result<(), Unsupported>;
     fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn RawSleep>>;
     fn now(&self) -> Instant;
     fn wall_now(&self) -> SystemTime;
-    fn current_context(&self) -> Option<TaskContext>;
     fn capabilities(&self) -> &HostCapabilities;
     fn shutdown(&self, grace: Duration) -> BoxFuture<'static, ()>;
 }
 ```
 
-`ErasedTask` is a boxed future plus its output slot. A backend may allocate it as its own task record; whether that saves an allocation is measured, not assumed. `MaybeSend` is `Send` on native and empty on wasm32; `BoxFuture`, `ErasedTask` and the derive-macro output are defined per target, and a compile-test fixture suite (trybuild) checks each public trait on each target.
+`ErasedTask` is a boxed future that turul-rt wraps: the wrapper installs the task’s handle for each poll, captures panics, honours abort, and shares one record with the `JoinHandle`. That costs two allocations beyond the backend’s own task on the tokio backend (measured: three per spawn against one for plain tokio), which is accepted so that `turul-rt` stays free of `unsafe`. The native backend, where `unsafe` is allowed, must reach one allocation per spawn, so `Backend::spawn` stays able to take a backend-owned task record later; ADR-002 decides the signature. `MaybeSend` is `Send` on native and empty on wasm32; `BoxFuture`, `ErasedTask` and the derive-macro output are defined per target, and a compile-test fixture suite (trybuild) checks each public trait on each target.
 
 ## Time model
 
@@ -212,7 +211,7 @@ Rules:
 
 Virtual time (tests only):
 
-- **Manual** (first): `clock.advance(d)` moves time; timers due in that span fire in order. In M1 the tokio backend provides it through tokio’s paused clock; the backend-independent virtual clock is designed in ADR-008.
+- **Manual** (first): `clock.advance(d)` moves time; timers due in that span fire in order. In M1 the tokio backend provides it through tokio’s paused clock, which also jumps to the next timer when every task is idle; that is allowed on the tokio backend. `wall_now` stays real. The backend-independent virtual clock is designed in ADR-008.
 - **Auto-advance** (later): jumps to the next timer only when every task is idle *and* the test runtime has no real I/O source registered. A test that registers a socket falls back to manual mode and fails loudly if it waits on a timer. This gives the behaviour the 32 paused A2A tests rely on without hiding real-I/O races.
 
 ## Synchronisation and cancellation
@@ -487,7 +486,7 @@ Bad:
 - Turul owns a runtime, an HTTP edge, a durable-execution layer, a Lambda runtime and an AWS adapter: long-term maintenance that tokio and AWS’s crates carry today.
 - Durable execution adds infrastructure to deploy (a durable store and, off native, a queue) and correctness obligations (idempotency, fencing, recovery policy) that executors must respect.
 - Each framework takes one breaking release, and adopters on tokio-bound crates must turn on `rt-tokio`.
-- One virtual call per spawn and sleep, and possibly one extra allocation per spawn on the tokio backend.
+- One virtual call per spawn and sleep, and two extra allocations per spawn on the tokio backend (accepted; see the sketch above).
 - Wasm servers without external durable storage and dispatch are limited to stateless or request-only profiles.
 - The `tokio` crate stays in the lock file through hyper and the AWS crates (`sync` only).
 

@@ -46,6 +46,11 @@ impl Manual {
         self.0.tasks.lock().unwrap().extend(tasks);
     }
 
+    /// Removes the waiting tasks and returns them, so a test can run each on a thread of its own.
+    pub fn take_tasks(&self) -> Vec<ErasedTask> {
+        std::mem::take(&mut *self.0.tasks.lock().unwrap())
+    }
+
     /// Drops every waiting task, as a runtime does when it shuts down.
     pub fn drop_tasks(&self) {
         self.0.tasks.lock().unwrap().clear();

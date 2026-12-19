@@ -1,0 +1,5 @@
+error: expected integer literal
+ --> tests/ui/macro/worker_threads_not_a_number.rs:3:54
+  |
+3 | #[turul_rt::test(runtime = Runtime, worker_threads = "two")]
+  |                                                      ^^^^^

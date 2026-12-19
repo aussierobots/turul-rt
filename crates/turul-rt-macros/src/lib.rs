@@ -22,6 +22,9 @@ use syn::{Error, ItemFn, LitInt, Path, ReturnType, parse_macro_input};
 /// - `start_paused`: the runtime's monotonic clock starts stopped (`TestOptions::start_paused`).
 /// - `worker_threads = <n>`: a multi-threaded runtime with `n` workers; without it the runtime runs on the test thread.
 ///
+/// A paused clock moves only the monotonic clock: `wall_now` stays real. tokio's paused clock also jumps to the next
+/// timer when every task is idle, so a test that awaits a timer without advancing the clock completes at once.
+///
 /// The function takes no parameters. It may return anything a `#[test]` function may.
 #[proc_macro_attribute]
 pub fn test(arguments: TokenStream, item: TokenStream) -> TokenStream {

@@ -6,11 +6,18 @@ members = [
   "crates/turul-rt-native",
   "crates/turul-rt-tokio",
   "crates/turul-rt-wasm",
+  "crates/turul-rt-fixtures",
   "crates/turul-http",
   "crates/turul-sse",
   "crates/turul-task",
   "crates/turul-lambda-runtime",
   "crates/turul-aws",
+  "examples/spawn-and-join",
+  "examples/scope-cancellation",
+  "examples/token-trees",
+  "examples/timeouts-and-intervals",
+  "examples/mpsc-pipeline",
+  "examples/paused-clock-test",
   "benchmarks/runtime-contract/harness",
 ]
 
@@ -65,3 +72,5 @@ tokio-util = { version = "0.7", default-features = false }
 syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "proc-macro"] }
 quote = { version = "1", default-features = false, features = ["proc-macro"] }
 proc-macro2 = { version = "1", default-features = false, features = ["proc-macro"] }
+# Compile-pass and compile-fail tests of the public traits and of the test attribute.
+trybuild = { version = "1", default-features = false }

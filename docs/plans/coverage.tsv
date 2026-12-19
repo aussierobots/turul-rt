@@ -1,0 +1,11 @@
+file	regions	missed_regions	functions	missed_functions	lines	missed_lines
+crates/turul-rt-fixtures/src/lib.rs	24	24	9	9	26	26
+crates/turul-rt-macros/src/lib.rs	52	14	3	0	62	16
+crates/turul-rt-tokio/src/lib.rs	74	3	14	0	67	0
+crates/turul-rt/src/cancel.rs	64	2	12	0	74	2
+crates/turul-rt/src/conformance.rs	404	22	51	3	258	15
+crates/turul-rt/src/context.rs	19	0	6	0	18	0
+crates/turul-rt/src/handle.rs	53	0	16	0	61	0
+crates/turul-rt/src/scope.rs	30	0	7	0	37	0
+crates/turul-rt/src/sync.rs	18	0	7	0	20	0
+crates/turul-rt/src/task.rs	121	13	22	1	125	10

@@ -1,0 +1,5 @@
+error: the test function must be `async`
+ --> tests/ui/macro/not_async.rs:4:1
+  |
+4 | fn is_not_async() {}
+  | ^^

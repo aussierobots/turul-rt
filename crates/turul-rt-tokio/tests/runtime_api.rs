@@ -1,0 +1,92 @@
+//! The public surface of the tokio backend's `Runtime`.
+
+use turul_rt::testing::{TestOptions, TestRuntime};
+use turul_rt::{Duration, RuntimeHandle};
+use turul_rt_tokio::Runtime;
+
+#[test]
+fn every_call_to_handle_returns_the_same_handle() {
+    let runtime = Runtime::current_thread().expect("runtime builds");
+    assert_eq!(runtime.handle(), runtime.handle());
+    let other = Runtime::current_thread().expect("runtime builds");
+    assert_ne!(runtime.handle(), other.handle());
+}
+
+#[test]
+fn block_on_returns_the_future_output_on_both_flavours() {
+    assert_eq!(Runtime::current_thread().unwrap().block_on(async { 3 }), 3);
+    assert_eq!(Runtime::multi_thread(2).unwrap().block_on(async { 4 }), 4);
+}
+
+#[test]
+fn a_task_pending_when_the_runtime_drops_is_cancelled() {
+    let runtime = Runtime::multi_thread(1).expect("runtime builds");
+    let handle = runtime.handle();
+    let task = handle.spawn(std::future::pending::<()>());
+    drop(runtime);
+    let outcome = Runtime::current_thread().unwrap().block_on(task);
+    assert!(outcome.expect_err("the runtime is gone").is_cancelled());
+}
+
+#[test]
+fn spawning_through_a_handle_whose_runtime_is_gone_ends_cancelled() {
+    let runtime = Runtime::current_thread().expect("runtime builds");
+    let handle = runtime.handle();
+    drop(runtime);
+    let task = handle.spawn(async { 1 });
+    let outcome = Runtime::current_thread().unwrap().block_on(task);
+    assert!(outcome.expect_err("the runtime is gone").is_cancelled());
+}
+
+#[test]
+fn the_monotonic_clock_follows_a_real_sleep() {
+    let runtime = Runtime::current_thread().expect("runtime builds");
+    let handle = runtime.handle();
+    runtime.block_on(async {
+        let start = handle.now();
+        handle.sleep_until(start + Duration::from_millis(30)).await;
+        assert!(handle.now() - start >= Duration::from_millis(30));
+    });
+}
+
+#[test]
+fn the_wall_clock_is_a_real_date() {
+    let runtime = Runtime::current_thread().expect("runtime builds");
+    let seconds = runtime
+        .handle()
+        .wall_now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after the epoch");
+    assert!(seconds > Duration::from_secs(1_700_000_000));
+}
+
+#[test]
+fn the_test_runtime_builds_both_flavours_without_a_paused_clock() {
+    let current = <Runtime as TestRuntime>::new(&TestOptions::default()).expect("builds");
+    assert_eq!(TestRuntime::block_on(&current, async { 5 }), 5);
+    let mut options = TestOptions::default();
+    options.worker_threads = Some(2);
+    let multi = <Runtime as TestRuntime>::new(&options).expect("builds");
+    assert_eq!(TestRuntime::block_on(&multi, async { 6 }), 6);
+}
+
+#[cfg(not(feature = "test-util"))]
+#[test]
+fn a_paused_clock_is_refused_without_the_test_util_feature() {
+    let mut options = TestOptions::default();
+    options.start_paused = true;
+    let Err(error) = <Runtime as TestRuntime>::new(&options) else {
+        panic!("a paused clock was built without the feature");
+    };
+    assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
+}
+
+#[test]
+fn the_runtime_is_current_inside_block_on_and_not_after() {
+    let runtime = Runtime::current_thread().expect("runtime builds");
+    assert_eq!(RuntimeHandle::try_current(), None);
+    runtime.block_on(async {
+        assert_eq!(RuntimeHandle::try_current(), Some(runtime.handle()));
+    });
+    assert_eq!(RuntimeHandle::try_current(), None);
+}

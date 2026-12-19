@@ -1,0 +1,14 @@
+[package]
+name = "example-timeouts-and-intervals"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Time out a future and run work on an interval with the handle's clock"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true }
