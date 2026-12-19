@@ -18,9 +18,10 @@ Pre-release, design stage. Milestones follow ADR-001.
 | Milestone | State |
 | --- | --- |
 | Workspace scaffold (`bootstrap/workspace`) | done, committed locally, not pushed |
-| M0 Baseline (`m0/baseline`) | exit criterion met: inventories and numbers recorded; open items in [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md) (Lambda cold start and x86_64, Linux hosts, and the CI job that enforces the dev-dependency graph, which is audited) |
-| M1 Runtime contract, first half (`m1/runtime-contract`) | `turul-rt` contract with `current()`, `set_default()` and one task wrapper that every backend runs; `turul-rt-tokio` backend; a conformance suite; loom, property and differential tests of the cancellation token; `#[turul_rt::test]` with a paused clock on the tokio backend; benchmarked against the tokio baseline on fig. Findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md). The per-spawn allocation target is not met (three against one) and needs a decision. Not started: the framework ports (need the maintainer's go-ahead), the native and wasm backends |
-| M2 onwards | not started |
+| M0 Baseline (`m0/baseline`) | exit criterion met: inventories and numbers recorded; open items in [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md) (Lambda cold start and x86_64, Linux hosts; the dev-dependency graph is audited and a CI job enforces it) |
+| M1 Runtime contract (`m1/runtime-contract`) | `turul-rt` contract with `current()`, `set_default()` and one task wrapper that every backend runs; `turul-rt-tokio` backend; a conformance suite on both tokio flavours; loom models of the cancellation token and the task record; property and differential tests; `#[turul_rt::test]` with a paused clock on the tokio backend; trybuild fixtures on native and wasm32; six examples under `examples/` that run in the gates; coverage per crate with `scripts/coverage.sh`; benchmarked against the tokio baseline on fig. Findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md). Two extra allocations per spawn on the tokio backend are accepted. No framework changes in M1 |
+| M2 HTTP contract | not started: `turul-http` and `turul-sse` with the hyper adapter, tested on the tokio backend; no framework changes |
+| M3 Native reference backend | not started: `turul-rt-native`, then native HTTP, then the A2A and MCP ports, each only after native passes conformance, the HTTP suites and the no-tokio checks |
 
 ## License
 

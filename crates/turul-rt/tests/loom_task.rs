@@ -12,6 +12,8 @@ use std::task::{Context, Poll, Waker};
 
 use common::Manual;
 use loom::future::block_on;
+use loom::sync::Arc;
+use loom::sync::atomic::{AtomicBool, Ordering};
 use loom::thread;
 use turul_rt::{ErasedTask, JoinHandle, RuntimeHandle};
 
@@ -25,6 +27,28 @@ where
     let join = handle.spawn(future);
     let task = backend.take_tasks().pop().expect("one task was spawned");
     (join, task)
+}
+
+/// Sets a flag when it is dropped, to show when the future that owns it was dropped.
+struct SetOnDrop(Arc<AtomicBool>);
+
+impl Drop for SetOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+/// A future that is never ready and owns a [`SetOnDrop`], with the flag it sets.
+fn holding_a_guard() -> (impl Future<Output = ()> + Send + 'static, Arc<AtomicBool>) {
+    let dropped = Arc::new(AtomicBool::new(false));
+    let guard = SetOnDrop(Arc::clone(&dropped));
+    (
+        async move {
+            let _guard = guard;
+            pending::<()>().await;
+        },
+        dropped,
+    )
 }
 
 /// Polls `task` on the calling thread until it completes, parking between polls.
@@ -97,6 +121,62 @@ fn a_finished_handle_polls_ready() {
         }
         let polled = pin!(&mut join).poll(&mut Context::from_waker(Waker::noop()));
         assert!(matches!(polled, Poll::Ready(Ok(9))));
+        runner.join().unwrap();
+    });
+}
+
+/// An aborted task's future is dropped before the handle reports the cancellation, so what the future holds is
+/// released by then.
+#[test]
+fn an_aborted_tasks_future_is_dropped_before_the_handle_reports_it() {
+    loom::model(|| {
+        let (future, dropped) = holding_a_guard();
+        let (join, task) = spawn(future);
+        let runner = thread::spawn(move || run(task));
+        join.abort();
+        assert!(block_on(join).expect_err("cancelled").is_cancelled());
+        assert!(dropped.load(Ordering::SeqCst));
+        runner.join().unwrap();
+    });
+}
+
+/// A task dropped by its backend drops its future before the handle reports the cancellation.
+#[test]
+fn a_dropped_tasks_future_is_dropped_before_the_handle_reports_it() {
+    loom::model(|| {
+        let (future, dropped) = holding_a_guard();
+        let (join, task) = spawn(future);
+        let dropper = thread::spawn(move || drop(task));
+        assert!(block_on(join).expect_err("cancelled").is_cancelled());
+        assert!(dropped.load(Ordering::SeqCst));
+        dropper.join().unwrap();
+    });
+}
+
+/// A handle polled first with one waker and then with another wakes the second: each poll registers its waker.
+#[test]
+fn a_handle_polled_with_a_new_waker_wakes_the_new_one() {
+    loom::model(|| {
+        let (mut join, task) = spawn(async { 3 });
+        let first = pin!(&mut join).poll(&mut Context::from_waker(Waker::noop()));
+        assert!(first.is_pending());
+        let runner = thread::spawn(move || run(task));
+        assert_eq!(block_on(join).expect("the task finishes"), 3);
+        runner.join().unwrap();
+    });
+}
+
+/// A task polled first with one waker and then with another is woken through the second: each poll registers its
+/// waker, so an abort reaches the poll that is waiting.
+#[test]
+fn a_task_polled_with_a_new_waker_is_woken_through_the_new_one() {
+    loom::model(|| {
+        let (join, mut task) = spawn(pending::<()>());
+        let first = task.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+        assert!(first.is_pending());
+        let runner = thread::spawn(move || run(task));
+        join.abort();
+        assert!(block_on(join).expect_err("cancelled").is_cancelled());
         runner.join().unwrap();
     });
 }

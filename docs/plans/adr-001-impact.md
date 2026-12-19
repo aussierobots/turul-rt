@@ -78,7 +78,7 @@ Reference counts estimate size only. The M0 inventory classifies dependence by k
 
 ## Migration items found by M0
 
-These are today's tokio declarations in the pinned framework repositories (turul-a2a `83e9a6d`, turul-mcp-framework `dc8a74e`). They are migration work, not policy breaches: ADR-001's dependency policy describes the end state. Line numbers are as pinned. The M1 column is the milestone that removes the declaration; the milestone that moves the code behind it is in the last column.
+These are today's tokio declarations in the pinned framework repositories (turul-a2a `83e9a6d`, turul-mcp-framework `dc8a74e`). They are migration work, not policy breaches: ADR-001's dependency policy describes the end state. Line numbers are as pinned. The first milestone column is the milestone that removes the declaration and the last is the milestone that moves the code behind it. Framework changes are no earlier than M3 (the native backend must work first); where this table says M1 for a framework change it means the framework port that follows the M1 contract, now delivered in M3.
 
 | Crate | Manifest site | Today | Plan | Removed by | Code moves in |
 | --- | --- | --- | --- | --- | --- |

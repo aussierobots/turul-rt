@@ -3,7 +3,7 @@
 #   <!-- BEGIN GENERATED: <name> -->  ... <!-- END GENERATED: <name> -->
 # The block mechanism is the one in benchmarks/baseline/render.py; this file only supplies the tables.
 # Usage: render_tables.py
-import csv, os, sys
+import csv, os, statistics, sys
 
 sys.dont_write_bytecode = True
 
@@ -41,11 +41,36 @@ def allocations():
     return blocks.table_from(out, list(out[0]))
 
 
+def spawn_phases():
+    rows_ = rows("spawn-phases.tsv")
+    out = []
+    for series in dict.fromkeys(r["series"] for r in rows_):
+        mine = [r for r in rows_ if r["series"] == series]
+        med = lambda key: statistics.median(float(r[key]) for r in mine)
+        out.append({"series": series.replace("_", " "), "runs": str(len(mine)),
+                    "spawn ns per task (median)": f"{med('spawn_ns_per_task'):.0f}",
+                    "join ns per task (median)": f"{med('join_ns_per_task'):.0f}"})
+    return blocks.table_from(out, list(out[0]))
+
+
+def coverage():
+    crates = {}
+    with open(os.path.join(root, "docs", "plans", "coverage.tsv")) as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            c = crates.setdefault(r["file"].split("/")[1], [0] * 6)
+            for i, key in enumerate(["regions", "missed_regions", "functions", "missed_functions", "lines", "missed_lines"]):
+                c[i] += int(r[key])
+    pct = lambda total, missed: "n/a" if total == 0 else f"{100 * (total - missed) / total:.1f}%"
+    out = [{"crate": name, "region coverage": pct(c[0], c[1]), "function coverage": pct(c[2], c[3]),
+            "line coverage": pct(c[4], c[5])} for name, c in sorted(crates.items())]
+    return blocks.table_from(out, list(out[0]))
+
+
 def env():
     return blocks.table_from(rows("env.tsv"), ["key", "value"])
 
 
-blocks.BLOCKS.update({"contract-comparison": comparison, "contract-allocations": allocations, "contract-env": env})
+blocks.BLOCKS.update({"contract-comparison": comparison, "contract-allocations": allocations, "contract-spawn-phases": spawn_phases, "contract-coverage": coverage, "contract-env": env})
 
 if __name__ == "__main__":
     blocks.fill(os.path.join(root, "docs", "plans", "runtime-contract.md"))

@@ -11,18 +11,20 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Workspace scaffold for ADR-001: ten crates under `crates/` with no dependencies yet, workspace metadata, `clippy.toml`, `deny.toml`, `scripts/check-tokio.sh`, `scripts/ci-gates.sh` and CI.
 - `turul-rt` runtime contract: `RuntimeHandle` and the `Backend` trait, `TaskScope`, `CancellationToken`, `JoinHandle` and `JoinError`, monotonic and wall clocks, bounded `mpsc`, `MaybeSend` and `MaybeSync`. `turul_rt::conformance`, behind the `conformance` feature, holds the checks every backend must pass and the workloads the benchmark times.
 - Task context: `RuntimeHandle::current()`, `try_current()`, `set_default()` and `enter()`. Every spawned task is run through one wrapper in `turul-rt` that installs its handle for each poll, catches panics and handles abort and shutdown, so these hold on any backend. A task and its `JoinHandle` share one allocation; spawn and join allocate three times against one for plain tokio.
-- `JoinError` and `SendError` derive `Display` and `Error` with `thiserror`. `JoinError::Panicked` keeps the panic payload (`is_panic`, `is_cancelled`, `into_panic`).
+- `JoinError` and `SendError` derive `Display` and `Error` with `thiserror`. `JoinError::Panicked` keeps the panic payload in a `PanicPayload` (`is_panic`, `is_cancelled`, `into_panic`), so `JoinError` is `Send` and `Sync` and converts into `Box<dyn Error + Send + Sync>`. Polling a `JoinHandle` after it returned its result panics, and dropping it releases its waker.
 - Aborting a task that has finished is a no-op, and awaiting it returns its output. `JoinHandle::is_finished`.
-- Verification of the cancellation token: loom models (`scripts/check-loom.sh`, a gate), a property test against a plain model, and a differential test against tokio-util's token in `turul-rt-tokio`.
+- Verification of the cancellation token: loom models (`scripts/check-loom.sh`, a gate), a property test against a plain model, and a differential test against tokio-util's token in `turul-rt-tokio`. Nine loom models of the task record: completion, abort, the join wake-up, the order of a future's drop against its result, and waker re-registration.
+- Unit tests for every public item, trybuild fixtures for `Backend`, `TestRuntime` and the test macro's arguments, `turul-rt-fixtures` (implementations of both traits, compiled on both wasm32 targets), six examples under `examples/` run by `scripts/run-examples.sh` in the gates, and per-crate coverage with `scripts/coverage.sh`.
 - `#[turul_rt::test(runtime = ..., start_paused, worker_threads = n)]` (feature `macros`) and the `turul_rt::testing::TestRuntime` trait it runs on. `turul-rt-tokio` implements it; its `test-util` feature adds the paused clock and `advance`.
 - `turul-rt-tokio`: the tokio backend, with multi-thread and current-thread runtimes. The only crate that depends on tokio.
 - `benchmarks/runtime-contract/`: the contract's microbenchmarks, compared with the plain-tokio baseline, and the allocation count per spawn, with the findings in `docs/plans/runtime-contract.md`.
 - Repository rules in `CLAUDE.md` for comments and names, for gating dependencies and for errors (`thiserror`, no `anyhow`; `deny.toml` bans it).
-- A gate for the minimum supported Rust version, 1.94, and a dev-dependency graph audit of both frameworks (`benchmarks/baseline/devgraph.sh`).
+- A gate for the minimum supported Rust version, 1.94, and a dev-dependency graph audit of both frameworks (`benchmarks/baseline/devgraph.sh`), enforced by a CI job through `devgraph.sh --check`.
 
 ### Changed
 
 - `scripts/check-tokio.sh` reads which crate enables each tokio feature, instead of excluding `turul-rt-tokio` by name.
 - The M0 benchmarks and plans are named for what they are: `benchmarks/baseline/` and `docs/plans/baseline-*.md`.
+- ADR-001's milestones follow the maintainer's order: no framework is ported until `turul-rt-native` works. M1 is `turul-rt` and `turul-rt-tokio`, M2 is `turul-http`, `turul-sse` and the hyper adapter on tokio, and M3 is the native backend and native HTTP, then A2A, then MCP.
 
 The workspace stays at 0.0.1. Nothing is published or deployed, so there is no version to bump.

@@ -29,8 +29,8 @@ mod primitives {
 
     use crossbeam_utils::atomic::AtomicCell;
 
-    /// Holds a value until it is taken. Lock-free to read and write, and it allocates nothing (a `Mutex` allocates on
-    /// its first lock on some platforms).
+    /// Holds a value until it is taken. For a payload this size `AtomicCell` guards the value with a lock taken from a
+    /// fixed global table, and it allocates nothing (a `Mutex` allocates on its first lock on some platforms).
     pub(super) struct Slot<T>(AtomicCell<Option<T>>);
 
     impl<T> Slot<T> {
@@ -71,9 +71,12 @@ mod primitives {
     }
 }
 
-/// An `AtomicWaker` registers a waker by reference on loom and by reference everywhere else.
+/// The two `AtomicWaker` types name their operations differently. Registering a waker is `register` on one and
+/// `register_by_ref` on the other; taking it without waking is `take` on one and `take_waker` on the other, so the
+/// trait adds `take_waker` only where it is missing.
 trait Register {
     fn register_waker(&self, waker: &std::task::Waker);
+    #[cfg(not(loom))]
     fn take_waker(&self) -> Option<std::task::Waker>;
 }
 
@@ -93,10 +96,6 @@ impl Register for AtomicWaker {
     fn register_waker(&self, waker: &std::task::Waker) {
         self.register_by_ref(waker);
     }
-
-    fn take_waker(&self) -> Option<std::task::Waker> {
-        AtomicWaker::take_waker(self)
-    }
 }
 
 /// Why a task produced no output.
@@ -112,8 +111,8 @@ pub enum JoinError {
 }
 
 /// The payload of a task's panic. It sits behind a lock so that [`JoinError`] is `Sync`, which a bare
-/// `Box<dyn Any + Send>` is not, and so converts into `Box<dyn Error + Send + Sync>`. The lock allocates only on the
-/// panic path.
+/// `Box<dyn Any + Send>` is not, and so converts into `Box<dyn Error + Send + Sync>`. The payload is boxed only on the
+/// panic path. Nothing locks it: [`JoinError::into_panic`] consumes it.
 pub struct PanicPayload(Mutex<Option<Box<dyn Any + Send>>>);
 
 impl std::fmt::Debug for PanicPayload {
@@ -230,7 +229,7 @@ impl<T> Future for JoinHandle<T> {
 
     /// # Panics
     ///
-    /// Panics if polled again after it returned `Ready`, as the other futures of this crate do.
+    /// Panics if polled again after it returned `Ready`.
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         assert!(
             !self.returned,
