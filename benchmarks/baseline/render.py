@@ -39,6 +39,11 @@ def depgraph_sets():
     rows = list(csv.DictReader(open(os.path.join(here, "depgraph-sets.tsv")), delimiter="\t"))
     return table_from(rows, ["set", "packages", "tokio_features", "tokio_direct_dependents", "workspace_crates"])
 
+def devgraph_sets():
+    rows = list(csv.DictReader(open(os.path.join(here, "devgraph-sets.tsv")), delimiter="\t"))
+    cols = ["set", "normal_packages", "dev_only_packages", "tokio_features_added_by_dev", "tokio_dependents_added_by_dev", "published_server_0_3_in_dev_graph"]
+    return table_from(rows, cols)
+
 def pins():
     rows = list(csv.DictReader(open(os.path.join(here, "pins.tsv")), delimiter="\t"))
     return table_from(rows, ["repo", "source_head", "head_date", "evidence_commit", "vs_evidence", "lock"])
@@ -99,6 +104,7 @@ BLOCKS = {
     "env": env,
     "inventory-summary": inventory_summary,
     "depgraph-sets": depgraph_sets,
+    "devgraph-sets": devgraph_sets,
     "audit": audit,
     "public-api-crates": public_api_crates,
     "public-api-items": public_api_items,

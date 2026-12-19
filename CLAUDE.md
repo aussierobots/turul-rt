@@ -27,7 +27,7 @@ Four foundations, kept separate:
 Kept current as work lands; detail in [`README.md`](README.md#status) and [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md).
 
 - Workspace scaffold: done (`bootstrap/workspace`, committed locally, not pushed).
-- M0 Baseline (`m0/baseline`): exit criterion met (inventories and numbers recorded). Open: Lambda cold start and x86_64 (need real Lambda, so the maintainer's go-ahead), Linux hosts, dev-dependency graph. Lambda figures so far come from the cargo-lambda emulator, not RIE; Docker is not used.
+- M0 Baseline (`m0/baseline`): exit criterion met (inventories and numbers recorded). Open: Lambda cold start and x86_64 (need real Lambda, so the maintainer's go-ahead), Linux hosts, and the CI job that enforces the dev-dependency graph (the graph itself is audited). Lambda figures so far come from the cargo-lambda emulator, not RIE; Docker is not used.
 - M1 first half (`m1/runtime-contract`, committed locally, not pushed): `turul-rt` contract, `turul-rt-tokio` backend and conformance suite, benchmarked against the M0 tokio baseline on fig (`benchmarks/runtime-contract/`, findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md), including deviations from ADR-001). Open: the framework ports, which need the maintainer's go-ahead and the dev-dependency audit first.
 - M2 and later: not started.
 

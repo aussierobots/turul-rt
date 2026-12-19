@@ -156,7 +156,36 @@ Findings:
 - **The stateless MCP build enables tokio's `full` feature.** Three framework crates depend on tokio directly, through `tokio.workspace = true`, and the workspace declares tokio with `features = ["full"]`: `turul-mcp-server`, `turul-http-mcp-server` and `turul-mcp-session-storage`. turul-a2a's `turul-a2a` crate has the same direct dependency (`tokio = { workspace = true }`), so its default set also enables `full`.
 - **turul-a2a-client is not tokio-free either.** It enables `rt`, `net` and `time` through reqwest and hyper-util. Its features are narrower than the server sets, and they are not `sync` alone.
 - **The stateless build is a subset of the 2025-11-25 lane.** The lane adds `turul-mcp-json-rpc-server`, `turul-mcp-protocol-2025-11-25` and `turul-mcp-task-storage`, consistent with `impact.md` ("task-storage is 2025-lane only").
-- **turul-mcp-client's dev-dependencies pull a published `turul-mcp-server` 0.3.47** (`turul-mcp-server-legacy`, a frozen server for a legacy-probe test). It is not in any normal graph above, and it is not in the ADR. The dev graph is not yet audited.
+- **turul-mcp-client's dev-dependencies pull a published `turul-mcp-server` 0.3.47** (`turul-mcp-server-legacy`, a frozen server for a legacy-probe test). It is not in any normal graph above, and it is not in the ADR. The dev graph is audited in the next section.
+
+## Dev-dependency graph
+
+`devgraph.sh` compares the normal graph with the normal-plus-dev graph for the same feature sets (`cargo tree`, resolution only, `--locked`, in the plain clones), and for each framework's whole workspace. The dev graph of a set covers the dev-dependencies of the selected workspace members only, which is how cargo resolves them. `tokio_features_added_by_dev` is what the dev graph enables beyond the normal graph. `tokio_dependents_added_by_dev` lists the crates that depend on tokio only through dev-dependencies.
+
+<!-- BEGIN GENERATED: devgraph-sets -->
+| set | normal_packages | dev_only_packages | tokio_features_added_by_dev | tokio_dependents_added_by_dev | published_server_0_3_in_dev_graph |
+|---|---|---|---|---|---|
+| turul-a2a-default | 147 | 81 | test-util | deadpool,h2,sqlx-core,sqlx-macros-core,turul-jwt-validator,wiremock | no |
+| turul-a2a-no-default | 147 | 81 | test-util | deadpool,h2,sqlx-core,sqlx-macros-core,turul-jwt-validator,wiremock | no |
+| turul-a2a-grpc | 159 | 76 | test-util | deadpool,sqlx-core,sqlx-macros-core,turul-jwt-validator,wiremock | no |
+| turul-a2a-aws-lambda | 178 | 12 | test-util | deadpool,h2,wiremock | no |
+| turul-a2a-client | 116 | 24 | full,io-std,macros,parking_lot,process,rt-multi-thread,signal,signal-hook-registry,test-util,tokio-macros | deadpool,h2,turul-a2a-client,wiremock | no |
+| mcp-stateless-2026 | 143 | 98 | test-util | hyper-rustls,reqwest,tokio-rustls,tower,turul-jwt-validator,turul-mcp-oauth | no |
+| mcp-default | 143 | 98 | test-util | hyper-rustls,reqwest,tokio-rustls,tower,turul-jwt-validator,turul-mcp-oauth | no |
+| mcp-lane-2025-11-25 | 111 | 103 | test-util | hyper-rustls,reqwest,tokio-rustls,tower,turul-jwt-validator,turul-mcp-oauth | no |
+| mcp-client | 151 | 140 | test-util | deadpool,hyper-rustls,tokio-rustls,tokio-stream,tokio-test,turul-http-mcp-server,turul-jwt-validator,turul-mcp-oauth,turul-mcp-server,turul-mcp-session-storage,turul-mcp-task-storage,wiremock | yes |
+| mcp-aws-lambda | 196 | 17 | test-util | tokio-test | no |
+| turul-a2a-workspace | 333 | 34 | test-util | deadpool,sqlx-core,sqlx-macros-core,turul-a2a-auth,turul-a2a-client,turul-a2a-patterns,wiremock | no |
+| turul-mcp-workspace | 474 | 27 | none | deadpool,turul-ext-tasks-backend-e2e,turul-mcp-builders,turul-mcp-derive,turul-mcp-ext-tasks,turul-mcp-json-rpc-server,turul-mcp-protocol,turul-mcp-protocol-2025-06-18,turul-mcp-protocol-2025-11-25,turul-mcp-protocol-2026-07-28,wiremock | yes |
+<!-- END GENERATED: devgraph-sets -->
+
+Findings:
+
+- **Every set adds tokio's `test-util`.** The A2A suite's 32 `start_paused` tests use it, and the paused clock in `turul-rt-tokio` needs it too. A dev-only check can allow `test-util` and nothing else.
+- **Only turul-a2a-client's dev graph widens tokio further.** Its normal graph enables `rt`, `net` and `time`; its dev graph also enables `full`, `macros`, `rt-multi-thread` and `process`. Its own dev-dependency is `tokio = { workspace = true, features = ["test-util"] }`, and the workspace declaration of tokio enables `full`, so a dev job that fails on any tokio feature outside `test-util` fails this crate until that declaration narrows.
+- **The published `turul-mcp-server` 0.3.47 appears in the MCP client's dev graph only** (and in the MCP workspace graph). It declares `tokio` and `tokio-util` with `features = ["full"]`, so it keeps `full` in that graph for as long as the legacy-probe test exists. It adds no tokio feature beyond what the normal graph already enables, because the frameworks' own declarations already enable `full`. Once the frameworks drop `full`, the legacy server is the one dev-only source of it, and the dev-dependency job needs an explicit allowance for it or the test needs to move out of the client.
+- **Tokio dependents that exist only through dev-dependencies** are test and harness crates: `wiremock`, `deadpool`, `h2`, `sqlx-core` and `sqlx-macros-core` (A2A); `tokio-test`, `hyper-rustls`, `tokio-rustls`, `reqwest` and `tower` (MCP); and the frameworks' own crates. ADR-001 names only `wiremock` and tokio as the differential oracle as dev-only tokio users, so the dev-only allowlist is longer than the ADR's list.
+- **The dev-dependency job ADR-001 describes does not exist yet.** With these figures, it can be written as: tokio features outside `sync` and `test-util` fail unless the enabling crate is on a named allowlist (wiremock, tokio-test, deadpool, sqlx, the legacy server). No framework change is needed for the audit itself.
 
 ## Public-API report
 
@@ -246,14 +275,14 @@ Findings:
 
 1. **Framework tokio `full` declarations are migration items, not policy breaches.** In the stateless build, four framework crates (`turul-a2a`, `turul-mcp-server`, `turul-http-mcp-server`, `turul-mcp-session-storage`) depend on tokio directly, and the workspace declarations enable `full`. ADR-001's dependency policy describes the end state, which these do not yet meet. This is today's state, which M1 replaces. The rows are in `docs/plans/adr-001-impact.md` under "Migration items found by M0".
 2. **Reference lock for the MCP graph.** turul-mcp-framework does not track `Cargo.lock`. The captured lock is the reference graph for every MCP figure in these reports: `benchmarks/baseline/locks/turul-mcp-framework.Cargo.lock`, sha256 `be5a9651acb0a8474bf9f4aea3f20c5fc25fe087f21aab42f19dd5a2dd03deff`. The lock figures in `impact.md` come from turul-a2a's lock; for shared crates the MCP lock resolves different versions (for example hyper: see the `audit` table). Any migration estimate must name which lock it uses. Recording the captured lock is the fix.
-3. **The dev-dependency graph is not in the ADR's audit.** A published framework crate (`turul-mcp-server` 0.3.47) is a dev-dependency of the MCP client. ADR-001 puts dev-dependencies in a separate check, which does not exist yet. It must be reported before M1 step 2.
+3. **The dev-dependency graph is not in the ADR's audit.** A published framework crate (`turul-mcp-server` 0.3.47) is a dev-dependency of the MCP client. ADR-001 puts dev-dependencies in a separate check, which does not exist yet. The graph is now audited (section "Dev-dependency graph"); the check itself is not written.
 4. **turul-a2a-client** is listed in the ADR's "sync only" discussion (through reqwest), but its resolved graph enables `rt`, `net` and `time`. The ADR's "Replace" plan for reqwest on native covers this; it is not a count error.
 
 No ADR-001 decision is changed by these findings. Items 1 and 2 are a migration item and a reference graph; item 3 is an open audit. ADR-001 is not edited.
 
 ## Open items
 
-- Dev-dependency graph: not audited.
+- Dev-dependency check: the graph is audited; the CI job that enforces it is not written.
 - Linux hosts: not provided; the results above are from the host in the table only.
 - Multi-line `use` groups: counted by first line only (inventory is a lower bound for imports).
 - Public-API: one default feature set per crate; the 2025-11-25 lane is not built.

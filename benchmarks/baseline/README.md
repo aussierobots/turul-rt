@@ -24,7 +24,7 @@ generated from the TSV files in this directory by `render.py`; no figure is type
 - **Lambda uses the cargo-lambda local emulator, not RIE.** Docker is not used (maintainer's instruction). All Lambda figures are labelled "emulated on fig" and are not Lambda's; cold start, init time and x86_64 are **not measured**, and ADR-001's Lambda gate stays open.
 - **Host:** fig (macOS aarch64, M5 Max) is the first host, per ADR-001 Platforms. Every result records the host in `env.tsv`. Linux hosts are not provided; Linux runs stay open until the maintainer approves one.
 - **AWS:** no AWS resources are used. Any real deployment needs the maintainer's explicit go-ahead.
-- **Dev-dependency graph:** not audited (ADR-001 "Dependency policy" puts dev-dependencies in a separate check; the MCP client's dev graph pulls a published turul-mcp-server 0.3.47).
+- **Dev-dependency graph:** audited by `devgraph.sh` (`devgraph-sets.tsv`, `devgraph-packages.tsv`; findings in `docs/plans/baseline-inventory.md`). The check that enforces it in CI is not written. The MCP client's dev graph pulls a published turul-mcp-server 0.3.47.
 - **A2A task cancel:** not measured (the echo agent has no cancellable task).
 
 ## Reproduce
@@ -37,6 +37,7 @@ Run from the repository root. Each command re-creates its artifact.
 | Host record | `benchmarks/baseline/env.sh > benchmarks/baseline/env.tsv` | |
 | Inventory | `benchmarks/baseline/inventory.sh` | Writes `inventory-raw.tsv`, `inventory-summary.tsv`; fails if the macro self-check disagrees with grep |
 | Dependency audit | `benchmarks/baseline/depgraph.sh` | `cargo tree --locked`, no build |
+| Dev-dependency audit | `benchmarks/baseline/devgraph.sh` | `cargo tree --locked` over normal and dev edges, no build; downloads crates the normal graph does not need |
 | Public-API report | `benchmarks/baseline/public_api.sh` | Needs `cargo +nightly`; builds rustdoc JSON for 36 library crates |
 | Microbenchmarks | `RUNS=5 benchmarks/baseline/run_micro.sh` | Quiet machine; 5 independent processes per workload and flavour |
 | Framework workloads | `RUNS=3 benchmarks/baseline/run_frameworks.sh` | Builds the two examples in the clones; `oha` on this host; patches only `#[tokio::main]` in the clones and reverts |
