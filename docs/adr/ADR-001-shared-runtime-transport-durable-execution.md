@@ -1,0 +1,588 @@
+# ADR-001: Shared runtime, transport and durable-execution foundations
+
+| Field | Value |
+| --- | --- |
+| Status | Proposed |
+| Date | 2026-12-19 |
+| Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
+| Repository | `aussierobots/turul-rt`, `docs/adr/ADR-001-shared-runtime-transport-durable-execution.md` (numbering and naming as in turul-a2a and turul-mcp-framework) |
+| Scope | turul-a2a 0.2 → 0.3; turul-mcp-framework 0.4 → 0.5; turul-jwt-validator 0.3 → 0.4; new `turul-rt*`, `turul-http`, `turul-sse`, `turul-task`, `turul-lambda-runtime`, `turul-aws` crates |
+| Related | A2A ADR-012 (cancellation), ADR-013 (Lambda push delivery), ADR-029 (executor leases), ADR-033 (client wasm32); MCP ADR-017 (task executor), ADR-028 (extensions), ADR-035 (Lambda builder), ADR-040 (client wasm32), ADR-041 (stateless 2026 build) |
+| Follow-on ADRs | ADR-002 to ADR-012 in this repository, listed under Open questions |
+| Supporting material | [ADR-001 impact](../plans/adr-001-impact.md) (public API changes, migration inventory, dependency audit) and [ADR-001 evidence](../plans/adr-001-evidence.md) (baseline facts, sources, review disposition) |
+
+## Context and problem statement
+
+turul-a2a and turul-mcp-framework each call tokio directly, expose tokio types in their public APIs, and duplicate the same edge code: HTTP serving, SSE, the Lambda runtime loop and AWS access. Both clients already build for wasm32 (A2A ADR-033, MCP ADR-040), but neither server can, and neither framework can run without a tokio runtime.
+
+MCP targets the 2026-07-28 specification, the framework’s default build. Its Streamable HTTP has no protocol sessions, no `initialize`, no standalone GET stream and no resumption: each request stands alone, state that spans requests travels in explicit identifiers (multi-round-trip `requestState`, task ids), and change notifications ride a `subscriptions/listen` response stream (MCP ADR-041). Long-running work uses the tasks extension (`io.modelcontextprotocol/tasks`, SEP-2663): a tool call returns a task handle, a worker runs it, and the client polls `tasks/get`, answers input requests with `tasks/update` and can `tasks/cancel`. The stateful 2025-11-25 lane remains an opt-in feature and is not a requirement for this architecture.
+
+Stateless protocol requests do not mean stateless applications. They mean application state does not live in the HTTP connection or the server instance that handles a request: A2A and MCP tasks, their results and their cancellation state still have to be stored, dispatched and recovered, on every host.
+
+The problem: how should both frameworks execute async work, exchange HTTP messages and adapt to their hosts, so that tokio is optional, an own runtime tuned for A2A and MCP workloads is possible, and servers and clients run on native, Lambda and wasm32 hosts from one codebase?
+
+## Decision drivers
+
+1. **Tokio optional**, as three separately tested guarantees:
+   - *Public API independence*: no turul public interface exposes a tokio type.
+   - *Runtime independence* (required without `rt-tokio`): no crate in the resolved production graph enables tokio’s `rt`, `time`, `net`, `process`, `fs` or `io-util` features, so no tokio executor or reactor can exist.
+   - *Dependency restriction*: tokio may appear only through allowlisted crates and only with its `sync` feature. `turul-rt` and `turul-rt-native` themselves have no tokio dependency at all.
+2. **Speed on A2A and MCP workloads**: many short JSON-RPC requests, SSE response streams, Lambda cold starts, and long-running agent executors and MCP tasks. Responsiveness of cancellation, status and health requests under heavy user load counts as much as throughput.
+3. **wasm32 servers and clients.** “Server” is defined at three levels: (a) protocol logic compiles and runs; (b) the host delivers requests to a handler; (c) the module listens on a network socket. Workers and wasi:http hosts support (a) and (b); browsers support (a) and (b) only through a host bridge (MessagePort, service worker or relay); none support (c).
+4. **Stateless-first MCP.** The 2026-07-28 stateless protocol and the tasks extension are the target on every host. The 2025-11-25 stateful lane is kept working but not ported: it stays available only with `rt-tokio` on native and Lambda, maintained while interoperability with 2025-only peers requires it.
+5. **Durable work survives its host.** Accepted A2A tasks and MCP tasks must be dispatched reliably, owned by exactly one effective worker, recoverable after a crash and cancellable across processes, on hosts where a request cannot keep work alive.
+6. **Edge code written once** for both frameworks: HTTP, SSE, Lambda runtime, AWS access, durable execution.
+7. **Isolation**: user tools and executors must not be able to stall protocol infrastructure (cancellation, SSE keep-alives, health checks).
+8. **Small, stable public surface** that both frameworks can depend on without lockstep churn.
+9. **Reuse mature components** for HTTP parsing, TLS and cryptography; own only what gives an architectural or measured advantage.
+
+## Considered options
+
+| Option | Tokio optional | Speed headroom | wasm servers | Edge code shared | Cost |
+| --- | --- | --- | --- | --- | --- |
+| 1. Status quo: tokio throughout | No | Tokio’s | No | No | None |
+| 2. Thin facade over tokio, plus a wasm backend | Runtime-free only on wasm | Tokio’s | Yes, with host adapters | Yes | Low |
+| 3. Adopt smol (async-executor, async-io) as the native runtime | Yes | smol’s; little room to tune | Yes, with host adapters | Yes | Medium |
+| **4. Layered portable architecture: runtime contract, HTTP contract and host adapters, with tokio, wasm and own native backends** | Yes | Own scheduler, gated by benchmarks | Yes | Yes | High |
+| 5. Option 4 with a generic `R: Runtime` parameter instead of handles | Yes | Best (static dispatch) | Yes | Yes | High, plus a type parameter on every public server, context, storage and macro type |
+
+Option 2 meets drivers 3, 4 and 6 cheaply but fails driver 1 on native and gives no headroom for driver 2. Option 3 meets driver 1 but ties the frameworks to another general-purpose runtime they cannot tune. Option 5’s static dispatch is not worth its ergonomic cost: the dispatch boundary is one virtual call per spawn or sleep.
+
+## Decision outcome
+
+Chosen option: **4, a layered portable architecture**, because it is the only option that meets all seven drivers, and it lets the expensive part (an own scheduler) be built last and gated by measurement. It is delivered in two separable milestones: first a tokio-free reference native backend built from mature components, then an optimised turul scheduler behind the same contract.
+
+The decision consists of:
+
+1. **Four foundations, kept separate**: `turul-rt` (how futures run in one process), `turul-http` (how HTTP messages and streams are exchanged), `turul-task` (how accepted work survives processes, invocations and hosts), and host capabilities (what a host can do). A backend never has to emulate a capability its host lacks, and an application that needs no durable work never pulls in `turul-task`.
+2. **Instance-based runtime handles** with a process default as convenience; the handle travels with each task.
+3. **Explicit lifetimes**: application, service, request, subscription and durable task. Ending one never silently ends a longer one.
+4. **Owned public sync and cancellation types**, implemented first over mature runtime-neutral crates. `turul_rt::CancellationToken` is the local, in-process end of a distributed cancellation that `turul-task` defines.
+5. **Explicit time model**: monotonic and wall clocks through the handle, manual virtual time first.
+6. **Execution classes** with weighted, not strict, priority: protocol control, async user work, blocking, CPU-intensive and durable work.
+7. **One request-handler contract** for all server hosts; hyper only on native.
+8. **A shared durable-execution contract** (`turul-task`): acceptance, reliable dispatch, claims with fenced leases, recovery, distributed cancellation and authorisation, mapped by each framework to its own protocol states.
+9. **Execution profiles** per framework, checked structurally at compile time and environmentally at start-up; MCP profiles are built on the stateless 2026-07-28 protocol.
+10. **Dependency policy** with CI-enforced tokio criteria; the MCP 2025-11-25 lane implies `rt-tokio` and is not migrated.
+11. **`MaybeSend` bounds** on user-implemented traits: `Send` on native, absent on wasm32.
+12. **Tokio retained as an optional backend** for tokio-bound integrations (tonic, sqlx on tokio, the MCP 2025-11-25 lane, user code).
+
+## Architecture overview
+
+```mermaid
+flowchart TB
+  FW["turul-a2a and turul-mcp-framework<br/>servers and clients"]
+  RT["turul-rt<br/>tasks, scopes, classes<br/>clocks, sync, cancellation"]
+  HT["turul-http + turul-sse<br/>Handler, HttpClient<br/>streaming bodies, SSE"]
+  TK["turul-task<br/>accept and dispatch<br/>claims, fenced leases<br/>durable cancellation"]
+  HC["Host capabilities<br/>profile per framework<br/>checked at build and start-up"]
+  FW --> RT & HT & TK & HC
+  subgraph Hosts["Backends and host adapters, one per host"]
+    N["Native server: turul-rt-native (default), hyper 1, rustls"]
+    T["Tokio (optional): turul-rt-tokio"]
+    L["AWS Lambda: turul-lambda-runtime, turul-aws, SQS dispatcher"]
+    W["Cloudflare Workers: turul-rt-wasm, Workers Queues"]
+    S["wasi:http hosts: turul-rt-wasm (wasip2)"]
+    B["Browser and Node: turul-rt-wasm, host bridge"]
+  end
+  RT & HT & TK & HC --> Hosts
+```
+
+Frameworks depend only on the four foundations. Each host supplies one backend or adapter, its capabilities decide which execution profile a framework may run there, and `turul-task` decides how work that outlives a request is carried across processes.
+
+| Crate | Layer | Contents |
+| --- | --- | --- |
+| `turul-rt` (+ `turul-rt-macros`) | Runtime contract | Handles, scopes, execution classes, time, sync, cancellation, `HostCapabilities`, test macros; no tokio dependency |
+| `turul-rt-native` | Backend | Reference backend (M3), turul scheduler (M7), sockets, DNS, stdio; no tokio dependency |
+| `turul-rt-tokio` | Backend, optional | Adapter over tokio for tokio-bound integrations |
+| `turul-rt-wasm` | Backend | wasm32-unknown-unknown (wasm-bindgen, JS timers) and wasm32-wasip2 (`wasi:io/poll`) |
+| `turul-http` | Transport contract and adapters | `Handler`, `HttpClient`, `Body`; native (hyper 1, rustls), fetch, Workers and wasi:http adapters as modules |
+| `turul-sse` | Transport | SSE encoder and io-free decoder |
+| `turul-task` | Durable execution | `TaskStore`, `TaskDispatcher`, `TaskWorker`, `TaskEventSource`, `TaskAuthorizer`; in-process dispatcher; conformance suite |
+| `turul-lambda-runtime` | Host adapter | Lambda Runtime API loop, response streaming, invocation scopes |
+| `turul-aws` | Integration | AWS SDK `HttpClient` and `AsyncSleep` on `turul-rt`, or minimal own clients; SQS and Lambda dispatchers for `turul-task` |
+
+Adapters start as modules of `turul-http` and become crates only when their dependencies or release cadence require it. Framework features: `rt-native` (default on native), `rt-wasm` (automatic on wasm32), `rt-tokio` (optional).
+
+## Runtime contract
+
+A `RuntimeHandle` is the unit of runtime ownership. Framework objects take one at construction; the free functions (`turul_rt::spawn`, `sleep`, ...) are a facade over the current handle.
+
+### Handles and task context
+
+- `RuntimeHandle` is cheap to clone and wraps an erased backend. Several handles may coexist in one process: an A2A server and an MCP client can run on different runtimes, and each test builds its own.
+- Every task records the handle that spawned it in its task context, which the backend keeps in the task header. `RuntimeHandle::current()` returns the running task’s handle, else the process default. Context therefore follows the task across worker threads; there is no thread-local override.
+- The process default is set once (`RuntimeHandle::set_default`), or by a framework builder that finds none, using the backend its features select: native on native targets, wasm on wasm32, tokio only with `rt-tokio` and without `rt-native`.
+- Builders: `A2aServer::builder().runtime(handle)` and `McpServer::builder().runtime(handle)`, defaulting to `current()`.
+
+### Task semantics
+
+| Operation | Contract |
+| --- | --- |
+| Drop a `JoinHandle` | Detaches; the task keeps running |
+| `abort()` | Cancels at the next poll boundary; the future is dropped by the worker that owns it |
+| Await an aborted task | `Err(JoinError::Cancelled)` |
+| Panic while polling | Caught, returned as `Err(JoinError::Panicked)`; with `panic = "abort"` the process aborts (always on wasm32-unknown) |
+| `spawn_local` task | Pinned to the spawning worker; never moved, never stolen; destructor runs on that thread |
+| `spawn` task | May move between workers; destructor runs on whichever worker drops it |
+| `spawn_blocking` | Runs on a bounded blocking pool; returns `Unsupported` on hosts without threads |
+| Handle shutdown | `shutdown(grace)`: refuse new spawns, wait up to `grace`, then cancel remaining tasks and drop their futures |
+
+### Lifetimes and scopes
+
+A `TaskScope` owns every task spawned through it and cancels them all when it closes or is dropped. Scopes nest, and each lifetime has its own:
+
+| Lifetime | Owner | Ends when | Ending it does |
+| --- | --- | --- | --- |
+| Application | `main` | Process exits | Cancels everything below |
+| Service | A server or client instance | `shutdown(grace)` | Drains requests and subscriptions, stops local workers |
+| Request | One inbound request | Response sent, client disconnects, or deadline | Cancels request-scoped work only |
+| Subscription | One event stream (A2A streaming, MCP `subscriptions/listen`) | Client disconnects or stream ends | Stops delivering events to that subscriber only |
+| Durable task | `turul-task` (not a `TaskScope`) | Terminal state persisted | Only an explicit cancel or a policy (timeout, recovery) ends it |
+
+Closing an MCP 2026 response stream ends that request’s scope, which is how the spec’s “closing the stream cancels the request” applies: it cancels the request-scoped work of a synchronous tool call. It never cancels an accepted durable task, A2A or MCP; a client watching a task can disconnect and come back, and other clients keep observing it. Each Lambda invocation is a request scope, so nothing outlives it by accident (A2A ADR-013 §4.4); work meant to outlive a request is accepted into `turul-task` first.
+
+### Execution classes
+
+Every spawn has a class. Frameworks assign classes; user code only chooses between async and CPU work.
+
+| Class | Examples | Treatment |
+| --- | --- | --- |
+| `Control` | Cancellation, status and health requests, keep-alives, connection handling | Latency-sensitive queue with the largest weight |
+| `User` | Agent executors and tool handlers that await I/O | Cooperative, bounded by the poll budget |
+| `Blocking` | Synchronous libraries, file access | Bounded blocking pool |
+| `Cpu` | Local inference, parsing large payloads, image work | Dedicated CPU pool sized to cores minus reserved workers |
+| Durable | Long agent or tool runs | Not a spawn: accepted into `turul-task`, then run as `User` or `Cpu` by a worker |
+
+Priority is weighted, not strict: `Control` gets most polls per tick but `User` keeps a guaranteed minimum share, so sustained protocol traffic cannot starve user work either. No scheduler can pre-empt a future that never yields: a `User` task that runs synchronous code for seconds blocks its worker. The contract therefore requires CPU and blocking work to be declared, the native backend detects and reports long polls, and ADR-009 decides how a stuck worker’s queue is handed to other workers.
+
+### Sketch
+
+```rust
+#[derive(Clone)]
+pub struct RuntimeHandle(Arc<dyn Backend>);
+
+impl RuntimeHandle {
+    pub fn current() -> RuntimeHandle;
+    pub fn spawn<F>(&self, f: F) -> JoinHandle<F::Output>
+        where F: Future + MaybeSend + 'static, F::Output: MaybeSend + 'static;
+    pub fn spawn_local<F: Future + 'static>(&self, f: F) -> JoinHandle<F::Output>;
+    pub fn spawn_blocking<R: Send + 'static>(&self, f: impl FnOnce() -> R + Send + 'static)
+        -> Result<JoinHandle<R>, Unsupported>;
+    pub fn task(&self) -> TaskBuilder<'_>;      // .class(TaskClass::User).name("tool:x").spawn(f)
+    pub fn scope(&self) -> TaskScope;
+    pub fn now(&self) -> Instant;               // monotonic
+    pub fn wall_now(&self) -> SystemTime;       // wall clock
+    pub fn sleep_until(&self, t: Instant) -> Sleep;
+    pub fn capabilities(&self) -> &HostCapabilities;
+    pub async fn shutdown(&self, grace: Duration);
+}
+
+/// Implemented by backend crates. Object-safe: no generics, no async fns.
+pub trait Backend: MaybeSend + MaybeSync + 'static {
+    fn spawn(&self, task: ErasedTask, ctx: TaskContext) -> Box<dyn RawTask>;
+    fn spawn_local(&self, task: LocalErasedTask, ctx: TaskContext) -> Box<dyn RawTask>;
+    fn spawn_blocking(&self, job: BlockingJob) -> Result<Box<dyn RawTask>, Unsupported>;
+    fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn RawSleep>>;
+    fn now(&self) -> Instant;
+    fn wall_now(&self) -> SystemTime;
+    fn current_context(&self) -> Option<TaskContext>;
+    fn capabilities(&self) -> &HostCapabilities;
+    fn shutdown(&self, grace: Duration) -> BoxFuture<'static, ()>;
+}
+```
+
+`ErasedTask` is a boxed future plus its output slot. A backend may allocate it as its own task record; whether that saves an allocation is measured, not assumed. `MaybeSend` is `Send` on native and empty on wasm32; `BoxFuture`, `ErasedTask` and the derive-macro output are defined per target, and a compile-test fixture suite (trybuild) checks each public trait on each target.
+
+## Time model
+
+Two clocks, both read through the handle so tests can control them:
+
+| Clock | API | Used for | Never used for |
+| --- | --- | --- | --- |
+| Monotonic | `handle.now() -> Instant` | Timeouts, deadlines, intervals, backoff, stall detection | Values stored or sent to another process |
+| Wall | `handle.wall_now() -> SystemTime` | Lease expiry stored in task stores (A2A ADR-029 uses epoch microseconds), credential expiry, SigV4 timestamps | Measuring elapsed time |
+
+Rules:
+
+1. Code outside backends never calls `std::time::Instant::now`, `SystemTime::now` or `chrono::Utc::now` directly; enforced by `clippy.toml` `disallowed-methods`. On wasm32-unknown `Instant` is `web_time::Instant`, because std’s panics there.
+2. A backend may keep a coarse clock cached per scheduler tick for timer-wheel bookkeeping; `now()` returns a precise reading.
+3. After a long gap (a Lambda freeze, a laptop sleep), all overdue timers fire once, in deadline order. `Interval` coalesces missed ticks under `Skip` and `Delay` and replays them only under `Burst`.
+4. Anything that was signed or leased with the wall clock is re-validated after a gap rather than sent; no signed request is retried with its old signature.
+
+Virtual time (tests only):
+
+- **Manual** (first): `clock.advance(d)` moves time; timers due in that span fire in order.
+- **Auto-advance** (later): jumps to the next timer only when every task is idle *and* the test runtime has no real I/O source registered. A test that registers a socket falls back to manual mode and fails loudly if it waits on a timer. This gives the behaviour the 32 paused A2A tests rely on without hiding real-I/O races.
+
+## Synchronisation and cancellation
+
+`turul-rt` owns the public types and their documented semantics; implementations start on mature runtime-neutral crates and are replaced only where semantics or measurement require.
+
+| Primitive | Semantics to document | Initial implementation |
+| --- | --- | --- |
+| `mpsc` bounded, unbounded | Back-pressure, close on all senders dropped, FIFO per sender | `async-channel` 2 behind the newtype |
+| `oneshot` | Receiver errors when the sender drops | `futures-channel` |
+| `Mutex`, `RwLock`, `Semaphore`, `Barrier` | Fairness, cancellation safety of `lock().await` | `async-lock` 3 |
+| `Notify` | Stored permit for `notify_one` | Own, on `event-listener` 5 |
+| `watch` | Version counter; `changed()` reports updates since last seen | Own, on `event-listener` |
+| `broadcast` | Bounded ring; slow receiver gets `Lagged(n)` and skips ahead | Own |
+| `CancellationToken` | Parent cancel reaches all children; child cancel never reaches the parent; `is_cancelled` is one atomic load | Own, on `event-listener` |
+| `local::{mpsc, oneshot, watch}` | Same APIs, `!Send`, no atomics | Own, added when a benchmark shows the need |
+
+Fan-out is not durability. `broadcast` delivers notifications only; anything a client must be able to recover lives in framework storage. A2A’s `TaskEventBroker` sends a `()` wake and readers fetch events from the task store. MCP 2026-07-28 has no stream resumption: a closed response stream cancels its request, a dropped `subscriptions/listen` stream is reopened by the client, and task progress is recovered by polling `tasks/get` against the `TaskStore`. A lagging receiver is told so and the stream is closed; nothing is replayed from the ring.
+
+Every own primitive lands with written invariants, loom tests of its atomic paths, property tests over operation sequences, cancellation tests (dropping pending futures), Miri for unsafe code, and differential tests against tokio’s equivalent where the semantics are promised to match.
+
+## Native runtime
+
+`turul-rt-native` is delivered in two milestones behind one crate API, so removing tokio does not wait on a faster scheduler.
+
+|  | Reference backend (milestone M1) | Turul scheduler (milestone M2) |
+| --- | --- | --- |
+| Purpose | Tokio-runtime-free native execution with mature parts | Speed on A2A and MCP workloads |
+| Executor | `async-executor` (multi-thread) and `async-task` | Own: worker-local ready queues, a cross-thread injection queue, configurable work stealing |
+| Reactor | `async-io` 2 (dedicated reactor thread or driven on park) | Measured choice among dedicated thread, shared, per-worker (`polling` 3), and Linux io\_uring |
+| Timers | `async-io` timers | Per-worker hierarchical wheel |
+| Blocking | `blocking` crate pool | Own bounded pool |
+| Default backend? | Only if it passes the benchmark gate against tokio | Only if it beats M1 and tokio under the gate |
+| Design record | This ADR | ADR-006 (reference backend) and ADR-009 (scheduler), written from M3 measurements |
+
+Scheduling requirements M2 must meet, whatever its design:
+
+1. `Send` tasks can move between workers; `spawn_local` tasks never move.
+2. Weighted priority by class as above, with a guaranteed minimum share for `User` work.
+3. A cooperative budget makes a task yield after a fixed number of polls without blocking; this bounds fairness among cooperative tasks only.
+4. `Blocking` and `Cpu` classes run on their own pools; at least one worker is reserved for `Control` work.
+5. A monitor detects a worker stuck in one poll longer than a threshold (default 10 ms), logs the task’s name and class, and moves that worker’s queued tasks to other workers.
+6. Responsiveness target: cancellation and status latency under saturating CPU-heavy user load is a benchmark gate, not a hope.
+7. Lambda mode: one worker plus the reserved `Control` lane, no extra threads, no work stealing.
+
+Unsafe code is allowed only in the scheduler, task record and sync internals. Each `unsafe` block carries a `SAFETY:` comment, and these modules run under Miri and loom in CI.
+
+## HTTP and streaming contract
+
+`turul-http` defines messages and streams, not sockets. Both frameworks implement one server contract and use one client contract; each host supplies an adapter.
+
+```rust
+/// Server side: what A2A and MCP implement once.
+pub trait Handler: MaybeSend + MaybeSync + 'static {
+    fn handle(&self, req: Request<Body>, cx: RequestContext)
+        -> BoxFuture<'static, Response<Body>>;
+}
+
+/// Client side: what both framework clients call.
+pub trait HttpClient: MaybeSend + MaybeSync + 'static {
+    fn send(&self, req: Request<Body>, opts: SendOptions)   // deadline, cancellation
+        -> BoxFuture<'static, Result<Response<Body>, HttpError>>;
+}
+
+/// http-body 1 compatible, demand-driven: the producer is polled only
+/// when the host can accept more bytes, so back-pressure reaches it.
+pub struct Body { /* full, streaming, or empty */ }
+```
+
+`RequestContext` carries the request id, the request’s `TaskScope` (closed when the client disconnects), its deadline, the authenticated principal and tenant (if any), and the host’s capabilities. Authorisation of task operations uses it but lives in `turul-task` (see Durable execution).
+
+| Host | Server adapter | Client adapter |
+| --- | --- | --- |
+| Native | hyper 1 (HTTP/1.1 and HTTP/2) on `turul-rt` I/O, rustls via `futures-rustls` | hyper 1 client, connection pool, rustls |
+| Lambda | `turul-lambda-runtime` (buffered and response-streaming invocations) | Native client |
+| Cloudflare Workers | `fetch` event → `Handler` | Workers `fetch` |
+| wasi:http | `incoming-handler` export → `Handler` | `outgoing-handler` import (its own adapter, not browser fetch) |
+| Browser, Node | `MessagePort`, service worker or relay bridge → `Handler` | `fetch` via `web-sys` |
+
+Rules:
+
+1. HTTP parsing, TLS and cryptography come from maintained crates (hyper, rustls, a rustls crypto provider). Turul writes adapters, never parsers or crypto.
+2. Message limits (header size, body size, SSE event size) are enforced in `turul-http`, the same on every host.
+3. `turul-sse` holds the SSE encoder and the io-free decoder (from `turul-a2a-client/src/sse.rs`, which already parses events split across chunks). It is shared by both frameworks and all hosts; the stream it rides on is host-specific.
+4. Each SSE stream has a bounded send buffer. A client that stays behind past a grace period is disconnected, which under MCP 2026-07-28 cancels that request; a `subscriptions/listen` client reconnects, a tasks client polls `tasks/get`, and an A2A client re-subscribes and reads events from the task store.
+5. Each host declares its maximum response-stream duration (Lambda response streaming and Workers both cap it); `subscriptions/listen` and A2A streaming send keep-alives and end cleanly before the cap so the client reconnects.
+6. Browser clients follow CORS and host-managed credentials; the client contract exposes credentials as a capability, not as raw headers the host may forbid.
+7. axum stays usable for A2A routing (`default-features = false`, `Router` as a tower `Service` behind the native adapter) but is never required on wasm hosts.
+
+## Host capabilities and execution profiles
+
+Wasm is a compile target, not a host. Each backend reports a `HostCapabilities` value, and each framework picks an execution profile and advertises only features that profile supports.
+
+```rust
+pub struct HostCapabilities {
+    pub threads: bool,                       // spawn may run in parallel
+    pub blocking_pool: bool,                 // spawn_blocking available
+    pub background_tasks: Lifetime,          // Process | Invocation | Request
+    pub inbound: Inbound,                    // Listener | HostDelivered | None
+    pub max_response_stream: Option<Duration>,
+    pub outbound_http: bool,
+    pub sockets: bool,
+    pub durable_local_state: bool,
+    pub max_execution: Option<Duration>,
+}
+```
+
+| Capability | Native server | Lambda | Workers | wasi:http | Browser, Node |
+| --- | --- | --- | --- | --- | --- |
+| Inbound | Listener | Host-delivered | Host-delivered | Host-delivered | Host bridge only |
+| Background tasks outlive request | Yes | Within invocation only | No (beyond `waitUntil`) | No | While page or process lives |
+| Threads, blocking pool | Yes | Yes | No | No | No |
+| Sockets | Yes | Yes | No | Host-dependent | No |
+| Durable local state | Disk | No | No (KV, D1, Durable Objects are external) | Host-dependent | Browser storage |
+
+Profiles:
+
+| Framework | Profile | Requires | Behaviour |
+| --- | --- | --- | --- |
+| A2A | In-process | Background tasks: Process | Executors run in the server through the in-process dispatcher; leases and push delivery in-process (today’s long-lived server) |
+| A2A | Durable | Durable `TaskStore` and a remote `TaskDispatcher` | Executors run in a later invocation or another worker (today’s Lambda adapter with SQS, `turul-a2a-aws-lambda/src/durable.rs`) |
+| A2A | Request-only | Nothing | Blocking sends and short executors only; long tasks rejected |
+| MCP | Stateless core (2026-07-28) | Nothing | Every request independent; multi-round-trip state in `requestState`; available on every host |
+| MCP | Stateless core + listen | Response streams | `subscriptions/listen` change notifications, bounded by the host’s stream duration |
+| MCP | Tasks, in-process | Background tasks: Process; any `TaskStore` | Worker run by the in-process dispatcher (today’s `create_and_spawn`) |
+| MCP | Tasks, durable | Durable `TaskStore` (DynamoDB, Postgres, SQLite) and a remote `TaskDispatcher` | Accepted, dispatched, claimed and completed by a worker elsewhere |
+| MCP | Legacy stateful (2025-11-25) | `rt-tokio`, native or Lambda | Sessions, GET streams, `Last-Event-ID`; not offered on wasm or without tokio |
+
+On wasi:http hosts the durable profiles need an external dispatcher, a queue service reached over outbound HTTP or one the host provides. Without one, wasi:http supports the stateless and request-only profiles only.
+
+A2A durable tasks and MCP durable tasks run on the same `turul-task` machinery, described next.
+
+Capabilities are checked in two places:
+
+| Kind | Examples | Checked |
+| --- | --- | --- |
+| Structural | Threads, wasm host bindings, legacy tokio lane, blocking pool | Compile time: an impossible profile does not build |
+| Environmental | Store reachable, queue exists, IAM permission to send and receive, stream duration, memory and time limits | Start-up: `validate()` on the server builder probes each (for example SQS `GetQueueAttributes`, a conditional write to the store) and refuses to start, rather than failing at the first request |
+
+Durable stores and dispatchers for Workers and wasi hosts are decided in ADR-011.
+
+## Durable execution (`turul-task`)
+
+`turul-task` owns the life of accepted work that must outlive the request that created it. A2A tasks and MCP tasks share it; it sits beside `turul-rt`, not inside it, because `spawn` schedules a future in this process while dispatch hands responsibility to another process, invocation or host. Each framework keeps its own protocol states and maps them onto the internal ones below.
+
+| Component | Responsibility |
+| --- | --- |
+| `TaskStore` | Authoritative task record: input, internal state, owner, lease, generation, result, events |
+| `TaskDispatcher` | Delivers work for execution: in-process, SQS, Lambda self-invocation, Workers Queues, external |
+| `TaskWorker` | Claims a task, runs the framework executor under a lease, persists progress and result |
+| `TaskEventSource` | Wakes subscribers when a task changes; never the source of truth |
+| `TaskAuthorizer` | Decides whether a principal may perform an operation on a task |
+
+Lifecycle:
+
+1. Authenticate and authorise the request.
+2. Accept: write the task record and its dispatch intent in one atomic store operation (an outbox entry, or the record in `PendingDispatch`). Acceptance is idempotent on an idempotency key.
+3. Dispatch: a relay sends pending intents to the dispatcher and marks them `Queued`; a reconciliation sweep re-dispatches tasks left `PendingDispatch` or `Queued` and unclaimed past a deadline.
+4. Claim: a worker takes ownership with a conditional write that increments the generation and sets lease expiry and worker id. Delivery is at least once; the claim makes ownership single.
+5. Run: the worker renews its lease while running and checks for cancellation at each renewal and checkpoint.
+6. Persist: every progress, result and terminal write is conditional on the worker’s generation (fencing). A worker whose write is rejected has lost ownership and stops.
+7. Notify: the event source wakes subscribers, who read state from the store.
+
+Internal states (not protocol states): `Accepted`, `PendingDispatch`, `Queued`, `Claimed`, `Running`, `CancelRequested`, `Completed`, `Failed`, `Cancelled`, `RecoveryRequired`. A lease that expires without a terminal write moves the task to `RecoveryRequired`; the executor’s declared policy then decides between re-running from the start (only for executors declared idempotent) and `Failed` with reason “owner lost”. Non-idempotent side effects are never re-run blindly. This generalises the leases and stall detection A2A already has (ADR-029).
+
+Cancellation has three stages:
+
+| Stage | Meaning | Mechanism |
+| --- | --- | --- |
+| Requested | An authorised client asked to cancel | Store moves the task to `CancelRequested`; the call returns without waiting |
+| Observed | The running worker knows | Same process: the cancel path signals the worker’s `turul_rt::CancellationToken` directly. Other process: the worker sees the state at its next lease renewal or checkpoint |
+| Completed | Execution stopped | Worker persists `Cancelled` under its generation; if the lease expires first, recovery records `Cancelled` |
+
+Each framework must state how `CancelRequested` appears on its wire before the terminal state is reached (A2A and MCP tasks extension mappings are decided in their own ADRs; ADR-005 lists the required cases).
+
+| Dispatcher | Use | Notes |
+| --- | --- | --- |
+| In-process | Native long-lived servers | Worker runs in a service-scoped `TaskScope`; same contract, no queue |
+| SQS | Reference for Lambda | Visibility timeout as the delivery lease, retries, dead-letter queue, concurrency through the event-source mapping |
+| Lambda self-invocation | Simpler alternative Lambda profile | Asynchronous invoke with its retry policy and on-failure destination; no queue to provision |
+| Workers Queues | Cloudflare Workers | Same shape as SQS |
+| External | wasi:http and other hosts | HTTP to a queue service, or a host-provided dispatcher |
+
+Authorisation applies to get, result, cancel, update, list, subscribe and notification delivery. Stored tasks carry tenant and owner; worker writes carry the worker’s identity.
+
+| Identity | Purpose |
+| --- | --- |
+| Principal | Who made the request |
+| Tenant | Which isolation boundary applies |
+| Owner | Who owns the task (set at acceptance) |
+| Delegated principal | Who may act for another principal |
+| Worker | Which worker performed a write |
+
+`TaskAuthorizer` has a default policy (same tenant and owner only); each framework supplies its protocol’s policy. The current MCP gap, where possession of a task id is the whole access check, is fixed in the existing framework now, independently of this ADR’s milestones.
+
+## Dependency policy
+
+Replace what pins a tokio runtime, accept what compiles tokio’s `sync` module only, and put the rest behind `rt-tokio`. The per-dependency audit is in `docs/plans/adr-001-impact.md`.
+
+| Class | Rule | Members |
+| --- | --- | --- |
+| Replace | Turul provides an equivalent on `turul-rt` | reqwest on native → `turul-http` client; lambda\_runtime and lambda\_http → `turul-lambda-runtime`; tokio-util, tokio-stream → `turul-rt`, `turul-sse` |
+| Reconfigure | Keep, with every tokio-pulling feature off | axum (`default-features = false`); aws-config and every `aws-sdk-*` crate with `default-features = false` (no `rt-tokio`, `default-https-client` or aws-config `credentials-process`), plus `turul-aws` `HttpClient` and `AsyncSleep`; sqlx on `runtime-smol` while the native reactor is async-io |
+| Allowlisted | May depend on tokio with `sync` only | hyper 1, aws-config, aws-smithy-async, aws-smithy-runtime-api (each `sync`); aws-smithy-runtime, aws-smithy-http-client (no tokio features) |
+| Tokio-only | Available only with `rt-tokio` | tonic (A2A `grpc`), sqlx `runtime-tokio`, aws-config’s credential-process provider (`tokio/process`), the MCP 2025-11-25 lane |
+| Dev-only | Allowed in tests, audited separately | wiremock, tokio as differential oracle for sync primitives |
+| Upgrade | Turul-owned crate moves to `turul-rt` | turul-jwt-validator 0.4 |
+
+Acceptance criteria, enforced in CI for each framework and each supported feature set:
+
+1. **Public API:** a public-API report (`cargo public-api` or rustdoc JSON) of every framework crate without `rt-tokio` contains no `tokio::` path.
+2. **Runtime-free:** without `rt-tokio`, `cargo tree -e normal,features -i tokio` on production targets shows tokio’s `sync` feature only, enabled only by allowlisted crates.
+3. **Dependency-restricted:** every production path to tokio passes through an allowlisted crate (`cargo deny` `[bans]` with a wrappers list); `turul-rt`, `turul-rt-native` and `turul-rt-wasm` have no path to tokio at all. Dev-dependencies are checked by a separate job.
+4. **Feature isolation:** no stateless-profile build resolves a feature that only the 2025-11-25 lane or `rt-tokio` needs (feature-matrix job).
+5. **Behaviour:** both framework suites pass on the native and wasm backends with no tokio runtime installed, and the AWS provider matrix passes without `rt-tokio`.
+
+### Lambda and AWS
+
+`turul-lambda-runtime` is a host adapter with its own compatibility contract, tested against the Lambda Runtime Interface Emulator and real Lambda:
+
+| Area | Contract |
+| --- | --- |
+| Invocation | `/next` polling; request id, deadline and X-Ray trace header exposed in `RequestContext` |
+| Results | Buffered response, invocation error and initialisation error endpoints |
+| Streaming | Response streaming for SSE (status, headers, body chunks, trailing error) |
+| Lifetime | One `TaskScope` per invocation, closed before the next `/next` |
+| Concurrency | Several `/next` loops when `AWS_LAMBDA_MAX_CONCURRENCY` > 1 (Managed Instances), declared supported only after testing there |
+| Freeze and thaw | Time-model rule 3 and 4; pooled connections revalidated after a gap |
+
+`turul-aws` supplies the AWS SDK with an `HttpClient` and `AsyncSleep` on `turul-rt`. It counts as supported only for the credential providers a test matrix proves (static, environment, Lambda execution role, profile files, ECS, IMDS, STS AssumeRole, SSO), plus retries, timeouts and concurrent credential refresh. Providers not proven require `rt-tokio`. If the matrix fails for a provider that Lambda needs, `turul-aws` ships minimal own DynamoDB, SQS and SNS clients (SigV4 via `aws-sigv4`) instead.
+
+## Cross-cutting concerns
+
+| Concern | Decision |
+| --- | --- |
+| Tracing | `spawn` instruments the new task with the caller’s current `tracing` span by default; task name and class recorded as span fields |
+| Runtime metrics | Each backend reports tasks alive by class, ready-queue depth, poll-time histogram, long polls and blocking-pool use through a `RuntimeMetrics` snapshot |
+| Shutdown | `RuntimeHandle::shutdown(grace)` and framework `shutdown()` drain in order: stop accepting, close request scopes, flush SSE, cancel remaining tasks after `grace` |
+| Signals | Native host adapter only (SIGTERM, SIGINT → shutdown); not part of `turul-rt` |
+| Panics | Captured per task on native; documented as aborting on wasm32-unknown; a panic in a`  Control ` task is logged at error level |
+| Memory bounds | Every queue, channel, SSE buffer, task map and work queue has a configured limit and a documented overflow behaviour (reject, lag, or disconnect) |
+| DNS | Native backend resolves on the blocking pool; never blocks a worker |
+| Platforms | Tier 1: Linux x86\_64 and aarch64 (tested, benchmarked). Tier 2: macOS aarch64 (tested). Windows: open question. wasm32-unknown-unknown and wasm32-wasip2: tested per host |
+| MSRV | One policy for all turul crates: the higher of the two frameworks’ (A2A declares Rust 1.94, edition 2024; MCP declares none today) |
+| Unsafe code | Confined to `turul-rt-native` scheduler and task record, and own sync internals; `#![forbid(unsafe_code)]` everywhere else |
+
+## Versioning and governance
+
+1. Only `turul-rt`, `turul-http` and `turul-task` types appear in framework public APIs, so only they force coordinated framework releases.
+2. `turul-rt` 1.0 only after the contract has been exercised by all of: A2A server and client, MCP server and client, the tokio, native-reference and wasm backends, Lambda, and at least one of Workers or wasi:http. `turul-task` 1.0 only after A2A and MCP both run durable tasks on the in-process and SQS dispatchers. Until then frameworks consume them through prereleases.
+3. `turul-rt` 1.0 surface: `RuntimeHandle`, free functions, `JoinHandle`/`AbortHandle`/`JoinError`, `TaskScope`, `TaskClass`, time types and `Interval`, `CancellationToken`, sync types and their errors, `HostCapabilities`, `MaybeSend`/`MaybeSync`, the `Backend` trait, test macros. No I/O, no HTTP, no durable execution.
+4. `Backend` gains methods only with default bodies; enums are `#[non_exhaustive]`; `cargo-semver-checks` runs in CI.
+5. Compatibility: each backend crate declares the `turul-rt` minor versions it supports; a backend built against `turul-rt` 1.x works with every later 1.y.
+6. Third-party backends may implement `Backend`, and third-party stores and dispatchers may implement the `turul-task` traits; conformance suites are published for both.
+7. Repository: `aussierobots/turul-rt`, holding the `turul-rt*`, `turul-http`, `turul-sse`, `turul-task`, `turul-lambda-runtime` and `turul-aws` crates, with conformance and benchmark suites. ADRs live in its `docs/adr/` as `ADR-nnn-title.md`, numbered from ADR-001, the same convention as turul-a2a and turul-mcp-framework.
+
+## Consequences
+
+Good:
+
+- Tokio becomes optional, with three guarantees a CI job can prove.
+- A2A and MCP servers run on Workers and wasi:http hosts in the profiles those hosts support; clients run on every target.
+- A2A and MCP share one durable-execution model with reliable dispatch, fenced ownership, recovery and distributed cancellation, instead of two partial ones.
+- HTTP, SSE, Lambda and AWS code exists once for both frameworks.
+- Protocol control work stays responsive under user load on the native backend, and that is measured.
+- Several runtimes can coexist in one process, and each test owns its runtime.
+- Native trait signatures do not change for adopters.
+- If the own scheduler fails its gate, every other milestone still stands.
+
+Bad:
+
+- Turul owns a runtime, an HTTP edge, a durable-execution layer, a Lambda runtime and an AWS adapter: long-term maintenance that tokio and AWS’s crates carry today.
+- Durable execution adds infrastructure to deploy (a durable store and, off native, a queue) and correctness obligations (idempotency, fencing, recovery policy) that executors must respect.
+- Each framework takes one breaking release, and adopters on tokio-bound crates must turn on `rt-tokio`.
+- One virtual call per spawn and sleep, and possibly one extra allocation per spawn on the tokio backend.
+- Wasm servers without external durable storage and dispatch are limited to stateless or request-only profiles.
+- The `tokio` crate stays in the lock file through hyper and the AWS crates (`sync` only).
+
+## Confirmation
+
+The decision is implemented correctly when these checks pass in CI:
+
+| Check | Tool | Gate |
+| --- | --- | --- |
+| Tokio guarantees | Public-API report, `cargo tree -e normal,features -i tokio`, `cargo deny`, feature-matrix job | Dependency policy criteria 1 to 4, per framework and feature set; dev-dependencies in a separate job |
+| Backend conformance | `turul_rt::conformance` | All backends pass |
+| Durable-execution conformance | `turul_task::conformance` with fault injection | Crash between accept and dispatch, duplicate delivery, lease loss mid-run, stale-generation write, cancel before claim, cancel during run, worker crash after side effect: every store and dispatcher reaches the documented state |
+| Framework suites | Converted `#[turul_rt::test]` suites | Pass on native, tokio and (subset) wasm backends |
+| Target builds | `cargo build` | x86\_64 and aarch64 Linux, aarch64 macOS, wasm32-unknown-unknown, wasm32-wasip2 |
+| Public trait bounds | trybuild fixtures | Each user-implemented trait compiles as intended on native and wasm32 |
+| Cross-host streaming | One SSE conformance suite run against every server adapter | Chunk splitting, slow consumer and back-pressure, client disconnect, cancellation mid-stream, maximum event size, stream-duration cap |
+| Host e2e | Lambda RIE and real Lambda; wrangler for Workers; wasmtime serve for wasi:http; wasm-bindgen-test under Node | A2A send, stream, cancel; MCP 2026-07-28 server/discover, tools/list, tools/call with SSE, subscriptions/listen, tasks create, get, update and cancel |
+| Start-up validation | Integration tests with missing queue, missing permission, unreachable store | Server refuses to start with a named cause |
+| AWS provider matrix | Integration tests on Lambda and EC2 | Each provider claimed supported passes without `rt-tokio` |
+
+The native backend becomes a framework’s default only when it passes this benchmark gate against tokio’s best flavour:
+
+| Criterion | Gate |
+| --- | --- |
+| Correctness | All checks above pass |
+| Control responsiveness | Cancellation and status p99 under saturating CPU-heavy user load no worse than tokio, and within a stated budget (set in ADR-012) |
+| p99 latency, critical workloads | No more than 5% worse |
+| Throughput or CPU per request, at least one representative workload | At least 15% better |
+| Memory per active SSE stream, Lambda init time, Lambda max memory | No more than 5% worse |
+| Overload (2× saturation for 10 minutes) | Memory bounded, no crash, recovers within 30 s |
+| Soak (24 h mixed load) | No leak, hang or unexplained error |
+
+Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel throughput, broadcast fan-out, timer accuracy, cancellation, idle memory per task, runtime init); framework benchmarks (A2A agent card, send, task get, cancel, streaming updates; MCP tools/list, tools/call trivial and with network I/O, concurrent subscriptions/listen streams, tasks create-and-poll; SSE fan-out to 1,000 clients; mixed short and long tasks; client connection pooling); Lambda cold start and warm invocation on arm64 and x86\_64 at 128, 512 and 1,769 MB. Repeated independent runs with warm-up, fixed hardware, and bootstrap confidence intervals; raw results kept in the repository.
+
+## Implementation milestones
+
+The portable architecture comes first; the own scheduler is last, and failing its gate does not undo M1 to M6. M2 to M6 can overlap. Separately and now, the MCP task-authorisation gap is fixed in the current framework release line.
+
+| Milestone | Delivers | Exit criterion |
+| --- | --- | --- |
+| M0 Baseline | Tokio benchmarks (multi-thread and current-thread, Lambda and server); migration inventory classified as in `docs/plans/adr-001-impact.md`; dependency and public-API reports | Reproducible inventories and numbers recorded |
+| M1 Runtime contract | `turul-rt`, `turul-rt-tokio`, test macros with manual virtual time (prereleases); A2A 0.3 and MCP 0.5 on runtime handles, tokio types out of public APIs, `MaybeSend` on user traits, tests converted, tokio still the default backend; MCP’s 2025-11-25 lane gated behind a feature implying `rt-tokio`; turul-jwt-validator 0.4 | Both suites pass on the tokio backend; API changes exactly as in `docs/plans/adr-001-impact.md` |
+| M2 HTTP contract | `turul-http`, `turul-sse`; both servers and clients on the shared contract | Cross-host streaming suite passes on the native adapter |
+| M3 Native reference backend | `turul-rt-native` on async-executor and async-io; native `turul-http` client | Runtime-free and dependency-restricted criteria pass; suites pass on native |
+| M4 Stateless portability | `turul-rt-wasm`; Workers, wasi:http and browser-bridge adapters; MCP stateless and A2A request-only profiles on each host | Host e2e checks pass for the stateless profiles |
+| M5 Durable-execution contract | `turul-task` with in-process dispatcher; A2A tasks and MCP tasks extension on it; authorisation policy | Durable-execution conformance passes on the in-process dispatcher and each `TaskStore` |
+| M6 Distributed workers | `turul-lambda-runtime`, `turul-aws`, SQS and Lambda self-invocation dispatchers, Workers Queues dispatcher | Durable conformance, Lambda contract tests and AWS provider matrix pass; cancellation and recovery tested across processes |
+| M7 Turul scheduler | ADR-009 design and implementation | Benchmark gate passes; the default backend flips in a minor release |
+| M8 Stabilise | `turul-rt` and `turul-task` 1.0 | Versioning rule 2 met |
+
+## Risks
+
+| Risk | Likelihood | Impact | Mitigation |
+| --- | --- | --- | --- |
+| Durable execution loses, duplicates or double-runs work | Medium | Lost tasks, repeated side effects | Atomic accept with outbox, reconciliation, fenced claims, idempotency keys, recovery policy per executor; fault-injection conformance |
+| Distributed cancellation is slow or lost | Medium | Users see tasks keep running after cancel | Three-stage model, local token when in-process, lease-renewal checkpoints, wire mapping of `CancelRequested` in each framework |
+| Own scheduler is not faster than tokio, or loses under uneven load | Medium | Effort with no speed gain | M7 is last and gated; reference backend and tokio remain |
+| Concurrency bugs in own scheduler or primitives | High early | Hangs, lost wake-ups, lost events | Mature crates first; invariants, loom, Miri, property, cancellation and soak tests; tokio as differential oracle |
+| User code blocks a worker | High | Control latency spikes | Declared `Blocking` and `Cpu` classes, reserved control worker, stuck-worker hand-off, responsiveness gate |
+| Dependencies need a tokio runtime internally | High | Panics inside a dependency or user code | Dependency policy criteria; `rt-tokio` documented for such adopters |
+| AWS SDK credential paths need tokio | Medium | Lambda credential failures | Provider matrix; credential-process provider only with `rt-tokio`; minimal own clients as fallback |
+| Task handles usable without authorisation | Present today in MCP | Cross-tenant task access | Fixed now in the current framework; `TaskAuthorizer` in `turul-task` |
+| Environment misconfiguration (queue, permissions) | Medium | Durable profile unusable after deploy | Start-up validation refuses to start |
+| 2025-11-25 peers lose support too early | Low | Interoperability breaks | Lane kept on `rt-tokio`; deprecation only after an interoperability review |
+| `MaybeSend` surprises on public traits and macros | Medium | wasm adopters hit confusing errors | trybuild fixtures per trait and target; native signatures unchanged |
+| Host adapters diverge | Medium | Inconsistent streaming and lifetime behaviour | One `Handler` contract, cross-host streaming suite, e2e per host |
+| One maintainer | High | Slower releases | Milestone gates; M7 optional |
+
+## Open questions and follow-on ADRs
+
+Open questions for the deciders:
+
+- [ ] Is native Windows a release requirement, and at which tier?
+- [ ] Which wasm host comes first: Workers, wasi:http, or the browser bridge?
+- [ ] Should CPU-heavy tools and executors be marked by their authors (attribute or builder flag), or should the framework move long-polling handlers to the CPU pool automatically?
+- [ ] When is the 2025-11-25 lane reviewed for deprecation, and against which interoperability evidence?
+- [ ] Should MCP adopt the A2A minimum Rust version (1.94) now, or at M1?
+
+Follow-on ADRs, each one decision:
+
+| ADR | Decision |
+| --- | --- |
+| ADR-002 | Runtime handle, task scopes and cancellation lifetimes |
+| ADR-003 | HTTP and streaming contract (`turul-http`, `turul-sse`) |
+| ADR-004 | Host capabilities, execution profiles and start-up validation |
+| ADR-005 | Durable execution (`turul-task`): acceptance, dispatch, ownership, recovery, cancellation, authorisation, and the required protocol mappings |
+| ADR-006 | Native reference backend on async-executor and async-io |
+| ADR-007 | Synchronisation semantics and correctness testing |
+| ADR-008 | Virtual clock and deterministic testing |
+| ADR-009 | Turul native scheduler (queues, weights, stealing, reactor, timers, stuck-worker hand-off) |
+| ADR-010 | Lambda Runtime API and AWS SDK integration; SQS as reference dispatcher, self-invocation as alternative |
+| ADR-011 | Workers, wasi:http and browser host adapters, including their stores and dispatchers |
+| ADR-012 | Benchmarks and default-backend acceptance criteria |
+
+## More information
+
+- Public API changes, migration size and dependency audit: [adr-001-impact.md](../plans/adr-001-impact.md)
+- Baseline facts with sources, unverified items and external review disposition: [adr-001-evidence.md](../plans/adr-001-evidence.md)

@@ -1,0 +1,14 @@
+[package]
+name = "turul-rt"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+description = "Runtime contract: handles, scopes, execution classes, time, sync, cancellation and host capabilities, with no tokio dependency"
+readme = "README.md"
+documentation = "https://docs.rs/turul-rt"
+publish = false

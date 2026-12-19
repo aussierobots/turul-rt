@@ -1,0 +1,14 @@
+[package]
+name = "turul-task"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+description = "Durable execution contract: TaskStore, TaskDispatcher, TaskWorker, TaskEventSource and TaskAuthorizer"
+readme = "README.md"
+documentation = "https://docs.rs/turul-task"
+publish = false

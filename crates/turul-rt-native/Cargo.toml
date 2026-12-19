@@ -1,0 +1,14 @@
+[package]
+name = "turul-rt-native"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+description = "Reference native backend for turul-rt on async-executor and async-io, with no tokio dependency"
+readme = "README.md"
+documentation = "https://docs.rs/turul-rt-native"
+publish = false

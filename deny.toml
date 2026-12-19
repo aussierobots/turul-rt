@@ -1,0 +1,30 @@
+# cargo-deny configuration, run by scripts/ci-gates.sh.
+# ADR-001 "Dependency policy", acceptance criterion 3: every production path to tokio
+# passes through an allowlisted wrapper; turul-rt, turul-rt-native and turul-rt-wasm
+# have no path to tokio at all (so they are not listed as wrappers).
+
+[advisories]
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [
+  { crate = "tokio", wrappers = [
+    "hyper",
+    "aws-config",
+    "aws-smithy-async",
+    "aws-smithy-runtime-api",
+    "aws-smithy-runtime",
+    "aws-smithy-http-client",
+    "turul-rt-tokio",
+  ] },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

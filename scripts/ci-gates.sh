@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Local gate runner for turul-rt; hosted CI runs the same script (.github/workflows/ci.yml).
+# Usage: scripts/ci-gates.sh   (runs every gate; exits non-zero if any fails)
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+fail=0
+run() { echo "=== $1 ==="; shift; if "$@"; then echo "  PASS"; else echo "  FAIL ($*)"; fail=1; fi; }
+
+run "rustfmt (--check)" cargo fmt --all -- --check
+run "build" cargo build --workspace
+run "clippy (deny warnings)" cargo clippy --workspace --all-targets -- -D warnings
+run "test" cargo test --workspace
+run "wasm32-unknown-unknown" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
+run "wasm32-wasip2" cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
+run "cargo-deny" cargo deny check
+run "tokio guarantees" ./scripts/check-tokio.sh
+
+exit "$fail"

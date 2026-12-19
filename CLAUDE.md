@@ -1,0 +1,60 @@
+# CLAUDE.md
+
+1. Don’t assume. Don’t hide confusion. Surface tradeoffs.
+2. Minimum code that solves the problem. Nothing speculative.
+3. Touch only what you must. Clean up only your own mess.
+4. Define success criteria. Loop until verified.
+
+This file provides guidance to Claude Code when working in this repository.
+
+## Project overview
+
+turul-rt holds the shared foundations for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework). Licensed under MIT OR Apache-2.0.
+
+The governing design is [ADR-001](docs/adr/ADR-001-shared-runtime-transport-durable-execution.md). Read it before changing structure. Supporting material: [impact](docs/plans/adr-001-impact.md), [evidence](docs/plans/adr-001-evidence.md).
+
+Four foundations, kept separate:
+
+| Foundation | Crates | Owns |
+| --- | --- | --- |
+| Runtime | `turul-rt`, `turul-rt-macros`, `turul-rt-native`, `turul-rt-tokio`, `turul-rt-wasm` | Runtime handles, scopes, execution classes, time, sync, cancellation |
+| Transport | `turul-http`, `turul-sse` | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
+| Durable execution | `turul-task` | Acceptance, dispatch, claims and fenced leases, recovery, distributed cancellation, authorisation |
+| Host integration | `turul-lambda-runtime`, `turul-aws` | Lambda Runtime API, AWS SDK adapter, SQS and Lambda dispatchers |
+
+## Hard rules
+
+- `turul-rt`, `turul-rt-native` and `turul-rt-wasm` have no tokio dependency, direct or transitive. Only `turul-rt-tokio` may depend on the tokio runtime.
+- No tokio type in any public API outside `turul-rt-tokio`.
+- Outside backend crates, never call `std::time::Instant::now`, `SystemTime::now`, `chrono::Utc::now`, `tokio::spawn` or `std::thread::spawn` (enforced by `clippy.toml`).
+- `#![forbid(unsafe_code)]` in every crate except `turul-rt-native`; each `unsafe` block there carries a `SAFETY:` comment.
+- User-implemented traits use `MaybeSend`/`MaybeSync` (`Send` on native, absent on wasm32).
+- MCP target is the stateless 2026-07-28 spec plus the tasks extension. The 2025-11-25 lane is not ported here.
+- Reuse maintained crates for HTTP parsing, TLS and cryptography. Never write parsers or crypto.
+
+## Workspace conventions
+
+Follow the standards of turul-a2a and turul-mcp-framework: `resolver = "3"` workspace with an explicit `members` list, crates under `crates/`, examples under `examples/`, shared metadata in `[workspace.package]`, every dependency declared once in `[workspace.dependencies]` and used as `{ workspace = true }`, crate manifests inheriting `*.workspace = true` fields, `LICENSE-MIT` and `LICENSE-APACHE`, `CHANGELOG.md`, `AGENTS.md` beside this file, gate scripts in `scripts/`, `.claude/agents/` tracked. Where the two frameworks differ, `docs/plans/bootstrap.md` records which convention this repo takes. Check those repos before inventing a convention.
+
+## ADRs
+
+- Location: `docs/adr/ADR-nnn-short-title.md`, numbered from ADR-001, the same convention as turul-a2a and turul-mcp-framework. Index in `docs/adr/README.md`.
+- MADR structure: status, context, decision drivers, considered options, decision outcome, consequences, confirmation.
+- Accepted ADRs are not rewritten; a new ADR supersedes them. Planned follow-ons are ADR-002 to ADR-012 (listed in ADR-001).
+- Reference framework ADRs as "A2A ADR-029" or "MCP ADR-041" to avoid clashing with this repo's numbers.
+
+## Build and check
+
+```bash
+cargo build --workspace
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo check -p turul-rt -p turul-sse -p turul-http --target wasm32-unknown-unknown
+cargo check -p turul-rt -p turul-sse --target wasm32-wasip2
+scripts/check-tokio.sh        # tokio guarantees from ADR-001 "Dependency policy"
+```
+
+## Verification
+
+Verify claims against code: this repo, turul-a2a, turul-mcp-framework and crate sources at locked versions. Say what was not verified rather than guessing. Use Australian English in docs.

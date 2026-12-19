@@ -1,0 +1,14 @@
+[package]
+name = "turul-rt-tokio"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+description = "Optional tokio backend for turul-rt, the only crate allowed to depend on tokio"
+readme = "README.md"
+documentation = "https://docs.rs/turul-rt-tokio"
+publish = false

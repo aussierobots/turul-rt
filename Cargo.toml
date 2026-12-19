@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/turul-rt",
+  "crates/turul-rt-macros",
+  "crates/turul-rt-native",
+  "crates/turul-rt-tokio",
+  "crates/turul-rt-wasm",
+  "crates/turul-http",
+  "crates/turul-sse",
+  "crates/turul-task",
+  "crates/turul-lambda-runtime",
+  "crates/turul-aws",
+]
+
+# One workspace version while the crates release together before 1.0 (as turul-a2a).
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+authors = ["Nick Hortovanyi <nick@aussierobots.com.au>"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/aussierobots/turul-rt"
+keywords = ["async", "runtime", "mcp", "a2a", "wasm"]
+categories = ["asynchronous", "network-programming", "wasm"]
+rust-version = "1.94"
+
+# Every dependency is declared once here and used as `{ workspace = true }`.
+# Empty for now: no crate depends on another yet. Internal crate entries
+# (`{ path = "crates/<name>", version = "0.0.1" }`) are added with their first consumer,
+# because cargo warns on unused workspace dependencies.
+[workspace.dependencies]
