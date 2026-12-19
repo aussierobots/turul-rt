@@ -35,11 +35,17 @@ def comparison():
     return blocks.table_from(out, cols)
 
 
+def allocations():
+    out = [{"series": r["series"], "allocations per spawn and join": r["allocations_per_spawn"],
+            "bytes per spawn and join": r["bytes_per_spawn"]} for r in rows("allocations.tsv")]
+    return blocks.table_from(out, list(out[0]))
+
+
 def env():
     return blocks.table_from(rows("env.tsv"), ["key", "value"])
 
 
-blocks.BLOCKS.update({"contract-comparison": comparison, "contract-env": env})
+blocks.BLOCKS.update({"contract-comparison": comparison, "contract-allocations": allocations, "contract-env": env})
 
 if __name__ == "__main__":
     blocks.fill(os.path.join(root, "docs", "plans", "runtime-contract.md"))

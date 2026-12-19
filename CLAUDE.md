@@ -28,7 +28,7 @@ Kept current as work lands; detail in [`README.md`](README.md#status) and [`benc
 
 - Workspace scaffold: done (`bootstrap/workspace`, committed locally, not pushed).
 - M0 Baseline (`m0/baseline`): exit criterion met (inventories and numbers recorded). Open: Lambda cold start and x86_64 (need real Lambda, so the maintainer's go-ahead), Linux hosts, and the CI job that enforces the dev-dependency graph (the graph itself is audited). Lambda figures so far come from the cargo-lambda emulator, not RIE; Docker is not used.
-- M1 first half (`m1/runtime-contract`, committed locally, not pushed): `turul-rt` contract, `turul-rt-tokio` backend and conformance suite, benchmarked against the M0 tokio baseline on fig (`benchmarks/runtime-contract/`, findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md), including deviations from ADR-001). Open: the framework ports, which need the maintainer's go-ahead and the dev-dependency audit first.
+- M1 first half (`m1/runtime-contract`, committed locally, not pushed): `turul-rt` contract with `RuntimeHandle::current()` and one task wrapper that every backend runs, `turul-rt-tokio` backend and conformance suite, loom, property and differential tests of the cancellation token, `#[turul_rt::test]` with a paused clock on the tokio backend, benchmarked against the M0 tokio baseline on fig (`benchmarks/runtime-contract/`, findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md), including deviations from ADR-001). Open: the per-spawn allocation target (three against one, not met; a decision is needed) and the framework ports, which need the maintainer's go-ahead and the dev-dependency audit first (the audit is done; the CI job is not).
 - M2 and later: not started.
 
 ## Hard rules
@@ -88,6 +88,7 @@ cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32
 cargo check -p turul-rt -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
 cargo +1.94 check --workspace --locked   # minimum supported Rust version (the `rust-version` in Cargo.toml)
 scripts/check-tokio.sh        # tokio rules: absent from the runtime crates, features only through turul-rt-tokio
+scripts/check-loom.sh         # loom models of the cancellation token
 ```
 
 ## Verification

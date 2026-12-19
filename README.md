@@ -19,7 +19,7 @@ Pre-release, design stage. Milestones follow ADR-001.
 | --- | --- |
 | Workspace scaffold (`bootstrap/workspace`) | done, committed locally, not pushed |
 | M0 Baseline (`m0/baseline`) | exit criterion met: inventories and numbers recorded; open items in [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md) (Lambda cold start and x86_64, Linux hosts, and the CI job that enforces the dev-dependency graph, which is audited) |
-| M1 Runtime contract, first half (`m1/runtime-contract`) | `turul-rt` contract and `turul-rt-tokio` backend with a conformance suite, benchmarked against the tokio baseline on fig; findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md). Not started: the framework ports (need the maintainer's go-ahead), test macros with virtual time, the native and wasm backends |
+| M1 Runtime contract, first half (`m1/runtime-contract`) | `turul-rt` contract with `current()`, `set_default()` and one task wrapper that every backend runs; `turul-rt-tokio` backend; a conformance suite; loom, property and differential tests of the cancellation token; `#[turul_rt::test]` with a paused clock on the tokio backend; benchmarked against the tokio baseline on fig. Findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md). The per-spawn allocation target is not met (three against one) and needs a decision. Not started: the framework ports (need the maintainer's go-ahead), the native and wasm backends |
 | M2 onwards | not started |
 
 ## License

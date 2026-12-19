@@ -31,6 +31,7 @@ Quiet machine assumed. From the repository root:
 
 ```bash
 RUNS=5 WORKERS=6 benchmarks/runtime-contract/run_micro.sh   # both sample files, both summaries, comparison.tsv, env.tsv
+benchmarks/runtime-contract/run_allocations.sh              # allocations.tsv; exact, so machine load does not matter
 python3 benchmarks/runtime-contract/render_tables.py        # rewrites the generated blocks in the findings document
 ```
 
@@ -39,6 +40,7 @@ python3 benchmarks/runtime-contract/render_tables.py        # rewrites the gener
 | `env.tsv` | Host and toolchain record, written by `benchmarks/baseline/env.sh` |
 | `raw-samples.tsv`, `baseline-samples.tsv` | Every sample of the contract and of plain tokio: run, workload, flavour, unit, value |
 | `summary.tsv`, `baseline-summary.tsv` | Median of per-run medians and p99, with 95% bootstrap intervals (`benchmarks/baseline/analyse_micro.py`) |
+| `allocations.tsv` | Heap allocations and bytes per spawn and join: plain tokio, the contract, and the contract's own cost with a backend that drops every task (`crates/turul-rt-tokio/tests/allocations.rs`, counted with dhat) |
 | `comparison.tsv` | Contract against plain tokio per series, with the ratio and whether the intervals overlap (`compare.py`) |
 
 ## Reading the comparison
