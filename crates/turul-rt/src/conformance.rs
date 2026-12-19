@@ -11,7 +11,7 @@ use std::task::Poll;
 use std::time::Duration;
 
 use crate::sync::mpsc;
-use crate::{CancellationToken, JoinError, JoinHandle, RuntimeHandle};
+use crate::{BoxFuture, CancellationToken, JoinError, JoinHandle, RuntimeHandle};
 
 // ---- Workloads. Timed by the harness; each asserts that its values arrive intact.
 
@@ -85,7 +85,7 @@ pub async fn cancel_to_observe(handle: &RuntimeHandle, park: Duration) -> Durati
     handle.now() - start
 }
 
-// ---- Checks. Each asserts one part of the contract. `run_all` runs them in order.
+// ---- Checks. Each asserts one part of the contract. `CHECKS` lists them.
 
 /// Runs `check` and panics if it has not finished within `limit`, so a broken contract fails instead of hanging.
 /// The limit is measured on `handle`'s own clock and timer.
@@ -143,6 +143,32 @@ pub async fn check_abort(handle: &RuntimeHandle) {
         finished.await.expect("a finished task keeps its output"),
         41
     );
+}
+
+/// An aborted task's future has been dropped, with the task's runtime handle current, by the time its handle reports
+/// the cancellation.
+pub async fn check_abort_drops_the_future_first(handle: &RuntimeHandle) {
+    struct Guard(Arc<AtomicBool>);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            self.0
+                .store(RuntimeHandle::try_current().is_some(), Ordering::SeqCst);
+        }
+    }
+    for _ in 0..50 {
+        let dropped_with_handle = Arc::new(AtomicBool::new(false));
+        let guard = Guard(Arc::clone(&dropped_with_handle));
+        let task = handle.spawn(async move {
+            let _guard = guard;
+            pending::<()>().await;
+        });
+        task.abort();
+        assert_cancelled(task.await);
+        assert!(
+            dropped_with_handle.load(Ordering::SeqCst),
+            "the handle reported the cancellation before the future dropped, or dropped it without the task's handle"
+        );
+    }
 }
 
 /// A panic is caught and reported as `Panicked`, with the panic payload.
@@ -305,17 +331,33 @@ pub async fn check_time(handle: &RuntimeHandle) {
     );
 }
 
-/// Runs every check, in order, on `handle`.
-pub async fn run_all(handle: &RuntimeHandle) {
-    check_spawn_join(handle).await;
-    check_pingpong(handle).await;
-    check_abort(handle).await;
-    check_panic(handle).await;
-    check_task_context(handle).await;
-    check_detach(handle).await;
-    check_scope_cancels_on_drop(handle).await;
-    check_scope_nesting(handle).await;
-    check_token(handle).await;
-    check_mpsc(handle).await;
-    check_time(handle).await;
+/// One conformance check: a name for reports and the check itself.
+pub struct Check {
+    pub name: &'static str,
+    pub run: for<'a> fn(&'a RuntimeHandle) -> BoxFuture<'a, ()>,
 }
+
+macro_rules! checks {
+    ($($check:ident),+ $(,)?) => {
+        &[$(Check {
+            name: stringify!($check),
+            run: |handle| Box::pin($check(handle)),
+        }),+]
+    };
+}
+
+/// Every check. A backend's test suite runs these, so a new check reaches every backend at once.
+pub const CHECKS: &[Check] = checks![
+    check_spawn_join,
+    check_pingpong,
+    check_abort,
+    check_abort_drops_the_future_first,
+    check_panic,
+    check_task_context,
+    check_detach,
+    check_scope_cancels_on_drop,
+    check_scope_nesting,
+    check_token,
+    check_mpsc,
+    check_time,
+];

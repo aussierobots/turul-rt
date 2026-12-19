@@ -585,3 +585,9 @@ Follow-on ADRs, each one decision:
 
 - Public API changes, migration size and dependency audit: [adr-001-impact.md](../plans/adr-001-impact.md)
 - Baseline facts with sources, unverified items and external review disposition: [adr-001-evidence.md](../plans/adr-001-evidence.md)
+
+## Revision log
+
+| Date | Change |
+| --- | --- |
+| 2026-12-20 | ADR-002 (Proposed) amends the Sketch: `Backend` gains `executor()` for the one-allocation form, and `spawn_local`, `spawn_blocking`, `capabilities` and `shutdown` are staged. ADR-003 (Proposed) places the I/O seam in `turul-http` as `futures-io` plus `Listener` and `Connector`, and records that hyper's `http2` feature and `hyper-util`'s graceful, client and auto features pull tokio features beyond `sync`, so the native server is HTTP/1.1 until the maintainer decides criterion 2 |

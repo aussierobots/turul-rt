@@ -1,6 +1,7 @@
 //! Runs the turul-rt conformance checks on the tokio backend, in multi-thread and current-thread flavours.
-//! Each check runs once per flavour, so a failure names the check and the flavour.
+//! Each check runs once per flavour, and a failure names the check and the flavour.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
 use turul_rt::conformance;
@@ -11,35 +12,36 @@ const WORKERS: usize = 6;
 /// Far longer than any check takes; a check that exceeds it is stuck.
 const CHECK_LIMIT: Duration = Duration::from_secs(30);
 
-macro_rules! conformance_test {
-    ($($name:ident => $check:path;)+) => {$(
-        #[test]
-        fn $name() {
-            let runtimes = [
-                Runtime::multi_thread(WORKERS).expect("multi-thread runtime builds"),
-                Runtime::current_thread().expect("current-thread runtime builds"),
-            ];
-            for runtime in &runtimes {
-                let handle = runtime.handle();
-                runtime.block_on(conformance::within(&handle, CHECK_LIMIT, $check(&handle)));
+/// Runs every conformance check on every flavour and reports all the failures together.
+#[test]
+fn every_check_passes_on_every_flavour() {
+    let runtimes = [
+        (
+            "multi-thread",
+            Runtime::multi_thread(WORKERS).expect("multi-thread runtime builds"),
+        ),
+        (
+            "current-thread",
+            Runtime::current_thread().expect("current-thread runtime builds"),
+        ),
+    ];
+    let mut failed = Vec::new();
+    for (flavour, runtime) in &runtimes {
+        let handle = runtime.handle();
+        for check in conformance::CHECKS {
+            let run = AssertUnwindSafe(|| {
+                runtime.block_on(conformance::within(
+                    &handle,
+                    CHECK_LIMIT,
+                    (check.run)(&handle),
+                ));
+            });
+            if catch_unwind(run).is_err() {
+                failed.push(format!("{} on {flavour}", check.name));
             }
         }
-    )+};
-}
-
-conformance_test! {
-    spawn_join => conformance::check_spawn_join;
-    pingpong => conformance::check_pingpong;
-    abort => conformance::check_abort;
-    panic_is_reported => conformance::check_panic;
-    task_context => conformance::check_task_context;
-    detach_keeps_running => conformance::check_detach;
-    scope_cancels_on_drop => conformance::check_scope_cancels_on_drop;
-    scope_nesting => conformance::check_scope_nesting;
-    cancellation_token => conformance::check_token;
-    mpsc_bounded => conformance::check_mpsc;
-    monotonic_time => conformance::check_time;
-    all_checks_in_order => conformance::run_all;
+    }
+    assert!(failed.is_empty(), "conformance checks failed: {failed:?}");
 }
 
 /// A handle's timer belongs to its own runtime, wherever the sleep is created and wherever it is awaited.

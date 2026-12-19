@@ -56,12 +56,18 @@ thiserror = { version = "2.0", default-features = false }
 atomic-waker = { version = "1", default-features = false }
 # Pin projection without unsafe code, for the future that wraps every spawned task.
 pin-project-lite = { version = "0.2", default-features = false }
+# A backend whose executor allocates the task record lends it to turul-rt (feature `executor`); its handle's state sits
+# behind a lock that allocates nothing, where a std `Mutex` allocates on its first lock.
+async-executor = { version = "1", default-features = false }
+parking_lot = { version = "0.12", default-features = false }
 # Clocks for wasm32-unknown-unknown, where std's clocks panic. turul-rt depends on it for that target only.
 web-time = { version = "1", default-features = false }
 # Only turul-rt-tokio depends on tokio. `net` is what lets its runtimes enable the I/O driver.
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }
 
 # Tests and benchmarks only.
+# Timers of the test backend that owns an executor.
+async-io = { version = "2", default-features = false }
 # Counts heap allocations, so the allocation cost of a spawn is measured and not assumed.
 dhat = { version = "0.3", default-features = false }
 # Property tests over operation sequences, and tokio's own token as the differential oracle for the cancellation token.

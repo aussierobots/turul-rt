@@ -21,7 +21,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Repository rules in `CLAUDE.md` for comments and names, for gating dependencies and for errors (`thiserror`, no `anyhow`; `deny.toml` bans it).
 - A gate for the minimum supported Rust version, 1.94, and a dev-dependency graph audit of both frameworks (`benchmarks/baseline/devgraph.sh`), enforced by a CI job through `devgraph.sh --check`.
 
+- `Backend::executor` (feature `executor` of `turul-rt`, not on wasm32): a backend lends its `async_executor::Executor`, `RuntimeHandle::spawn` spawns on it, and a spawn allocates once (1.03 blocks measured) where the wrapped form allocates twice beyond the backend's own task. One `Body` future defines running a task for both forms. `async-executor` and `parking_lot` are optional dependencies behind that feature.
+- `turul_rt::conformance::CHECKS` and `Check`: the one list of checks every backend runs, with a new check that an aborted task's future drops, with its handle current, before its handle reports the cancellation.
+- ADR-002 (runtime contract) and ADR-003 (HTTP and streaming contract), Proposed.
+
 ### Changed
+
+- `turul_rt::conformance::run_all` is removed; backends iterate `CHECKS`.
+- `JoinHandle::is_finished` on the executor form never goes from true back to false while a finished task is aborted.
 
 - `scripts/check-tokio.sh` reads which crate enables each tokio feature, instead of excluding `turul-rt-tokio` by name.
 - The M0 benchmarks and plans are named for what they are: `benchmarks/baseline/` and `docs/plans/baseline-*.md`.

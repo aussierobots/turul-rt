@@ -18,6 +18,8 @@ publish = false
 conformance = []
 # `#[turul_rt::test]`, which runs an async test function on a runtime the test names.
 macros = ["dep:turul-rt-macros"]
+# `Backend::executor`: a backend whose executor allocates the task record. Not available on wasm32 or under loom.
+executor = ["dep:async-executor", "dep:parking_lot"]
 
 [dependencies]
 async-channel = { workspace = true }
@@ -28,6 +30,13 @@ pin-project-lite = { workspace = true }
 thiserror = { workspace = true }
 turul-rt-macros = { workspace = true, optional = true }
 
+# The executor form of a spawn, for backends whose executor allocates the task record (see `Backend::executor`).
+# Futures are not `Send` on wasm32, which this executor requires, and the executor does not build with the loom
+# models of its queue.
+[target.'cfg(not(any(loom, target_arch = "wasm32")))'.dependencies]
+async-executor = { workspace = true, optional = true }
+parking_lot = { workspace = true, optional = true }
+
 # Built only with `--cfg loom`, which swaps in loom's model of the standard synchronisation types.
 [target.'cfg(loom)'.dependencies]
 loom = { workspace = true }
@@ -37,9 +46,14 @@ concurrent-queue = { workspace = true, features = ["loom"] }
 
 [dev-dependencies]
 # Enables the features its own tests need.
-turul-rt = { workspace = true, features = ["macros", "conformance"] }
+turul-rt = { workspace = true, features = ["macros", "conformance", "executor"] }
+dhat = { workspace = true }
 proptest = { workspace = true }
 trybuild = { workspace = true }
+
+# The timers of the test backend that owns an executor; they do not build with loom's model of the event types.
+[target.'cfg(not(loom))'.dev-dependencies]
+async-io = { workspace = true }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }

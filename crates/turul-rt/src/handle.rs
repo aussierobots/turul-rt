@@ -5,6 +5,9 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
+#[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+use async_executor::Executor;
+
 use crate::context;
 use crate::marker::{BoxFuture, MaybeSend, MaybeSync};
 use crate::scope::TaskScope;
@@ -19,6 +22,21 @@ pub trait Backend: MaybeSend + MaybeSync + 'static {
     /// Runs `task` until it completes. A backend that stops before then drops the task, which its handle reports as
     /// cancelled.
     fn spawn(&self, task: ErasedTask);
+
+    /// The executor that runs this backend's tasks, for a backend whose executor allocates the task record itself.
+    /// When it returns one, [`RuntimeHandle::spawn`] spawns on it directly, so a spawn allocates once, and does not
+    /// call [`Backend::spawn`]. A backend that returns `None`, the default, receives every task through
+    /// [`Backend::spawn`], wrapped by `turul-rt`.
+    ///
+    /// Tasks hold their handle and the handle holds the backend, so a backend that stores the executor for good
+    /// could never be dropped while a task is pending. It hands out a clone of a reference it can empty instead:
+    /// on shutdown it returns `None` from then on, and dropping the last reference to the executor cancels the
+    /// tasks it holds, which their handles report as cancelled. The executor must run what is spawned on it.
+    #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+    fn executor(&self) -> Option<Arc<Executor<'static>>> {
+        None
+    }
+
     fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()>;
     fn now(&self) -> Instant;
     fn wall_now(&self) -> SystemTime;
@@ -101,6 +119,10 @@ impl RuntimeHandle {
         T: MaybeSend + 'static,
         Fut: Future<Output = Result<T, JoinError>> + MaybeSend + 'static,
     {
+        #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+        if let Some(executor) = self.backend.executor() {
+            return task::spawn_on(&executor, self, future);
+        }
         let (task, join) = task::new(self, future);
         self.backend.spawn(task);
         join
