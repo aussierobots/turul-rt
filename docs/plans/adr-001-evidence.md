@@ -88,7 +88,7 @@ A ChatGPT review on 2026-12-19 worked from the review brief only: it could not r
 | WASI HTTP needs its own client | Adopted | HTTP and streaming contract |
 | Browser CORS and credentials | Adopted | HTTP rule 5 |
 | Invocation-scoped task groups | Adopted: `TaskScope` | Runtime contract |
-| Separate tokio removal from the scheduler milestone | Adopted: M3 reference backend, M6 scheduler | Native runtime, Milestones |
+| Separate tokio removal from the scheduler milestone | Adopted: M3 reference backend, M7 scheduler | Native runtime, Milestones |
 | 1.0 only after all adopters exercise it | Adopted | Versioning rule 2 |
 | Benchmarks need tail latency, overload, soak | Adopted | Confirmation |
 | Tracing, shutdown, signals, DNS, memory bounds, MSRV, platforms, unsafe policy | Adopted | Cross-cutting concerns |

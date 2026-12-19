@@ -111,7 +111,7 @@ A `RuntimeHandle` is the unit of runtime ownership. Framework objects take one a
 ### Handles and task context
 
 - `RuntimeHandle` is cheap to clone and wraps an erased backend. Several handles may coexist in one process: an A2A server and an MCP client can run on different runtimes, and each test builds its own.
-- Every task records the handle that spawned it in its task context, which the backend keeps in the task header. `RuntimeHandle::current()` returns the running task’s handle, else the process default. Context therefore follows the task across worker threads; there is no thread-local override.
+- Every task records the handle that spawned it in its task context, which turul-rt’s task wrapper installs around every poll of that task, so it works on any backend (a backend may use its own task-local instead). `RuntimeHandle::current()` returns the running task’s handle, else the process default. Context therefore follows the task across worker threads; there is no thread-local override.
 - The process default is set once (`RuntimeHandle::set_default`), or by a framework builder that finds none, using the backend its features select: native on native targets, wasm on wasm32, tokio only with `rt-tokio` and without `rt-native`.
 - Builders: `A2aServer::builder().runtime(handle)` and `McpServer::builder().runtime(handle)`, defaulting to `current()`.
 
@@ -121,7 +121,7 @@ A `RuntimeHandle` is the unit of runtime ownership. Framework objects take one a
 | --- | --- |
 | Drop a `JoinHandle` | Detaches; the task keeps running |
 | `abort()` | Cancels at the next poll boundary; the future is dropped by the worker that owns it |
-| Await an aborted task | `Err(JoinError::Cancelled)` |
+| Await an aborted task | `Err(JoinError::Cancelled)`; `abort()` on a task that has already finished is a no-op, and awaiting that task returns its result |
 | Panic while polling | Caught, returned as `Err(JoinError::Panicked)`; with `panic = "abort"` the process aborts (always on wasm32-unknown) |
 | `spawn_local` task | Pinned to the spawning worker; never moved, never stolen; destructor runs on that thread |
 | `spawn` task | May move between workers; destructor runs on whichever worker drops it |
@@ -212,7 +212,7 @@ Rules:
 
 Virtual time (tests only):
 
-- **Manual** (first): `clock.advance(d)` moves time; timers due in that span fire in order.
+- **Manual** (first): `clock.advance(d)` moves time; timers due in that span fire in order. In M1 the tokio backend provides it through tokio’s paused clock; the backend-independent virtual clock is designed in ADR-008.
 - **Auto-advance** (later): jumps to the next timer only when every task is idle *and* the test runtime has no real I/O source registered. A test that registers a socket falls back to manual mode and fails loudly if it waits on a timer. This gives the behaviour the 32 paused A2A tests rely on without hiding real-I/O races.
 
 ## Synchronisation and cancellation
@@ -227,7 +227,7 @@ Virtual time (tests only):
 | `Notify` | Stored permit for `notify_one` | Own, on `event-listener` 5 |
 | `watch` | Version counter; `changed()` reports updates since last seen | Own, on `event-listener` |
 | `broadcast` | Bounded ring; slow receiver gets `Lagged(n)` and skips ahead | Own |
-| `CancellationToken` | Parent cancel reaches all children; child cancel never reaches the parent; `is_cancelled` is one atomic load | Own, on `event-listener` |
+| `CancellationToken` | Parent cancel reaches all children; child cancel never reaches the parent; `is_cancelled` is one atomic load, so propagation is eager; dropping an intermediate token keeps its descendants attached to the nearest live ancestor | Own, on `event-listener` |
 | `local::{mpsc, oneshot, watch}` | Same APIs, `!Send`, no atomics | Own, added when a benchmark shows the need |
 
 Fan-out is not durability. `broadcast` delivers notifications only; anything a client must be able to recover lives in framework storage. A2A’s `TaskEventBroker` sends a `()` wake and readers fetch events from the task store. MCP 2026-07-28 has no stream resumption: a closed response stream cancels its request, a dropped `subscriptions/listen` stream is reopened by the client, and task progress is recovered by polling `tasks/get` against the `TaskStore`. A lagging receiver is told so and the stream is closed; nothing is replayed from the ring.
@@ -238,17 +238,17 @@ Every own primitive lands with written invariants, loom tests of its atomic path
 
 `turul-rt-native` is delivered in two milestones behind one crate API, so removing tokio does not wait on a faster scheduler.
 
-|  | Reference backend (milestone M1) | Turul scheduler (milestone M2) |
+|  | Reference backend (milestone M3) | Turul scheduler (milestone M7) |
 | --- | --- | --- |
 | Purpose | Tokio-runtime-free native execution with mature parts | Speed on A2A and MCP workloads |
 | Executor | `async-executor` (multi-thread) and `async-task` | Own: worker-local ready queues, a cross-thread injection queue, configurable work stealing |
 | Reactor | `async-io` 2 (dedicated reactor thread or driven on park) | Measured choice among dedicated thread, shared, per-worker (`polling` 3), and Linux io\_uring |
 | Timers | `async-io` timers | Per-worker hierarchical wheel |
 | Blocking | `blocking` crate pool | Own bounded pool |
-| Default backend? | Only if it passes the benchmark gate against tokio | Only if it beats M1 and tokio under the gate |
+| Default backend? | Only if it passes the benchmark gate against tokio | Only if it beats the reference backend and tokio under the gate |
 | Design record | This ADR | ADR-006 (reference backend) and ADR-009 (scheduler), written from M3 measurements |
 
-Scheduling requirements M2 must meet, whatever its design:
+Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
 
 1. `Send` tasks can move between workers; `spawn_local` tasks never move.
 2. Weighted priority by class as above, with a guaranteed minimum share for `User` work.
@@ -455,7 +455,7 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 | Panics | Captured per task on native; documented as aborting on wasm32-unknown; a panic in a`  Control ` task is logged at error level |
 | Memory bounds | Every queue, channel, SSE buffer, task map and work queue has a configured limit and a documented overflow behaviour (reject, lag, or disconnect) |
 | DNS | Native backend resolves on the blocking pool; never blocks a worker |
-| Platforms | First host: macOS aarch64 on fig (M5 Mac Studio), where all development, tests and benchmarks run first. Linux x86\_64 and aarch64 and AWS Lambda follow once fig results exist and Nick approves the hosts. |
+| Platforms | First host: macOS aarch64 on fig (M5 Mac Studio), where all development, tests and benchmarks run first. Linux x86\_64 and aarch64 and AWS Lambda follow once fig results exist and Nick approves the hosts. Windows: open question. wasm32-unknown-unknown and wasm32-wasip2: tested per host. |
 | MSRV | One policy for all turul crates: the higher of the two frameworks’ (A2A declares Rust 1.94, edition 2024; MCP declares none today) |
 | Unsafe code | Confined to `turul-rt-native` scheduler and task record, and own sync internals; `#![forbid(unsafe_code)]` everywhere else |
 
@@ -463,7 +463,7 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 
 1. Only `turul-rt`, `turul-http` and `turul-task` types appear in framework public APIs, so only they force coordinated framework releases.
 2. `turul-rt` 1.0 only after the contract has been exercised by all of: A2A server and client, MCP server and client, the tokio, native-reference and wasm backends, Lambda, and at least one of Workers or wasi:http. `turul-task` 1.0 only after A2A and MCP both run durable tasks on the in-process and SQS dispatchers. Until then frameworks consume them through prereleases.
-3. `turul-rt` 1.0 surface: `RuntimeHandle`, free functions, `JoinHandle`/`AbortHandle`/`JoinError`, `TaskScope`, `TaskClass`, time types and `Interval`, `CancellationToken`, sync types and their errors, `HostCapabilities`, `MaybeSend`/`MaybeSync`, the `Backend` trait, test macros. No I/O, no HTTP, no durable execution.
+3. `turul-rt` 1.0 surface: `RuntimeHandle`, free functions, `JoinHandle`/`AbortHandle`/`JoinError`, `TaskScope`, `TaskClass`, time types and `Interval`, `CancellationToken`, sync types and their errors, `HostCapabilities`, `MaybeSend`/`MaybeSync`, the `Backend` trait, test macros, and the `conformance` module behind the `conformance` feature. No I/O, no HTTP, no durable execution.
 4. `Backend` gains methods only with default bodies; enums are `#[non_exhaustive]`; `cargo-semver-checks` runs in CI.
 5. Compatibility: each backend crate declares the `turul-rt` minor versions it supports; a backend built against `turul-rt` 1.x works with every later 1.y.
 6. Third-party backends may implement `Backend`, and third-party stores and dispatchers may implement the `turul-task` traits; conformance suites are published for both.
@@ -501,7 +501,7 @@ The decision is implemented correctly when these checks pass in CI:
 | Backend conformance | `turul_rt::conformance` | All backends pass |
 | Durable-execution conformance | `turul_task::conformance` with fault injection | Crash between accept and dispatch, duplicate delivery, lease loss mid-run, stale-generation write, cancel before claim, cancel during run, worker crash after side effect: every store and dispatcher reaches the documented state |
 | Framework suites | Converted `#[turul_rt::test]` suites | Pass on native, tokio and (subset) wasm backends |
-| Target builds | `cargo build` | x86\_64 and aarch64 Linux, aarch64 macOS, wasm32-unknown-unknown, wasm32-wasip2 |
+| Target builds | `cargo build` | aarch64 macOS on fig, wasm32-unknown-unknown, wasm32-wasip2; x86\_64 and aarch64 Linux once a host is approved |
 | Public trait bounds | trybuild fixtures | Each user-implemented trait compiles as intended on native and wasm32 |
 | Cross-host streaming | One SSE conformance suite run against every server adapter | Chunk splitting, slow consumer and back-pressure, client disconnect, cancellation mid-stream, maximum event size, stream-duration cap |
 | Host e2e | Lambda RIE and real Lambda; wrangler for Workers; wasmtime serve for wasi:http; wasm-bindgen-test under Node | A2A send, stream, cancel; MCP 2026-07-28 server/discover, tools/list, tools/call with SSE, subscriptions/listen, tasks create, get, update and cancel |
