@@ -51,10 +51,6 @@ dhat = { workspace = true }
 proptest = { workspace = true }
 trybuild = { workspace = true }
 
-# The timers of the test backend that owns an executor; they do not build with loom's model of the event types.
-[target.'cfg(not(loom))'.dev-dependencies]
-async-io = { workspace = true }
-
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
 

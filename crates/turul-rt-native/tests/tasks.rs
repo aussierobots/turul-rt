@@ -1,7 +1,5 @@
 //! Spawn, abort, join and shutdown on a backend whose executor allocates the task record.
 
-mod common;
-
 use std::future::{Future, pending};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -9,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread;
 
-use common::executor::Runtime;
 use turul_rt::{Duration, JoinError, JoinHandle, RuntimeHandle};
+use turul_rt_native::Runtime;
 
 /// Counts its own drops, and notes whether a runtime handle was current while it dropped.
 #[derive(Clone)]
@@ -87,7 +85,7 @@ fn settle(runtime: &Runtime, duration: Duration) {
 
 #[test]
 fn aborting_wakes_whoever_awaits_the_handle_at_once() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let mut victim = pending_task(&runtime.handle(), DropWatch::default().guard());
     let wakes = Arc::new(Wakes::default());
     let waker = Waker::from(Arc::clone(&wakes));
@@ -105,7 +103,7 @@ fn aborting_wakes_whoever_awaits_the_handle_at_once() {
 
 #[test]
 fn a_future_is_dropped_before_its_aborted_handle_resolves() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let handle = runtime.handle();
     // Aborts race the first poll: some tasks have started and some have not.
     for round in 0..200 {
@@ -126,7 +124,7 @@ fn a_future_is_dropped_before_its_aborted_handle_resolves() {
 
 #[test]
 fn an_aborted_task_is_finished_once_its_future_is_dropped() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let watch = DropWatch::default();
     let task = pending_task(&runtime.handle(), watch.guard());
     task.abort();
@@ -143,7 +141,7 @@ fn an_aborted_task_is_finished_once_its_future_is_dropped() {
 
 #[test]
 fn aborting_twice_is_the_same_as_aborting_once() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let task = pending_task(&runtime.handle(), DropWatch::default().guard());
     task.abort();
     task.abort();
@@ -152,7 +150,7 @@ fn aborting_twice_is_the_same_as_aborting_once() {
 
 #[test]
 fn an_abort_after_the_task_finished_keeps_its_output() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let task = runtime.handle().spawn(async { 41u8 });
     while !task.is_finished() {
         settle(&runtime, Duration::from_millis(1));
@@ -169,7 +167,7 @@ fn an_abort_after_the_task_finished_keeps_its_output() {
 
 #[test]
 fn an_abort_racing_completion_gives_the_output_or_cancelled_and_never_hangs() {
-    let runtime = Runtime::new(4);
+    let runtime = Runtime::multi_thread(4).unwrap();
     let handle = runtime.handle();
     for _ in 0..2000 {
         let task = handle.spawn(async { 7u8 });
@@ -190,7 +188,7 @@ fn an_abort_racing_completion_gives_the_output_or_cancelled_and_never_hangs() {
 
 #[test]
 fn aborts_and_finished_checks_from_many_threads_agree() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let watch = DropWatch::default();
     let task = pending_task(&runtime.handle(), watch.guard());
     thread::scope(|scope| {
@@ -209,7 +207,7 @@ fn aborts_and_finished_checks_from_many_threads_agree() {
 
 #[test]
 fn a_handle_polled_with_a_new_waker_wakes_the_new_one() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let (open, gate) = async_channel::bounded::<()>(1);
     let mut task = runtime.handle().spawn(async move {
         let _ = gate.recv().await;
@@ -241,7 +239,7 @@ fn a_handle_polled_with_a_new_waker_wakes_the_new_one() {
 
 #[test]
 fn a_handle_that_was_aborted_after_a_poll_wakes_the_waker_of_its_latest_poll() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let mut task = pending_task(&runtime.handle(), DropWatch::default().guard());
     let first = Arc::new(Wakes::default());
     let second = Arc::new(Wakes::default());
@@ -272,7 +270,7 @@ fn a_handle_that_was_aborted_after_a_poll_wakes_the_waker_of_its_latest_poll() {
 
 #[test]
 fn checking_whether_a_cancelling_task_finished_does_not_unregister_the_task_awaiting_it() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let (started_tx, started_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
     let mut task = runtime.handle().spawn(async move {
@@ -313,7 +311,7 @@ fn checking_whether_a_cancelling_task_finished_does_not_unregister_the_task_awai
 #[test]
 #[should_panic(expected = "polled after it returned its result")]
 fn polling_a_handle_again_after_it_returned_panics() {
-    let runtime = Runtime::new(1);
+    let runtime = Runtime::multi_thread(1).unwrap();
     let mut task = runtime.handle().spawn(async { 1u8 });
     assert!(matches!((&mut task).await_ready(&runtime), Ok(1)));
     let _ = Pin::new(&mut task).poll(&mut Context::from_waker(Waker::noop()));
@@ -331,7 +329,7 @@ impl<T> AwaitReady<T> for &mut JoinHandle<T> {
 
 #[test]
 fn a_panic_is_reported_with_its_message_and_the_worker_survives() {
-    let runtime = Runtime::new(1);
+    let runtime = Runtime::multi_thread(1).unwrap();
     let handle = runtime.handle();
     let task: JoinHandle<()> = handle.spawn(async { panic!("expected: executor task") });
     match runtime.block_on(task) {
@@ -345,7 +343,7 @@ fn a_panic_is_reported_with_its_message_and_the_worker_survives() {
 
 #[test]
 fn a_future_dropped_by_an_abort_sees_its_runtime_handle() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let watch = DropWatch::default();
     let task = pending_task(&runtime.handle(), watch.guard());
     settle(&runtime, Duration::from_millis(5));
@@ -359,7 +357,7 @@ fn a_future_dropped_by_an_abort_sees_its_runtime_handle() {
 
 #[test]
 fn shutdown_cancels_pending_tasks_and_drops_their_futures_with_the_handle_current() {
-    let mut runtime = Runtime::new(2);
+    let mut runtime = Runtime::multi_thread(2).unwrap();
     let handle = runtime.handle();
     let watch = DropWatch::default();
     let tasks: Vec<_> = (0..8)
@@ -373,13 +371,13 @@ fn shutdown_cancels_pending_tasks_and_drops_their_futures_with_the_handle_curren
     assert!(watch.saw_handle.load(Ordering::SeqCst));
     for task in tasks {
         assert!(task.is_finished());
-        assert_cancelled(common::executor::block_on(task));
+        assert_cancelled(async_io::block_on(task));
     }
 }
 
 #[test]
 fn a_task_spawned_after_shutdown_is_cancelled() {
-    let mut runtime = Runtime::new(1);
+    let mut runtime = Runtime::multi_thread(1).unwrap();
     let handle = runtime.handle();
     runtime.shutdown();
     let watch = DropWatch::default();
@@ -389,13 +387,13 @@ fn a_task_spawned_after_shutdown_is_cancelled() {
             let _guard = guard;
         }
     });
-    assert_cancelled(common::executor::block_on(task));
+    assert_cancelled(async_io::block_on(task));
     assert_eq!(watch.drops(), 1);
 }
 
 #[test]
 fn dropping_a_handle_detaches_the_task_and_shutdown_still_cancels_it() {
-    let mut runtime = Runtime::new(2);
+    let mut runtime = Runtime::multi_thread(2).unwrap();
     let watch = DropWatch::default();
     drop(pending_task(&runtime.handle(), watch.guard()));
     settle(&runtime, Duration::from_millis(5));
@@ -406,7 +404,7 @@ fn dropping_a_handle_detaches_the_task_and_shutdown_still_cancels_it() {
 
 #[test]
 fn the_shared_state_of_a_completed_output_is_not_held_by_the_runtime() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let value = Arc::new(Mutex::new(0u8));
     let held = Arc::clone(&value);
     let task = runtime.handle().spawn(async move { held });
@@ -428,7 +426,7 @@ fn the_handle_is_unpin_and_thread_safe_whatever_the_output_is() {
 
 #[test]
 fn a_finished_task_never_reports_unfinished_while_it_is_aborted() {
-    let runtime = Runtime::new(2);
+    let runtime = Runtime::multi_thread(2).unwrap();
     let handle = runtime.handle();
     for _ in 0..2000 {
         let task = handle.spawn(async { 3u8 });
@@ -447,4 +445,91 @@ fn a_finished_task_never_reports_unfinished_while_it_is_aborted() {
         });
         assert_eq!(runtime.block_on(task).unwrap(), 3);
     }
+}
+
+/// Shutdown on each flavour drops pending tasks, and a task whose destructor spawns does not deadlock it.
+#[test]
+fn a_destructor_that_spawns_during_shutdown_does_not_deadlock() {
+    struct SpawnOnDrop(turul_rt::RuntimeHandle);
+    impl Drop for SpawnOnDrop {
+        fn drop(&mut self) {
+            drop(self.0.spawn(async {}));
+        }
+    }
+    for flavour in ["multi-thread", "current-thread"] {
+        let (done, finished) = std::sync::mpsc::channel();
+        // A hang is a failure, so the shutdown runs on a thread this test can abandon.
+        #[allow(clippy::disallowed_methods)]
+        std::thread::spawn(move || {
+            let mut runtime = match flavour {
+                "multi-thread" => Runtime::multi_thread(2).unwrap(),
+                _ => Runtime::current_thread().unwrap(),
+            };
+            let handle = runtime.handle();
+            let guard = SpawnOnDrop(handle.clone());
+            let pending = handle.spawn(async move {
+                let _guard = guard;
+                std::future::pending::<()>().await;
+            });
+            runtime.shutdown();
+            let _ = done.send(async_io::block_on(pending).is_err());
+        });
+        let cancelled = finished
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap_or_else(|_| panic!("shutdown deadlocked on {flavour}"));
+        assert!(
+            cancelled,
+            "the pending task must report cancelled on {flavour}"
+        );
+    }
+}
+
+/// The flavours differ in who runs tasks, so each path of shutdown is checked on both.
+#[test]
+fn shutdown_cancels_pending_tasks_and_refuses_new_ones_on_both_flavours() {
+    for runtime in [
+        Runtime::multi_thread(2).unwrap(),
+        Runtime::current_thread().unwrap(),
+    ] {
+        let mut runtime = runtime;
+        let handle = runtime.handle();
+        let pending = handle.spawn(std::future::pending::<()>());
+        runtime.shutdown();
+        assert!(async_io::block_on(pending).is_err());
+        assert!(async_io::block_on(handle.spawn(async {})).is_err());
+        runtime.shutdown();
+    }
+}
+
+#[turul_rt::test(runtime = turul_rt_native::Runtime)]
+async fn the_test_macro_runs_on_the_current_thread_flavour() {
+    assert_eq!(
+        turul_rt::RuntimeHandle::current()
+            .spawn(async { 3 })
+            .await
+            .unwrap(),
+        3
+    );
+}
+
+#[turul_rt::test(runtime = turul_rt_native::Runtime, worker_threads = 2)]
+async fn the_test_macro_runs_on_worker_threads() {
+    assert_eq!(
+        turul_rt::RuntimeHandle::current()
+            .spawn(async { 4 })
+            .await
+            .unwrap(),
+        4
+    );
+}
+
+#[test]
+fn a_paused_clock_is_unsupported() {
+    use turul_rt::testing::{TestOptions, TestRuntime};
+    let mut options = TestOptions::default();
+    options.start_paused = true;
+    let error = <Runtime as TestRuntime>::new(&options)
+        .err()
+        .expect("a paused clock is refused");
+    assert_eq!(error.kind(), std::io::ErrorKind::Unsupported);
 }

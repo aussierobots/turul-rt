@@ -25,9 +25,10 @@ turul-rt = { workspace = true, optional = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
-turul-http = { workspace = true, features = ["hyper", "rt-tokio", "conformance"] }
+turul-http = { workspace = true, features = ["hyper", "rt-tokio", "rt-native", "conformance"] }
 turul-rt = { workspace = true }
 turul-rt-tokio = { workspace = true }
+turul-rt-native = { workspace = true }
 bytes = { workspace = true }
 futures-io = { workspace = true }
 http-body = { workspace = true }

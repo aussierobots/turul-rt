@@ -44,6 +44,7 @@ rust-version = "1.94"
 turul-rt = { path = "crates/turul-rt", version = "0.0.1" }
 turul-rt-macros = { path = "crates/turul-rt-macros", version = "0.0.1" }
 turul-rt-tokio = { path = "crates/turul-rt-tokio", version = "0.0.1" }
+turul-rt-native = { path = "crates/turul-rt-native", version = "0.0.1" }
 turul-http = { path = "crates/turul-http", version = "0.0.1" }
 turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
 

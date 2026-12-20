@@ -12,3 +12,14 @@ description = "Reference native backend for turul-rt on async-executor and async
 readme = "README.md"
 documentation = "https://docs.rs/turul-rt-native"
 publish = false
+
+[dependencies]
+turul-rt = { workspace = true, features = ["executor"] }
+async-executor = { workspace = true }
+async-io = { workspace = true }
+async-channel = { workspace = true }
+futures-io = { workspace = true }
+
+[dev-dependencies]
+turul-rt = { workspace = true, features = ["conformance", "macros", "executor"] }
+dhat = { workspace = true }

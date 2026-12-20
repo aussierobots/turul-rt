@@ -3,14 +3,20 @@
 
 use std::future::pending;
 use std::time::Duration;
+#[cfg(feature = "native")]
+use turul_http::NativeConnector as Connector;
+#[cfg(not(feature = "native"))]
+use turul_http::TokioConnector as Connector;
+#[cfg(feature = "native")]
+use turul_rt_native as backend;
+#[cfg(not(feature = "native"))]
+use turul_rt_tokio as backend;
 
+use backend::Runtime;
+use backend::net::TcpListener;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
-use turul_http::{
-    Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions, TokioConnector,
-};
+use turul_http::{Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions};
 use turul_rt::CancellationToken;
-use turul_rt_tokio::Runtime;
-use turul_rt_tokio::net::TcpListener;
 
 async fn serve(request: Request<Body>, cx: RequestContext) -> Response<Body> {
     if request.uri().path() == "/stuck" {
@@ -34,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ..Config::default()
         };
         let server = Server::bind(listener, serve, config, &handle)?;
-        let client = Client::new(TokioConnector, &handle, ClientConfig::default());
+        let client = Client::new(Connector, &handle, ClientConfig::default());
         let at = |path: &str| -> Result<turul_http::Uri, Box<dyn std::error::Error>> {
             Ok(format!("http://{}{path}", server.local_addr()).parse()?)
         };

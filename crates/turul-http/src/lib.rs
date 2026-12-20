@@ -20,6 +20,10 @@ pub mod hyper;
 mod tokio_net;
 #[cfg(feature = "rt-tokio")]
 pub use tokio_net::TokioConnector;
+#[cfg(feature = "rt-native")]
+mod native_net;
+#[cfg(feature = "rt-native")]
+pub use native_net::NativeConnector;
 
 pub use body::{Body, BodySender};
 pub use bytes::Bytes;

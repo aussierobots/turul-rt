@@ -229,4 +229,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | Date | Change |
 | --- | --- |
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass; request scope ownership, disconnect limits, shutdown signal, slow-client cut, pool rules, body limits, SSE decoder items and dependency checks corrected |
-| 2026-12-21 | Opus review of the built code: the as-built shape and the known gaps are recorded; fixed in code: an accept no longer fails on a `set_nodelay` error, `Host` no longer carries credentials, IPv6 literals connect, the decoder dispatches CR-only streams at once and has a memory bound, and `EventStream` ends on shutdown. |
+| 2026-12-20 | Opus review of the built code: the as-built shape and the known gaps are recorded; fixed in code: an accept no longer fails on a `set_nodelay` error, `Host` no longer carries credentials, IPv6 literals connect, the decoder dispatches CR-only streams at once and has a memory bound, and `EventStream` ends on shutdown. |

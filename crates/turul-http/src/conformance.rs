@@ -714,51 +714,70 @@ pub async fn within<F: Future>(transport: &dyn Transport, check: F) -> F::Output
         .expect("the check finished within its limit")
 }
 
-/// The tokio backend's sockets as a [`Transport`].
-#[cfg(feature = "rt-tokio")]
-pub struct TokioTransport {
-    runtime: RuntimeHandle,
+macro_rules! socket_transport {
+    ($feature:literal, $name:ident, $sockets:ident, $connector:ident, $backend:literal) => {
+        #[doc = concat!("The ", $backend, " backend's sockets as a [`Transport`].")]
+        #[cfg(feature = $feature)]
+        pub struct $name {
+            runtime: RuntimeHandle,
+        }
+
+        #[cfg(feature = $feature)]
+        impl $name {
+            pub fn new(runtime: RuntimeHandle) -> Self {
+                Self { runtime }
+            }
+        }
+
+        #[cfg(feature = $feature)]
+        impl Transport for $name {
+            fn runtime(&self) -> RuntimeHandle {
+                self.runtime.clone()
+            }
+
+            fn serve(
+                &self,
+                handler: Arc<dyn Handler>,
+                config: Config,
+            ) -> BoxFuture<'_, io::Result<Server>> {
+                Box::pin(async move {
+                    let listener =
+                        $sockets::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
+                    Server::bind(listener, handler, config, &self.runtime)
+                })
+            }
+
+            fn client(&self, config: ClientConfig) -> Arc<dyn HttpClient> {
+                Arc::new(crate::hyper::Client::new(
+                    crate::$connector,
+                    &self.runtime,
+                    config,
+                ))
+            }
+
+            fn connect(&self, addr: SocketAddr) -> BoxFuture<'static, io::Result<Box<dyn RawIo>>> {
+                Box::pin(async move {
+                    let stream =
+                        $sockets::net::TcpStream::connect(&addr.ip().to_string(), addr.port())
+                            .await?;
+                    Ok(Box::new(stream) as Box<dyn RawIo>)
+                })
+            }
+        }
+    };
 }
 
-#[cfg(feature = "rt-tokio")]
-impl TokioTransport {
-    pub fn new(runtime: RuntimeHandle) -> Self {
-        Self { runtime }
-    }
-}
-
-#[cfg(feature = "rt-tokio")]
-impl Transport for TokioTransport {
-    fn runtime(&self) -> RuntimeHandle {
-        self.runtime.clone()
-    }
-
-    fn serve(
-        &self,
-        handler: Arc<dyn Handler>,
-        config: Config,
-    ) -> BoxFuture<'_, io::Result<Server>> {
-        Box::pin(async move {
-            let listener =
-                turul_rt_tokio::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
-            Server::bind(listener, handler, config, &self.runtime)
-        })
-    }
-
-    fn client(&self, config: ClientConfig) -> Arc<dyn HttpClient> {
-        Arc::new(crate::hyper::Client::new(
-            crate::TokioConnector,
-            &self.runtime,
-            config,
-        ))
-    }
-
-    fn connect(&self, addr: SocketAddr) -> BoxFuture<'static, io::Result<Box<dyn RawIo>>> {
-        Box::pin(async move {
-            let stream =
-                turul_rt_tokio::net::TcpStream::connect(&addr.ip().to_string(), addr.port())
-                    .await?;
-            Ok(Box::new(stream) as Box<dyn RawIo>)
-        })
-    }
-}
+socket_transport!(
+    "rt-tokio",
+    TokioTransport,
+    turul_rt_tokio,
+    TokioConnector,
+    "tokio"
+);
+socket_transport!(
+    "rt-native",
+    NativeTransport,
+    turul_rt_native,
+    NativeConnector,
+    "native"
+);

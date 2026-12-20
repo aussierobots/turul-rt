@@ -2,14 +2,20 @@
 //! so it does not wait out its grace period.
 
 use std::time::Duration;
+#[cfg(feature = "native")]
+use turul_http::NativeConnector as Connector;
+#[cfg(not(feature = "native"))]
+use turul_http::TokioConnector as Connector;
+#[cfg(feature = "native")]
+use turul_rt_native as backend;
+#[cfg(not(feature = "native"))]
+use turul_rt_tokio as backend;
 
+use backend::Runtime;
+use backend::net::TcpListener;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
-use turul_http::{
-    Body, HttpClient, Request, RequestContext, Response, SendOptions, TokioConnector,
-};
+use turul_http::{Body, HttpClient, Request, RequestContext, Response, SendOptions};
 use turul_rt::RuntimeHandle;
-use turul_rt_tokio::Runtime;
-use turul_rt_tokio::net::TcpListener;
 use turul_sse::{EventStream, StreamConfig};
 
 async fn serve(request: Request<Body>, cx: RequestContext) -> Response<Body> {
@@ -36,11 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     runtime.block_on(async {
         let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
         let server = Server::bind(listener, serve, Config::default(), &handle)?;
-        let client = std::sync::Arc::new(Client::new(
-            TokioConnector,
-            &handle,
-            ClientConfig::default(),
-        ));
+        let client = std::sync::Arc::new(Client::new(Connector, &handle, ClientConfig::default()));
         let addr = server.local_addr();
 
         let slow = {

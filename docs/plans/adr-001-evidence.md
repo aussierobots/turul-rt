@@ -160,7 +160,7 @@ Checked 2026-12-19 against the GitHub API (read-only). `.github/workflows/ci.yml
 | `dtolnay/rust-toolchain@stable` | branch `stable` | e3de266d830a87de7ef0d2a8fd0427848d6e58f1 |
 | `taiki-e/install-action@v2` | tag `v2` | 17db32337b3715288dea8304bf85edea507ed2df |
 
-## Streaming terminology, checked against the published specifications (2026-12-21)
+## Streaming terminology, checked against the published specifications (2026-12-20)
 
 | Claim | Source |
 | --- | --- |

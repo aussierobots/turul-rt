@@ -18,6 +18,8 @@ publish = false
 hyper = ["dep:hyper", "dep:sync_wrapper", "dep:event-listener"]
 # `Listener` and `Connector` for the tokio backend's sockets.
 rt-tokio = ["dep:turul-rt-tokio"]
+# `Listener` and `Connector` for the native backend's sockets.
+rt-native = ["dep:turul-rt-native"]
 # The checks every transport backend must pass.
 conformance = ["hyper"]
 
@@ -34,10 +36,12 @@ event-listener = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true }
 sync_wrapper = { workspace = true, optional = true }
 turul-rt-tokio = { workspace = true, optional = true }
+turul-rt-native = { workspace = true, optional = true }
 
 [dev-dependencies]
 turul-rt = { workspace = true, features = ["macros", "conformance"] }
 turul-rt-tokio = { workspace = true }
+turul-rt-native = { workspace = true }
 
 [[test]]
 name = "tokio_conformance"
@@ -50,3 +54,7 @@ required-features = ["hyper", "rt-tokio"]
 [[test]]
 name = "client"
 required-features = ["hyper", "rt-tokio"]
+
+[[test]]
+name = "native_conformance"
+required-features = ["hyper", "rt-native", "conformance"]

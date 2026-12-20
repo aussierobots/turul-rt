@@ -1,8 +1,12 @@
 //! Two producers feed one consumer through a bounded channel. A full channel makes a producer wait, and the channel
 //! closes when the last sender is dropped.
 
+use backend::Runtime;
 use turul_rt::sync::mpsc;
-use turul_rt_tokio::Runtime;
+#[cfg(feature = "native")]
+use turul_rt_native as backend;
+#[cfg(not(feature = "native"))]
+use turul_rt_tokio as backend;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = Runtime::multi_thread(2)?;

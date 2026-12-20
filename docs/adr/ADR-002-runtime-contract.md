@@ -69,7 +69,7 @@ The hook and its dependencies sit behind the `executor` feature of `turul-rt`, w
 Rules for a backend that returns an executor:
 
 1. Its workers run the executor (`Executor::run` or `tick`); nothing else polls its tasks.
-2. Tasks hold a `RuntimeHandle`, which holds the backend. The last handle can therefore drop on a worker thread, inside a task's drop, and the executor's last `Arc` can drop inside `spawn` (every pending task's destructor then runs on the caller's thread). A backend whose `Drop` joined its workers would join its own thread, so worker ownership and the shutdown trigger live outside the `Backend` value (in the runtime object the caller holds), as in the test backend. A backend that kept the executor in a field for good could therefore never be dropped while a task is pending. It keeps the executor behind a reference it can empty, returns `None` from `executor()` once it has shut down, and the last `Arc` dropped cancels the tasks the executor holds. Their handles report `Cancelled`, after each future has dropped with its handle current (D2).
+2. Tasks hold a `RuntimeHandle`, which holds the backend. The last handle can therefore drop on a worker thread, inside a task's drop, and the executor's last `Arc` can drop inside `spawn` (every pending task's destructor then runs on the caller's thread). A backend whose `Drop` joined its workers would join its own thread, so worker ownership and the shutdown trigger live outside the `Backend` value (in the runtime object the caller holds), as in `turul-rt-native`. A backend that kept the executor in a field for good could therefore never be dropped while a task is pending. It keeps the executor behind a reference it can empty, returns `None` from `executor()` once it has shut down, and the last `Arc` dropped cancels the tasks the executor holds. Their handles report `Cancelled`, after each future has dropped with its handle current (D2).
 3. It supplies time (`now`, `wall_now`, `sleep_until`) as every backend does.
 
 ### D2. What running a task means: `Body`
@@ -134,7 +134,7 @@ The executor form is `Send`-only and therefore absent on wasm32; wasm32 backends
 
 `turul_rt::conformance::CHECKS` lists every check once. A backend crate runs all of them on each flavour it offers, in its own tests, and reports every failure together. A backend is compatible when every check passes and, for a backend that returns an executor, its allocation test and the executor-form task tests pass on it. The checks cover spawn and join, ping-pong, abort, panic, task context, detach, scope cancellation and nesting, the token, the bounded channel and time. A new check reaches every backend because there is one table.
 
-`crates/turul-rt/tests/common/executor.rs` is a test backend that owns an executor on worker threads; the checks and the executor-form tests run on it, so the contract's second form is proven independently of any shipped backend.
+`turul-rt-native` (ADR-006) owns an executor on worker threads; the checks and the executor-form tests run on it, in `crates/turul-rt-native/tests`. The contract's second form is therefore proven by a shipped backend, and the wrapped form by the tokio backend and the hand-driven backend in `turul-rt/tests/common`.
 
 ### D9. Execution classes: decided, staged
 
@@ -158,7 +158,7 @@ What the proposal must still solve: the root future of `block_on` and `enter` ne
 
 Good:
 
-- The executor form reaches one allocation per spawn (1.03 blocks per spawn measured on the test backend; the fraction is the executor's unbounded queue, which allocates a new 31-slot block every 31 pushes and every wake pushes, so it is a steady cost of about 1/31 per schedule, and the registry growing) without `unsafe` in `turul-rt`; the wrapped form is unchanged for tokio and every other backend.
+- The executor form reaches one allocation per spawn (1.03 blocks per spawn measured on `turul-rt-native`; the fraction is the executor's unbounded queue, which allocates a new 31-slot block every 31 pushes and every wake pushes, so it is a steady cost of about 1/31 per schedule, and the registry growing) without `unsafe` in `turul-rt`; the wrapped form is unchanged for tokio and every other backend.
 - Context, panic capture and drop order are defined once, in `Body`, for both forms.
 - The reference backend keeps `async-executor` as ADR-001 names it.
 
@@ -175,7 +175,7 @@ Drawbacks and risks:
 
 | Decision | Confirmed by |
 | --- | --- |
-| D1, D2 | `crates/turul-rt/tests/executor_tasks.rs` (19 tests), `executor_conformance.rs`, the existing wrapped-form suites (`task_record`, `handle_api`, `scope`), conformance on both tokio flavours |
+| D1, D2 | `crates/turul-rt-native/tests/tasks.rs` (24 tests), `conformance.rs`, the existing wrapped-form suites (`task_record`, `handle_api`, `scope`), conformance on both tokio flavours |
 | D1 one allocation | `crates/turul-rt/tests/executor_allocations.rs` (dhat): executor form in [1.0, 1.1) blocks per spawn, wrapped form in [2.0, 2.1) |
 | D2 drop with the handle installed | `a_future_dropped_by_an_abort_sees_its_runtime_handle`, `shutdown_cancels_pending_tasks_…`, `an_aborted_task_is_dropped_with_its_handle_current`, `a_task_dropped_by_its_backend_is_dropped_with_its_handle_current` and `a_destructor_that_panics_on_abort_does_not_escape_the_backend` (wrapped form) |
 | D3 | `a_future_is_dropped_before_its_aborted_handle_resolves`, `an_abort_racing_completion_…`, `aborts_and_finished_checks_from_many_threads_agree`, `an_abort_after_the_task_finished_keeps_its_output`, `polling_a_handle_again_after_it_returned_panics`, nine loom models for the wrapped form |
@@ -183,7 +183,7 @@ Drawbacks and risks:
 | D5 | `task_record.rs` (`a_join_error_prints_both_variants`, the three panic-message tests) |
 | D6 | four loom models, `token_properties.rs`, `token_wakeups.rs`, the differential test, `token_api.rs` |
 | D7 | `markers.rs`, the trybuild fixtures, `turul-rt-fixtures` on both wasm32 targets |
-| D8 | `conformance::CHECKS`, run by `turul-rt-tokio/tests/conformance.rs` and `turul-rt/tests/executor_conformance.rs`; `check_abort_drops_the_future_first` covers drop-before-result and the handle in the drop for every backend. The executor-form task tests and the allocation test live in `turul-rt/tests` on a private test backend; they move to `turul-rt-native/tests` when that backend lands, where the test backend is deleted |
+| D8 | `conformance::CHECKS`, run by `turul-rt-tokio/tests/conformance.rs` and `turul-rt-native/tests/conformance.rs`; `check_abort_drops_the_future_first` covers drop-before-result and the handle in the drop for every backend. The executor-form task tests and the allocation test live in `turul-rt/tests` on a private test backend; they move to `turul-rt-native/tests` when that backend lands, where the test backend is deleted |
 | Dependencies | `cargo deny` bans tokio outside its wrapper list; `scripts/check-tokio.sh`; `async-executor` and `parking_lot` sit under a target condition |
 | Exit | `scripts/ci-gates.sh` passes all gates |
 
@@ -206,4 +206,5 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | Date | Change |
 | --- | --- |
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass: scope of G stated against the scheduler milestone, D4 and D1 text corrected, D10 made an open question, `is_finished` fix for aborting a finished task, dependencies moved behind the `executor` feature |
-| 2026-12-21 | `ScopeHandle` (a non-owning spawn and cancellation handle, from `TaskScope::handle`), `RuntimeHandle::timeout` and `Elapsed` added for the HTTP contract (ADR-003 D4). |
+| 2026-12-20 | `ScopeHandle` (a non-owning spawn and cancellation handle, from `TaskScope::handle`), `RuntimeHandle::timeout` and `Elapsed` added for the HTTP contract (ADR-003 D4). |
+| 2026-12-20 | The executor-form tests moved to `turul-rt-native/tests` and the test-only backend is deleted; the contract's second form is proven by a shipped backend. A shutdown that dropped the executor under the slot lock deadlocked a current-thread runtime whose task destructor spawned; the lock is now released first, and `turul-rt-native/tests/tasks.rs` covers it. |

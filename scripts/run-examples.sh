@@ -9,6 +9,10 @@ for dir in examples/*/; do
   if [ -f "$dir/src/main.rs" ]; then
     echo "--- $package"
     cargo run --quiet -p "$package"
+    if grep -q '^native = ' "$dir/Cargo.toml"; then
+      echo "--- $package (native backend)"
+      cargo run --quiet -p "$package" --no-default-features --features native
+    fi
   else
     echo "--- $package (tests)"
     cargo test --quiet -p "$package"

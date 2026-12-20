@@ -4,14 +4,20 @@
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::time::Duration;
+#[cfg(feature = "native")]
+use turul_http::NativeConnector as Connector;
+#[cfg(not(feature = "native"))]
+use turul_http::TokioConnector as Connector;
+#[cfg(feature = "native")]
+use turul_rt_native as backend;
+#[cfg(not(feature = "native"))]
+use turul_rt_tokio as backend;
 
+use backend::Runtime;
+use backend::net::TcpListener;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
-use turul_http::{
-    Body, HttpClient, Request, RequestContext, Response, SendOptions, TokioConnector,
-};
+use turul_http::{Body, HttpClient, Request, RequestContext, Response, SendOptions};
 use turul_rt::RuntimeHandle;
-use turul_rt_tokio::Runtime;
-use turul_rt_tokio::net::TcpListener;
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
 async fn ticker(_request: Request<Body>, cx: RequestContext) -> Response<Body> {
@@ -48,7 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     runtime.block_on(async {
         let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
         let server = Server::bind(listener, ticker, Config::default(), &handle)?;
-        let client = Client::new(TokioConnector, &handle, ClientConfig::default());
+        let client = Client::new(Connector, &handle, ClientConfig::default());
         let uri: turul_http::Uri = format!("http://{}/events", server.local_addr()).parse()?;
         let response = client
             .send(

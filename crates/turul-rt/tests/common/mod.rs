@@ -4,9 +4,6 @@
 // Each test file uses a different part of this module.
 #![allow(dead_code)]
 
-#[cfg(not(loom))]
-pub mod executor;
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};

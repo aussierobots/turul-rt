@@ -238,6 +238,7 @@ version = "0.0.1"
 dependencies = [
  "turul-http",
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -247,6 +248,7 @@ version = "0.0.1"
 dependencies = [
  "turul-http",
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
  "turul-sse",
 ]
@@ -257,6 +259,7 @@ version = "0.0.1"
 dependencies = [
  "turul-http",
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -267,6 +270,7 @@ dependencies = [
  "serde_json",
  "turul-http",
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -275,6 +279,7 @@ name = "example-mpsc-pipeline"
 version = "0.0.1"
 dependencies = [
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -291,6 +296,7 @@ name = "example-scope-cancellation"
 version = "0.0.1"
 dependencies = [
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -299,6 +305,7 @@ name = "example-spawn-and-join"
 version = "0.0.1"
 dependencies = [
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -309,6 +316,7 @@ dependencies = [
  "http-body",
  "turul-http",
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
  "turul-sse",
 ]
@@ -318,6 +326,7 @@ name = "example-timeouts-and-intervals"
 version = "0.0.1"
 dependencies = [
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -326,6 +335,7 @@ name = "example-token-trees"
 version = "0.0.1"
 dependencies = [
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -1138,6 +1148,7 @@ dependencies = [
  "sync_wrapper",
  "thiserror",
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -1151,7 +1162,6 @@ version = "0.0.1"
 dependencies = [
  "async-channel",
  "async-executor",
- "async-io",
  "atomic-waker",
  "concurrent-queue",
  "crossbeam-utils",
@@ -1195,6 +1205,14 @@ dependencies = [
 [[package]]
 name = "turul-rt-native"
 version = "0.0.1"
+dependencies = [
+ "async-channel",
+ "async-executor",
+ "async-io",
+ "dhat",
+ "futures-io",
+ "turul-rt",
+]
 
 [[package]]
 name = "turul-rt-tokio"
@@ -1223,6 +1241,7 @@ dependencies = [
  "thiserror",
  "turul-http",
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 

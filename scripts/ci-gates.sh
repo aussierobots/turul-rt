@@ -15,6 +15,7 @@ run "test" cargo test --workspace
 msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
 run "clippy, tokio backend with the test clock" cargo clippy -p turul-rt-tokio --all-targets --features test-util -- -D warnings
 run "test, tokio backend with the test clock" cargo test -p turul-rt-tokio --features test-util
+run "test, HTTP transport checks on both backends" cargo test -p turul-http --features hyper,rt-tokio,rt-native,conformance
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
 run "wasm32-unknown-unknown" cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
 run "wasm32-wasip2" cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2

@@ -1,8 +1,12 @@
 //! Cancellation tokens form a tree. Cancelling a token cancels every token below it, even when the tokens in between
 //! were dropped; cancelling a child leaves its parent alone.
 
+use backend::Runtime;
 use turul_rt::CancellationToken;
-use turul_rt_tokio::Runtime;
+#[cfg(feature = "native")]
+use turul_rt_native as backend;
+#[cfg(not(feature = "native"))]
+use turul_rt_tokio as backend;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = Runtime::current_thread()?;

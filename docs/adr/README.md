@@ -7,6 +7,7 @@ Files are `ADR-nnn-short-title.md`, numbered from ADR-001, the same convention a
 | [001](./ADR-001-shared-runtime-transport-durable-execution.md) | Shared runtime, transport and durable-execution foundations | Proposed | 2026-12-19 |
 | [002](./ADR-002-runtime-contract.md) | Runtime contract: handles, tasks, cancellation and the backend interface | Proposed | 2026-12-20 |
 | [003](./ADR-003-http-streaming-contract.md) | HTTP and streaming contract: `turul-http`, `turul-sse` and the hyper adapter | Proposed | 2026-12-20 |
+| [006](./ADR-006-native-reference-backend.md) | Native reference backend on async-executor and async-io | Proposed | 2026-12-20 |
 
 Planned (see ADR-001, "Open questions and follow-on ADRs"):
 
@@ -14,7 +15,6 @@ Planned (see ADR-001, "Open questions and follow-on ADRs"):
 | --- | --- |
 | 004 | Host capabilities, execution profiles and start-up validation |
 | 005 | Durable execution (`turul-task`) |
-| 006 | Native reference backend on async-executor and async-io |
 | 007 | Synchronisation semantics and correctness testing |
 | 008 | Virtual clock and deterministic testing |
 | 009 | Turul native scheduler |
