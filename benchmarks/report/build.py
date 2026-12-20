@@ -441,6 +441,91 @@ def eventworkers_table():
                  note="1,000 open event streams, medians of three runs. Every run delivered the same number of events (within 100), so the ratio is also the ratio of CPU time per event.")
 
 
+def span_text(row):
+    return f'{row["median_ns"]} <span class="note">({row["ci_lo_ns"]} to {row["ci_hi_ns"]})</span>'
+
+
+def tsv_rows(name):
+    with open(RUNTIME + name) as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+LAYER_ROWS = (
+    ("plain-tokio", "Plain tokio"),
+    ("turul-tokio", "Turul tokio backend"),
+    ("turul-native-today", "Turul native backend today (<code>async-executor</code>)"),
+    ("slot-mutex", "First-party executor, first connection: a mutex and a shared count on every spawn"),
+    ("shared-count", "The mutex removed: the executor behind a shared reference count"),
+    ("borrowed", "The executor borrowed (the connected design)"),
+    ("no-handle-count", "Borrowed, and a task's body does not clone the runtime handle"),
+    ("no-install", "Also not installing the handle in the thread's context around each poll"),
+    ("no-catch", "Also not catching a panic around each poll"),
+    ("direct-reclaimable-local", "The executor alone, without the Turul layer"),
+    ("extra-dispatch", "Borrowed, with eight more virtual calls to <code>Backend::executor</code> on each spawn"),
+)
+
+
+def layer_table():
+    scaling = {(r["series"], int(r["producers"])): r for r in tsv_rows("producer-scaling.tsv")}
+    rows = [[label] + [span_text(scaling[(series, producers)]) for producers in (1, 2, 4, 8)] for series, label in LAYER_ROWS]
+    return table(["Trivial task, nanoseconds each (95% interval of the median), six workers", "One producer", "Two", "Four", "Eight"], rows,
+                 note="One process of each series in turn, in one session, " + scaling[("borrowed", 4)]["runs"] + " processes of one second each. A producer is a task on a worker that spawns its share of 1,000 tasks; one producer is the same site as 'on a worker'.")
+
+
+def burst_table():
+    sweep = {(r["series"], int(r["producers"]), int(r["tasks_per_producer"])): r for r in tsv_rows("queue-size-sweep.tsv")}
+    sizes = sorted({key[2] for key in sweep})
+    series = (("plain-tokio", "Plain tokio"), ("turul-tokio", "Turul tokio"), ("borrowed", "Native on the first-party executor"), ("direct-reclaimable-local", "The executor alone"))
+    rows = []
+    for producers in (4, 2):
+        for size in sizes:
+            rows.append([f"{producers} producers, {size} tasks each"] + [span_text(sweep[(name, producers, size)]) for name, _ in series])
+    return table(["Trivial task, nanoseconds each, six workers"] + [label for _, label in series], rows,
+                 note="Each producer spawns the number of tasks shown in every round, so a round spawns that many times the number of producers. " + sweep[("borrowed", 4, 64)]["runs"] + " processes of 0.8 seconds each, one process of each series in turn.")
+
+
+VARIANT_ROWS = (
+    ("borrowed", "The borrowed design (reference)"),
+    ("padded", "Registry shards and idle-worker state each on their own cache lines"),
+    ("batch-steal", "A worker that steals takes up to half of the victim's queue (at most 32)"),
+    ("lifo", "The task a running task woke runs next, from a cell no other worker can see"),
+    ("lifo-visible", "The same from a queue of one that any worker can steal from"),
+    ("direct-local", "The executor alone"),
+    ("direct-lifo-visible", "The executor alone with the stealable slot"),
+    ("plain-tokio", "Plain tokio"),
+    ("turul-tokio", "Turul tokio backend"),
+)
+
+
+def variants_table():
+    cells = {(r["series"], r["workers"], r["workload"]): r for r in tsv_rows("executor-variants.tsv")}
+    scaling = {(r["series"], int(r["producers"])): r for r in tsv_rows("executor-variants-scaling.tsv")}
+    rows = []
+    for series, label in VARIANT_ROWS:
+        rows.append([label] + [span_text(cells[(series, workers, workload)]) for workers, workload in (("6", "outside/trivial"), ("6", "inside/trivial"), ("6", "producers4/trivial"))]
+                    + [span_text(scaling[(series, 8)])] + [span_text(cells[(series, "12", workload)]) for workload in ("inside/yields", "inside/pingpong")])
+    return table(["Nanoseconds a task (95% interval of the median)", "Outside, 6 workers", "On a worker, 6", "Four producers, 6", "Eight producers, 6", "Yields, 12", "Message pairs, 12"], rows,
+                 note="One process of each series in turn, in one session, " + cells[("borrowed", "6", "outside/trivial")]["runs"] + " processes of one second each.")
+
+
+def eventexec_table():
+    cell = matrix_data("eventworkers-executor")
+    rows = []
+    for w in (1, 4, 8):
+        runs = {server: [x["cpu"] for x in cell[("events", 1000, f"{server}-w{w}")]] for server in ("tokio", "native", "native-executor")}
+        text = lambda server: f"{statistics.median(runs[server]):.2f} <span class=\"note\">({min(runs[server]):.2f} to {max(runs[server]):.2f})</span>"
+        rows.append([f"{w} worker" + ("s" if w > 1 else ""), text("tokio"), text("native"), text("native-executor"),
+                     f"{statistics.median(runs['native']) / statistics.median(runs['tokio']):.2f}",
+                     f"{statistics.median(runs['native-executor']) / statistics.median(runs['tokio']):.2f}"])
+    return table(["Server workers", "Tokio, CPU cores (range)", "Native today", "Native on the first-party executor", "Native today over tokio", "Executor over tokio"], rows,
+                 note="1,000 open event streams, medians of " + str(len(runs["tokio"])) + " runs with the range of the runs, each run delivering the same number of events (within " + str(event_spread(cell)) + "), so the ratio of medians is also the ratio of CPU time per event. The tokio and native-today servers are the unpatched build; the native-executor server is the same source with the executor patch applied.")
+
+
+def event_spread(cell):
+    events = [x["events"] for runs in cell.values() for x in runs]
+    return int(max(events) - min(events))
+
+
 RUNTIME = REPO + "/benchmarks/runtime-contract/"
 SITES = (("outside", "outside"), ("inside", "on a worker"), ("producers4", "four spawners"))
 
@@ -734,16 +819,94 @@ def numbers():
     n["modes_cells"], n["shared_wins"], n["local_wins"] = len(both), len(shared_faster), len(local_faster)
     n["shared_best_pct"] = max((round(100 * (c["direct-reclaimable-local"][0] / c["direct-reclaimable"][0] - 1)) for c in shared_faster), default=0)
     n["local_best_x"] = f"{max(c['direct-reclaimable'][0] / c['direct-reclaimable-local'][0] for c in local_faster):.1f}" if local_faster else "0"
-    with open(RUNTIME + "producer-ablation.tsv") as f:
-        ablation = {(r["variant"], r["series"], int(r["producers"])): r for r in csv.DictReader(f, delimiter="\t")}
+    with open(RUNTIME + "producer-scaling.tsv") as f:
+        scaling = {(r["series"], int(r["producers"])): r for r in csv.DictReader(f, delimiter="\t")}
+    steps = (("slot-mutex", "mutex"), ("shared-count", "count"), ("borrowed", "neither"), ("no-handle-count", "nohandle"), ("no-install", "noinstall"),
+             ("no-catch", "nocatch"), ("extra-dispatch", "dispatch"), ("direct-reclaimable-local", "alone"), ("direct-executor", "ae"),
+             ("plain-tokio", "pt"), ("turul-tokio", "tt"), ("turul-native-today", "today"))
     for producers in (1, 2, 4, 8):
-        for variant, key in (("mutex+count", "mutex"), ("count", "count"), ("neither", "neither")):
-            n[f"abl_{key}_{producers}"] = ablation[(variant, "turul", producers)]["median_ns"]
-        n[f"abl_alone_{producers}"] = ablation[("-", "reclaimable-local", producers)]["median_ns"]
+        for label, key in steps:
+            row = scaling[(label, producers)]
+            n[f"abl_{key}_{producers}"] = row["median_ns"]
+            n[f"abl_{key}_{producers}_lo"], n[f"abl_{key}_{producers}_hi"] = row["ci_lo_ns"], row["ci_hi_ns"]
     for producers in (1, 4, 8):
         n[f"abl_over_mutex_{producers}"] = int(n[f"abl_mutex_{producers}"]) - int(n[f"abl_alone_{producers}"])
         n[f"abl_over_neither_{producers}"] = int(n[f"abl_neither_{producers}"]) - int(n[f"abl_alone_{producers}"])
     n["abl_mutex_pct_4"] = f"{100 * (int(n['abl_mutex_4']) - int(n['abl_count_4'])) / (int(n['abl_mutex_4']) - int(n['abl_alone_4'])):.0f}"
+    span = lambda series, producers: (int(scaling[(series, producers)]["median_ns"]), int(scaling[(series, producers)]["ci_lo_ns"]), int(scaling[(series, producers)]["ci_hi_ns"]))
+    overlaps = lambda a, b: a[1] <= b[2] and b[1] <= a[2]
+    for producers in (1, 4, 8):
+        for key, upper, lower in (("mutex", "slot-mutex", "shared-count"), ("count", "shared-count", "borrowed"), ("handle", "borrowed", "no-handle-count"), ("install", "no-handle-count", "no-install"),
+                                  ("catch", "no-install", "no-catch"), ("rest", "no-catch", "direct-reclaimable-local"), ("dispatch", "extra-dispatch", "borrowed"), ("context", "borrowed", "no-install")):
+            upper_span, lower_span = span(upper, producers), span(lower, producers)
+            n[f"lay_{key}_{producers}"] = upper_span[0] - lower_span[0]
+            n[f"lay_{key}_{producers}_t"] = f"{upper_span[0] - lower_span[0]} ns" + (", which the intervals do not separate from zero" if overlaps(upper_span, lower_span) else "")
+        n[f"lay_context_pct_{producers}"] = f"{100 * n[f'lay_context_{producers}'] / span('borrowed', producers)[0]:.0f}"
+    n["lay_context_max_4"] = span("borrowed", 4)[2] - span("no-install", 4)[1]
+    n["lay_dispatch_max_4"] = span("extra-dispatch", 4)[2] - span("borrowed", 4)[1]
+    n["lay_dispatch_each_4"] = f"{n['lay_dispatch_max_4'] / 8:.1f}"
+    n["lay_runs"], n["lay_seconds"] = scaling[("borrowed", 4)]["runs"], scaling[("borrowed", 4)]["seconds"]
+    assert overlaps(span("extra-dispatch", 4), span("borrowed", 4)), "eight extra virtual calls are now a measured cost; the text says they are not"
+    assert not overlaps(span("slot-mutex", 4), span("shared-count", 4)) and not overlaps(span("no-handle-count", 4), span("borrowed", 4)), "the mutex and the handle clone are measured costs in the text"
+    with open(RUNTIME + "queue-size-sweep.tsv") as f:
+        sweep = {(r["series"], int(r["producers"]), int(r["tasks_per_producer"])): r for r in csv.DictReader(f, delimiter="\t")}
+    sweep_span = lambda series, producers, size: tuple(int(sweep[(series, producers, size)][k]) for k in ("median_ns", "ci_lo_ns", "ci_hi_ns"))
+    sizes = sorted({key[2] for key in sweep})
+    n["qs_sizes"] = ", ".join(f"{size:,}" for size in sizes)
+    n["qs_runs"], n["qs_seconds"] = sweep[("borrowed", 4, 64)]["runs"], sweep[("borrowed", 4, 64)]["seconds"]
+    step = lambda series, producers: 100 * abs(sweep_span(series, producers, 257)[0] / sweep_span(series, producers, 256)[0] - 1)
+    for series, key in (("plain-tokio", "pt"), ("turul-tokio", "tt"), ("borrowed", "nat"), ("direct-reclaimable-local", "alone")):
+        n[f"qs_step_{key}"] = f"{step(series, 4):.1f}"
+        n[f"qs_fall_{key}"] = f"{sweep_span(series, 4, 64)[0]} to {sweep_span(series, 4, 1024)[0]}"
+    n["qs_step_max"] = f"{max(step(series, 4) for series in ('plain-tokio', 'turul-tokio', 'borrowed', 'direct-reclaimable-local')):.1f}"
+    n["qs_ahead_4"] = sum(sweep_span("borrowed", 4, size)[2] < sweep_span("plain-tokio", 4, size)[1] for size in sizes)
+    n["qs_sizes_count"] = len(sizes)
+    for size in (64, 128, 256, 257):
+        n[f"qs_two_{size}_nat"], n[f"qs_two_{size}_pt"] = sweep_span("borrowed", 2, size)[0], sweep_span("plain-tokio", 2, size)[0]
+    n["qs_two_step_pt"] = f"{step('plain-tokio', 2):.1f}"
+    n["qs_two_step_nat"] = f"{step('borrowed', 2):.1f}"
+    assert max(step(series, 4) for series in ("plain-tokio", "turul-tokio", "borrowed", "direct-reclaimable-local")) < 3, "a series moves more than 3% between 256 and 257 tasks with four producers; the text says there is no step"
+    assert sweep_span("plain-tokio", 2, 257)[1] > sweep_span("plain-tokio", 2, 256)[2], "plain tokio no longer steps up between 256 and 257 tasks with two producers"
+    assert n["qs_ahead_4"] == len(sizes), "native is not ahead of plain tokio at every burst size with four producers"
+    assert sweep_span("plain-tokio", 2, 64)[0] < sweep_span("borrowed", 2, 64)[0] and sweep_span("plain-tokio", 2, 64)[2] >= sweep_span("borrowed", 2, 64)[1], "two producers of 64 tasks are no longer a case where plain tokio's median is lower and the intervals touch"
+    assert all(sweep_span("borrowed", 2, size)[2] < sweep_span("plain-tokio", 2, size)[1] for size in sizes if size >= 128), "native is no longer ahead of plain tokio with two producers from 128 tasks each"
+    with open(RUNTIME + "executor-variants.tsv") as f:
+        variants = {(r["series"], r["workers"], r["workload"]): r for r in csv.DictReader(f, delimiter="\t")}
+    with open(RUNTIME + "executor-variants-scaling.tsv") as f:
+        variant_scaling = {(r["series"], int(r["producers"])): r for r in csv.DictReader(f, delimiter="\t")}
+    vspan = lambda series, workers, workload: tuple(int(variants[(series, workers, workload)][k]) for k in ("median_ns", "ci_lo_ns", "ci_hi_ns"))
+    for series, key in (("borrowed", "ref"), ("padded", "pad"), ("batch-steal", "bs"), ("lifo", "lifo"), ("lifo-visible", "vis"), ("direct-local", "alone"), ("direct-lifo-visible", "alonevis"), ("plain-tokio", "pt"), ("turul-tokio", "tt")):
+        for workers, workload, short in (("6", "outside/trivial", "out"), ("6", "inside/trivial", "in"), ("6", "producers4/trivial", "p4"), ("12", "inside/yields", "y"), ("12", "inside/pingpong", "pp")):
+            n[f"vr_{key}_{short}"] = vspan(series, workers, workload)[0]
+        n[f"vr_{key}_p8"] = variant_scaling[(series, 8)]["median_ns"]
+    pct = lambda new, old: f"{abs(100 * (new / old - 1)):.0f}"
+    for key in ("lifo", "vis", "pad", "bs"):
+        for short in ("y", "pp", "p4", "in"):
+            n[f"vr_{key}_{short}_pct"] = pct(n[f"vr_{key}_{short}"], n[f"vr_ref_{short}"])
+    n["vr_vis_p8_pct"] = pct(int(n["vr_vis_p8"]), int(n["vr_ref_p8"]))
+    n["vr_runs"], n["vr_seconds"] = variants[("borrowed", "6", "outside/trivial")]["runs"], variants[("borrowed", "6", "outside/trivial")]["seconds"]
+    vs_span = lambda series, producers: tuple(int(variant_scaling[(series, producers)][k]) for k in ("median_ns", "ci_lo_ns", "ci_hi_ns"))
+    n["vr_alonevis_p4_pct"] = pct(n["vr_alonevis_p4"], n["vr_alone_p4"])
+    n["vr_alonevis_p8_pct"] = pct(int(n["vr_alonevis_p8"]), int(n["vr_alone_p8"]))
+    n["vs_pad_p4"], n["vs_ref_p4"] = vs_span("padded", 4)[0], vs_span("borrowed", 4)[0]
+    assert overlaps(vs_span("padded", 4), vs_span("borrowed", 4)), "padding now separates from the reference in the scaling run with four producers"
+    assert not overlaps(vs_span("direct-lifo-visible", 4), vs_span("direct-local", 4)) and not overlaps(vs_span("direct-lifo-visible", 8), vs_span("direct-local", 8)), "the stealable slot's cost on the executor alone is no longer separated"
+    assert overlaps(vs_span("lifo-visible", 4), vs_span("borrowed", 4)) and overlaps(vs_span("lifo-visible", 8), vs_span("borrowed", 8)), "the stealable slot's cost on the connected design is now separated; the text says it is not"
+    assert vspan("lifo", "12", "inside/yields")[2] < vspan("plain-tokio", "12", "inside/yields")[1], "the cell slot is no longer below plain tokio on yields"
+    assert vspan("lifo", "12", "inside/yields")[2] < vspan("borrowed", "12", "inside/yields")[1] and vspan("lifo", "12", "inside/pingpong")[2] < vspan("borrowed", "12", "inside/pingpong")[1], "the cell slot no longer wins on yields and pairs"
+    assert vspan("lifo-visible", "12", "inside/yields")[2] < vspan("borrowed", "12", "inside/yields")[1] and vspan("lifo-visible", "12", "inside/pingpong")[2] < vspan("borrowed", "12", "inside/pingpong")[1], "the stealable slot no longer wins on yields and pairs"
+    assert vspan("padded", "12", "inside/yields")[1] > vspan("borrowed", "12", "inside/yields")[2] and vspan("batch-steal", "12", "inside/yields")[1] > vspan("borrowed", "12", "inside/yields")[2], "padding or batched stealing no longer loses on yields"
+    ev = matrix_data("eventworkers-executor")
+    cores = lambda server, w: [x["cpu"] for x in ev[("events", 1000, f"{server}-w{w}")]]
+    cpu = lambda server, w: statistics.median(cores(server, w))
+    for w in (1, 4, 8):
+        n[f"evx_today_{w}"] = f"{cpu('native', w) / cpu('tokio', w):.2f}"
+        n[f"evx_exec_{w}"] = f"{cpu('native-executor', w) / cpu('tokio', w):.2f}"
+    n["evx_spread"] = event_spread(ev)
+    n["evx_runs"] = len(cores("tokio", 4))
+    separated = lambda lower, upper, w: max(cores(lower, w)) < min(cores(upper, w))
+    assert all(separated("tokio", "native-executor", w) for w in (4, 8)) and not separated("tokio", "native-executor", 1), "native on the executor is no longer separated from tokio at four and eight workers only"
+    assert not any(separated("native-executor", "native", w) or separated("native", "native-executor", w) for w in (1, 4, 8)), "native on the executor is now separated from native today in the event study; the text says the ranges overlap"
     with open(RUNTIME + "integration-check.tsv") as f:
         check = {(r["series"], r["workers"], r["workload"]): r for r in csv.DictReader(f, delimiter="\t")}
     check_cells = (("out", "6", "outside/trivial"), ("in", "6", "inside/trivial"), ("p4", "6", "producers4/trivial"), ("y", "12", "inside/yields"), ("pp", "12", "inside/pingpong"))
@@ -800,7 +963,7 @@ def fill(template, values):
 if __name__ == "__main__":
     template = open(HERE + "/template_head.html").read() + open(HERE + "/template_body.html").read()
     values = {}
-    for name, function in (("pairs-table", pairs_table), ("drain-table", drain_table), ("coloc-table", colocation), ("busy-table", busy), ("shared-table", sharedbusy), ("scaling-charts", scaling_charts), ("scaling-table", scaling_table), ("phases-table", phases_table), ("shapes-table", shapes_table), ("wake-table", wake_table), ("skew-table", skew_table), ("timers-block", timers_block), ("http-block", http_block), ("eventworkers-table", eventworkers_block), ("lock-table", lock_table), ("shard-table", shard_table), ("executor-table", executor_table), ("lifecycle-table", lifecycle_table), ("borrow-table", borrow_table)):
+    for name, function in (("pairs-table", pairs_table), ("drain-table", drain_table), ("coloc-table", colocation), ("busy-table", busy), ("shared-table", sharedbusy), ("scaling-charts", scaling_charts), ("scaling-table", scaling_table), ("phases-table", phases_table), ("shapes-table", shapes_table), ("wake-table", wake_table), ("skew-table", skew_table), ("timers-block", timers_block), ("http-block", http_block), ("eventworkers-table", eventworkers_block), ("layer-table", layer_table), ("burst-table", burst_table), ("variants-table", variants_table), ("eventexec-table", eventexec_table), ("lock-table", lock_table), ("shard-table", shard_table), ("executor-table", executor_table), ("lifecycle-table", lifecycle_table), ("borrow-table", borrow_table)):
         values[name] = function()
     page = fill(template, values)
     numbers_ = numbers()

@@ -23,7 +23,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
-pub const TASKS: usize = 1000;
+/// How many tasks one round spawns, 1,000 unless `SPAWN_TASKS` names another number. A site with several producers divides
+/// them among the producers, so four producers spawn 250 each by default.
+pub fn tasks() -> usize {
+    static TASKS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *TASKS.get_or_init(|| {
+        std::env::var("SPAWN_TASKS")
+            .ok()
+            .and_then(|tasks| tasks.parse().ok())
+            .unwrap_or(1000)
+    })
+}
 const CPU_ROUNDS: u64 = 5_000;
 const EXCHANGES: usize = 8;
 
@@ -458,10 +468,11 @@ async fn series<R: Rt>(rt: R, spec: Spec, emit: fn(&str, f64)) {
         Site::Producers(count) => count,
         _ => 1,
     };
-    let share = TASKS / producers;
+    let tasks = tasks();
+    let share = tasks / producers;
     let batch = |rt: R| async move {
         if producers == 1 {
-            return round(&rt, spec, TASKS).await;
+            return round(&rt, spec, tasks).await;
         }
         let tasks: Vec<_> = (0..producers)
             .map(|_| {
@@ -490,7 +501,7 @@ async fn series<R: Rt>(rt: R, spec: Spec, emit: fn(&str, f64)) {
         let phases = batch(rt.clone()).await;
         emit(
             "ns_per_task",
-            started.elapsed().as_secs_f64() * 1e9 / TASKS as f64,
+            started.elapsed().as_secs_f64() * 1e9 / (share * producers) as f64,
         );
         if producers == 1 {
             emit("spawn_ns_per_task", phases.spawn_ns);

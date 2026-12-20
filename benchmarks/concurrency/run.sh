@@ -4,6 +4,8 @@
 #   run.sh matrix   every workload at several numbers of active clients, each server backend against one fixed client
 #   run.sh prune    the matrix's timer and immediate workloads on builds with and without `child_token`'s pruning (see no-pruning.patch)
 #   run.sh eventworkers   open event streams (LEVELS clients, 1,000 by default) against servers of 1, 2, 4 and 8 workers on both backends
+#   run.sh eventworkers-executor   open event streams against servers of 1, 4 and 8 workers on both backends and on the native backend
+#                                  with the first-party executor (EXECUTOR_BINARY: the native server built from a tree with benchmarks/executor/native-backend.patch applied)
 #   run.sh timers   tasks that only sleep, no HTTP, with expiries together or random, on both backends
 #   run.sh token    the cost of a child token against the children alive, on both backends
 #
@@ -112,6 +114,16 @@ case "$STUDY" in
         done
       done
     done ;;
+  eventworkers-executor)
+    : > "$OUT"
+    cp "${EXECUTOR_BINARY:?set EXECUTOR_BINARY to the native server built with the executor patch}" "$SCRATCH/native-executor"
+    for run in $(seq "$RUNS"); do
+      for workers in 1 4 8; do
+        for server in tokio native native-executor; do
+          SERVER_WORKERS=$workers one "$server-w$workers" "$CLIENT" events "${LEVELS:-1000}" 3000 "$server"
+        done
+      done
+    done ;;
   timers)
     for run in $(seq "$RUNS"); do
       for tasks in ${LEVELS:-100 500 1000 2000}; do
@@ -127,5 +139,5 @@ case "$STUDY" in
         for live in 0 100 500 1000; do "$SCRATCH/$backend" token 5 "$live" >> "$OUT"; done
       done
     done ;;
-  *) echo "the study is matrix, prune, eventworkers, timers or token" >&2; exit 1 ;;
+  *) echo "the study is matrix, prune, eventworkers, eventworkers-executor, timers or token" >&2; exit 1 ;;
 esac

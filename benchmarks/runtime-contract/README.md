@@ -92,5 +92,14 @@ with `--no-default-features --features native`; build the harness with its defau
   so a drift in the machine reaches every series alike, and writes the median of the process medians, a 95% bootstrap interval and
   the smallest and largest process. The committed `integration-check.tsv` has the native backend now, the patched native backend,
   `async-executor` and the executor on their own, the Turul tokio backend and plain tokio.
-- `producer_scaling.py LABEL=BINARY ...` runs one, two, four and eight producers (`producer-scaling.tsv`); `producer-ablation.tsv`
-  is the first connection, with the slot mutex and the executor's reference count each removed in turn.
+- `producer_scaling.py OUTPUT.tsv LABEL=BINARY:SERIES ...` runs one, two, four and eight producers the same way
+  (`producer-scaling.tsv`: the first connection with its slot mutex, the mutex removed, the borrowed design, and the borrowed design
+  without the handle clone, the per-poll handle install and the panic catch, and with eight extra virtual calls). `SITES` limits the
+  sites and `PER_PRODUCER` sets the tasks each producer spawns instead of dividing 1,000 among them
+  (`queue-size-sweep.tsv`: 64 to 1,024 tasks each at two and four producers). `RUNS` and `PROCESS_SECONDS` (9 and 1.5 by default)
+  shorten a screening run: five processes of 0.8 seconds find a difference of tens of nanoseconds in a quarter of the time, and a
+  figure that is reported uses the defaults or says what it used.
+- `build_variants.py TREE OUT_DIR TARGET_DIR VARIANT...` builds the variants those files compare, each one edit away from the
+  borrowed design, from a copy of the repository with the patch applied. `executor-variants.tsv` and
+  `executor-variants-scaling.tsv` compare padding, batched stealing and two last-in-first-out slots with the borrowed design, plain
+  tokio and the Turul tokio backend. All eleven variants (`slot-mutex`, `shared-count`, `borrowed`, `no-handle-count`, `no-install`, `no-catch`, `extra-dispatch`, `padded`, `batch-steal`, `lifo`, `lifo-visible`) were rebuilt from the script and are byte for byte the binaries measured. Each series' rows carry the number of processes (`runs`) and their length (`seconds`).

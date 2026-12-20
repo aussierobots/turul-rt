@@ -11,6 +11,11 @@ benchmarks/listen-control/run.sh pairs|backlog|drain|colocation|busy|sharedbusy
 # Timers, HTTP matrix, pruning control, tokens (benchmarks/concurrency)
 benchmarks/concurrency/run.sh timers|matrix|prune|token|eventworkers
 benchmarks/concurrency/sample_events.sh BINARY_DIR OUT_DIR   # one macOS stack sample of each server under 1,000 event streams; tops.tsv is kept as events-sample-tops.tsv
+# Producer scaling, burst size and executor variants (benchmarks/runtime-contract; the binaries are built as its README says)
+python3 benchmarks/runtime-contract/producer_scaling.py producer-scaling.tsv LABEL=BINARY:SERIES ...
+SITES=producers2,producers4 PER_PRODUCER=64,128,250,256,257,512,1024 python3 benchmarks/runtime-contract/producer_scaling.py queue-size-sweep.tsv LABEL=BINARY:SERIES ...
+python3 benchmarks/runtime-contract/build_variants.py TREE OUT_DIR TARGET_DIR VARIANT...
+EXECUTOR_BINARY=PATH benchmarks/concurrency/run.sh eventworkers-executor   # the native server built with benchmarks/executor/native-backend.patch
 # This document and the report page
 benchmarks/report/render.sh
 ```

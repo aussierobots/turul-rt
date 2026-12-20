@@ -1,50 +1,58 @@
 #!/usr/bin/env python3
-"""Spawn and join cost at one to eight producers, for variants of the Turul layer on the first-party executor.
+"""Spawn and join cost at one to eight producers, for each series, in one session.
 
-Usage: producer_scaling.py <variant>=<binary> ... ; the result is `producer-scaling.tsv` (the file `producer-ablation.tsv` was made
-the same way, with three binaries: the slot mutex and the executor count, the count alone, and neither). The first variant also supplies the series that do not depend on the
-variant (`reclaimable-local`, the executor alone, and `executor`, `async-executor` used directly). Each cell is `RUNS`
-independent processes of 1.5 seconds at six workers, reduced to a median a process, then to the median of those, a 95%
-bootstrap interval of it and the smallest and largest process median. The sites are one task on a worker (`inside`) and
-that many tasks on workers spawning at once (`producersN`).
+Usage: producer_scaling.py OUTPUT.tsv LABEL=BINARY:SERIES ... (the same arguments as `integration_check.py`; see it for how
+to build the binaries). The sites are one task on a worker (`inside`, one producer) and that many tasks on workers spawning at
+once (`producers2`, `producers4`, `producers8`), at six workers, for a trivial task. Each cell is `RUNS` independent processes
+of 1.5 seconds for every series, one process of each series in turn, so a drift in the machine reaches every series alike. A
+process is reduced to the median of its batches, then the file records the median of those, a 95% bootstrap interval of it and
+the smallest and largest process median.
+
+`PER_PRODUCER` (a comma-separated list) sets the tasks each producer spawns in a round instead of dividing 1,000 among them, and
+`SITES` (a comma-separated list of site names) limits the sites: `SITES=producers4 PER_PRODUCER=64,128,250,256,257,512,1024` sweeps
+the size of a producer's burst at four producers. Tokio's local queue holds 256 tasks and the newest spawn waits in a slot outside it, so a
+producer that spawns more than 257 tasks without a steal overflows the queue.
+
+The variants of the Turul layer that price its parts (the executor behind a mutex, behind a shared count, borrowed; the task
+wrapper without the handle's count, without installing the handle, without catching panics; extra calls through the backend
+object) are built by `build_variants.py`.
 """
 import os
 import statistics
-import subprocess
 import sys
 
-from integration_check import interval
+from integration_check import RUNS, SECONDS, interval, process_median
 
-RUNS = int(os.environ.get("RUNS", "7"))
 SITES = [("inside", 1), ("producers2", 2), ("producers4", 4), ("producers8", 8)]
-
-
-def measure(binary, series, site):
-    medians = []
-    for _ in range(RUNS):
-        out = subprocess.run([binary, f"sched/{series}/{site}/immediate/trivial", "mt", "6"], capture_output=True, text=True,
-                             env={**os.environ, "SPAWN_SECONDS": "1.5"}, check=True).stdout
-        batches = [float(p[3]) for p in (line.split("\t") for line in out.splitlines()) if len(p) == 4 and p[2] == "ns_per_task"]
-        medians.append(statistics.median(batches))
-    lo, hi = interval(medians)
-    return statistics.median(medians), lo, hi, min(medians), max(medians), len(medians)
+if "SITES" in os.environ:
+    SITES = [site for site in SITES if site[0] in os.environ["SITES"].split(",")]
+PER_PRODUCER = [int(count) for count in os.environ["PER_PRODUCER"].split(",")] if "PER_PRODUCER" in os.environ else [None]
 
 
 def main():
-    variants = [arg.split("=", 1) for arg in sys.argv[1:]]
-    here = os.path.dirname(os.path.abspath(__file__))
+    target = sys.argv[1]
+    series = []
+    for arg in sys.argv[2:]:
+        label, rest = arg.split("=", 1)
+        binary, name = rest.rsplit(":", 1)
+        series.append((label, binary, name))
     rows = []
     for site, producers in SITES:
-        for label, binary in variants:
-            rows.append((label, "turul", producers, *measure(binary, "turul", site)))
-        first = variants[0][1]
-        for series in ("reclaimable-local", "executor"):
-            rows.append(("-", series, producers, *measure(first, series, site)))
-    with open(os.path.join(here, "producer-scaling.tsv"), "w") as f:
-        f.write("variant\tseries\tproducers\tmedian_ns\tci_lo_ns\tci_hi_ns\tmin_ns\tmax_ns\truns\n")
-        for label, series, producers, med, lo, hi, least, most, n in rows:
-            f.write(f"{label}\t{series}\t{producers}\t{med:.0f}\t{lo:.0f}\t{hi:.0f}\t{least:.0f}\t{most:.0f}\t{n}\n")
-            print(f"{label:10s}{series:19s}{producers:2d} producers {med:6.0f}  CI {lo:.0f}-{hi:.0f}  processes {least:.0f}-{most:.0f}")
+        for per in PER_PRODUCER:
+            tasks = per * producers if per else None
+            medians = {label: [] for label, _, _ in series}
+            for _ in range(RUNS):
+                for label, binary, name in series:
+                    medians[label].append(process_median(binary, name, site, "trivial", 6, tasks))
+            for label, _, _ in series:
+                ms = medians[label]
+                lo, hi = interval(ms)
+                rows.append((label, producers, per or 1000 // producers, statistics.median(ms), lo, hi, min(ms), max(ms), len(ms)))
+    with open(target, "w") as f:
+        f.write("series\tproducers\ttasks_per_producer\tmedian_ns\tci_lo_ns\tci_hi_ns\tmin_ns\tmax_ns\truns\tseconds\n")
+        for label, producers, per, med, lo, hi, least, most, n in rows:
+            f.write(f"{label}\t{producers}\t{per}\t{med:.0f}\t{lo:.0f}\t{hi:.0f}\t{least:.0f}\t{most:.0f}\t{n}\t{SECONDS}\n")
+            print(f"{label:26s}{producers:2d} producers x {per:5d} {med:6.0f}  CI {lo:.0f}-{hi:.0f}  processes {least:.0f}-{most:.0f}")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
   <p class="meta">turul-rt · proposal for review · host fig (Apple M5 Max, macOS) · 2026-12-21</p>
   <h1>One runtime, one contract, selectable scheduling</h1>
   <p class="lede">A first-party safe-Rust executor replaces <code>async-executor</code> in the native backend, and the scheduling policy is chosen when the runtime is built. Nothing in the public contract has changed; the decision is written as ADR-009 (Proposed), and this page is its review copy.</p>
-  <p class="banner">Five decisions are yours, listed below. The executor is merged as research and no production crate uses it. Every figure is computed from the result files in the repository.</p>
+  <p class="banner">Seven decisions are yours, listed below. The executor is merged as research and no production crate uses it. Every figure is computed from the result files in the repository.</p>
 </header>
 
 <section id="decisions">
@@ -17,6 +17,8 @@
       <tr><td class="n">3</td><td>A builder in each backend crate (<code>worker_threads</code>), none in <code>turul-rt</code></td><td><span class="pill good">Approve</span> the application picks the backend by Cargo feature; libraries see only the handle</td></tr>
       <tr><td class="n">4</td><td>Is <code>scheduling</code> public now, with local queues and the shared queue?</td><td><span class="pill warn">Wait</span> the shared queue wins {{shared_wins}} of {{modes_cells}} cells, by at most {{shared_best_pct}}%, and has no tail data. The setter arrives with the second policy that qualifies.</td></tr>
       <tr><td class="n">5</td><td>Do worker affinity and class-aware scheduling continue as research, and which first?</td><td><span class="pill open">Yours</span> class-aware has the tail result; both need the class API or per-worker I/O</td></tr>
+      <tr><td class="n">6</td><td>Does a scratch prototype of the runtime handle installed once for each worker, not in every task, go ahead?</td><td><span class="pill good">Yes</span> it is the one change left in the layer: up to {{lay_context_4}} ns ({{lay_context_pct_4}}%) of a {{abl_neither_4}} ns spawn with four producers, an upper bound</td></tr>
+      <tr><td class="n">7</td><td>Is a stealable last-in-first-out slot pursued?</td><td><span class="pill warn">Not now</span> it lowers yields {{vr_vis_y_pct}}% and message pairs {{vr_vis_pp_pct}}% and slows the executor's spawning {{vr_alonevis_p4_pct}}% to {{vr_alonevis_p8_pct}}%; it needs a loom model and an HTTP measurement first</td></tr>
     </tbody>
   </table></div>
 </section>
@@ -69,7 +71,7 @@ Runtime::multi_thread(6)?;  Runtime::current_thread()?;
   <h2>What the evidence does not show</h2>
   <ul>
     <li>Whether <code>Shared</code> ever beats <code>LocalStealing</code>: no tail or fairness study of the new executor exists in either mode.</li>
-    <li>HTTP and event-stream behaviour on the connected backend, soaks, and any Linux host. All results are one macOS machine.</li>
+    <li>HTTP behaviour on the connected backend, soaks, and any Linux host. Open event streams were measured at one, four and eight workers ({{evx_runs}} runs each): with four, native on the executor uses {{evx_exec_4}}× tokio's CPU for each event ({{evx_today_4}}× today); the runs of the two overlap, so no gain is shown. All results are one macOS machine.</li>
     <li>{{loom_note}}</li>
     <li>That configuration is worth its surface: the API is proposed, not measured against a user.</li>
   </ul>

@@ -1,31 +1,31 @@
-series	workers	workload	median_ns	ci_lo_ns	ci_hi_ns	min_ns	max_ns	runs
-turul-native-today	6	outside/trivial	829	820	835	819	835	9
-turul-native	6	outside/trivial	194	172	196	169	199	9
-direct-executor	6	outside/trivial	608	594	619	590	625	9
-direct-reclaimable-local	6	outside/trivial	122	119	124	119	125	9
-turul-tokio	6	outside/trivial	448	439	489	437	494	9
-plain-tokio	6	outside/trivial	209	208	210	208	212	9
-turul-native-today	6	inside/trivial	814	786	838	782	850	9
-turul-native	6	inside/trivial	142	133	143	131	176	9
-direct-executor	6	inside/trivial	581	574	613	570	624	9
-direct-reclaimable-local	6	inside/trivial	93	92	96	91	97	9
-turul-tokio	6	inside/trivial	315	312	321	308	323	9
-plain-tokio	6	inside/trivial	205	203	210	201	211	9
-turul-native-today	6	producers4/trivial	898	895	901	890	905	9
-turul-native	6	producers4/trivial	125	116	127	115	131	9
-direct-executor	6	producers4/trivial	584	580	610	575	610	9
-direct-reclaimable-local	6	producers4/trivial	83	82	84	82	90	9
-turul-tokio	6	producers4/trivial	189	188	190	186	190	9
-plain-tokio	6	producers4/trivial	147	147	148	146	148	9
-turul-native-today	12	inside/yields	1093	1071	1113	1061	1119	9
-turul-native	12	inside/yields	381	372	385	369	397	9
-direct-executor	12	inside/yields	1030	1023	1049	1018	1069	9
-direct-reclaimable-local	12	inside/yields	391	382	402	376	402	9
-turul-tokio	12	inside/yields	386	382	389	381	396	9
-plain-tokio	12	inside/yields	259	258	262	257	262	9
-turul-native-today	12	inside/pingpong	1716	1710	1740	1691	1750	9
-turul-native	12	inside/pingpong	868	864	886	840	887	9
-direct-executor	12	inside/pingpong	1690	1677	1732	1671	1759	9
-direct-reclaimable-local	12	inside/pingpong	844	842	851	842	858	9
-turul-tokio	12	inside/pingpong	490	487	498	485	500	9
-plain-tokio	12	inside/pingpong	382	380	386	377	387	9
+series	workers	workload	median_ns	ci_lo_ns	ci_hi_ns	min_ns	max_ns	runs	seconds
+turul-native-today	6	outside/trivial	829	820	835	819	835	9	1.5
+turul-native	6	outside/trivial	194	172	196	169	199	9	1.5
+direct-executor	6	outside/trivial	608	594	619	590	625	9	1.5
+direct-reclaimable-local	6	outside/trivial	122	119	124	119	125	9	1.5
+turul-tokio	6	outside/trivial	448	439	489	437	494	9	1.5
+plain-tokio	6	outside/trivial	209	208	210	208	212	9	1.5
+turul-native-today	6	inside/trivial	814	786	838	782	850	9	1.5
+turul-native	6	inside/trivial	142	133	143	131	176	9	1.5
+direct-executor	6	inside/trivial	581	574	613	570	624	9	1.5
+direct-reclaimable-local	6	inside/trivial	93	92	96	91	97	9	1.5
+turul-tokio	6	inside/trivial	315	312	321	308	323	9	1.5
+plain-tokio	6	inside/trivial	205	203	210	201	211	9	1.5
+turul-native-today	6	producers4/trivial	898	895	901	890	905	9	1.5
+turul-native	6	producers4/trivial	125	116	127	115	131	9	1.5
+direct-executor	6	producers4/trivial	584	580	610	575	610	9	1.5
+direct-reclaimable-local	6	producers4/trivial	83	82	84	82	90	9	1.5
+turul-tokio	6	producers4/trivial	189	188	190	186	190	9	1.5
+plain-tokio	6	producers4/trivial	147	147	148	146	148	9	1.5
+turul-native-today	12	inside/yields	1093	1071	1113	1061	1119	9	1.5
+turul-native	12	inside/yields	381	372	385	369	397	9	1.5
+direct-executor	12	inside/yields	1030	1023	1049	1018	1069	9	1.5
+direct-reclaimable-local	12	inside/yields	391	382	402	376	402	9	1.5
+turul-tokio	12	inside/yields	386	382	389	381	396	9	1.5
+plain-tokio	12	inside/yields	259	258	262	257	262	9	1.5
+turul-native-today	12	inside/pingpong	1716	1710	1740	1691	1750	9	1.5
+turul-native	12	inside/pingpong	868	864	886	840	887	9	1.5
+direct-executor	12	inside/pingpong	1690	1677	1732	1671	1759	9	1.5
+direct-reclaimable-local	12	inside/pingpong	844	842	851	842	858	9	1.5
+turul-tokio	12	inside/pingpong	490	487	498	485	500	9	1.5
+plain-tokio	12	inside/pingpong	382	380	386	377	387	9	1.5

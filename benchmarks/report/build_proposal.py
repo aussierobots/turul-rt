@@ -32,7 +32,7 @@ if __name__ == "__main__":
     n = build.numbers()
     n["p4_note"] = (f"The first connection cost {n['abl_mutex_4']} ns with four producers: every spawn took a mutex to reach the executor. "
                     f"Removing it gives {n['abl_count_4']} ns, borrowing the executor {n['abl_neither_4']}, against {n['abl_alone_4']} for the executor alone. "
-                    f"At eight producers {n['abl_mutex_8']}, {n['abl_count_8']} and {n['abl_neither_8']} ns.")
+                    f"At eight producers {n['abl_mutex_8']}, {n['abl_count_8']} and {n['abl_neither_8']} ns. Of the {n['abl_over_neither_4']} ns that remain, {n['lay_handle_4']} are the runtime handle cloned into each task; eight extra virtual calls on every spawn cost no measured time.")
     n["loom_note"] = "The idle-worker protocol has a loom model; the reactor wake-ups of HTTP and event streams do not use the local queues, and nothing there is measured (ADR-009 D7)."
     head = open(HERE + "/template_head.html").read()
     head = re.sub(r"<title>.*?</title>", "<title>One runtime, one contract, selectable scheduling</title>", head, count=1)

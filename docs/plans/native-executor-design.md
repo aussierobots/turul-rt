@@ -48,7 +48,9 @@ waiting task's future each time a runtime is dropped.
   atomic flag that says a worker has been woken and has not yet looked for work, so a queued task costs no lock when nobody
   sleeps or one is already on its way. A first version that used `event-listener` for this took the listener list's lock on every
   idle transition and was several times slower on tasks that wake each other at eight and twelve workers; the investigation
-  records it.
+  records it. The protocol is its own module (`src/idle.rs`) over a synchronisation shim (`src/sync.rs`), so that the loom model
+  compiles the same code. A queued task and a worker that is going to sleep each write one flag and read the other's, with a full
+  fence between (the classic store-then-load pairing), so one of them always sees the other.
 - **Local queues (optional).** `Executor::with_local_queues` gives each worker a queue. A task that a worker spawns or wakes goes
   there, the worker takes it next, and an idle worker steals from it; tasks from other threads go to the shared queue. The shared
   queue is looked at first every 61 ticks. Every local push wakes a sleeping worker, if one sleeps (one failed compare-and-swap
@@ -88,9 +90,11 @@ time:
 the lent type (`executor_form`, `executor_allocations`) are not migrated, and the other gates did not run.
 
 `benchmarks/runtime-contract/integration_check.py` measures it (`integration-check.tsv`) and `producer_scaling.py` measures one to
-eight producers (`producer-scaling.tsv`). `producer-ablation.tsv` records the first connection, where every spawn took a mutex to
-reach the executor: with four producers the Turul layer cost more than the executor alone by 229 ns, and removing the mutex took 171
-of them; borrowing instead of cloning took 16 more. Nothing in production uses the executor.
+eight producers (`producer-scaling.tsv`), including the first connection, where every spawn took a mutex to reach the executor, and
+variants that remove the mutex, the shared count, the handle clone, the per-poll install and the panic catch one at a time. The
+tables, the burst-size sweep, the padding, batched-stealing and last-in-first-out variants and the event-stream study are in
+`performance-investigation.md` ("The Turul layer on the first-party executor, and what else was tried") and the conclusions for the
+abstraction in `runtime-abstraction-review.md`. Nothing in production uses the executor.
 
 ## What is not verified
 
