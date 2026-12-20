@@ -246,6 +246,65 @@ fn an_unfinished_line_is_cut_off_at_the_limit_however_it_is_fragmented() {
     }
 }
 
+/// Feeds `stream` in chunks of `chunk` bytes and returns every item, or the first error.
+fn decode_chunked(limit: usize, stream: &[u8], chunk: usize) -> Result<Vec<Item>, DecodeError> {
+    let mut decoder = Decoder::with_limit(limit);
+    let mut items = Vec::new();
+    for piece in stream.chunks(chunk) {
+        items.extend(decoder.push(Bytes::copy_from_slice(piece))?);
+    }
+    Ok(items)
+}
+
+/// The limit bounds one line, counted with its field name, and the data of one event as it is delivered. A stream is
+/// accepted or refused the same way however it is cut into chunks, and many valid events add up to any total.
+#[test]
+fn the_limit_applies_to_each_line_and_event_however_the_stream_is_chunked() {
+    const LIMIT: usize = 64;
+    let lines = |sizes: &[usize]| {
+        let mut stream = String::new();
+        for size in sizes {
+            stream.push_str(&format!("data: {}\n", "x".repeat(*size)));
+        }
+        stream.push('\n');
+        stream.into_bytes()
+    };
+    // Three data lines join with two line feeds: 20 + 20 + 22 + 2 is 64 bytes, the limit, and one more is over it.
+    let at_the_limit = lines(&[20, 20, 22]);
+    let over_the_limit = lines(&[20, 20, 23]);
+    let comment = |length: usize| format!(":{}\n\n", "c".repeat(length - 1)).into_bytes();
+    let many_events: Vec<u8> = (0..200).flat_map(|_| lines(&[50])).collect();
+
+    for chunk in [usize::MAX, 1, 5, LIMIT] {
+        let accepted = decode_chunked(LIMIT, &at_the_limit, chunk).unwrap();
+        assert_eq!(
+            accepted.len(),
+            1,
+            "an event of exactly the limit, chunks of {chunk}"
+        );
+        assert_eq!(
+            decode_chunked(LIMIT, &over_the_limit, chunk),
+            Err(DecodeError { limit: LIMIT }),
+            "an event one byte over, chunks of {chunk}"
+        );
+        assert!(
+            decode_chunked(LIMIT, &comment(LIMIT), chunk).is_ok(),
+            "a line of exactly the limit, chunks of {chunk}"
+        );
+        assert_eq!(
+            decode_chunked(LIMIT, &comment(LIMIT + 1), chunk),
+            Err(DecodeError { limit: LIMIT }),
+            "a line one byte over, chunks of {chunk}"
+        );
+        assert_eq!(
+            decode_chunked(LIMIT, &many_events, chunk).unwrap().len(),
+            200,
+            "valid events totalling {} bytes, chunks of {chunk}",
+            many_events.len()
+        );
+    }
+}
+
 #[test]
 fn the_default_decoder_is_bounded() {
     for mut decoder in [Decoder::new(), Decoder::default()] {

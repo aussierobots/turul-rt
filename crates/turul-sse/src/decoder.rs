@@ -41,7 +41,10 @@ impl Default for Decoder {
 }
 
 impl Decoder {
-    /// What a line, or the data of one event, may reach in a decoder made by [`Decoder::new`].
+    /// What a line, or the data of one event, may reach in a decoder made by [`Decoder::new`]. It is larger than the
+    /// 64 KiB event limit the encoder applies by default, because a client reads events from servers whose limits are
+    /// not ours; it is chosen, not measured. A client that expects larger events asks for them with
+    /// [`Decoder::with_limit`].
     pub const DEFAULT_LIMIT: usize = 1 << 20;
 
     /// A decoder bounded by [`Decoder::DEFAULT_LIMIT`].
@@ -49,8 +52,12 @@ impl Decoder {
         Self::with_limit(Self::DEFAULT_LIMIT)
     }
 
-    /// A decoder that fails once a line, or the data of one event, passes `limit` bytes. `usize::MAX` leaves it
-    /// unbounded, which is only for streams you trust.
+    /// A decoder that fails once a line, or the data of one event, passes `limit` bytes. A line is counted with its
+    /// field name and without its line break; the data of an event is counted as it is delivered, with a line feed
+    /// between its lines. A line or an event of exactly `limit` bytes is accepted and one more is refused, however the
+    /// stream is cut into chunks, and the total over many events is not limited. After an error the decoder is
+    /// finished: events completed in the same chunk are not returned, and a new decoder reads the next stream.
+    /// `usize::MAX` leaves it unbounded, which is only for streams you trust.
     pub fn with_limit(limit: usize) -> Self {
         Self {
             limit,
@@ -111,13 +118,20 @@ impl Decoder {
                 }
             }
             index += 1;
+            if end - start > self.limit {
+                return Err(DecodeError { limit: self.limit });
+            }
             let line = String::from_utf8_lossy(&self.buffer[start..end]).into_owned();
             start = index;
             self.line(&line, &mut items);
+            // The data holds a line feed after each line, which dispatch removes.
+            if self.data.len() > self.limit.saturating_add(1) {
+                return Err(DecodeError { limit: self.limit });
+            }
         }
         self.buffer.drain(..start);
         self.scanned = self.buffer.len();
-        if self.buffer.len() > self.limit || self.data.len() > self.limit {
+        if self.buffer.len() > self.limit {
             return Err(DecodeError { limit: self.limit });
         }
         Ok(items)

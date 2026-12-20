@@ -70,6 +70,7 @@ pub const CHECKS: &[Check] = checks![
     panic_after_the_head_is_sent_ends_only_that_connection,
     a_handler_cannot_cancel_the_servers_shutdown,
     connection_cap_rejects_the_excess_and_recovers,
+    connection_cap_boundaries,
 ];
 
 // ---- The server under test.
@@ -1324,4 +1325,32 @@ pub async fn connection_cap_rejects_the_excess_and_recovers(transport: &dyn Tran
     assert_eq!(status_if_served(&mut first).await, ok);
     assert_eq!(status_if_served(&mut replacement).await, ok);
     server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// The cap's edges: one serves exactly one connection, zero serves none, and `None` serves every connection at once.
+pub async fn connection_cap_boundaries(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let ok = Some("HTTP/1.1 200 OK".to_owned());
+    for (cap, served) in [(Some(1), 1), (Some(0), 0), (None, 8)] {
+        let config = Config {
+            max_connections: cap,
+            ..config()
+        };
+        let server = serve(transport, &state, config).await;
+        let mut held = Vec::new();
+        for index in 0..8 {
+            let mut io = transport
+                .connect(server.local_addr())
+                .await
+                .expect("connects");
+            let status = status_if_served(&mut io).await;
+            assert_eq!(
+                status == ok,
+                index < served,
+                "cap {cap:?}: connection {index} got {status:?}"
+            );
+            held.push(io);
+        }
+        server.shutdown(Duration::from_secs(1)).await;
+    }
 }

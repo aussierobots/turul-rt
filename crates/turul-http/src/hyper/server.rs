@@ -33,10 +33,14 @@ pub struct Config {
     /// Time allowed for a client to send a request head after connecting or after its previous response.
     pub header_read_timeout: Option<Duration>,
     pub keep_alive: bool,
-    /// The most connections served at once, 1,024 by default. A connection that arrives while the server is at the
-    /// limit is accepted and closed at once, so it holds no descriptor for long and its client sees the close; `None`
-    /// leaves the count unbounded. The process needs a descriptor limit above this figure, or accepts fail with a
-    /// descriptor error and are retried.
+    /// The most connections served at once. A connection that arrives while the server is at the limit is accepted
+    /// and closed at once, so it holds no descriptor for long and its client sees the close, not a status; one that
+    /// arrives with `limit - 1` connections served is served. `Some(0)` serves none and `None` leaves the count
+    /// unbounded. Rejected connections are not counted, and a place freed by a closing connection is taken again.
+    ///
+    /// The default, 1,024, is chosen, not measured: each connection holds up to 64 KiB of scratch buffer besides
+    /// hyper's own buffers, so the scratch buffers alone come to at most 64 MiB at the cap. Raise it with the
+    /// process's descriptor limit, which must stay above it, or accepts fail with a descriptor error and are retried.
     pub max_connections: Option<usize>,
 }
 
