@@ -34,7 +34,7 @@ The problem: how does a backend that owns its executor give `turul-rt` one alloc
 
 1. One definition of task semantics: the handle installed around every poll, panic capture, the order in which a future is dropped. A backend must not be able to get these wrong.
 2. One allocation per spawn on the native backend (ADR-001).
-3. `#![forbid(unsafe_code)]` in `turul-rt` (ADR-001, Native runtime). `unsafe` is allowed only in the native backend's scheduler, task record and sync internals.
+3. Safe Rust only in `turul-rt` and every first-party crate (ADR-001, Native runtime).
 4. `Backend` stays object-safe, and anyone can write a backend: the open set is a goal of ADR-001.
 5. wasm32: futures are not `Send`, and there is no executor thread.
 6. Hand-written concurrent protocols have loom models; maintained crates carry what they already test.
@@ -46,7 +46,7 @@ The problem: how does a backend that owns its executor give `turul-rt` one alloc
 | --- | --- | --- | --- | --- | --- |
 | A. Status quo: only `Backend::spawn(ErasedTask)` | No: 3 (the wrapped form allocates twice, the executor's record once) | No | Yes | Yes | Fails driver 2 |
 | B. `Backend::spawn<F>` generic, or a closed enum of backends | Yes | No | Yes | No: not object-safe, or closed | Fails driver 4 |
-| C. A record in `turul-rt` that holds the pinned future, built with `unsafe` | Yes | Yes | n/a | Yes | Fails driver 3; needs ADR-001's rule amended |
+| C. A record in `turul-rt` that holds the pinned future, built with `unsafe` | Yes | Yes | n/a | Yes | Fails driver 3; needs an unsafe exception under ADR-001's policy |
 | D. `async-task` `Runnable`s handed to `Backend::schedule(Runnable)` | Yes | No | No: native needs its own executor loop | Yes | Native would need its own executor loop now, which is what the scheduler milestone plans and the reference backend deliberately is not; the reference backend would stop using `async-executor`, an ADR-001 table item. Not needed to reach one allocation on the reference backend |
 | E. The existing wrapper passed to `executor.spawn(Run)` | No: 2 (shared record and the executor's record) | No | Yes | Yes | Fails driver 2 |
 | F. Inline small futures in the shared record | Partly | Yes | n/a | Yes | Enlarges every record for the sake of some; needs `unsafe` |
@@ -208,3 +208,4 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass: scope of G stated against the scheduler milestone, D4 and D1 text corrected, D10 made an open question, `is_finished` fix for aborting a finished task, dependencies moved behind the `executor` feature |
 | 2026-12-20 | `ScopeHandle` (a non-owning spawn and cancellation handle, from `TaskScope::handle`), `RuntimeHandle::timeout` and `Elapsed` added for the HTTP contract (ADR-003 D4). |
 | 2026-12-20 | The executor-form tests moved to `turul-rt-native/tests` and the test-only backend is deleted; the contract's second form is proven by a shipped backend. A shutdown that dropped the executor under the slot lock deadlocked a current-thread runtime whose task destructor spawned; the lock is now released first, and `turul-rt-native/tests/tasks.rs` covers it. |
+| 2026-12-20 | Unsafe policy of ADR-001 applied: driver 3 now reads safe Rust only in every first-party crate, and option C needs an exception under that policy. |

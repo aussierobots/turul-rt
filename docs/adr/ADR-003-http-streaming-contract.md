@@ -26,7 +26,7 @@ Both frameworks call tokio directly for serving today and expose its types. The 
 2. No tokio type in a public API outside `turul-rt-tokio`; no tokio runtime reachable from `turul-http` or `turul-sse` (ADR-001 criteria 1 to 3).
 3. Back-pressure reaches producers; a slow client cannot grow memory without bound.
 4. A client that goes away cancels the work done for its request, and only that work.
-5. Parsing, TLS and cryptography come from maintained crates; `forbid(unsafe_code)` in `turul-http` and `turul-sse`.
+5. Parsing, TLS and cryptography come from maintained crates; safe Rust only in `turul-http` and `turul-sse` (ADR-001).
 6. One conformance suite for HTTP, parameterised by backend, so the native backend is judged by the tests the tokio backend passes.
 7. Minimum code: nothing is built that no test or consumer needs yet.
 
@@ -252,3 +252,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass; request scope ownership, disconnect limits, shutdown signal, slow-client cut, pool rules, body limits, SSE decoder items and dependency checks corrected |
 | 2026-12-20 | Opus review of the built code: the as-built shape and the known gaps are recorded; fixed in code: an accept no longer fails on a `set_nodelay` error, `Host` no longer carries credentials, IPv6 literals connect, the decoder dispatches CR-only streams at once and has a memory bound, and `EventStream` ends on shutdown. |
 | 2026-12-20 | D1a: the maintainer decided that native is HTTP/1.1 until after the park; HTTP/2 is recorded as future work, as a tokio-free path or under `rt-tokio`, and is no longer an open question. |
+| 2026-12-20 | Unsafe policy of ADR-001 applied to driver 5. D5 records the expected behaviour for each way a client goes away, the rule that the transport cancels the request scope and nothing else, and the differences a caller can see between the backends; the disconnect checks (six, where there was one) and the Confirmation rows for D4, D5 and D11 follow. |

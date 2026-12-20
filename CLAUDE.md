@@ -39,7 +39,7 @@ Kept current as work lands; detail in [`README.md`](README.md#status) and [`benc
 - `turul-rt`, `turul-rt-native` and `turul-rt-wasm` have no tokio dependency, direct or transitive. Only `turul-rt-tokio` may depend on the tokio runtime.
 - No tokio type in any public API outside `turul-rt-tokio`.
 - Outside backend crates, never call `std::time::Instant::now`, `SystemTime::now`, `chrono::Utc::now`, `tokio::spawn` or `std::thread::spawn` (enforced by `clippy.toml`).
-- `#![forbid(unsafe_code)]` in every crate. `turul-rt-native` needs none; if one ever does, it relaxes the rule for that crate only, with a `SAFETY:` comment on each block.
+- All first-party crates use safe Rust. `unsafe_code = "forbid"` sits in `[workspace.lints.rust]`, every member (crates, examples, benchmarks) has `[lints] workspace = true` and no lints of its own, and every crate root under `crates/` keeps `#![forbid(unsafe_code)]`; `scripts/check-lints.sh` enforces all three. An exception needs its own ADR: necessity, alternatives, safety invariants, verification (Miri, loom) and maintenance cost, with reproducible benchmarks for a performance exception. The M7 scheduler (ADR-009) is the only anticipated candidate. Dependencies may contain unsafe code; `scripts/audit-unsafe.sh` lists them.
 - User-implemented traits use `MaybeSend`/`MaybeSync` (`Send` on native, absent on wasm32).
 - MCP target is the stateless 2026-07-28 spec plus the tasks extension. The 2025-11-25 lane is not ported here.
 - Reuse maintained crates for HTTP parsing, TLS and cryptography. Never write parsers or crypto.
@@ -93,6 +93,9 @@ cargo +1.94 check --workspace --locked   # minimum supported Rust version (the `
 scripts/check-tokio.sh        # tokio rules: absent from the runtime crates, features only through turul-rt-tokio
 scripts/check-loom.sh         # loom models of the cancellation token and the task record
 scripts/check-miri.sh         # Miri over the tests of turul-rt that need no sockets or threads (nightly with the miri component)
+scripts/check-lints.sh        # safe-Rust policy: workspace lint, inherited by every member, forbid attribute in every crate root
+scripts/audit-unsafe.sh       # unsafe code by package, first-party and dependencies separately (docs/plans/unsafe-audit.tsv)
+scripts/check-independence.sh # crate independence from the resolved dependency trees
 scripts/run-examples.sh       # runs every example under examples/
 ```
 

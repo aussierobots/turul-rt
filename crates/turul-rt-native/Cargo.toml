@@ -23,3 +23,6 @@ futures-io = { workspace = true }
 [dev-dependencies]
 turul-rt = { workspace = true, features = ["conformance", "macros", "executor"] }
 dhat = { workspace = true }
+
+[lints]
+workspace = true

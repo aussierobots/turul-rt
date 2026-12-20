@@ -36,3 +36,6 @@ http-body = { workspace = true }
 [[test]]
 name = "stream"
 required-features = ["stream"]
+
+[lints]
+workspace = true

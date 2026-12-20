@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that the crates stay independent of each other in the directions ADR-001 requires, from the resolved
+# Checks that the crates stay independent of each other in the directions the architecture requires, from the resolved
 # dependency trees (normal edges, the features named). Every line it prints is evidence: the command and its result.
 #   - the runtime contract names no backend, transport or protocol crate, and no tokio;
 #   - the native backend names no tokio and no other backend;

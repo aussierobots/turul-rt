@@ -21,3 +21,6 @@ turul-rt-tokio = { workspace = true, optional = true }
 turul-rt-native = { workspace = true, optional = true }
 turul-http = { workspace = true, features = ["hyper"] }
 serde_json = { workspace = true }
+
+[lints]
+workspace = true

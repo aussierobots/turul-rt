@@ -13,3 +13,6 @@ publish = false
 
 [dependencies]
 turul-rt = { workspace = true }
+
+[lints]
+workspace = true

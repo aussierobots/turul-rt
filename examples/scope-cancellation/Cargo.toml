@@ -19,3 +19,6 @@ native = ["dep:turul-rt-native"]
 turul-rt = { workspace = true }
 turul-rt-tokio = { workspace = true, optional = true }
 turul-rt-native = { workspace = true, optional = true }
+
+[lints]
+workspace = true

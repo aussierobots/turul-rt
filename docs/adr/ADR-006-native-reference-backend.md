@@ -17,7 +17,7 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 1. No tokio in the dependency tree, direct or transitive, and no tokio type in any public API.
 2. The same conformance, transport and stream suites pass on every backend, written once.
 3. One allocation per spawn.
-4. Minimum code. No unsafe code, since none is needed.
+4. Minimum code. Safe Rust only (ADR-001); none is needed.
 
 ## Decision outcome
 
@@ -47,7 +47,7 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 - Every spawn takes the slot mutex in `Backend::executor`. This is a shared point on the hot path of a multi-thread runtime, and no benchmark has measured it; Step 5 must, before this ADR is accepted.
 - `Runtime::shutdown` and `Drop` join the workers, so a task that never yields blocks them, and dropping a runtime on one of its own workers would join the thread to itself.
 - ADR-001 names the `blocking` crate for blocking work; name resolution here uses its own thread per lookup instead, a second blocking mechanism with no bound on threads. Replacing it waits for `spawn_blocking` (ADR-002 D9).
-- The HTTP stack on native still reaches tokio through hyper, which enables only tokio's `sync` feature (ADR-003). `turul-rt-native`'s own tree has none; the `turul-http` build with `hyper` and `rt-native` is not tokio-free, and the no-tokio check of ADR-001 for native HTTP is open until hyper's `sync` use is accepted or removed.
+- The HTTP stack on native still reaches tokio through hyper, which enables tokio's `sync` feature and its empty `default` feature and nothing else (ADR-003, `scripts/check-independence.sh`). `turul-rt-native`'s own tree has no tokio. ADR-001 allows tokio with `sync` only through the allowlisted `hyper`, so the runtime-independence and dependency-restriction criteria hold for `turul-http` with `hyper` and `rt-native`; the tree is not tokio-free.
 - `async-io` runs one reactor for the process, driven by whichever thread is blocked in `async_io::block_on` and by its helper thread. Two runtimes in one process share it.
 - Name resolution costs a thread per lookup of a name. A resolver cache or pool is not built; nothing breaks without it.
 - The backend adds `async-executor`, `async-io`, `async-channel`, `parking_lot` (through `turul-rt`'s `executor` feature) and their dependencies, 34 crates besides itself, none of them tokio (`cargo tree -p turul-rt-native -e normal`).
@@ -60,13 +60,14 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 | Contract conformance on both flavours | `crates/turul-rt-native/tests/conformance.rs` runs `CHECKS` on `multi_thread(6)` and `current_thread()` |
 | Executor-form task semantics, shutdown on both flavours, a destructor that spawns during shutdown | `crates/turul-rt-native/tests/tasks.rs`, 24 tests |
 | One allocation per spawn, measured on a current-thread runtime that is not driven, so the spawn alone; spawns under running workers are not measured | `crates/turul-rt-native/tests/allocations.rs`: 1.0334 blocks per spawn over 10,000 spawns, asserted in [1.0, 1.1) |
-| Transport checks | `crates/turul-http/tests/native_conformance.rs`: 13 checks on both flavours |
+| Transport checks | `crates/turul-http/tests/native_conformance.rs`: every check of `conformance::CHECKS` on both flavours |
 | Streams | `crates/turul-sse/tests/stream.rs`, module `native` |
 | Examples | `scripts/run-examples.sh` runs ten examples a second time on native |
-| No unsafe | `#![forbid(unsafe_code)]`; clippy gate |
+| Safe Rust only | `unsafe_code = "forbid"` through the workspace lints, `#![forbid(unsafe_code)]` in the crate, and `scripts/check-lints.sh` |
 
 ## Revision log
 
 | Date | Change |
 | --- | --- |
 | 2026-12-20 | Proposed. |
+| 2026-12-20 | Unsafe policy of ADR-001 applied. The consequence about HTTP and tokio no longer calls the criterion open: hyper's `sync` use is allowlisted by ADR-001. The transport row no longer carries a count. |

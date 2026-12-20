@@ -12,3 +12,6 @@ description = "AWS SDK integration and SQS and Lambda dispatchers for turul-task
 readme = "README.md"
 documentation = "https://docs.rs/turul-aws"
 publish = false
+
+[lints]
+workspace = true

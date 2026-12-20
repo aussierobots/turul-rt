@@ -41,6 +41,10 @@ rust-version = "1.94"
 # Every dependency is declared once here and used as `{ workspace = true }`.
 # Internal crate entries are added with their first consumer, because cargo warns on
 # unused workspace dependencies.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
+
 [workspace.dependencies]
 turul-rt = { path = "crates/turul-rt", version = "0.0.1" }
 turul-rt-macros = { path = "crates/turul-rt-macros", version = "0.0.1" }

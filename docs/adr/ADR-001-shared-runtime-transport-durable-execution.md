@@ -231,7 +231,7 @@ Virtual time (tests only):
 
 Fan-out is not durability. `broadcast` delivers notifications only; anything a client must be able to recover lives in framework storage. A2A’s `TaskEventBroker` sends a `()` wake and readers fetch events from the task store. MCP 2026-07-28 has no stream resumption: a closed response stream cancels its request, a dropped `subscriptions/listen` stream is reopened by the client, and task progress is recovered by polling `tasks/get` against the `TaskStore`. A lagging receiver is told so and the stream is closed; nothing is replayed from the ring.
 
-Every own primitive lands with written invariants, loom tests of its atomic paths, property tests over operation sequences, cancellation tests (dropping pending futures), Miri for unsafe code, and differential tests against tokio’s equivalent where the semantics are promised to match.
+Every own primitive lands with written invariants, loom tests of its atomic paths, property tests over operation sequences, cancellation tests (dropping pending futures), Miri over every test that can run under it, and differential tests against tokio’s equivalent where the semantics are promised to match.
 
 ## Native runtime
 
@@ -257,7 +257,7 @@ Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
 6. Responsiveness target: cancellation and status latency under saturating CPU-heavy user load is a benchmark gate, not a hope.
 7. Lambda mode: one worker plus the reserved `Control` lane, no extra threads, no work stealing.
 
-Unsafe code is allowed only in the scheduler, task record and sync internals. Each `unsafe` block carries a `SAFETY:` comment, and these modules run under Miri and loom in CI.
+All first-party turul crates use safe Rust. An exception needs its own ADR documenting necessity, alternatives, safety invariants, verification (Miri, loom) and maintenance cost; performance exceptions need reproducible benchmarks. The M7 scheduler is the only anticipated candidate (ADR-009). The workspace sets `unsafe_code = "forbid"` in `[workspace.lints.rust]`, every member inherits it, and a gate fails a member that does not.
 
 ## HTTP and streaming contract
 
@@ -459,7 +459,7 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 | DNS | Native backend resolves on the blocking pool; never blocks a worker |
 | Platforms | First host: macOS aarch64 on fig (M5 Mac Studio), where all development, tests and benchmarks run first. Linux x86\_64 and aarch64 and AWS Lambda follow once fig results exist and Nick approves the hosts. Windows: open question. wasm32-unknown-unknown and wasm32-wasip2: tested per host. |
 | MSRV | One policy for all turul crates: the higher of the two frameworks’ (A2A declares Rust 1.94, edition 2024; MCP declares none today) |
-| Unsafe code | Confined to `turul-rt-native` scheduler and task record, and own sync internals; `#![forbid(unsafe_code)]` everywhere else |
+| Unsafe code | None in first-party crates; exceptions by ADR only (Native runtime) |
 
 ## Versioning and governance
 

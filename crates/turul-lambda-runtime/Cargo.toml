@@ -12,3 +12,6 @@ description = "AWS Lambda Runtime API host adapter, with response streaming and 
 readme = "README.md"
 documentation = "https://docs.rs/turul-lambda-runtime"
 publish = false
+
+[lints]
+workspace = true

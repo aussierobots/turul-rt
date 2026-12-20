@@ -58,3 +58,6 @@ required-features = ["hyper", "rt-tokio"]
 [[test]]
 name = "native_conformance"
 required-features = ["hyper", "rt-native", "conformance"]
+
+[lints]
+workspace = true

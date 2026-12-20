@@ -23,6 +23,8 @@ run "cargo-deny" cargo deny check
 run "examples" ./scripts/run-examples.sh
 run "loom models" ./scripts/check-loom.sh
 run "miri" ./scripts/check-miri.sh
+run "safe Rust policy" ./scripts/check-lints.sh
+run "crate independence" ./scripts/check-independence.sh
 run "tokio check self-test (both paths)" ./scripts/check-tokio.sh --self-test
 run "tokio guarantees" ./scripts/check-tokio.sh
 

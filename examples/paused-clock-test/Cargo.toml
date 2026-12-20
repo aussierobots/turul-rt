@@ -15,3 +15,6 @@ turul-rt = { workspace = true }
 [dev-dependencies]
 turul-rt = { workspace = true, features = ["macros"] }
 turul-rt-tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

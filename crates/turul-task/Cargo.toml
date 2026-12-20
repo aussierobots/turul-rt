@@ -12,3 +12,6 @@ description = "Durable execution contract: TaskStore, TaskDispatcher, TaskWorker
 readme = "README.md"
 documentation = "https://docs.rs/turul-task"
 publish = false
+
+[lints]
+workspace = true
