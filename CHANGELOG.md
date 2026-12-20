@@ -8,6 +8,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Performance investigation tooling, benchmark and documentation only (no runtime behaviour changes, so no version bump): the scheduler study (`benchmarks/runtime-contract`: spawn and join across plain tokio, both backends and `async-executor`, skewed open-loop dispatch; `docs/plans/performance-investigation.md`), the burst studies and an independent safe-Rust control (`benchmarks/listen-control`; `docs/plans/connection-burst-investigation.md`), a rebuilt concurrency harness with the server and load in separate processes, a rebuilt soak harness with negative tests, `docs/plans/adr-001-amendment-proposal.md`, the `eventworkers` and stack-sample studies of open event streams, `benchmarks/report` (builds the investigation document and page from the result files), and the safe-Rust gate now covering standalone benchmark crates.
+- Removed as superseded: the `direct_spawn_join` workload and the in-process `requests` benchmark with its results.
+
 - Workspace scaffold for ADR-001: ten crates under `crates/` with no dependencies yet, workspace metadata, `clippy.toml`, `deny.toml`, `scripts/check-tokio.sh`, `scripts/ci-gates.sh` and CI.
 - `turul-rt` runtime contract: `RuntimeHandle` and the `Backend` trait, `TaskScope`, `CancellationToken`, `JoinHandle` and `JoinError`, monotonic and wall clocks, bounded `mpsc`, `MaybeSend` and `MaybeSync`. `turul_rt::conformance`, behind the `conformance` feature, holds the checks every backend must pass and the workloads the benchmark times.
 - Task context: `RuntimeHandle::current()`, `try_current()`, `set_default()` and `enter()`. Every spawned task is run through one wrapper in `turul-rt` that installs its handle for each poll, catches panics and handles abort and shutdown, so these hold on any backend. A task and its `JoinHandle` share one allocation; spawn and join allocate three times against one for plain tokio.

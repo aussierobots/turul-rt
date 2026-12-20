@@ -23,6 +23,7 @@ Pre-release, design stage. Milestones follow ADR-001.
 | M2 HTTP contract | built on the tokio backend: `turul-http`, `turul-sse` and the hyper adapter pass 27 transport checks on both backends and both flavours; ADR-003 awaits acceptance |
 | M3 Native reference backend | `turul-rt-native` passes the runtime, executor-form, transport and stream suites and runs the examples; ADR-006 awaits acceptance; the A2A and MCP ports have not started |
 | Park (2026-12-20) | proving done: stress, 30-minute soaks, Miri, coverage, benchmarks, the safe-Rust policy and an ADR traceability audit; evidence and open decisions in [`docs/plans/status-2026-12.md`](docs/plans/status-2026-12.md) and [`docs/plans/adr-traceability.md`](docs/plans/adr-traceability.md) |
+| Performance investigation (2026-12-20) | causes of the native backend's spawn cost, connection-burst failures and per-event CPU measured on the scheduler, burst, timer and HTTP studies; no production change; findings in [`docs/plans/performance-investigation.md`](docs/plans/performance-investigation.md) and [`docs/plans/connection-burst-investigation.md`](docs/plans/connection-burst-investigation.md), decisions for the maintainer in [`docs/plans/decisions-for-nick.md`](docs/plans/decisions-for-nick.md) |
 
 ## License
 

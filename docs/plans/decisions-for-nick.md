@@ -9,7 +9,7 @@ Each item has the recommendation of the work so far. Every ADR is Proposed until
 | ADR-001 (master) | Accept | P1, P2, P3, P4, P9 and P10 below |
 | ADR-002 (runtime contract) | Accept | the cooperative budget (D10) decision below |
 | ADR-003 (HTTP and streaming) | Accept | none; D1a keeps HTTP/2 as future work, TLS stays staged |
-| ADR-006 (native backend) | Accept | none; the spawn-cost finding is recorded in it |
+| ADR-006 (native backend) | Accept | none; the spawn-cost attribution (the executor's task registry) is recorded in it |
 
 ## Proposals
 
@@ -25,11 +25,15 @@ Each item has the recommendation of the work so far. Every ADR is Proposed until
 | P8 | A handler panic answers 500 | Applied |
 | P9 | Backend defaults of examples, soak and harnesses | Accept: libraries stay backend-free; each example and harness states its backend |
 | P10 | Duplicated normative text | Accept: one owner each (ADR-001 for the tokio rule, ADR-002 D3 for the task table, `CHECKS` for the check list), the rest link |
+| P11 | ADR-001 amendment: a core performance milestone before the framework ports, soak tiers instead of one 24-hour soak, an evidence-retention rule | Accept; the thresholds in `adr-001-amendment-proposal.md` are yours to set, and so is the durable home for raw archives |
+| P12 | Give the native backend a task registry of our own (the static executor plus a sharded registry, in safe Rust) so that spawn and completion stop taking one lock | Yes, as the first build, knowing its limit: 788 ns to about 350 per trivial task at six workers with an outside spawner (registry model 160 plus the 190 ns Turul layer), but only 837 to about 554 on a worker and 906 to about 607 with four producers, against 316 and 194 on the Turul tokio backend. These are projections from a cost model. It is new internal infrastructure, so it needs your yes; Miri and loom tests go with it |
+| P13 | Execution classes that keep heavy work off the workers that serve control and short requests, borrowing idle workers (ADR-002 D9) | Design first, no build yet: separate workers cut short and control p99 about tenfold at 0.4 of capacity in the skewed study, but the dispatcher there knows in advance which requests are heavy, heavy requests wait longer, and a fixed split is overloaded at 0.7; a design that borrows idle workers was not measured |
 
 ## Open
 
 - **Cooperative budget (ADR-002 D10).** A task that never yields starves its worker on both backends. Recommendation: no budget in the first contract; document that a caller keeps long CPU work off the runtime, and decide with execution classes (ADR-002 D9) once a workload shows starvation.
 - **TLS.** Staged until the A2A port needs direct TLS (decided).
-- **Native default.** Keep ADR-001's qualification criteria; the gate workloads are not run yet, and native multi-thread spawn is slower than tokio's by the executor's own cost (the post-park investigation).
-- **Native burst of new connections.** 1,000 simultaneous new connections lose 88 to 232 requests a run on native (about 0.006% to 0.016% of the roughly 1.49 million answered) and none on tokio in the table's runs (one control run on tokio at 500 active recorded 13 failures, unexplained); cause not isolated (`benchmarks/concurrency/README.md`). Decide whether to investigate before adoption.
+- **Native default.** Keep ADR-001's qualification criteria. Not met on spawn and join (native against the Turul tokio backend at six workers: 788 against 501 ns with an outside spawner, 837 against 316 on a worker, 906 against 194 with four producers); P12 is the first lever and does not close the gap alone. The gate workloads of the HTTP and soak rows are not run.
+- **Native cost of serving open streams.** Native uses 1.3× to 1.9× tokio's server CPU per event across one to eight workers (1,000 event streams, three runs a cell; 1.51× in the matrix); timers alone do not explain it. Next, with no yes needed: a profile that separates the reactor, the wake-up and writing. A fix inside the backend would come back to you first.
+- **Native burst of new connections.** Not a native-specific defect on an idle server: native, tokio and an independent Rust server lose a similar small share of a 4,500-client burst in separate processes (nine runs each cannot rank them). Open: a native server that is already carrying 500 event streams lost a median of 438 against 17 for tokio (tokio's runs span 0 to 439); the shared reactor and the scheduling path are the suspects, timers alone are not. The kernel mechanism is inferred from source, not captured (`connection-burst-investigation.md`).
 - **Benchmark data in git.** The four regenerated raw-sample sets are now ignored and untracked; the tracked samples that remain come to about 1.15 MB. The earlier blobs stay in history, and removing them would need a history rewrite, which the no-rebase rule excludes.
