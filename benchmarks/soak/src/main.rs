@@ -67,17 +67,6 @@ impl Drop for Live {
     }
 }
 
-fn time_wait() -> usize {
-    let out = Command::new("netstat")
-        .args(["-an", "-p", "tcp"])
-        .output()
-        .expect("netstat runs");
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter(|line| line.contains("TIME_WAIT"))
-        .count()
-}
-
 fn resident_kib() -> u64 {
     let pid = std::process::id().to_string();
     Command::new("ps")
@@ -280,7 +269,7 @@ async fn disconnect_loop(
             drop(stream);
             counters.disconnects.fetch_add(1, Ordering::Relaxed);
         }
-        // Every closed connection holds a port in TIME_WAIT for a minute on this host; the pace keeps the churn of
+        // Every closed connection holds a port in TIME_WAIT for 30 seconds on this host; the pace keeps the churn of
         // both soaks below what the ephemeral range can absorb.
         runtime
             .sleep_until(runtime.now() + Duration::from_millis(100))
@@ -324,7 +313,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let rss = resident_kib();
             samples.push(rss);
             println!(
-                "{name} t={:>5}s rss={rss} KiB requests={} echoed={} events_sent={} events_read={} streams={}/{} disconnects={} live_handlers={} errors={} connect_errors={} time_wait={}",
+                "{name} t={:>5}s rss={rss} KiB requests={} echoed={} events_sent={} events_read={} streams={}/{} disconnects={} live_handlers={} errors={} connect_errors={}",
                 handle.now().duration_since(started).as_secs(),
                 counters.requests.load(Ordering::Relaxed),
                 counters.echoed_bytes.load(Ordering::Relaxed),
@@ -336,7 +325,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 counters.live_handlers.load(Ordering::SeqCst),
                 counters.errors.load(Ordering::Relaxed),
                 counters.connect_errors.load(Ordering::Relaxed),
-                time_wait(),
             );
         }
         for task in load {

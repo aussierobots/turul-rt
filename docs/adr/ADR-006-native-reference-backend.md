@@ -44,7 +44,7 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 ## Consequences
 
 - A task that never yields blocks one worker thread; nothing pre-empts it (ADR-002 D10). On `current_thread` it blocks `block_on`.
-- Every spawn takes the slot mutex in `Backend::executor`. This is a shared point on the hot path of a multi-thread runtime, and no benchmark has measured it; Step 5 must, before this ADR is accepted.
+- Every spawn takes the slot mutex in `Backend::executor`. This is a shared point on the hot path of a multi-thread runtime, and measured 2026-12-20: multi-thread spawn and join takes 596 ns per task against 364 ns on the tokio backend and 182 ns on plain tokio (`benchmarks/runtime-contract/native-vs-tokio-backend.tsv`). The mutex is the suspected cause and no experiment has removed it, so the cost is recorded and its cause is not.
 - `Runtime::shutdown` and `Drop` join the workers, so a task that never yields blocks them, and dropping a runtime on one of its own workers would join the thread to itself.
 - ADR-001 names the `blocking` crate for blocking work; name resolution here uses its own thread per lookup instead, a second blocking mechanism with no bound on threads. Replacing it waits for `spawn_blocking` (ADR-002 D9).
 - The HTTP stack on native still reaches tokio through hyper, which enables tokio's `sync` feature and its empty `default` feature and nothing else (ADR-003, `scripts/check-independence.sh`). `turul-rt-native`'s own tree has no tokio. ADR-001 allows tokio with `sync` only through the allowlisted `hyper`, so the runtime-independence and dependency-restriction criteria hold for `turul-http` with `hyper` and `rt-native`; the tree is not tokio-free.

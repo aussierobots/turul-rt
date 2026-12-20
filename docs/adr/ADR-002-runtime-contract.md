@@ -166,6 +166,7 @@ Drawbacks and risks:
 
 - `async_executor::Executor` is part of `turul-rt`'s public API on native targets. A backend that wants a different executor uses the wrapped form and the cost that comes with it. A change of executor crate is a breaking change.
 - Loom cannot model `async-task`. The executor form is covered by its upstream tests, the conformance checks, the executor-form task tests (concurrent aborts, abort racing completion, shutdown), and Miri (`scripts/check-miri.sh`) over the parts of `turul-rt` that use no sockets, threads or timers, which includes the executor-form tests on a hand-ticked executor; Miri is single-threaded there, so the concurrent aborts are checked only by the native backend's tests. Seven mutants of the executor handle were each killed by a test when the handle was written; the mutants were hand edits and are not kept in the repository, so that claim cannot be repeated from the tree.
+- No loom model covers the executor handle's five states, because loom cannot model `async-task`; the single-threaded Miri run and the native tests of concurrent aborts stand in for it.
 - The executor handle takes a lock for `abort` and `is_finished`. The lock is `parking_lot::Mutex`, a new dependency of `turul-rt` on native targets, and it is the cheapest lock that allocates nothing here.
 - `abort` allocates a box. `is_finished` after an abort polls the cancellation, which can wake the awaiting task.
 - The tokio backend stays at three allocations per spawn. Nick accepted that (option A).

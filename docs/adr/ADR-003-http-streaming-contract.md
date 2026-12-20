@@ -193,6 +193,7 @@ Known gaps:
 - `RequestContext::shutdown()` returns the server's own token, so a handler can cancel it and shut the server down. A per-request child token would prevent that, at the cost of one more child on the server token per request.
 - A `RuntimeHandle` that outlives its tokio runtime panics when it sleeps, where one that outlives a native runtime still works, because the `async-io` reactor belongs to the process. Spawning through either ends cancelled.
 - Each connection holds a scratch buffer of up to 64 KiB for the bridge from `futures_io` to hyper, besides hyper's own buffer, and a read is copied once.
+- Three hand-written concurrent protocols have no loom model: the server's connection count and the event that wakes `shutdown` (`hyper/server.rs`), the order of the failure path of a `Body` channel (mutex, token cancel, channel close), and the pool. Their tests are the conformance table and the soak.
 - Four places select between two futures (`hyper/race.rs`, `RuntimeHandle::timeout`, the client's deadline-or-cancel poll, `Body::until`), and the conformance and SSE tests each have a `raw_write`.
 
 ## Open questions for the maintainer
