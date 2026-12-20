@@ -86,7 +86,7 @@ A ChatGPT review on 2026-12-19 worked from the review brief only: it could not r
 | Tokio oracle insufficient | Adopted: invariants, loom, property, Miri, cancellation, soak | Synchronisation and cancellation |
 | Auto-advance unsafe with real I/O | Adopted: manual first, auto only with no I/O source | Time model |
 | WASI HTTP needs its own client | Adopted | HTTP and streaming contract |
-| Browser CORS and credentials | Adopted | HTTP rule 5 |
+| Browser CORS and credentials | Adopted | HTTP rule 7 |
 | Invocation-scoped task groups | Adopted: `TaskScope` | Runtime contract |
 | Separate tokio removal from the scheduler milestone | Adopted: M3 reference backend, M7 scheduler | Native runtime, Milestones |
 | 1.0 only after all adopters exercise it | Adopted | Versioning rule 2 |

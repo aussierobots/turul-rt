@@ -191,7 +191,7 @@ pub trait Backend: MaybeSend + MaybeSync + 'static {
 }
 ```
 
-`ErasedTask` is a boxed future that turul-rt wraps: the wrapper installs the task’s handle for each poll, captures panics, honours abort, and shares one record with the `JoinHandle`. That costs two allocations beyond the backend’s own task on the tokio backend (measured: three per spawn against one for plain tokio), which is accepted so that `turul-rt` stays free of `unsafe`. The native backend, where `unsafe` is allowed, must reach one allocation per spawn, so `Backend::spawn` stays able to take a backend-owned task record later; ADR-002 decides the signature. `MaybeSend` is `Send` on native and empty on wasm32; `BoxFuture`, `ErasedTask` and the derive-macro output are defined per target, and a compile-test fixture suite (trybuild) checks each public trait on each target.
+`ErasedTask` is a boxed future that turul-rt wraps: the wrapper installs the task’s handle for each poll, captures panics, honours abort, and shares one record with the `JoinHandle`. That costs two allocations beyond the backend’s own task on the tokio backend (measured: three per spawn against one for plain tokio), which is accepted so that `turul-rt` stays free of `unsafe`. ADR-002 amends this sketch: `Backend` gains `executor()`, which lends the backend's executor so that a spawn allocates once (1.03 blocks measured on `turul-rt-native`, with no `unsafe`), and `spawn_local`, `spawn_blocking`, `capabilities` and `shutdown` are staged. `MaybeSend` is `Send` on native and empty on wasm32; `BoxFuture`, `ErasedTask` and the derive-macro output are defined per target, and a compile-test fixture suite (trybuild) checks each public trait on each target.
 
 ## Time model
 
@@ -285,11 +285,13 @@ pub struct Body { /* full, streaming, or empty */ }
 
 | Host | Server adapter | Client adapter |
 | --- | --- | --- |
-| Native | hyper 1 (HTTP/1.1 and HTTP/2) on `turul-rt` I/O, rustls via `futures-rustls` | hyper 1 client, connection pool, rustls |
+| Native | hyper 1 (HTTP/1.1; HTTP/2 is future work, ADR-003) on `turul-rt` I/O, rustls via `futures-rustls` | hyper 1 client, connection pool, rustls |
 | Lambda | `turul-lambda-runtime` (buffered and response-streaming invocations) | Native client |
 | Cloudflare Workers | `fetch` event → `Handler` | Workers `fetch` |
 | wasi:http | `incoming-handler` export → `Handler` | `outgoing-handler` import (its own adapter, not browser fetch) |
 | Browser, Node | `MessagePort`, service worker or relay bridge → `Handler` | `fetch` via `web-sys` |
+
+ADR-003 amends this section: the I/O seam is `futures-io` plus `Listener` and `Connector` in `turul-http`, and the native server and client are HTTP/1.1 only, because hyper's `http2` feature and `hyper-util` enable tokio features beyond `sync`.
 
 Rules:
 
@@ -299,8 +301,8 @@ Rules:
 4. Each SSE stream has a bounded send buffer. A client that stays behind past a grace period is disconnected, which under MCP 2026-07-28 cancels that request; a `subscriptions/listen` client reconnects, a tasks client polls `tasks/get`, and an A2A client re-subscribes and reads events from the task store.
 5. Terminology and ownership. Streamable HTTP is the MCP transport; SSE is the event framing a streamed HTTP response may use. They are not alternatives. Turul MCP implements Streamable HTTP of the 2026-07-28 specification, answering with JSON or SSE; the deprecated HTTP+SSE transport (MCP SEP-2596) is not a migration target. Turul A2A implements its own HTTP+JSON and JSON-RPC bindings, each with SSE streaming. `turul-http` and `turul-sse` hold only what is common: handlers, clients, streaming bodies, SSE encoding and decoding, back-pressure and cancellation. Protocol message flows, headers (such as `Mcp-Method` and `Mcp-Name`), cancellation rules and durable task lifecycles stay in the frameworks.
 6. Each host declares its maximum response-stream duration (Lambda response streaming and Workers both cap it); `subscriptions/listen` and A2A streaming send keep-alives and end cleanly before the cap so the client reconnects.
-6. Browser clients follow CORS and host-managed credentials; the client contract exposes credentials as a capability, not as raw headers the host may forbid.
-7. axum stays usable for A2A routing (`default-features = false`, `Router` as a tower `Service` behind the native adapter) but is never required on wasm hosts.
+7. Browser clients follow CORS and host-managed credentials; the client contract exposes credentials as a capability, not as raw headers the host may forbid.
+8. axum stays usable for A2A routing (`default-features = false`, `Router` as a tower `Service` behind the native adapter) but is never required on wasm hosts.
 
 ## Host capabilities and execution profiles
 
@@ -524,14 +526,14 @@ Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel
 
 ## Implementation milestones
 
-The portable architecture comes first; the own scheduler is last, and failing its gate does not undo M1 to M6. No framework is ported until `turul-rt-native` works: M1 and M2 change no framework, and M3 changes one only after the native backend passes conformance, the HTTP suites and the no-tokio checks on fig. Both frameworks' suites must then pass on native and on tokio. The Impact tab is `docs/plans/adr-001-impact.md` in this repository. Separately and now, the MCP task-authorisation gap is fixed in the current framework release line.
+The portable architecture comes first; the own scheduler is last, and failing its gate does not undo M1 to M6. No framework is ported until `turul-rt-native` works: M1 and M2 change no framework, and M3 changes one only after the native backend passes conformance, the HTTP suites and the no-tokio checks on fig. Both frameworks' suites must then pass on native and on tokio. The public API changes and migration size are in `docs/plans/adr-001-impact.md`. Separately and now, the MCP task-authorisation gap is fixed in the current framework release line.
 
 | Milestone | Delivers | Exit criterion |
 | --- | --- | --- |
 | M0 Baseline | Tokio benchmarks (multi-thread and current-thread, Lambda and server); migration inventory classified as in `docs/plans/adr-001-impact.md`; dependency and public-API reports | Reproducible inventories and numbers recorded |
 | M1 Runtime contract | `turul-rt`, `turul-rt-tokio`, the conformance suite, test macros with manual virtual time, and examples (prereleases). No framework changes | Unit, conformance and loom suites pass on both tokio flavours; every public item has a test or example |
 | M2 HTTP contract | `turul-http`, `turul-sse` with the hyper adapter on the `turul-rt` I/O traits, tested on the tokio backend. No framework changes | HTTP and streaming suites pass on the tokio backend |
-| M3 Native reference backend | First `turul-rt-native` on async-executor and async-io, with the native `turul-http` server and client. Then A2A 0.3, then MCP 0.5, on runtime handles: tokio types out of public APIs, `MaybeSend` on user traits, tests converted, tokio still the default backend; MCP’s 2025-11-25 lane gated behind a feature implying `rt-tokio`; turul-jwt-validator 0.4. A framework changes only after native passes conformance, the HTTP suites and the no-tokio checks on fig | No framework is ported until turul-rt-native passes conformance, the HTTP suites and the runtime-free and dependency-restricted criteria on fig. Then both framework suites pass on native and tokio, with API changes exactly as in the Impact tab |
+| M3 Native reference backend | First `turul-rt-native` on async-executor and async-io, with the native `turul-http` server and client. Then A2A 0.3, then MCP 0.5, on runtime handles: tokio types out of public APIs, `MaybeSend` on user traits, tests converted, tokio still the default backend; MCP’s 2025-11-25 lane gated behind a feature implying `rt-tokio`; turul-jwt-validator 0.4. A framework changes only after native passes conformance, the HTTP suites and the no-tokio checks on fig | No framework is ported until turul-rt-native passes conformance, the HTTP suites and the runtime-free and dependency-restricted criteria on fig. Then both framework suites pass on native and tokio, with API changes exactly as in `docs/plans/adr-001-impact.md` |
 | M4 Stateless portability | `turul-rt-wasm`; Workers, wasi:http and browser-bridge adapters; MCP stateless and A2A request-only profiles on each host | Host e2e checks pass for the stateless profiles |
 | M5 Durable-execution contract | `turul-task` with in-process dispatcher; A2A tasks and MCP tasks extension on it; authorisation policy | Durable-execution conformance passes on the in-process dispatcher and each `TaskStore` |
 | M6 Distributed workers | `turul-lambda-runtime`, `turul-aws`, SQS and Lambda self-invocation dispatchers, Workers Queues dispatcher | Durable conformance, Lambda contract tests and AWS provider matrix pass; cancellation and recovery tested across processes |
@@ -586,9 +588,3 @@ Follow-on ADRs, each one decision:
 
 - Public API changes, migration size and dependency audit: [adr-001-impact.md](../plans/adr-001-impact.md)
 - Baseline facts with sources, unverified items and external review disposition: [adr-001-evidence.md](../plans/adr-001-evidence.md)
-
-## Revision log
-
-| Date | Change |
-| --- | --- |
-| 2026-12-20 | ADR-002 (Proposed) amends the Sketch: `Backend` gains `executor()` for the one-allocation form, and `spawn_local`, `spawn_blocking`, `capabilities` and `shutdown` are staged. ADR-003 (Proposed) places the I/O seam in `turul-http` as `futures-io` plus `Listener` and `Connector`, and records that hyper's `http2` feature and `hyper-util`'s graceful, client and auto features pull tokio features beyond `sync`, so the native server is HTTP/1.1 until the maintainer decides criterion 2 |
