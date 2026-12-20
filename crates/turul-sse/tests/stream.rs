@@ -126,6 +126,62 @@ macro_rules! suite {
                 });
             }
 
+            /// The published streaming operations of both protocols are POST requests, so the stream is decoded from
+            /// the response to one.
+            #[test]
+            fn a_post_request_is_answered_with_an_event_stream() {
+                run(|transport| async move {
+                    let handler: Arc<dyn Handler> =
+                        Arc::new(|request: Request<Body>, cx: RequestContext| async move {
+                            assert_eq!(request.method(), turul_http::Method::POST);
+                            let text = request.into_body().collect(1024).await.expect("a body");
+                            let (sender, body) =
+                                EventStream::channel(StreamConfig::default(), cx.shutdown());
+                            cx.spawn(async move {
+                                for index in 0..3 {
+                                    let event = Event {
+                                        id: Some(index.to_string()),
+                                        event: Some("echo".into()),
+                                        data: format!("{}:{index}", String::from_utf8_lossy(&text)),
+                                        retry: None,
+                                    };
+                                    sender.send(&event).await.unwrap();
+                                }
+                            });
+                            let mut response = Response::new(body);
+                            response
+                                .headers_mut()
+                                .insert("content-type", "text/event-stream".parse().unwrap());
+                            response
+                        });
+                    let server = transport.serve(handler, Config::default()).await.unwrap();
+                    let client = transport.client(ClientConfig::default());
+                    let response = client
+                        .send(
+                            Request::builder()
+                                .method("POST")
+                                .uri(uri(server.local_addr()))
+                                .body(Body::from("question"))
+                                .unwrap(),
+                            SendOptions::default(),
+                        )
+                        .await
+                        .unwrap();
+                    assert_eq!(response.headers()["content-type"], "text/event-stream");
+                    let (events, _) = read_events(response.into_body(), 3).await;
+                    let expected: Vec<Event> = (0..3)
+                        .map(|index| Event {
+                            id: Some(index.to_string()),
+                            event: Some("echo".into()),
+                            data: format!("question:{index}"),
+                            retry: None,
+                        })
+                        .collect();
+                    assert_eq!(events, expected);
+                    server.shutdown(Duration::from_secs(1)).await;
+                });
+            }
+
             #[test]
             fn an_idle_stream_sends_keep_alive_comments() {
                 run(|transport| async move {

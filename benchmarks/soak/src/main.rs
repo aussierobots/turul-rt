@@ -35,7 +35,21 @@ struct Counters {
     streams_left: AtomicU64,
     disconnects: AtomicU64,
     errors: AtomicU64,
+    connect_errors: AtomicU64,
     live_handlers: AtomicUsize,
+}
+
+impl Counters {
+    /// A failed connect is the host running out of ports or descriptors, and is counted apart from a protocol or
+    /// payload failure.
+    fn failed(&self, error: &turul_http::HttpError) {
+        let counter = if matches!(error, turul_http::HttpError::Connect(_)) {
+            &self.connect_errors
+        } else {
+            &self.errors
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 struct Live(Arc<Counters>);
@@ -51,6 +65,17 @@ impl Drop for Live {
     fn drop(&mut self) {
         self.0.live_handlers.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+fn time_wait() -> usize {
+    let out = Command::new("netstat")
+        .args(["-an", "-p", "tcp"])
+        .output()
+        .expect("netstat runs");
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter(|line| line.contains("TIME_WAIT"))
+        .count()
 }
 
 fn resident_kib() -> u64 {
@@ -159,9 +184,7 @@ async fn request_loop(
                     counters.errors.fetch_add(1, Ordering::Relaxed);
                 }
             },
-            Err(_) => {
-                counters.errors.fetch_add(1, Ordering::Relaxed);
-            }
+            Err(error) => counters.failed(&error),
         }
     }
 }
@@ -179,9 +202,12 @@ async fn stream_loop(
             .uri(uri(addr, "/events"))
             .body(Body::empty())
             .expect("request");
-        let Ok(response) = client.send(request, SendOptions::default()).await else {
-            counters.errors.fetch_add(1, Ordering::Relaxed);
-            continue;
+        let response = match client.send(request, SendOptions::default()).await {
+            Ok(response) => response,
+            Err(error) => {
+                counters.failed(&error);
+                continue;
+            }
         };
         counters.streams_opened.fetch_add(1, Ordering::Relaxed);
         let mut body = response.into_body();
@@ -254,6 +280,11 @@ async fn disconnect_loop(
             drop(stream);
             counters.disconnects.fetch_add(1, Ordering::Relaxed);
         }
+        // Every closed connection holds a port in TIME_WAIT for a minute on this host; the pace keeps the churn of
+        // both soaks below what the ephemeral range can absorb.
+        runtime
+            .sleep_until(runtime.now() + Duration::from_millis(100))
+            .await;
     }
 }
 
@@ -293,7 +324,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let rss = resident_kib();
             samples.push(rss);
             println!(
-                "{name} t={:>5}s rss={rss} KiB requests={} echoed={} events_sent={} events_read={} streams={}/{} disconnects={} live_handlers={} errors={}",
+                "{name} t={:>5}s rss={rss} KiB requests={} echoed={} events_sent={} events_read={} streams={}/{} disconnects={} live_handlers={} errors={} connect_errors={} time_wait={}",
                 handle.now().duration_since(started).as_secs(),
                 counters.requests.load(Ordering::Relaxed),
                 counters.echoed_bytes.load(Ordering::Relaxed),
@@ -304,20 +335,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 counters.disconnects.load(Ordering::Relaxed),
                 counters.live_handlers.load(Ordering::SeqCst),
                 counters.errors.load(Ordering::Relaxed),
+                counters.connect_errors.load(Ordering::Relaxed),
+                time_wait(),
             );
         }
         for task in load {
             let _ = task.await;
         }
         server.shutdown(Duration::from_secs(10)).await;
+        // Shutdown cancels the request scopes; the tasks on them drop at their next poll, on whichever worker has them.
+        let clock = RuntimeHandle::current();
+        for _ in 0..200 {
+            if counters.live_handlers.load(Ordering::SeqCst) == 0 {
+                break;
+            }
+            clock
+                .sleep_until(clock.now() + Duration::from_millis(10))
+                .await;
+        }
         let live = counters.live_handlers.load(Ordering::SeqCst);
         let errors = counters.errors.load(Ordering::Relaxed);
         // Growth between the first quarter of the run and the end, once the allocator has settled.
         let settled = samples.get(samples.len() / 4).copied().unwrap_or(0).max(1);
         let last = samples.last().copied().unwrap_or(0);
         let growth = last as f64 / settled as f64;
-        println!("{name} done: errors={errors} live_handlers={live} rss_settled={settled} KiB rss_end={last} KiB growth={growth:.3}x");
-        Ok::<_, Box<dyn std::error::Error>>(errors != 0 || live != 0 || growth > 1.25)
+        let connect_errors = counters.connect_errors.load(Ordering::Relaxed);
+        println!("{name} done: errors={errors} connect_errors={connect_errors} live_handlers={live} rss_settled={settled} KiB rss_end={last} KiB growth={growth:.3}x");
+        Ok::<_, Box<dyn std::error::Error>>(errors != 0 || connect_errors != 0 || live != 0 || growth > 1.25)
     })?;
     if failed {
         return Err("the soak failed: errors, leaked handlers, or memory growth".into());
