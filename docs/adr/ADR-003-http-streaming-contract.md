@@ -48,9 +48,16 @@ Both frameworks call tokio directly for serving today and expose its types. The 
 - `turul-rt-tokio` gains a `net` module: `TcpListener` and `TcpStream` that wrap tokio's and implement `futures_io::{AsyncRead, AsyncWrite}`. The tokio types stay private. `turul-rt-native` offers the same names on `async-io` when it exists.
 - `cargo deny` keeps tokio behind its wrapper list; `hyper` is already allowlisted and nothing is added. `scripts/check-tokio.sh` extends to `turul-http` and `turul-sse` with `--features hyper,rt-tokio` (the default features check nothing): without `rt-tokio`, tokio is reached only through hyper and with `sync` only. The `hyper` feature does not build on wasm32, where `Sleep` is not `Send`.
 
-### D1a. HTTP/2 is decided and not built
+### D1a. HTTP/2 is future work
 
-ADR-001 lists HTTP/1.1 and HTTP/2 for the native server. HTTP/2 needs `hyper/http2`, hence `h2`, hence tokio's `io-util` and `tokio-util` (see Context). Building it needs one of two decisions from the maintainer, neither made here: relax criterion 2 from "`sync` only" to "no runtime feature" and allowlist `h2` and `tokio-util` in `deny.toml`; or keep HTTP/2 off the native server and let the front end (a load balancer, API Gateway, a CDN) terminate it, as every current deployment does. Until then `turul-http` serves HTTP/1.1, which carries SSE and everything the two protocols need.
+ADR-001 lists HTTP/1.1 and HTTP/2 for the native server. HTTP/2 needs `hyper/http2`, hence `h2`, hence tokio's `io-util` and `tokio-util` (see Context), which the tokio rule of ADR-001 does not allow outside `turul-rt-tokio`.
+
+The maintainer's decision: the native server and client are HTTP/1.1 until after the park of this work, and criterion 2 ("`sync` only") is not relaxed. HTTP/1.1 carries SSE and everything the two protocols need, and every current deployment has a front end (a load balancer, API Gateway, a CDN) that terminates HTTP/2.
+
+Future work, in order of preference, each a separate slice that amends this ADR when it lands:
+
+1. A tokio-free HTTP/2 path: an HTTP/2 implementation that does not depend on tokio, behind its own feature, driven over the `futures-io` seam of D6. None is chosen or evaluated here; Turul writes no HTTP/2 framing of its own (ADR-001, HTTP rule 1).
+2. HTTP/2 under `rt-tokio`: `hyper/http2` and `h2` behind a feature that implies `rt-tokio`, so tokio's runtime features are enabled only where the application has already chosen the tokio backend. `deny.toml` then allowlists `h2` and `tokio-util` as dependents of `turul-http` under that feature only.
 
 ### D2. Message types
 
@@ -171,11 +178,10 @@ Known gaps:
 
 ## Open questions for the maintainer
 
-These are not decided here.
+These are not decided here. (HTTP/2 is decided: D1a.)
 
-1. HTTP/2 (D1a): relax ADR-001 criterion 2 to "no runtime feature" and allowlist `h2` and `tokio-util`, or rely on front-end termination.
-2. TLS (D6): ADR-001 lists rustls on the native server; it is staged until a consumer needs direct TLS. Is that acceptable?
-3. Connection cap: not built; a server with no cap is open to descriptor exhaustion, which the front end normally bounds.
+1. TLS (D6): ADR-001 lists rustls on the native server; it is staged until a consumer needs direct TLS. Is that acceptable?
+2. Connection cap: not built; a server with no cap is open to descriptor exhaustion, which the front end normally bounds.
 
 ## Consequences
 
@@ -190,7 +196,7 @@ Drawbacks and risks:
 - `turul-http` re-exports `http` and `bytes`, so a major version of either is a major version of `turul-http`.
 - hyper's tokio `sync` dependency stays in every native build (allowlisted, ADR-001).
 - The tokio backend's `net` module and the native one must behave alike on edge cases (half-close, reset); the conformance table is the test of that.
-- The pool and the graceful-shutdown tracker are ours, where `hyper-util` offers both: the price of keeping to ADR-001's tokio rule. If the rule is relaxed (D1a), they can be replaced behind `Server` and `Client` without a contract change.
+- The pool and the graceful-shutdown tracker are ours, where `hyper-util` offers both: the price of keeping to ADR-001's tokio rule. If HTTP/2 under `rt-tokio` lands (D1a), they can be replaced behind `Server` and `Client` without a contract change.
 - HTTP/2, TLS, a connection cap and proxy support are not built (D1a, D6, D7, D9).
 
 ## Confirmation
@@ -230,3 +236,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | --- | --- |
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass; request scope ownership, disconnect limits, shutdown signal, slow-client cut, pool rules, body limits, SSE decoder items and dependency checks corrected |
 | 2026-12-20 | Opus review of the built code: the as-built shape and the known gaps are recorded; fixed in code: an accept no longer fails on a `set_nodelay` error, `Host` no longer carries credentials, IPv6 literals connect, the decoder dispatches CR-only streams at once and has a memory bound, and `EventStream` ends on shutdown. |
+| 2026-12-20 | D1a: the maintainer decided that native is HTTP/1.1 until after the park; HTTP/2 is recorded as future work, as a tokio-free path or under `rt-tokio`, and is no longer an open question. |
