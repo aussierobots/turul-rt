@@ -20,7 +20,7 @@ Files: `summary.tsv` (three runs of each, as `run.sh` wrote them), `control-no-c
 | 500 | 2,441 | 2,478 |
 | 1,000 | 4,349 | 4,811 |
 
-The cost grows linearly with the children alive. Four tasks contending make about 0.8 million calls a second at 1,000 live children, so one call holds the mutex for about 1.2 microseconds; one mutex would saturate at about 830,000 child creations a second with 1,000 live (derived, not measured).
+The cost grows linearly with the children alive. Four tasks contending make 4 / 4,349 ns (tokio) and 4 / 4,811 ns (native) calls a second at 1,000 live children, which is 0.92 and 0.83 million, so one call holds the mutex for about 1.1 to 1.2 microseconds; one parent's mutex would saturate near 0.83 to 0.92 million child creations a second with 1,000 live (derived from the table, not measured).
 
 `requests`, with both children (requests per second, p50 and p99 in microseconds):
 
@@ -39,4 +39,4 @@ Under this workload (up to 1,000 active requests, 4 workers, one machine) prunin
 
 ## A finding about native
 
-With all 1,000 clients starting at once, the native backend fails 88 to 232 requests in a run (a connection error or a cancelled operation in the first milliseconds), against none on tokio. Spreading the clients' first requests over two seconds (`RAMP_MS`) gives none in three runs, and the failures are the same with the shutdown child removed. They are a burst of new connections, not the tokens. The listener's backlog is the suspect (`kern.ipc.somaxconn` is 128 on this host and the native listener binds through `std`); it was not isolated.
+With all 1,000 clients starting at once, the native backend fails 88 to 232 requests in a run (a connection error or a cancelled operation in the first milliseconds), against none on tokio. Spreading the clients' first requests over two seconds (`RAMP_MS`) gave none in three runs, as did the three-second ramp of the pruning control, and the burst failures are as many with the shutdown child removed (130, 154 and 232). They are a burst of new connections, not the tokens. The listener's backlog is the suspect (`kern.ipc.somaxconn` is 128 on this host and the native listener binds through `std`); it was not isolated.
