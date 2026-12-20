@@ -80,6 +80,14 @@ fn main() {
         return;
     }
 
+    if let Some(rest) = workload.strip_prefix("lifecycle/") {
+        assert!(
+            sched::lifecycle(rest, flavour),
+            "unknown lifecycle workload {workload}"
+        );
+        return;
+    }
+
     let runtime = runtime(flavour, workers);
     let handle = runtime.handle();
     runtime.block_on(run(workload, flavour, &handle));

@@ -33,7 +33,7 @@ Quiet machine assumed. From the repository root:
 RUNS=5 WORKERS=6 benchmarks/runtime-contract/run_micro.sh   # both sample files, both summaries, comparison.tsv, env.tsv
 benchmarks/runtime-contract/run_allocations.sh              # allocations.tsv; exact, so machine load does not matter
 RUNS=7 benchmarks/runtime-contract/run_spawn_phases.sh      # spawn-phases.tsv; the regression benchmark below
-RUNS=5 RUNS_SKEW=3 benchmarks/runtime-contract/run_scheduler.sh   # the scheduler study; tiers can be named: scaling phases completions shapes floor batches skew skewkey extra wake
+RUNS=5 RUNS_SKEW=3 benchmarks/runtime-contract/run_scheduler.sh   # the scheduler study; tiers can be named: scaling phases completions shapes floor batches skew skewkey extra wake shards own lifecycle borrow
 python3 benchmarks/runtime-contract/render_tables.py        # rewrites the generated blocks in the findings document
 ```
 
@@ -41,6 +41,7 @@ python3 benchmarks/runtime-contract/render_tables.py        # rewrites the gener
 | --- | --- |
 | `env.tsv` | Host and toolchain record, written by `benchmarks/baseline/env.sh` |
 | `scheduler-samples.tsv` (git-ignored), `scheduler-summary.tsv` | The scheduler study (below): one value per process, and the median, minimum and maximum over processes |
+| `registry-summary.tsv`, `executor-summary.tsv`, `lifecycle-summary.tsv`, `borrow-summary.tsv` (each with a git-ignored `-samples.tsv`) | The registry study (reference counts, one lock held across a spawn, where a task's entry goes), the reclaimable executor against the others, 400 create-and-drop cycles, and execution classes that lend idle workers; each study carries its own reference series from the same runs |
 | `raw-samples.tsv`, `baseline-samples.tsv`, `native-samples.tsv`, `native-baseline-samples.tsv` | Every sample of the contract and of plain tokio: run, workload, flavour, unit, value. Written by the run scripts and not committed (git ignores them); the summaries and comparisons are |
 | `summary.tsv`, `baseline-summary.tsv` | Median of per-run medians and p99, with 95% bootstrap intervals (`benchmarks/baseline/analyse_micro.py`) |
 | `allocations.tsv` | Heap allocations and bytes per spawn and join: plain tokio, the contract, and the contract's own cost with a backend that drops every task (`crates/turul-rt-tokio/tests/allocations.rs`, counted with dhat) |
@@ -70,12 +71,12 @@ processes in a rotating order and reduces each process's samples to a median.
 - Series: `tokio` (plain tokio), `turul` (the backend the build measures), and on the native build `executor`
   (`async-executor`'s ordinary executor), `static` (its static form, which has no task registry), `tracked` (the static
   executor plus a sharded registry of wakers kept by the harness: it prices a registry, it does not implement shutdown),
-  `owned` (one executor for each worker; a task spawned on a worker stays there), `roundrobin` (one executor for each worker, spawns
+  `tracked-<choice>` (the same with the entry's shard chosen by `spawner`, `rotating`, `hashed`, `counter`, `poller` or `one`; `-leaked`, `-s<shards>`; each run reports how the entries spread and how often a lock was found held), `static-counted` and `static-locked` (the static executor given the ordinary executor's reference counts, and its counts and lock), `reclaimable`, `reclaimable-local` and `reclaimable-local-every` (the executor of `benchmarks/executor`, with one shared queue or a queue for each worker), `owned` (one executor for each worker; a task spawned on a worker stays there), `roundrobin` (one executor for each worker, spawns
   going round-robin), `many<N>` (`spawn_many` in batches) and `local` (one thread, tasks that never move).
 - Sites: `outside` (a thread outside the runtime), `inside` (one task on a worker), `producers2` and `producers4`. Completions:
   `immediate`, `gated` (submission timed apart from completion), `detached`, `unordered`. Shapes: `trivial`, `cpu`, `yields`,
   `nested`, `nested_inline`, `pingpong`.
 - `skew` offers open-loop arrivals (a slow server cannot slow the offered load): 94% short (20 microseconds), 5% heavy (1
-  millisecond), 1% control. Policies: `shared`, `local`, `p2c`, `hybrid`, `classes`, `jiq`, `spill`.
+  millisecond), 1% control. Policies: `shared`, `local`, `p2c`, `hybrid`, `classes`, `borrow`, `jiq`, `spill`. `lifecycle/<series>` creates and drops an executor 400 times and reports futures dropped, memory growth a cycle and time a cycle.
 
 The findings are in [`docs/plans/performance-investigation.md`](../../docs/plans/performance-investigation.md).

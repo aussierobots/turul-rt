@@ -1199,8 +1199,20 @@ dependencies = [
  "async-io",
  "pin-project-lite",
  "turul-rt",
+ "turul-rt-executor",
  "turul-rt-native",
  "turul-rt-tokio",
+]
+
+[[package]]
+name = "turul-rt-executor"
+version = "0.0.1"
+dependencies = [
+ "async-io",
+ "async-task",
+ "concurrent-queue",
+ "dhat",
+ "pin-project-lite",
 ]
 
 [[package]]

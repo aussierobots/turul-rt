@@ -1,0 +1,13 @@
+workload	flavour	workers	unit	series	runs	median	min	max
+lifecycle	mt	4	futures_dropped_pct	direct-executor	5	100	100	100
+lifecycle	mt	4	futures_dropped_pct	direct-reclaimable	5	100	100	100
+lifecycle	mt	4	futures_dropped_pct	direct-reclaimable-local	5	100	100	100
+lifecycle	mt	4	futures_dropped_pct	direct-static	5	0	0	0
+lifecycle	mt	4	ns_per_cycle	direct-executor	5	84000	83167	85958
+lifecycle	mt	4	ns_per_cycle	direct-reclaimable	5	66583	65812	68312
+lifecycle	mt	4	ns_per_cycle	direct-reclaimable-local	5	66812	66209	68416
+lifecycle	mt	4	ns_per_cycle	direct-static	5	52042	50875	53416
+lifecycle	mt	4	resident_kib_per_cycle	direct-executor	5	0	0	0
+lifecycle	mt	4	resident_kib_per_cycle	direct-reclaimable	5	0	0	0
+lifecycle	mt	4	resident_kib_per_cycle	direct-reclaimable-local	5	0	0	0
+lifecycle	mt	4	resident_kib_per_cycle	direct-static	5	97	97	97

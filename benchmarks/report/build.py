@@ -176,7 +176,7 @@ NAMES = {
     "direct-owned": "worker-owned executors",
     "direct-roundrobin": "one executor per worker, round-robin",
 }
-LINES = ["plain-tokio", "turul-tokio", "turul-native", "direct-executor", "direct-static", "direct-tracked"]
+LINES = ["plain-tokio", "turul-tokio", "turul-native", "direct-executor", "direct-static"]
 
 
 def summary():
@@ -441,6 +441,92 @@ def eventworkers_table():
                  note="1,000 open event streams, medians of three runs. Every run delivered the same number of events (within 100), so the ratio is also the ratio of CPU time per event.")
 
 
+RUNTIME = REPO + "/benchmarks/runtime-contract/"
+SITES = (("outside", "outside"), ("inside", "on a worker"), ("producers4", "four spawners"))
+
+
+def study(name):
+    """One study's results: (workload, workers, unit, series) -> (median, min, max, runs)."""
+    return {(r["workload"], int(r["workers"]), r["unit"], r["series"]): (int(r["median"]), int(r["min"]), int(r["max"]), int(r["runs"]))
+            for r in tsv(RUNTIME + f"{name}-summary.tsv")}
+
+
+def cell(results, workload, workers, series, unit="ns_per_task"):
+    entry = results.get((workload, workers, unit, series))
+    return entry[0] if entry else None
+
+
+def lock_table():
+    results = study("registry")
+    series = [("direct-executor", "<code>async-executor</code>"),
+              ("direct-static-locked", "static executor given the ordinary executor's structure: one lock held across the spawn and taken again at the end, two shared reference counts"),
+              ("direct-static-counted", "static executor with the two shared reference counts only"),
+              ("direct-tracked-one", "static executor with one registry list, entered at the first poll"),
+              ("direct-static", "static executor")]
+    rows = [[label] + [str(cell(results, f"{site}/immediate/trivial", 6, name)) for site, _ in SITES] for name, label in series]
+    held = {site: cell(results, f"{site}/immediate/trivial", 6, "direct-static-locked", "registry_contended_pct") for site, _ in SITES}
+    return table(["Six workers, ns per task"] + [label for _, label in SITES], rows,
+                 note=f"Spawn and join of a trivial task, median of five processes. The single lock found the lock held on {min(held.values())}% to {max(held.values())}% of its acquisitions.")
+
+
+CHOICES = [("direct-tracked-spawner", "The spawning worker's shard"), ("direct-tracked-rotating", "The next shard in turn, from a counter each thread keeps"),
+           ("direct-tracked-hashed", "A hash of the task's address at its first poll"), ("direct-tracked-counter", "The next in turn, from one shared counter"),
+           ("direct-tracked-poller", "The shard of the worker that first polls the task"), ("direct-tracked-one", "A single shard"),
+           ("direct-tracked-hashed-s4", "Hash, 4 shards"), ("direct-tracked-hashed-s64", "Hash, 64 shards"),
+           ("direct-tracked-rotating-leaked", "Rotating, registry held by reference rather than a count")]
+
+
+def shard_table():
+    results = study("registry")
+    rows = []
+    for name, label in CHOICES:
+        held = cell(results, "inside/immediate/trivial", 6, name, "registry_contended_pct")
+        rows.append([label, str(cell(results, "inside/immediate/trivial", 6, name)), str(cell(results, "producers4/immediate/trivial", 6, name)),
+                     str(cell(results, "inside/immediate/trivial", 12, name)), str(cell(results, "producers4/immediate/trivial", 12, name)), f"{held}%"])
+    return table(["Where a task's entry goes", "On a worker, 6", "Four spawners, 6", "On a worker, 12", "Four spawners, 12", "Lock found held (on a worker, 6)"], rows,
+                 note="Nanoseconds per trivial task on the static executor plus a registry of 16 shards (the last three rows differ as named), 6 and 12 workers. When one worker spawns many tasks, the spawning worker's shard takes them all.")
+
+
+EXECUTORS = [("direct-executor", "<code>async-executor</code>"), ("direct-static", "Static executor (no registry, cannot shut down)"),
+             ("direct-tracked-poller", "Static executor plus sharded registry (cost model, no shutdown)"), ("direct-reclaimable", "Reclaimable executor, one shared queue"),
+             ("direct-reclaimable-local", "Reclaimable executor, a queue for each worker"), ("direct-reclaimable-local-every", "Same, waking a worker for every task queued")]
+
+
+def executor_table():
+    results = study("executor")
+    rows = []
+    for name, label in EXECUTORS:
+        rows.append([label] + [str(cell(results, w, n, name)) for w, n in (("outside/immediate/trivial", 6), ("inside/immediate/trivial", 6), ("producers4/immediate/trivial", 6),
+                                                                       ("producers4/immediate/trivial", 12), ("inside/immediate/yields", 12), ("inside/immediate/pingpong", 12),
+                                                                       ("outside/immediate/nested", 6))])
+    return table(["Executor", "Outside, 6", "On a worker, 6", "Four spawners, 6", "Four spawners, 12", "Yields, 12", "Message pairs, 12", "Nested, outside, 6"], rows,
+                 note="Nanoseconds per task, median of five processes. Plain tokio, from the scheduler study: yields and message pairs at twelve workers {{tokio_yield_pair_12}}, nested spawns outside at six workers {{tokio_nested}} ns.")
+
+
+def lifecycle_table():
+    results = study("lifecycle")
+    rows = []
+    for name, label in (("direct-static", "Static executor, abandoned (it cannot be dropped)"), ("direct-executor", "<code>async-executor</code>, dropped"),
+                        ("direct-reclaimable", "Reclaimable executor, dropped"), ("direct-reclaimable-local", "Reclaimable executor with local queues, dropped")):
+        got = lambda unit: results[("lifecycle", 4, unit, name)][0]
+        rows.append([label, f"{got('futures_dropped_pct')}%", str(got("resident_kib_per_cycle")), f"{got('ns_per_cycle') / 1000:.0f}"])
+    return table(["Executor", "Futures dropped", "Memory growth a cycle, KiB", "Microseconds a cycle"], rows,
+                 note="400 cycles, each creating an executor, spawning 1,000 tasks that wait for ever, polling 500 of them and dropping the executor. Growth is measured after 100 cycles of warm-up.")
+
+
+def borrow_table():
+    if not os.path.exists(RUNTIME + "borrow-summary.tsv"):
+        return ""
+    results = study("borrow")
+    rows = []
+    for load in ("0.4", "0.7"):
+        for policy, label in (("shared", "One shared executor"), ("classes", "Fixed split: heavy on two workers"), ("borrow", "Split, one worker kept for control, idle workers lent")):
+            got = lambda unit: results[(f"skew:{policy}/{load}", 4, unit, "direct-executor")][0] / 1000
+            rows.append([load, label] + [f"{got(unit):.1f}" for unit in ("short_p99_us", "control_p99_us", "heavy_p50_us")])
+    return table(["Load", "Placement", "Short p99, ms", "Control p99, ms", "Heavy p50, ms"], rows, numeric_from=2,
+                 note="Four workers, open-loop arrivals, medians of three runs. The dispatcher knows each request's class in advance.")
+
+
 def numbers():
     t = summary()
     g = lambda wl, w, s, u="ns_per_task": value(t, wl, w, s, u)
@@ -617,6 +703,48 @@ def numbers():
         n["ew_2"] = f"{cores('native', 2) / cores('tokio', 2):.2f}"
         n["ew_tokio_cores_4"] = f"{cores('tokio', 4):.2f}"
         n["ew_matrix_4"] = n.get("cpu_ratio_events_1000", "-")
+    reg, ex, life = study("registry"), study("executor"), study("lifecycle")
+    at = lambda results, site, workers, series, shape="immediate/trivial", unit="ns_per_task": cell(results, f"{site}/{shape}", workers, series, unit)
+    for site, key in (("outside", "out"), ("inside", "in"), ("producers4", "p4")):
+        n[f"lock_{key}"] = at(reg, site, 6, "direct-static-locked")
+        n[f"counted_{key}"] = at(reg, site, 6, "direct-static-counted")
+        n[f"one_{key}"] = at(reg, site, 6, "direct-tracked-one")
+        n[f"spawner_{key}"] = at(reg, site, 6, "direct-tracked-spawner")
+        n[f"poller_{key}"] = at(reg, site, 6, "direct-tracked-poller")
+        n[f"rotating_{key}"] = at(reg, site, 6, "direct-tracked-rotating")
+        n[f"hashed_{key}"] = at(reg, site, 6, "direct-tracked-hashed")
+        n[f"regstatic_{key}"] = at(reg, site, 6, "direct-static")
+        n[f"regexec_{key}"] = at(reg, site, 6, "direct-executor")
+        for series, name in (("direct-executor", "xexec"), ("direct-static", "xstatic"), ("direct-reclaimable", "rec"), ("direct-reclaimable-local", "recl")):
+            n[f"{name}_{key}"] = at(ex, site, 6, series)
+            n[f"{name}_{key}_12"] = at(ex, site, 12, series)
+    n["lock_pct"] = f"{100 * n['lock_out'] / n['regexec_out']:.0f}"
+    n["lock_pct_lo"] = f"{min(100 * n[f'lock_{k}'] / n[f'regexec_{k}'] for k in ('out', 'in', 'p4')):.0f}"
+    n["lock_pct_hi"] = f"{max(100 * n[f'lock_{k}'] / n[f'regexec_{k}'] for k in ('out', 'in', 'p4')):.0f}"
+    n["counted_ns_lo"] = min(n[f"counted_{k}"] - n[f"regstatic_{k}"] for k in ("out", "in", "p4"))
+    n["counted_ns_hi"] = max(n[f"counted_{k}"] - n[f"regstatic_{k}"] for k in ("out", "in", "p4"))
+    n["counted_pct"] = f"{100 * (n['counted_out'] - n['regstatic_out']) / (n['regexec_out'] - n['regstatic_out']):.0f}"
+    for series, name in (("direct-static", "xstatic"), ("direct-executor", "xexec"), ("direct-reclaimable", "rec"), ("direct-reclaimable-local", "recl"), ("direct-tracked-poller", "xpoller")):
+        for shape, key in (("yields", "y"), ("pingpong", "pp")):
+            n[f"{name}_{key}_12"] = at(ex, "inside", 12, series, f"immediate/{shape}")
+    n["proj_out"], n["proj_in"], n["proj_p4"] = (n[f"recl_{k}"] + n[f"layer{suffix}"] for k, suffix in (("out", "_ns"), ("in", "_in"), ("p4", "_p4")))
+    n["rec_vs_exec_out"] = f"{n['xexec_out'] / n['rec_out']:.1f}"
+    n["lifecycle_leak_kib"] = life[("lifecycle", 4, "resident_kib_per_cycle", "direct-static")][0]
+    n["lifecycle_static_dropped"] = life[("lifecycle", 4, "futures_dropped_pct", "direct-static")][0]
+    n["lifecycle_cycle_us_rec"] = f"{life[('lifecycle', 4, 'ns_per_cycle', 'direct-reclaimable')][0] / 1000:.0f}"
+    n["lifecycle_cycle_us_exec"] = f"{life[('lifecycle', 4, 'ns_per_cycle', 'direct-executor')][0] / 1000:.0f}"
+    if os.path.exists(RUNTIME + "borrow-summary.tsv"):
+        lent = study("borrow")
+        got = lambda policy, load, unit: lent[(f"skew:{policy}/{load}", 4, unit, "direct-executor")]
+        ms = lambda value: f"{value / 1000:.1f}"
+        n["borrow_note"] = (f"At 0.7 of capacity the fixed split leaves the heavy class overloaded (heavy p50 {ms(got('classes', '0.7', 'heavy_p50_us')[0])} ms, runs from {ms(got('classes', '0.7', 'heavy_p50_us')[1])} to {ms(got('classes', '0.7', 'heavy_p50_us')[2])}). "
+                            f"Lending idle workers brings it to {ms(got('borrow', '0.7', 'heavy_p50_us')[0])} ms while short p99 stays {ms(got('borrow', '0.7', 'short_p99_us')[0])} ms and control p99 {ms(got('borrow', '0.7', 'control_p99_us')[0])} ms, "
+                            f"against {ms(got('shared', '0.7', 'short_p99_us')[0])} and {ms(got('shared', '0.7', 'control_p99_us')[0])} ms for one shared executor. "
+                            f"At 0.4 the shared executor's short p99 ranged from {ms(got('shared', '0.4', 'short_p99_us')[1])} to {ms(got('shared', '0.4', 'short_p99_us')[2])} ms across its {got('shared', '0.4', 'short_p99_us')[3]} runs, so its median is not stable. "
+                            "The dispatcher knows each request's class in advance, the kept worker is one of four, and the policy was not tuned; this tests placement and is not a model of Gióng.")
+    else:
+        n["borrow_note"] = ""
+    n["tokio_yield_pair_12"] = f"{n['yields_tokio_12']} and {n['pingpong_tokio_12']} ns"
     n.update(burst_sentences())
     n["busy_p"] = f"{permutation_p(b['tokio'], b['native']):.3f}"
     n["shared_p"] = f"{permutation_p(c['tokio'], c['native']):.2f}"
@@ -635,7 +763,7 @@ def fill(template, values):
 if __name__ == "__main__":
     template = open(HERE + "/template_head.html").read() + open(HERE + "/template_body.html").read()
     values = {}
-    for name, function in (("pairs-table", pairs_table), ("drain-table", drain_table), ("coloc-table", colocation), ("busy-table", busy), ("shared-table", sharedbusy), ("scaling-charts", scaling_charts), ("scaling-table", scaling_table), ("phases-table", phases_table), ("shapes-table", shapes_table), ("wake-table", wake_table), ("skew-table", skew_table), ("timers-block", timers_block), ("http-block", http_block), ("eventworkers-table", eventworkers_block)):
+    for name, function in (("pairs-table", pairs_table), ("drain-table", drain_table), ("coloc-table", colocation), ("busy-table", busy), ("shared-table", sharedbusy), ("scaling-charts", scaling_charts), ("scaling-table", scaling_table), ("phases-table", phases_table), ("shapes-table", shapes_table), ("wake-table", wake_table), ("skew-table", skew_table), ("timers-block", timers_block), ("http-block", http_block), ("eventworkers-table", eventworkers_block), ("lock-table", lock_table), ("shard-table", shard_table), ("executor-table", executor_table), ("lifecycle-table", lifecycle_table), ("borrow-table", borrow_table)):
         values[name] = function()
     page = fill(template, values)
     numbers_ = numbers()

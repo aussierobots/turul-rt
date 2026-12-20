@@ -13,6 +13,9 @@
 //!   control operation goes to the least loaded worker of all;
 //! - `classes`: as `local`, with the workers split in two halves, heavy requests only on one half and the rest on the
 //!   other;
+//! - `borrow`: as `classes`, with the first worker kept for control operations and short requests only, and a heavy
+//!   request that finds its workers busy with heavy requests borrowing an idle worker of the short half (never the kept
+//!   one); a short request avoids a worker that is running a borrowed heavy request;
 //! - `jiq`: a request goes to a worker with nothing outstanding if there is one (found from a random start), else to a
 //!   random worker, as when idle workers advertise themselves;
 //! - `spill`: as `hybrid`, but a request that would go to a worker with `SPILL_WEIGHT` or more outstanding goes to one
@@ -46,6 +49,7 @@ pub enum Policy {
     P2c,
     Hybrid,
     Classes,
+    Borrow,
     Jiq,
     Spill,
 }
@@ -58,6 +62,7 @@ impl Policy {
             "p2c" => Self::P2c,
             "hybrid" => Self::Hybrid,
             "classes" => Self::Classes,
+            "borrow" => Self::Borrow,
             "jiq" => Self::Jiq,
             "spill" => Self::Spill,
             _ => return None,
@@ -170,6 +175,34 @@ fn pick<S>(policy: Policy, class: Class, workers: &[Worker<S>], seed: &mut u64) 
             } else {
                 (next(seed) % half as u64) as usize
             })
+        }
+        Policy::Borrow => {
+            let half = count / 2;
+            let weight = |index: usize| workers[index].weight.load(Ordering::Relaxed);
+            match class {
+                Class::Control => Some(0),
+                Class::Short => {
+                    // The kept worker never runs a heavy request, so there is always a worker to choose.
+                    let free: Vec<usize> = (0..half)
+                        .filter(|&index| weight(index) < HEAVY_WEIGHT)
+                        .collect();
+                    Some(free[(next(seed) % free.len() as u64) as usize])
+                }
+                Class::Heavy => {
+                    let start = (next(seed) % (count - half) as u64) as usize;
+                    let own = (0..count - half)
+                        .map(|offset| half + (start + offset) % (count - half))
+                        .min_by_key(|&index| workers[index].tasks.load(Ordering::Relaxed))
+                        .unwrap_or(half);
+                    if weight(own) >= HEAVY_WEIGHT {
+                        let idle = (1..half)
+                            .find(|&index| workers[index].tasks.load(Ordering::Relaxed) == 0);
+                        Some(idle.unwrap_or(own))
+                    } else {
+                        Some(own)
+                    }
+                }
+            }
         }
         Policy::Jiq => {
             let start = random(seed);

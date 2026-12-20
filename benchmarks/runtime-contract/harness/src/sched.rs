@@ -6,9 +6,19 @@
 //! - `static`: its static executor, which has no registry and no shared reference count;
 //! - `roundrobin`: one ordinary executor for each worker thread, each spawn going to the next in turn;
 //! - `many<N>`: the ordinary executor, spawning through `spawn_many` in batches of N;
-//! - `tracked`: the static executor with a registry of task wakers kept by the harness in sharded mutexes, which prices a
-//!   registry that does not serialise every spawn and completion on one lock (it records tasks; it does not implement
-//!   shutdown);
+//! - `tracked[-choice][-leaked][-s<shards>]`: the static executor with a registry of task wakers kept by the harness in
+//!   mutexes, which prices a registry that does not serialise every spawn and completion on one lock (it records tasks;
+//!   it does not implement shutdown). The choice is where a task's entry goes: `spawner` (the default: the spawning
+//!   worker's shard), `rotating` (the next shard in turn, from a counter each thread keeps), `hashed` (a hash of the
+//!   task's address at its first poll), `counter` (the next in turn from one shared counter), `poller` (the worker that
+//!   first polls it) or `one` (a single shard). `leaked` holds the registry by a leaked reference where the default
+//!   holds it by a reference count. The default is 16 shards. Each run reports how the entries spread and how often an
+//!   acquisition found the lock held;
+//! - `static-counted`: the static executor and two clones of one shared reference count for each task, nothing else;
+//! - `static-locked`: the static executor given the ordinary executor's structure and none of its bookkeeping: one lock
+//!   held across the spawn, taken again when the task ends, and the same two clones;
+//! - `reclaimable`: the executor of `turul-rt-executor`, whose registry has a shard for each worker and which shuts down
+//!   and frees what it holds;
 //! - `owned`: one ordinary executor for each worker thread; a task spawned from a worker goes to that worker's executor,
 //!   one spawned from outside goes to the next in turn.
 
@@ -72,6 +82,26 @@ pub fn skew(workload: &str, flavour: &str, workers: usize) -> bool {
     false
 }
 
+/// Runs `lifecycle/<series>` (the part after `lifecycle/`): repeated creation and destruction of an executor holding
+/// tasks that are waiting and tasks that were never polled, on the native build. Returns false if the name is not
+/// understood.
+pub fn lifecycle(workload: &str, flavour: &str) -> bool {
+    LABEL
+        .set((format!("lifecycle/{workload}"), flavour.to_owned()))
+        .expect("one run a process");
+    run_lifecycle(workload)
+}
+
+#[cfg(feature = "native")]
+fn run_lifecycle(series: &str) -> bool {
+    direct::lifecycle(series, emit)
+}
+
+#[cfg(not(feature = "native"))]
+fn run_lifecycle(_series: &str) -> bool {
+    false
+}
+
 /// Runs the workload named `workload` (the part after `sched/`). Returns false if the name is not understood.
 pub fn run(workload: &str, flavour: &str, workers: usize) -> bool {
     if workload == "local" {
@@ -127,9 +157,10 @@ fn run_direct(_series: &str, _spec: Spec, _flavour: &str, _workers: usize) -> bo
 mod direct {
     use std::cell::Cell;
     use std::future::Future;
+    use std::ops::Deref;
     use std::pin::Pin;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex, PoisonError};
+    use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
     use std::task::{Context, Poll, Waker};
 
     use async_executor::{Executor, StaticExecutor, Task};
@@ -215,114 +246,339 @@ mod direct {
         static WORKER: Cell<Option<usize>> = const { Cell::new(None) };
     }
 
-    const SHARDS: usize = 16;
+    /// Where a task's entry in a registry goes.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Choice {
+        /// The spawning worker's own shard; a spawner outside the workers takes the shards in turn from one shared counter.
+        Spawner,
+        /// The next shard in turn, from a counter each thread keeps for itself.
+        Rotating,
+        /// A hash of the task's own address, taken at its first poll.
+        Hashed,
+        /// The next shard in turn, from one counter every thread shares.
+        Counter,
+        /// The shard of the worker that first polls the task.
+        Poller,
+        /// A single shard, which is one lock for every spawn and every completion.
+        One,
+    }
 
+    const DEFAULT_SHARDS: usize = 16;
+
+    static ROTOR_SEED: AtomicUsize = AtomicUsize::new(0);
+
+    thread_local! {
+        /// The next shard in turn for this thread, each thread starting at its own place.
+        static ROTOR: Cell<usize> = Cell::new(ROTOR_SEED.fetch_add(5, Ordering::Relaxed));
+    }
+
+    #[derive(Default)]
     struct Shard {
         wakers: Vec<Option<Waker>>,
         free: Vec<usize>,
+        inserts: u64,
+        acquisitions: u64,
+        contended: u64,
+        live: usize,
+        peak: usize,
     }
 
-    struct Registry {
-        shards: Vec<Mutex<Shard>>,
-        next: AtomicUsize,
-    }
-
-    impl Registry {
-        fn new() -> Arc<Self> {
-            Arc::new(Self {
-                shards: (0..SHARDS)
-                    .map(|_| {
-                        Mutex::new(Shard {
-                            wakers: Vec::new(),
-                            free: Vec::new(),
-                        })
-                    })
-                    .collect(),
-                next: AtomicUsize::new(0),
-            })
-        }
-
-        fn shard(&self) -> usize {
-            WORKER
-                .get()
-                .unwrap_or_else(|| self.next.fetch_add(1, Ordering::Relaxed))
-                % SHARDS
-        }
-
-        fn insert(&self, shard: usize, waker: Waker) -> usize {
-            let mut shard = self.shards[shard]
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            if let Some(index) = shard.free.pop() {
-                shard.wakers[index] = Some(waker);
+    impl Shard {
+        fn insert(&mut self, waker: Option<Waker>) -> usize {
+            self.inserts += 1;
+            self.live += 1;
+            self.peak = self.peak.max(self.live);
+            if let Some(index) = self.free.pop() {
+                self.wakers[index] = waker;
                 index
             } else {
-                shard.wakers.push(Some(waker));
-                shard.wakers.len() - 1
+                self.wakers.push(waker);
+                self.wakers.len() - 1
             }
         }
 
-        fn remove(&self, shard: usize, index: usize) {
-            let mut shard = self.shards[shard]
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            shard.wakers[index] = None;
-            shard.free.push(index);
+        fn remove(&mut self, index: usize) {
+            self.wakers[index] = None;
+            self.free.push(index);
+            self.live -= 1;
+        }
+    }
+
+    /// A list of task wakers in mutexes, with a count in each of the acquisitions that found the lock held. It records
+    /// tasks and does not implement shutdown.
+    struct Registry {
+        shards: Vec<Mutex<Shard>>,
+        next: AtomicUsize,
+        choice: Choice,
+    }
+
+    impl Registry {
+        fn new(choice: Choice, shards: usize) -> Self {
+            Self {
+                shards: (0..shards).map(|_| Mutex::new(Shard::default())).collect(),
+                next: AtomicUsize::new(0),
+                choice,
+            }
+        }
+
+        /// What the spawner decides: for the choices made at the spawn, the shard; for the others, nothing.
+        fn hint(&self) -> usize {
+            match self.choice {
+                Choice::Spawner => WORKER
+                    .get()
+                    .unwrap_or_else(|| self.next.fetch_add(1, Ordering::Relaxed)),
+                Choice::Rotating => ROTOR.with(|rotor| {
+                    let at = rotor.get();
+                    rotor.set(at.wrapping_add(1));
+                    at
+                }),
+                Choice::Counter => self.next.fetch_add(1, Ordering::Relaxed),
+                Choice::Hashed | Choice::Poller | Choice::One => 0,
+            }
+        }
+
+        /// The shard for a task at its first poll.
+        fn choose(&self, hint: usize, waker: &Waker) -> usize {
+            let count = self.shards.len();
+            match self.choice {
+                Choice::Hashed => {
+                    let address = u64::try_from(waker.data().addr() >> 4).unwrap_or(0);
+                    usize::try_from(address.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32).unwrap_or(0)
+                        % count
+                }
+                Choice::Poller => WORKER.get().unwrap_or(hint) % count,
+                Choice::One => 0,
+                Choice::Spawner | Choice::Rotating | Choice::Counter => hint % count,
+            }
+        }
+
+        fn lock(&self, shard: usize) -> MutexGuard<'_, Shard> {
+            let mut guard = match self.shards[shard].try_lock() {
+                Ok(guard) => guard,
+                Err(TryLockError::WouldBlock) => {
+                    let mut guard = self.shards[shard]
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    guard.contended += 1;
+                    guard
+                }
+                Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            };
+            guard.acquisitions += 1;
+            guard
+        }
+
+        /// Prints how the registrations spread over the shards and how often an acquisition found its lock held.
+        fn report(&self, emit: fn(&str, f64)) {
+            let totals: Vec<(u64, u64, u64, usize)> = (0..self.shards.len())
+                .map(|shard| {
+                    let guard = self.lock(shard);
+                    (
+                        guard.inserts,
+                        guard.acquisitions,
+                        guard.contended,
+                        guard.peak,
+                    )
+                })
+                .collect();
+            let inserts: u64 = totals.iter().map(|shard| shard.0).sum();
+            let acquisitions: u64 = totals.iter().map(|shard| shard.1).sum();
+            let contended: u64 = totals.iter().map(|shard| shard.2).sum();
+            let busiest = totals.iter().map(|shard| shard.0).max().unwrap_or(0);
+            let peak = totals.iter().map(|shard| shard.3).max().unwrap_or(0);
+            emit(
+                "registry_shards_used",
+                totals.iter().filter(|shard| shard.0 > 0).count() as f64,
+            );
+            emit(
+                "registry_busiest_shard_pct",
+                100.0 * busiest as f64 / inserts.max(1) as f64,
+            );
+            emit(
+                "registry_contended_pct",
+                100.0 * contended as f64 / acquisitions.max(1) as f64,
+            );
+            emit("registry_peak_live", peak as f64);
         }
     }
 
     pin_project_lite::pin_project! {
         /// A task body that lists its waker in a registry while it lives.
-        struct Registered<F> {
+        struct Registered<F, H: Deref<Target = Registry>> {
             #[pin]
             inner: F,
-            registry: Arc<Registry>,
-            shard: usize,
-            slot: Option<usize>,
+            registry: H,
+            hint: usize,
+            slot: Option<(usize, usize)>,
         }
 
-        impl<F> PinnedDrop for Registered<F> {
+        impl<F, H: Deref<Target = Registry>> PinnedDrop for Registered<F, H> {
             fn drop(this: Pin<&mut Self>) {
                 let this = this.project();
-                if let Some(slot) = *this.slot {
-                    this.registry.remove(*this.shard, slot);
+                if let Some((shard, index)) = *this.slot {
+                    this.registry.lock(shard).remove(index);
                 }
             }
         }
     }
 
-    impl<F: Future> Future for Registered<F> {
+    impl<F: Future, H: Deref<Target = Registry>> Future for Registered<F, H> {
         type Output = F::Output;
 
         fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
             let this = self.project();
             if this.slot.is_none() {
-                *this.slot = Some(this.registry.insert(*this.shard, cx.waker().clone()));
+                let shard = this.registry.choose(*this.hint, cx.waker());
+                let index = this.registry.lock(shard).insert(Some(cx.waker().clone()));
+                *this.slot = Some((shard, index));
             }
             this.inner.poll(cx)
         }
     }
 
+    /// The static executor with a registry, held either by a reference count (`Arc`) or by a leaked reference.
     #[derive(Clone)]
-    struct Tracked {
+    struct Tracked<H> {
         executor: &'static StaticExecutor,
-        registry: Arc<Registry>,
+        registry: H,
     }
 
-    impl Rt for Tracked {
+    impl<H: Deref<Target = Registry> + Clone + Send + Sync + 'static> Rt for Tracked<H> {
         type Join<T: Send + 'static> = Task<T>;
 
         fn spawn<T: Send + 'static>(
             &self,
             future: impl Future<Output = T> + Send + 'static,
         ) -> Task<T> {
-            let shard = self.registry.shard();
             self.executor.spawn(Registered {
                 inner: future,
-                registry: Arc::clone(&self.registry),
-                shard,
+                registry: self.registry.clone(),
+                hint: self.registry.hint(),
                 slot: None,
             })
+        }
+
+        fn detach<T: Send + 'static>(join: Task<T>) {
+            join.detach();
+        }
+    }
+
+    pin_project_lite::pin_project! {
+        /// A task body that carries two clones of one shared reference count, as the ordinary executor's task does.
+        struct Counted<F> {
+            #[pin]
+            inner: F,
+            _first: Arc<Registry>,
+            _second: Arc<Registry>,
+        }
+    }
+
+    impl<F: Future> Future for Counted<F> {
+        type Output = F::Output;
+
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
+            self.project().inner.poll(cx)
+        }
+    }
+
+    /// The static executor and nothing else but two clones of a shared reference count for each task: prices the count
+    /// alone.
+    #[derive(Clone)]
+    struct StaticCounted {
+        executor: &'static StaticExecutor,
+        shared: Arc<Registry>,
+    }
+
+    impl Rt for StaticCounted {
+        type Join<T: Send + 'static> = Task<T>;
+
+        fn spawn<T: Send + 'static>(
+            &self,
+            future: impl Future<Output = T> + Send + 'static,
+        ) -> Task<T> {
+            self.executor.spawn(Counted {
+                inner: future,
+                _first: Arc::clone(&self.shared),
+                _second: Arc::clone(&self.shared),
+            })
+        }
+
+        fn detach<T: Send + 'static>(join: Task<T>) {
+            join.detach();
+        }
+    }
+
+    pin_project_lite::pin_project! {
+        /// A task body that frees its slot in a single list when it ends and carries two clones of a shared count.
+        struct Slotted<F> {
+            #[pin]
+            inner: F,
+            registry: Arc<Registry>,
+            _second: Arc<Registry>,
+            index: usize,
+        }
+
+        impl<F> PinnedDrop for Slotted<F> {
+            fn drop(this: Pin<&mut Self>) {
+                let this = this.project();
+                this.registry.lock(0).remove(*this.index);
+            }
+        }
+    }
+
+    impl<F: Future> Future for Slotted<F> {
+        type Output = F::Output;
+
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
+            self.project().inner.poll(cx)
+        }
+    }
+
+    /// The static executor given the ordinary executor's structure and nothing else of it: one lock held across the
+    /// spawn (which pushes to the run queue and wakes a sleeping worker), the same lock taken again when the task ends,
+    /// and two clones of one shared reference count.
+    #[derive(Clone)]
+    struct StaticLocked {
+        executor: &'static StaticExecutor,
+        shared: Arc<Registry>,
+    }
+
+    impl Rt for StaticLocked {
+        type Join<T: Send + 'static> = Task<T>;
+
+        fn spawn<T: Send + 'static>(
+            &self,
+            future: impl Future<Output = T> + Send + 'static,
+        ) -> Task<T> {
+            let mut list = self.shared.lock(0);
+            let index = list.insert(None);
+            let task = self.executor.spawn(Slotted {
+                inner: future,
+                registry: Arc::clone(&self.shared),
+                _second: Arc::clone(&self.shared),
+                index,
+            });
+            drop(list);
+            task
+        }
+
+        fn detach<T: Send + 'static>(join: Task<T>) {
+            join.detach();
+        }
+    }
+
+    /// The reclaimable executor of `turul-rt-executor`, with one registry shard for each worker.
+    #[derive(Clone)]
+    struct Reclaimable(Arc<turul_rt_executor::Executor>);
+
+    impl Rt for Reclaimable {
+        type Join<T: Send + 'static> = Task<T>;
+
+        fn spawn<T: Send + 'static>(
+            &self,
+            future: impl Future<Output = T> + Send + 'static,
+        ) -> Task<T> {
+            self.0.spawn(future)
         }
 
         fn detach<T: Send + 'static>(join: Task<T>) {
@@ -415,6 +671,143 @@ mod direct {
         crate::skew::run(policy, load, Some(shared), locals, count, emit);
     }
 
+    const CYCLES: usize = 400;
+    const WARM_CYCLES: usize = 100;
+    const TASKS_PER_CYCLE: usize = 1000;
+    const POLLED_PER_CYCLE: usize = TASKS_PER_CYCLE / 2;
+
+    /// Counts the futures that are dropped.
+    struct Dropped(Arc<AtomicUsize>);
+
+    impl Drop for Dropped {
+        fn drop(&mut self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    fn waiting(dropped: &Arc<AtomicUsize>) -> impl Future<Output = ()> + Send + 'static {
+        let guard = Dropped(Arc::clone(dropped));
+        async move {
+            let _guard = guard;
+            std::future::pending::<()>().await;
+        }
+    }
+
+    /// Creates an executor 400 times; each holds 1,000 tasks that wait for ever, half of them polled and half never
+    /// polled, and is then dropped (the static executor cannot be: it is abandoned). Reports how many futures were
+    /// dropped, how much the process grew a cycle, and the time a cycle takes.
+    pub fn lifecycle(series: &str, emit: fn(&str, f64)) -> bool {
+        let dropped = Arc::new(AtomicUsize::new(0));
+        let mut resident_after_warm_up = 0;
+        for cycle in 0..CYCLES {
+            let began = std::time::Instant::now();
+            match series {
+                "reclaimable" | "reclaimable-local" => {
+                    let executor = if series == "reclaimable" {
+                        turul_rt_executor::Executor::new(4)
+                    } else {
+                        turul_rt_executor::Executor::with_local_queues(
+                            4,
+                            turul_rt_executor::LocalWake::Surplus,
+                        )
+                    };
+                    for _ in 0..TASKS_PER_CYCLE {
+                        executor.spawn(waiting(&dropped)).detach();
+                    }
+                    for _ in 0..POLLED_PER_CYCLE {
+                        executor.try_tick();
+                    }
+                    drop(executor);
+                }
+                "executor" => {
+                    let executor = Executor::new();
+                    for _ in 0..TASKS_PER_CYCLE {
+                        executor.spawn(waiting(&dropped)).detach();
+                    }
+                    for _ in 0..POLLED_PER_CYCLE {
+                        executor.try_tick();
+                    }
+                    drop(executor);
+                }
+                "static" => {
+                    let executor: &'static StaticExecutor = Executor::new().leak();
+                    for _ in 0..TASKS_PER_CYCLE {
+                        executor.spawn(waiting(&dropped)).detach();
+                    }
+                    for _ in 0..POLLED_PER_CYCLE {
+                        executor.try_tick();
+                    }
+                }
+                _ => return false,
+            }
+            if cycle >= WARM_CYCLES {
+                emit("ns_per_cycle", began.elapsed().as_secs_f64() * 1e9);
+            }
+            if cycle + 1 == WARM_CYCLES {
+                resident_after_warm_up = crate::resident_kib();
+            }
+        }
+        let grown = crate::resident_kib().saturating_sub(resident_after_warm_up);
+        emit(
+            "resident_kib_per_cycle",
+            grown as f64 / (CYCLES - WARM_CYCLES) as f64,
+        );
+        emit(
+            "futures_dropped_pct",
+            100.0 * dropped.load(Ordering::Relaxed) as f64 / (CYCLES * TASKS_PER_CYCLE) as f64,
+        );
+        true
+    }
+
+    /// Worker threads that run the static `executor` for the life of the process, each knowing its own index.
+    fn static_workers(executor: &'static StaticExecutor, count: usize) {
+        for index in 0..count {
+            std::thread::spawn(move || {
+                WORKER.set(Some(index));
+                async_io::block_on(executor.run(std::future::pending::<()>()));
+            });
+        }
+    }
+
+    /// Reads `tracked[-spawner|-rotating|-hashed|-counter|-poller|-one][-leaked][-s<shards>]`.
+    fn parse_tracked(series: &str) -> Option<(Choice, bool, usize)> {
+        let mut parts = series.split('-');
+        if parts.next() != Some("tracked") {
+            return None;
+        }
+        let (mut choice, mut leaked, mut shards) = (Choice::Spawner, false, DEFAULT_SHARDS);
+        for part in parts {
+            match part {
+                "spawner" => choice = Choice::Spawner,
+                "rotating" => choice = Choice::Rotating,
+                "hashed" => choice = Choice::Hashed,
+                "counter" => choice = Choice::Counter,
+                "poller" => choice = Choice::Poller,
+                "one" => choice = Choice::One,
+                "leaked" => leaked = true,
+                other => shards = other.strip_prefix('s')?.parse().ok().filter(|n| *n > 0)?,
+            }
+        }
+        if choice == Choice::One {
+            shards = 1;
+        }
+        Some((choice, leaked, shards))
+    }
+
+    fn run_tracked<H: Deref<Target = Registry> + Clone + Send + Sync + 'static>(
+        executor: &'static StaticExecutor,
+        registry: H,
+        spec: Spec,
+        emit: fn(&str, f64),
+    ) {
+        let rt = Tracked {
+            executor,
+            registry: registry.clone(),
+        };
+        async_io::block_on(sites::run(rt, spec, emit));
+        registry.report(emit);
+    }
+
     pub fn run(series: &str, spec: Spec, count: usize, emit: fn(&str, f64)) -> bool {
         match series {
             "executor" | "many8" | "many32" | "many128" | "many1000" => {
@@ -427,26 +820,50 @@ mod direct {
             }
             "static" => {
                 let executor: &'static StaticExecutor = Executor::new().leak();
-                for _ in 0..count {
-                    std::thread::spawn(move || {
-                        async_io::block_on(executor.run(std::future::pending::<()>()));
-                    });
-                }
+                static_workers(executor, count);
                 async_io::block_on(sites::run(Static(executor), spec, emit));
             }
-            "tracked" => {
+            "static-counted" | "static-locked" => {
                 let executor: &'static StaticExecutor = Executor::new().leak();
-                for index in 0..count {
-                    std::thread::spawn(move || {
-                        WORKER.set(Some(index));
-                        async_io::block_on(executor.run(std::future::pending::<()>()));
-                    });
+                static_workers(executor, count);
+                let shared = Arc::new(Registry::new(Choice::One, 1));
+                if series == "static-counted" {
+                    async_io::block_on(sites::run(StaticCounted { executor, shared }, spec, emit));
+                } else {
+                    let rt = StaticLocked {
+                        executor,
+                        shared: Arc::clone(&shared),
+                    };
+                    async_io::block_on(sites::run(rt, spec, emit));
+                    shared.report(emit);
                 }
-                let rt = Tracked {
-                    executor,
-                    registry: Registry::new(),
+            }
+            tracked if tracked.starts_with("tracked") => {
+                let Some((choice, leaked, shards)) = parse_tracked(tracked) else {
+                    return false;
                 };
-                async_io::block_on(sites::run(rt, spec, emit));
+                let executor: &'static StaticExecutor = Executor::new().leak();
+                static_workers(executor, count);
+                let registry = Registry::new(choice, shards);
+                if leaked {
+                    let registry: &'static Registry = Box::leak(Box::new(registry));
+                    run_tracked(executor, registry, spec, emit);
+                } else {
+                    run_tracked(executor, Arc::new(registry), spec, emit);
+                }
+            }
+            "reclaimable" | "reclaimable-local" | "reclaimable-local-every" => {
+                use turul_rt_executor::{Executor as Own, LocalWake};
+                let executor = Arc::new(match series {
+                    "reclaimable" => Own::new(count),
+                    "reclaimable-local" => Own::with_local_queues(count, LocalWake::Surplus),
+                    _ => Own::with_local_queues(count, LocalWake::Every),
+                });
+                for _ in 0..count {
+                    let run = executor.run();
+                    std::thread::spawn(move || async_io::block_on(run));
+                }
+                async_io::block_on(sites::run(Reclaimable(executor), spec, emit));
             }
             "owned" => {
                 let executors: Vec<_> = (0..count).map(|_| Arc::new(Executor::new())).collect();

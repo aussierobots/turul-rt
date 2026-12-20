@@ -7,14 +7,17 @@ Status: **Findings for the maintainer; no production change made.** Date: 2026-1
 
 Why the native backend trails tokio on spawn and join, whether it fails more under connection bursts, and which architecture is worth building. Thirteen hypotheses, the controlled experiments run on each, and a ranked list of options.
 
-Diagnosis done for spawn and join, connection bursts, timers and HTTP workloads; what makes native costlier per event on open streams is still open. No production crate has changed since the frozen baseline. Nothing is merged or pushed. Every figure from these studies is computed by a script from the kept result files; the first harness's figures and Gióng's own report are quoted and say so.
+Diagnosis done for spawn and join, connection bursts, timers and HTTP workloads; what makes native costlier per event on open streams is still open. A prototype executor in safe Rust, outside production, is measured against async-executor. No production crate has changed since the frozen baseline. Nothing is merged or pushed. Every figure from these studies is computed by a script from the kept result files; the first harness's figures and Gióng's own report are quoted and say so.
 
 ## What the measurements say
 
 - **The executor's task registry is the largest cost of native's spawn and completion.** `async-executor` keeps every live task in one mutex-guarded registry, taken on every spawn and every completion, and holds the lock across the push to the run queue and the wake-up of a sleeping worker. With six workers and a spawner outside the runtime a trivial task costs 788 ns on the Turul native backend, 598 ns on `async-executor` directly, 116 ns on its static form (no registry and no shared reference count) and 211 ns on plain tokio. The spawn call is where the time goes: 740 of the 788 ns. Tasks that spawn and join two children cost 2,789 ns on native, 2,183 on `async-executor` directly and 584 on the static form (tokio 388). *(high for an outside spawner: 5 to 10 runs, six worker counts, and the source confirms the lock)*
-- **A sharded registry in safe Rust gets most of that back for an outside spawner, and less elsewhere.** The static executor plus a 16-shard registry kept by the harness takes 160 ns at six workers with an outside spawner, 143 at one worker and 195 at twelve (executor directly: 241 rising to 682). Spawning on a worker it takes 298 ns against 205 on plain tokio, and with four producers 300 against 147. It is a cost model, not an implementation: it registers a task at its first poll, chooses the shard from the spawning thread, and has no shutdown. *(high for an outside spawner, medium for the other sites, open for the semantics)*
+- **The lock is the cost. The reference counts are not, and a registry need not be.** The static executor given only `async-executor`'s structure (one lock held across the spawn and taken again at the end, two shared reference counts) costs 576, 566 and 597 ns at six workers, 94% to 101% of `async-executor` (591, 600, 590); the static executor costs 117, 133 and 135, and the two counts alone add 13 to 24 ns. A sharded registry that lists a task in the shard of the worker that first polls it costs 151, 139 and 165 ns and no acquisition finds its lock held. The first model chose the spawning worker's shard, which sends one worker's thousand tasks to one shard: it read 304 and 304 on a worker and with four spawners, as slow as a single lock (298, 324), and the projection built on it was wrong. *(high)*
 
-- **A second cost remains in the executor's scheduling path.** Tasks that yield four times, and pairs of tasks that trade messages, take 1,074 and 1,703 ns on native at twelve workers, 4.2× and 4.5× the 258 and 382 ns of tokio. The static executor, which has no registry, lowers them by only 23% and 19% (824 and 1,377). What remains is the shared run queue, the wake-up of sleeping workers and the stealing; its own source carries the note "TODO: If possible, push into the current local queue". A yield costs native more with each worker added; a message pair costs more as soon as a second worker exists and stays high. The study did not separate the three. *(high for the measurement, low for which part)*
+- **A reclaimable executor in safe Rust runs at the static executor's speed and shuts down.** At six workers it costs 123, 142 and 123 ns (static 118, 134, 134; `async-executor` 600, 593, 589) and allocates once per spawn. Dropped, it drops every task whether never polled, waiting, detached or held by a waker elsewhere, and its memory does not grow over 400 create-and-drop cycles; the static executor drops 0% of the futures and grows 97 KiB a cycle. An earlier idle-worker wait built on the `event-listener` crate was several times slower on message pairs at twelve workers; that run was replaced and is not kept. *(high for the measurement; medium for the semantics until a loom model of the idle protocol exists)*
+- **Per-worker queues with stealing cut the scheduling cost, without unsafe code.** Tasks that yield cost 350 ns and message pairs 840 at twelve workers, against 826 and 1,375 on the static executor and 258 and 382 on plain tokio; trivial tasks from four spawners cost 90 ns against 830 on `async-executor`. Adding the Turul layer as measured on `async-executor` (190, 256, 307 ns) projects to about 310, 374 and 390 ns against 501, 316 and 194 on the Turul tokio backend. The projection is a sum; the executor is not connected to the backend. *(high for the executor alone, low for the sum)*
+
+- **A second cost remains in the executor's scheduling path.** Tasks that yield four times, and pairs of tasks that trade messages, take 1,074 and 1,703 ns on native at twelve workers, 4.2× and 4.5× the 258 and 382 ns of tokio. The static executor, which has no registry, lowers them by only 23% and 19% (824 and 1,377). What remains is the shared run queue and the wake-up of sleeping workers; its own source carries the note "TODO: If possible, push into the current local queue". The registry is not part of it. A queue for each worker removes most of it (below). *(high for the measurement, low for which part)*
 - **The Turul layer adds 190 ns (24% of the native backend's cost) over `async-executor` with an outside spawner at six workers, 256 ns (31%) on a worker and 307 ns (34%) with four producers.** On the tokio backend the same layer costs 290, 111 and 47 ns. It is the join handle, the slot mutex and the handle installed on every poll. The slot mutex was measured at about 4% with one spawner; with four producers it is unmeasured, and the layer is largest there. *(medium for the size, none for the split)*
 
 - **Random placement without stealing loses the tail; separating heavy work wins the tail and starves the heavy class.** With 5% of requests costing 1 ms, pinning each request to a random worker (no stealing) gave a short-request p99 of 3.1 ms at 0.4 of capacity against 1.0 ms for one shared executor. No other placement tried beat the shared executor: two-choice 2.0 ms, and with three runs each hybrid 1.3, queue-length 1.4 and spill 1.2. Putting heavy requests on their own two of four workers gave 0.1 ms and control operations 0.1 ms against 0.9 ms, but heavy requests then wait longer (p50 1.5 ms against 1.1), the dispatcher knows in advance which requests are heavy, and at 0.7 the heavy class needs 2.03 of its two workers. This tests placement; it is not a model of Gióng, which also has connection affinity and I/O locality. *(high that random pinning is worse at 0.4; at 0.7 the shared, two-choice and local ranges overlap and only the classes separate)*
@@ -29,26 +32,26 @@ One thousand tasks per batch, 200 batches per process, five or more independent 
 
 An earlier, simpler harness read 593 ns for the native backend, 521 for `async-executor` and 182 for plain tokio on this question (one spawner, a task that returns its index). This harness reads 788, 598 and 211. The layer's share was 12% there and is 24% here. The difference has not been reconciled; this page uses the new harness throughout because every series runs the same driver code.
 
-| Spawn site, workers | Plain tokio | Turul, tokio backend | Turul, native backend | async-executor used directly | async-executor, static (no registry) | static plus sharded registry | worker-owned executors |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| outside, 1 | 289 | 376 | 334 | 241 | 113 | 143 | 223 |
-| outside, 2 | 190 | 401 | 695 | 426 | 89 | 148 | 360 |
-| outside, 4 | 206 | 439 | 796 | 565 | 115 | 154 | 713 |
-| outside, 6 | 211 | 501 | 788 | 598 | 116 | 160 | 1712 |
-| outside, 8 | 213 | 472 | 841 | 645 | 116 | 192 | 1797 |
-| outside, 12 | 223 | 490 | 880 | 682 | 119 | 195 | 1701 |
-| on a worker, 1 | 331 | 365 | 152 | 107 | 75 | 92 | 102 |
-| on a worker, 2 | 169 | 256 | 361 | 279 | 74 | 112 | 101 |
-| on a worker, 4 | 206 | 322 | 726 | 508 | 128 | 266 | 101 |
-| on a worker, 6 | 205 | 316 | 837 | 581 | 135 | 298 | 102 |
-| on a worker, 8 | 211 | 345 | 869 | 624 | 134 | 306 | 102 |
-| on a worker, 12 | 202 | 304 | 857 | 694 | 133 | 322 | 100 |
-| four spawners, 1 | 364 | 434 | 179 | 123 | 94 | 108 | 120 |
-| four spawners, 2 | 278 | 332 | 402 | 300 | 111 | 213 | 80 |
-| four spawners, 4 | 181 | 237 | 822 | 531 | 94 | 264 | 47 |
-| four spawners, 6 | 147 | 194 | 906 | 599 | 135 | 300 | 48 |
-| four spawners, 8 | 157 | 219 | 1035 | 690 | 133 | 318 | 51 |
-| four spawners, 12 | 158 | 228 | 1233 | 829 | 138 | 340 | 46 |
+| Spawn site, workers | Plain tokio | Turul, tokio backend | Turul, native backend | async-executor used directly | async-executor, static (no registry) | worker-owned executors |
+| --- | --- | --- | --- | --- | --- | --- |
+| outside, 1 | 289 | 376 | 334 | 241 | 113 | 223 |
+| outside, 2 | 190 | 401 | 695 | 426 | 89 | 360 |
+| outside, 4 | 206 | 439 | 796 | 565 | 115 | 713 |
+| outside, 6 | 211 | 501 | 788 | 598 | 116 | 1712 |
+| outside, 8 | 213 | 472 | 841 | 645 | 116 | 1797 |
+| outside, 12 | 223 | 490 | 880 | 682 | 119 | 1701 |
+| on a worker, 1 | 331 | 365 | 152 | 107 | 75 | 102 |
+| on a worker, 2 | 169 | 256 | 361 | 279 | 74 | 101 |
+| on a worker, 4 | 206 | 322 | 726 | 508 | 128 | 101 |
+| on a worker, 6 | 205 | 316 | 837 | 581 | 135 | 102 |
+| on a worker, 8 | 211 | 345 | 869 | 624 | 134 | 102 |
+| on a worker, 12 | 202 | 304 | 857 | 694 | 133 | 100 |
+| four spawners, 1 | 364 | 434 | 179 | 123 | 94 | 120 |
+| four spawners, 2 | 278 | 332 | 402 | 300 | 111 | 80 |
+| four spawners, 4 | 181 | 237 | 822 | 531 | 94 | 47 |
+| four spawners, 6 | 147 | 194 | 906 | 599 | 135 | 48 |
+| four spawners, 8 | 157 | 219 | 1035 | 690 | 133 | 51 |
+| four spawners, 12 | 158 | 228 | 1233 | 829 | 138 | 46 |
 
 Nanoseconds per task, spawn and join of a trivial task, median of runs (5 to 10 independent processes per cell). Worker-owned executors keep a task on the spawner's worker, so the figure for tasks spawned on a worker is a single thread's speed, not a balanced load.
 
@@ -66,16 +69,16 @@ With the gate, the spawn call alone costs 113 ns on native against 98 on tokio, 
 
 ### Task shapes
 
-| Task shape, six workers | Plain tokio | Turul, tokio backend | Turul, native backend | async-executor used directly | async-executor, static (no registry) | static plus sharded registry | worker-owned executors |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 5 µs of computing, outside | 914 | 992 | 1238 | 1092 | 874 | 933 | 1121 |
-| 5 µs of computing, on a worker | 895 | 912 | 1013 | 977 | 837 | 885 | 4472 |
-| four yields, outside | 252 | 528 | 875 | 843 | 802 | 756 | 1629 |
-| four yields, on a worker | 263 | 338 | 877 | 865 | 810 | 948 | 301 |
-| spawns and joins two children, outside | 388 | 656 | 2789 | 2183 | 584 | 717 | 1766 |
-| spawns and joins two children, on a worker | 403 | 514 | 2701 | 2084 | 638 | 888 | 358 |
-| pairs trading eight messages, outside | 335 | 688 | 1500 | 1446 | 1389 | 1384 | 828 |
-| pairs trading eight messages, on a worker | 380 | 447 | 1473 | 1463 | 1381 | 1534 | 1267 |
+| Task shape, six workers | Plain tokio | Turul, tokio backend | Turul, native backend | async-executor used directly | async-executor, static (no registry) | worker-owned executors |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 µs of computing, outside | 914 | 992 | 1238 | 1092 | 874 | 1121 |
+| 5 µs of computing, on a worker | 895 | 912 | 1013 | 977 | 837 | 4472 |
+| four yields, outside | 252 | 528 | 875 | 843 | 802 | 1629 |
+| four yields, on a worker | 263 | 338 | 877 | 865 | 810 | 301 |
+| spawns and joins two children, outside | 388 | 656 | 2789 | 2183 | 584 | 1766 |
+| spawns and joins two children, on a worker | 403 | 514 | 2701 | 2084 | 638 | 358 |
+| pairs trading eight messages, outside | 335 | 688 | 1500 | 1446 | 1389 | 828 |
+| pairs trading eight messages, on a worker | 380 | 447 | 1473 | 1463 | 1381 | 1267 |
 
 Nanoseconds per task, median of runs.
 
@@ -97,6 +100,83 @@ Nanoseconds per task, median of runs.
 Nanoseconds per task, tasks spawned on a worker. Worker-owned executors run every task on one thread here.
 
 On native a yield costs more with each worker added, and a message pair costs more as soon as a second worker exists and stays high; on tokio both fall after one worker (message pairs 1,618 ns at one worker, 382 at twelve). The static executor lowers native's figures by about a fifth and does not change their shape. One executor for each worker is flat, because every task runs on one thread.
+
+## A registry and an executor of our own
+
+Three questions put to the first draft: is it the lock or the reference counts, did the registry model bias its shard choice, and can a registry in safe Rust shut down and free what it holds? Every series runs the same driver; five independent processes a cell.
+
+### What the lock costs
+
+| Six workers, ns per task | outside | on a worker | four spawners |
+| --- | --- | --- | --- |
+| `async-executor` | 591 | 600 | 590 |
+| static executor given the ordinary executor's structure: one lock held across the spawn and taken again at the end, two shared reference counts | 576 | 566 | 597 |
+| static executor with the two shared reference counts only | 140 | 146 | 159 |
+| static executor with one registry list, entered at the first poll | 323 | 298 | 324 |
+| static executor | 117 | 133 | 135 |
+
+Spawn and join of a trivial task, median of five processes. The single lock found the lock held on 16% to 17% of its acquisitions.
+
+### Where a task's entry goes
+
+| Where a task's entry goes | On a worker, 6 | Four spawners, 6 | On a worker, 12 | Four spawners, 12 | Lock found held (on a worker, 6) |
+| --- | --- | --- | --- | --- | --- |
+| The spawning worker's shard | 304 | 304 | 332 | 356 | 9% |
+| The next shard in turn, from a counter each thread keeps | 154 | 179 | 183 | 231 | 4% |
+| A hash of the task's address at its first poll | 153 | 182 | 192 | 221 | 4% |
+| The next in turn, from one shared counter | 170 | 182 | 192 | 210 | 4% |
+| The shard of the worker that first polls the task | 139 | 165 | 148 | 161 | 0% |
+| A single shard | 298 | 324 | 328 | 359 | 9% |
+| Hash, 4 shards | 208 | 226 | 274 | 313 | 8% |
+| Hash, 64 shards | 136 | 173 | 151 | 188 | 1% |
+| Rotating, registry held by reference rather than a count | 169 | 164 | 184 | 201 | 3% |
+
+Nanoseconds per trivial task on the static executor plus a registry of 16 shards (the last two rows differ as named), 6 and 12 workers. When one worker spawns many tasks, the spawning worker's shard takes them all.
+
+The first model took the shard from the spawning worker. One worker spawning a thousand tasks fills one shard, which is one lock again; listing a task where a worker first polls it removes the contention, and the registry's own reference count costs little (last row). The static executor with a registry of this kind still cannot shut down.
+
+### A reclaimable executor
+
+| Executor | Outside, 6 | On a worker, 6 | Four spawners, 6 | Four spawners, 12 | Yields, 12 | Message pairs, 12 | Nested, outside, 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `async-executor` | 600 | 593 | 589 | 830 | 1081 | 1731 | 2291 |
+| Static executor (no registry, cannot shut down) | 118 | 134 | 134 | 139 | 826 | 1375 | 586 |
+| Static executor plus sharded registry (cost model, no shutdown) | 142 | 136 | 167 | 172 | 786 | 1442 | 649 |
+| Reclaimable executor, one shared queue | 123 | 142 | 123 | 171 | 803 | 1663 | 598 |
+| Reclaimable executor, a queue for each worker | 120 | 118 | 83 | 90 | 350 | 840 | 247 |
+| Same, waking a worker for every task queued | 122 | 98 | 82 | 91 | 386 | 851 | 256 |
+
+Nanoseconds per task, median of five processes. Tokio for comparison, from the scheduler study: yields and message pairs at twelve workers, plain tokio 258 and 382 ns.
+
+The reclaimable executor (`benchmarks/executor`) is one shared queue of `async-task` tasks, a registry with a shard for each worker, a shutdown that closes the shards and queue and drops what waits, and an idle-worker protocol with one flag that keeps a queued task from taking a lock when nobody sleeps. Local queues give each worker a queue that others steal from. It uses no unsafe code. Nested spawns are where a worker's own queue helps most.
+
+### Creating and dropping
+
+| Executor | Futures dropped | Memory growth a cycle, KiB | Microseconds a cycle |
+| --- | --- | --- | --- |
+| Static executor, abandoned (it cannot be dropped) | 0% | 97 | 52 |
+| `async-executor`, dropped | 100% | 0 | 84 |
+| Reclaimable executor, dropped | 100% | 0 | 67 |
+| Reclaimable executor with local queues, dropped | 100% | 0 | 67 |
+
+400 cycles, each creating an executor, spawning 1,000 tasks that wait for ever, polling 500 of them and dropping the executor. Growth is measured after 100 cycles of warm-up.
+
+The static executor cannot be dropped: its queue, its waiting tasks' futures and its state last for the life of the process, so each runtime created leaks them. The reclaimable executor's design, its requirements, the tests that check them and what is not verified are in `docs/plans/native-executor-design.md`.
+
+### Lending idle workers to heavy requests
+
+| Load | Placement | Short p99, ms | Control p99, ms | Heavy p50, ms |
+| --- | --- | --- | --- | --- |
+| 0.4 | One shared executor | 0.2 | 0.2 | 0.9 |
+| 0.4 | Fixed split: heavy on two workers | 0.1 | 0.0 | 1.5 |
+| 0.4 | Split, one worker kept for control, idle workers lent | 0.1 | 0.1 | 1.1 |
+| 0.7 | One shared executor | 0.9 | 1.1 | 0.9 |
+| 0.7 | Fixed split: heavy on two workers | 0.1 | 0.1 | 312.2 |
+| 0.7 | Split, one worker kept for control, idle workers lent | 0.2 | 0.2 | 1.5 |
+
+Four workers, open-loop arrivals, medians of three runs. The dispatcher knows each request's class in advance.
+
+At 0.7 of capacity the fixed split leaves the heavy class overloaded (heavy p50 312.2 ms, runs from 2.1 to 451.6). Lending idle workers brings it to 1.5 ms while short p99 stays 0.2 ms and control p99 0.2 ms, against 0.9 and 1.1 ms for one shared executor. At 0.4 the shared executor's short p99 ranged from 0.0 to 192.3 ms across its 3 runs, so its median is not stable. The dispatcher knows each request's class in advance, the kept worker is one of four, and the policy was not tuned; this tests placement and is not a model of Gióng.
 
 ## Gióng-style worker ownership
 
@@ -285,23 +365,23 @@ Native costs 1.30× tokio's CPU per event on one worker, 1.49× on two, 1.86× o
 | macOS connection backlog | Contributing | A threshold, not a cause: requested backlogs of 16 to 128 fail alike; separate-process failures are alike on every server. | Closed for now. No sysctl, no sudo. |
 | Shared async-io reactor | Plausible | One process-wide reactor (source). Native is worse in one process and under 500 open streams, not on an idle server. Native uses 1.3× to 1.9× tokio's CPU per event across one to eight workers (1.51× in the matrix). Not isolated. | Open. The next experiment is a profile that separates reactor, wake-up and writing. |
 | Timer registry contention | Tested alone, not a bottleneck | Timer-only runs on four workers, 8,000 tasks with spread expiries: native 1,064,032 sleeps a second with p99 lateness 0.04 ms; tokio 873,636 with 4.7 ms. Neither backend saturated, and native was level or ahead at every size from 100 to 8,000 tasks. | Closed as a cause of the spawn gap. Timers with socket I/O not isolated. |
-| Executor active-task registry | Confirmed, outside spawner | `async-executor` directly, trivial spawn and join 598 ns at six workers, 116 on its static form; nested 2,183 to 584. The Turul layer adds 190 ns on top of the executor (788 native). A sharded safe registry: 160 outside, 298 on a worker, 300 with four producers (plain tokio 211, 205, 147). | First option to build, with approval. |
-| Cross-thread allocation and destruction | Not isolated | With an outside spawner the static series rises 113 to 119 ns from one worker to twelve and the tracked series 143 to 195, so it is not dominant there. On a worker and with four producers the tracked series rises more (92 to 322 and 108 to 340), which this study does not explain. Allocator swaps need new dependencies and were not run. | Defer. |
+| Executor active-task registry | Confirmed, outside spawner | `async-executor` directly, trivial spawn and join 598 ns at six workers, 116 on its static form; nested 2,183 to 584. The Turul layer adds 190 ns on top of the executor (788 native). The ordinary executor's structure alone reproduces it (576 ns); a registry sharded by the first-polling worker costs 151, 139 and 165 ns, and a reclaimable executor that shuts down 123, 142 and 123 ns. | Prototype built, outside production. Using it changes the contract's executor type. |
+| Cross-thread allocation and destruction | Not isolated | With an outside spawner the static series rises 113 to 119 ns from one worker to twelve, so it is not dominant there. The rise of the first sharded model on a worker and with four producers was its shard choice. Allocator swaps need new dependencies and were not run. | Defer. |
 | Gióng-style independent worker executors | Measured, mixed | Cheap local spawn and wake on one thread; round-robin spawning from outside is 2.9× worse (cause not isolated); random placement without stealing loses the tail. Connection affinity, I/O locality and Gióng itself were not modelled. | Not as a replacement. A hybrid with classes is the candidate, unmeasured. |
 | Worker-local timers and buffers | Conditional | Waits on the timer result. | Only if profiling points there. |
-| Tokio-style local handoff | Open | The scheduling path is a suspected second cost, and part of the HTTP event-stream cost (1.30× tokio's CPU per event on one worker) does not need several workers: native yields and message pairs cost three to four times tokio and the static executor does not fix them. Not separated from the wake-up and the stealing. The per-worker series cannot show what a hand-off buys, because every task ran on one worker. No selective redistribution was built or measured. | A scheduler experiment first. A change needs ADR-009, an unsafe-code ADR and approval. |
+| Tokio-style local handoff | Measured, large gain | The scheduling path was the second cost. In the prototype executor a queue for each worker, with stealing, brings yields to 350 ns and message pairs to 840 at twelve workers, from 826 and 1,375 on the static executor (plain tokio 258 and 382). No unsafe code was needed. Whether it lowers the HTTP event-stream cost (1.30× tokio's CPU per event on one worker) is untested: the executor is not connected to the backend. | Part of the prototype. Fairness and the wake policy are unexamined. |
 | Rayon-style work-first execution | Indicated | Two children polled inside the parent cost 793 ns on native; spawned and joined, 2,789. | A usage rule: do not spawn tiny children. No runtime change. |
 | Detached task optimisation | Measured, no gain | Dropped handle 779 ns, joined 788 ns on native. | No API change. |
-| Custom scheduler (ADR-009) | Deferred | It might address the scheduling path. Decide after the registry is dealt with and the Turul layer is split. | Needs its own unsafe-code ADR. |
+| Custom scheduler (ADR-009) | Deferred | The prototype above is a scheduler of our own, in safe Rust, and no unsafe code was needed for the gains measured. An unsafe exception is not justified by these data. | Decide after the contract question, a loom model and the Turul layer split. |
 
 ## Options ranked
 
 | # | Option | Measured gain | Correctness risk | Complexity and upkeep |
 | --- | --- | --- | --- | --- |
-| 1 | Replace the executor's shared registry with the static executor and a sharded registry of our own | Outside spawner, six workers: 788 ns to about 350 (160 for the registry model plus the 190 ns layer); on a worker 837 to about 554 (plain tokio 205); four producers 906 to about 607 (Turul tokio backend 194). Projections add the model to the layer and are unbuilt; alone this does not match tokio on every site. | Shutdown must still drop every task. A leaked executor needs a registry that wakes all tasks on drop. Needs Miri and loom on the new structure. | About 100 lines of safe Rust and the `static` feature of a dependency we already use. Medium. |
+| 1 | Replace `async-executor` with a reclaimable executor of our own: one shared queue, a registry with a shard for each worker, shutdown that drops every task | The executor alone at six workers: 600 to 123 ns outside, 593 to 142 on a worker, 589 to 123 with four spawners; one allocation per spawn. | Shutdown, abort, unpolled and detached tasks and the last handle dropping inside a task are tested (each property broken on purpose and caught). No loom model of the idle-worker protocol. The contract's executor type changes. | One small crate of safe Rust and an ADR-002 amendment. Medium. |
 | 2 | Protected execution classes: heavy work on its own workers, control and short work on the rest | Short p99 0.1 against 1.0 ms; control p99 0.1 against 0.9 ms at 0.4 | A fixed split starves the heavy class at high load; it needs to borrow idle workers. | Matches the execution classes already in the contract. Medium; needs a design. |
 | 3 | Split the Turul layer: handle wrapper, slot mutex, per-poll handle install | 190 ns outside, 256 on a worker, 307 with four producers (24%, 31% and 34% of the native cost at those sites) | Low | Needs a measurement to attribute it first, with several producers. Small. |
-| 4 | A scheduler with per-worker queues and local wakes (ADR-009) | Might address the scheduling path: 4.2× and 4.5× tokio on yields and message pairs at twelve workers; the part of the path that costs is not separated | Needs unsafe code; its own ADR, Miri and loom | High. Decide after 1 to 3. |
+| 4 | A queue for each worker with stealing (an option of the same executor) | Yields 826 to 350 ns and message pairs 1,375 to 840 at twelve workers; four spawners at twelve workers 830 to 90. With the Turul layer added, about 310, 374 and 390 ns (Turul tokio backend 501, 316, 194). | Stealing and wake policy unexamined; no unsafe code was needed | Medium; decided with option 1. |
 | 5 | Pure worker-owned executors as the default | Local spawn flat at about 102 ns; tail latency worse | No balancing: one worker did all the CPU work | Rejected as a replacement. |
 | 6 | A detached-task API; allocator swaps; work-first runtime | No measurable gain on these data | New public API | Deferred. |
 
@@ -310,20 +390,22 @@ Native costs 1.30× tokio's CPU per event on one worker, 1.49× on two, 1.86× o
 | Piece | What it does | Checked by |
 | --- | --- | --- |
 | Scheduler study | One driver over plain tokio, both Turul backends and `async-executor` (ordinary, static, round-robin, tracked, worker-owned); three spawn sites, six worker counts, phases, completions, shapes, open-loop skew with seven dispatch policies. Replaces the earlier direct-executor workload. | Every join is checked; clippy clean on both builds |
+| Reclaimable executor (`benchmarks/executor`) | A work-sharing executor on `async-task` in safe Rust: registry sharded by worker, shutdown, optional per-worker queues. Not used by any production crate. | 42 lifecycle tests (three modes), an allocation test; every property broken on purpose and caught |
+| Registry, executor and lifecycle studies | Reference counts, one lock held across the spawn, six shard choices with lock contention counted, the executors side by side, and 400 create-and-drop cycles with memory read from the process. | Same driver for every series; results in `registry-summary.tsv`, `executor-summary.tsv`, `lifecycle-summary.tsv` |
 | Soak harness, rebuilt | Library and binary; counts failed load tasks and failed disconnects; fails on unreadable memory or a missing load. | 11 negative and positive tests, both backends |
 | Concurrency harness, rebuilt | Server and clients in separate processes; one-shot burst workload; full error chains; back-off; quiet-socket wait that rejects contaminated runs; a server that also loads another server. | 10 tests, both backends |
 | Independent control (`listen-control`) | Safe-Rust `mio` and `socket2` server and client with no Turul code; probes queue capacity directly. | Capacity probe over backlogs 0 to 4,096 |
 | Accept trace | A patch, never applied to the crates, that times each accept. | Applies cleanly; crates unchanged |
 | Burst studies | `pairs`, `backlog`, `drain`, `colocation`, `busy`, `sharedbusy`; raw logs of every run kept with the revision. | Contamination handling; an invalid first busy study discarded |
 | Gates | Safe-Rust gate now covers the two standalone benchmark crates; harness tests on the native backend and the control's lints are in the gate script. | 25 members and 2 standalone crates pass |
-| Proposal | ADR-001 amendment: a core performance milestone, soak tiers, evidence retention. | For decision |
+| Proposal | ADR-001 amendment: a core performance milestone that requires a measured advantage over tokio, soak tiers, evidence retention with checksums. | For decision |
 
-All of this is uncommitted in the working tree. The corrected connection figures are in `docs/plans/connection-burst-investigation.md`.
+The corrected connection figures are in `docs/plans/connection-burst-investigation.md`.
 
 ## Decisions needed and what is not done
 
-- **Option 1** changes how the native backend tracks tasks. Say yes, and it is built with Miri and loom tests and the benchmark repeated. The projection is about 350 ns with an outside spawner (501 on the Turul tokio backend), about 554 on a worker (316) and 607 with four producers (194), so the Turul layer (option 3) matters as much. Nothing in production changes before that.
-- **The ADR-001 amendment** (qualify core performance before the framework ports; soak tiers; evidence retention) is written and waits for a yes or edits.
+- **The executor is a prototype.** Nothing in production uses it. To use it, the contract's executor type changes (ADR-002 D4 lends `async_executor::Executor`), which is yours to decide; options and a recommendation are in `docs/plans/native-executor-design.md`. Before promotion: a loom model of the idle-worker protocol, the Turul layer's 190 to 307 ns split, the executor connected to the native backend and the HTTP and event-stream studies repeated. The sums above are projections.
+- **The ADR-001 amendment** (qualify core performance before the framework ports; soak tiers; evidence retention) is written, revised so that core qualification needs a measured advantage over tokio and not only parity, and waits for a yes or edits.
 
 - Not run: allocator swaps (new dependencies), Linux (no host), packet capture and kernel settings (root, not planned), cancellation responsiveness under a burst, a profile of where the Turul layer's time goes.
 - Limits: one host; 3 to 12 runs a cell for bursts, 5 to 10 for the microbenchmarks, 3 to 7 for skew; the skew study has run-to-run spread that hides the order of its middle policies; the old and new harnesses differ on the same question (see Spawn and join); Gióng's own figures are unreproduced.

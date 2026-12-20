@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the three harness binaries and runs the scheduler study (see run_scheduler.py for the tiers). Assumes a quiet
-# machine. Writes scheduler-samples.tsv (ignored by git) and scheduler-summary.tsv here.
+# machine. Writes <study>-samples.tsv (ignored by git) and <study>-summary.tsv here for each study the tiers belong to.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
@@ -15,5 +15,4 @@ cp "$target/release/turul-rt-contract-harness" "$bins/turul-native"
 baseline_target="$repo/benchmarks/baseline/.inputs/target/tokio-baseline"
 (cd "$repo/benchmarks/baseline/tokio-baseline" && CARGO_TARGET_DIR="$baseline_target" cargo build --release --quiet)
 cp "$baseline_target/release/tokio-baseline" "$bins/plain-tokio"
-rm -f "$here/scheduler-samples.tsv"
-PLAIN_TOKIO="$bins/plain-tokio" TURUL_TOKIO="$bins/turul-tokio" TURUL_NATIVE="$bins/turul-native" python3 "$here/run_scheduler.py" "$@"
+FRESH=1 PLAIN_TOKIO="$bins/plain-tokio" TURUL_TOKIO="$bins/turul-tokio" TURUL_NATIVE="$bins/turul-native" python3 "$here/run_scheduler.py" "$@"
