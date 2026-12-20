@@ -6,7 +6,7 @@
 use std::future::{Future, pending, poll_fn};
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::Poll;
 use std::time::Duration;
 
@@ -360,4 +360,142 @@ pub const CHECKS: &[Check] = checks![
     check_token,
     check_mpsc,
     check_time,
+];
+
+// ---- Stress. The same checks at a scale that runs in seconds; a soak run repeats them for as long as it likes.
+
+/// Returns `Pending` once, waking itself, so the task goes to the back of its queue.
+async fn yield_once() {
+    let mut yielded = false;
+    poll_fn(|cx| {
+        if yielded {
+            return Poll::Ready(());
+        }
+        yielded = true;
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await;
+}
+
+/// Counts how many of its kind have been dropped.
+struct DropCount(Arc<AtomicUsize>);
+
+impl Drop for DropCount {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Eight tasks each spawn 5,000 tasks that spawn one more; every one runs exactly once.
+pub async fn stress_spawn_storm(handle: &RuntimeHandle) {
+    const SPAWNERS: usize = 8;
+    const PER: usize = 5_000;
+    let ran = Arc::new(AtomicUsize::new(0));
+    let spawners: Vec<_> = (0..SPAWNERS)
+        .map(|_| {
+            let (handle, ran) = (handle.clone(), Arc::clone(&ran));
+            handle.clone().spawn(async move {
+                let tasks: Vec<_> = (0..PER)
+                    .map(|_| {
+                        let (inner, ran) = (handle.clone(), Arc::clone(&ran));
+                        handle.spawn(async move {
+                            ran.fetch_add(1, Ordering::SeqCst);
+                            inner
+                                .spawn(async move { ran.fetch_add(1, Ordering::SeqCst) })
+                                .await
+                        })
+                    })
+                    .collect();
+                for task in tasks {
+                    task.await.expect("outer task").expect("inner task");
+                }
+            })
+        })
+        .collect();
+    for spawner in spawners {
+        spawner.await.expect("spawner finishes");
+    }
+    assert_eq!(ran.load(Ordering::SeqCst), SPAWNERS * PER * 2);
+}
+
+/// Many scopes, nested, are cancelled by several tasks at once while their tasks run and park; every task's future
+/// drops exactly once and every handle reports cancelled.
+pub async fn stress_cancellation_storm(handle: &RuntimeHandle) {
+    const ROUNDS: usize = 20;
+    const TASKS: usize = 500;
+    for _ in 0..ROUNDS {
+        let dropped = Arc::new(AtomicUsize::new(0));
+        let root = handle.scope();
+        let scopes = [root.child(), root.child().child(), root.child()];
+        let mut joins = Vec::new();
+        for scope in &scopes {
+            for index in 0..TASKS {
+                let guard = DropCount(Arc::clone(&dropped));
+                joins.push(scope.spawn(async move {
+                    let _guard = guard;
+                    if index % 2 == 0 {
+                        pending::<()>().await;
+                    } else {
+                        loop {
+                            yield_once().await;
+                        }
+                    }
+                }));
+            }
+        }
+        let root = Arc::new(root);
+        let cancellers: Vec<_> = (0..4)
+            .map(|_| {
+                let root = Arc::clone(&root);
+                handle.spawn(async move { root.cancel() })
+            })
+            .collect();
+        for canceller in cancellers {
+            canceller.await.expect("canceller finishes");
+        }
+        for join in joins {
+            assert!(matches!(join.await, Err(JoinError::Cancelled)));
+        }
+        assert_eq!(dropped.load(Ordering::SeqCst), TASKS * scopes.len());
+    }
+}
+
+/// Thousands of timers, half of them dropped before they fire: none fires early, and the rest all fire.
+pub async fn stress_timer_churn(handle: &RuntimeHandle) {
+    const TIMERS: usize = 10_000;
+    let fired = Arc::new(AtomicUsize::new(0));
+    let tasks: Vec<_> = (0..TIMERS)
+        .map(|index| {
+            let (inner, fired) = (handle.clone(), Arc::clone(&fired));
+            handle.spawn(async move {
+                let deadline = inner.now() + Duration::from_millis(1 + (index % 40) as u64);
+                let mut sleep = inner.sleep_until(deadline);
+                if index % 2 == 0 {
+                    // Poll it once, then give it up.
+                    poll_fn(|cx| {
+                        let _ = Pin::new(&mut sleep).poll(cx);
+                        Poll::Ready(())
+                    })
+                    .await;
+                    drop(sleep);
+                } else {
+                    sleep.await;
+                    assert!(inner.now() >= deadline, "a timer fired early");
+                    fired.fetch_add(1, Ordering::SeqCst);
+                }
+            })
+        })
+        .collect();
+    for task in tasks {
+        task.await.expect("timer task finishes");
+    }
+    assert_eq!(fired.load(Ordering::SeqCst), TIMERS / 2);
+}
+
+/// The stress checks. A backend's stress suite runs these.
+pub const STRESS: &[Check] = checks![
+    stress_spawn_storm,
+    stress_cancellation_storm,
+    stress_timer_churn
 ];
