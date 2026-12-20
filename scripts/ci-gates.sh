@@ -22,6 +22,7 @@ run "wasm32-wasip2" cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p
 run "cargo-deny" cargo deny check
 run "examples" ./scripts/run-examples.sh
 run "loom models" ./scripts/check-loom.sh
+run "miri" ./scripts/check-miri.sh
 run "tokio check self-test (both paths)" ./scripts/check-tokio.sh --self-test
 run "tokio guarantees" ./scripts/check-tokio.sh
 

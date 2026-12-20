@@ -318,6 +318,9 @@ fn dropping_a_join_handle_releases_its_waker() {
     drop(task);
     drop(waker);
     assert_eq!(Arc::strong_count(&wakes), 1, "the handle kept its waker");
+    // The pending task holds its handle, which holds this backend, which holds the task: shutting the backend down
+    // breaks the cycle, as a runtime does.
+    backend.drop_tasks();
 }
 
 #[test]

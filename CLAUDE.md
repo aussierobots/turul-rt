@@ -92,6 +92,7 @@ cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul
 cargo +1.94 check --workspace --locked   # minimum supported Rust version (the `rust-version` in Cargo.toml)
 scripts/check-tokio.sh        # tokio rules: absent from the runtime crates, features only through turul-rt-tokio
 scripts/check-loom.sh         # loom models of the cancellation token and the task record
+scripts/check-miri.sh         # Miri over the tests of turul-rt that need no sockets or threads (nightly with the miri component)
 scripts/run-examples.sh       # runs every example under examples/
 ```
 
