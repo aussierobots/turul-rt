@@ -8,6 +8,7 @@ Files are `ADR-nnn-short-title.md`, numbered from ADR-001, the same convention a
 | [002](./ADR-002-runtime-contract.md) | Runtime contract: handles, tasks, cancellation and the backend interface | Proposed | 2026-12-20 |
 | [003](./ADR-003-http-streaming-contract.md) | HTTP and streaming contract: `turul-http`, `turul-sse` and the hyper adapter | Proposed | 2026-12-20 |
 | [006](./ADR-006-native-reference-backend.md) | Native reference backend on async-executor and async-io | Proposed | 2026-12-20 |
+| [009](./ADR-009-executor-scheduling-policy.md) | A first-party executor for the native backend, with scheduling chosen at construction | Proposed | 2026-12-21 |
 
 Planned (see ADR-001, "Open questions and follow-on ADRs"):
 
@@ -17,7 +18,6 @@ Planned (see ADR-001, "Open questions and follow-on ADRs"):
 | 005 | Durable execution (`turul-task`) |
 | 007 | Synchronisation semantics and correctness testing |
 | 008 | Virtual clock and deterministic testing |
-| 009 | Turul native scheduler |
 | 010 | Lambda Runtime API and AWS SDK integration |
 | 011 | Workers, wasi:http and browser host adapters |
 | 012 | Benchmarks and default-backend acceptance criteria |

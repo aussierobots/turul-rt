@@ -1,0 +1,90 @@
+<main>
+
+<header style="display:grid;gap:10px">
+  <p class="meta">turul-rt · proposal for review · host fig (Apple M5 Max, macOS) · 2026-12-21</p>
+  <h1>One runtime, one contract, selectable scheduling</h1>
+  <p class="lede">A first-party safe-Rust executor replaces <code>async-executor</code> in the native backend, and the scheduling policy is chosen when the runtime is built. Nothing in the public contract has changed; the decision is written as ADR-009 (Proposed), and this page is its review copy.</p>
+  <p class="banner">Five decisions are yours, listed below. The executor is merged as research and no production crate uses it. Every figure is computed from the result files in the repository.</p>
+</header>
+
+<section id="decisions">
+  <h2>Decisions for you</h2>
+  <div class="frame"><table>
+    <thead><tr><th class="n">#</th><th>Decision</th><th>Recommendation</th></tr></thead>
+    <tbody>
+      <tr><td class="n">1</td><td>Bring the scheduler forward: the first-party executor replaces <code>async-executor</code> in <code>turul-rt-native</code> and leaves production, in the same slice. ADR-001 kept <code>async-executor</code> as the mature fallback; the tokio backend would be the fallback instead.</td><td><span class="pill good">Approve</span> one definition of the algorithm; the baseline stays in <code>benchmarks/</code></td></tr>
+      <tr><td class="n">2</td><td>The contract and placement: <code>Backend::executor</code> lends <code>Option&lt;&amp;Executor&gt;</code> (or <code>Option&lt;Arc&lt;Executor&gt;&gt;</code>), and the executor is the crate <code>turul-rt-executor</code> under <code>crates/</code></td><td><span class="pill good">Borrow it.</span> Lending by reference removes the slot mutex and a shared count: {{abl_mutex_4}} to {{abl_neither_4}} ns with four producers, against {{abl_count_4}} if only the mutex goes</td></tr>
+      <tr><td class="n">3</td><td>A builder in each backend crate (<code>worker_threads</code>), none in <code>turul-rt</code></td><td><span class="pill good">Approve</span> the application picks the backend by Cargo feature; libraries see only the handle</td></tr>
+      <tr><td class="n">4</td><td>Is <code>scheduling</code> public now, with local queues and the shared queue?</td><td><span class="pill warn">Wait</span> the shared queue wins {{shared_wins}} of {{modes_cells}} cells, by at most {{shared_best_pct}}%, and has no tail data. The setter arrives with the second policy that qualifies.</td></tr>
+      <tr><td class="n">5</td><td>Do worker affinity and class-aware scheduling continue as research, and which first?</td><td><span class="pill open">Yours</span> class-aware has the tail result; both need the class API or per-worker I/O</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="architecture">
+  <h2>Architecture</h2>
+  <div class="cols">
+    <div class="box"><h3>Applications</h3><p class="note">turul-a2a, turul-mcp-framework. See <code>RuntimeHandle</code> only: spawn, cancel, timers, shutdown. Untouched by this work.</p></div>
+    <div class="box"><h3>Contract: <code>turul-rt</code></h3><p class="note">One task, handle, cancellation, panic and shutdown semantics for every backend. No backend names, no scheduler names. One conformance suite.</p></div>
+    <div class="box"><h3>Backends</h3><p class="note"><code>turul-rt-tokio</code>: tokio's scheduler, builder has <code>worker_threads</code>.<br><code>turul-rt-native</code>: the executor and <code>async-io</code>; builder has <code>worker_threads</code>; <code>scheduling</code> joins it with the second qualified policy.</p></div>
+    <div class="box"><h3>Engine: <code>turul-rt-executor</code></h3><p class="note">Queue, registry sharded by worker, shutdown that drops every task, idle-worker protocol. Policy is data fixed at construction; the poll path does not read it. Safe Rust.</p></div>
+  </div>
+  <div class="frame"><table>
+    <thead><tr><th>Scheduling policy</th><th>State</th><th>What it is</th><th>Evidence so far</th></tr></thead>
+    <tbody>
+      <tr><td>Local queues with stealing</td><td><span class="pill good">Implemented, default</span></td><td>A queue for each worker; a task a worker spawns or wakes stays on it; every local push wakes a sleeper, if one sleeps; idle workers take shared work, then steal.</td><td>Faster in {{local_wins}} of {{modes_cells}} workload cells, up to {{local_best_x}} times. Yields {{recl_y_12}} ns and message pairs {{recl_pp_12}} at twelve workers.</td></tr>
+      <tr><td>Shared queue</td><td><span class="pill warn">Implemented; <code>current_thread</code></span></td><td>One queue for every task. The one-worker host of ADR-001 requirement 7.</td><td>Faster in {{shared_wins}} cells, by at most {{shared_best_pct}}% (detached tasks). Yields {{rec_y_12}}, pairs {{rec_pp_12}}. No tail data.</td></tr>
+      <tr><td>Worker affinity (Gióng-inspired)</td><td><span class="pill open">Research</span></td><td>Worker owns its connections and their I/O.</td><td>Worker-owned spawning has the best spawn cost and loses the tail under skew; connection and I/O locality are unevaluated.</td></tr>
+      <tr><td>Class-aware</td><td><span class="pill open">Research</span></td><td>Control capacity protected; idle workers lent to heavy work.</td><td>At 0.7 of capacity: short p99 {{borrow_short}} ms, control p99 {{borrow_control}} ms, heavy p50 {{borrow_heavy}} ms (fixed split {{classes_heavy}} ms). On <code>async-executor</code>, three runs, a dispatcher that knows each class. Needs the class API (ADR-002 D9).</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="surface">
+  <h2>Configuration surface</h2>
+<pre class="frame" style="padding:14px;margin:0;overflow-x:auto"><code>let runtime = turul_rt_native::Runtime::builder()
+    .worker_threads(6)   // omitted: the host's parallelism
+    .build()?;           // multi_thread: local queues; current_thread: shared queue
+
+// short forms, defined through the builder
+Runtime::multi_thread(6)?;  Runtime::current_thread()?;
+
+// when a second policy qualifies:  .scheduling(Scheduling::...)   (#[non_exhaustive])</code></pre>
+  <p class="note">Workload profiles (<code>Balanced</code>, <code>LowLatency</code>, <code>Streaming</code>, <code>Serverless</code>) are not defined. A profile is a set of measured defaults, and no study sets one yet. Queue-check interval, shard count and the wake rule stay private constants.</p>
+</section>
+
+<section id="evidence">
+  <h2>What was measured</h2>
+  <p>A trivial task through the contract, or spawned straight onto plain tokio. Every figure is the median of {{int_runs}} independent processes, each reduced to a median first, with a 95% bootstrap interval; one process of each row runs in turn, so the rows share one session.</p>
+  <div id="evidence-table"></div>
+  <p class="note">On a worker and with four producers the Turul layer on the first-party executor costs {{int_in}} and {{int_p4}} ns against {{pt_in}} and {{pt_p4}} on plain tokio and {{tt_in}} and {{tt_p4}} on the Turul tokio backend. Outside the runtime it costs {{int_out}} against {{pt_out}} and {{tt_out}}. Yields and message pairs at twelve workers cost {{int_y}} and {{int_pp}} ns against {{tt_y}} and {{tt_pp}} on the Turul tokio backend and {{pt_y}} and {{pt_pp}} on plain tokio: level with the Turul tokio backend on yields and behind it on pairs, so the scheduling cost is not yet at tokio's.</p>
+  <div class="cols">
+    <div class="box"><h3>The lock was the cost</h3><p class="note">The static executor given <code>async-executor</code>'s structure costs {{lock_out}} ns against {{regexec_out}}. The reference counts add {{counted_ns_lo}} to {{counted_ns_hi}} ns.</p></div>
+    <div class="box"><h3>Reclaimable</h3><p class="note">Drops every task at shutdown; memory flat over 400 create-and-drop cycles. The static form leaks {{lifecycle_leak_kib}} KiB a runtime and drops {{lifecycle_static_dropped}}% of futures.</p></div>
+    <div class="box"><h3>Four producers</h3><p class="note">{{p4_note}}</p></div>
+  </div>
+</section>
+
+<section id="gaps">
+  <h2>What the evidence does not show</h2>
+  <ul>
+    <li>Whether <code>Shared</code> ever beats <code>LocalStealing</code>: no tail or fairness study of the new executor exists in either mode.</li>
+    <li>HTTP and event-stream behaviour on the connected backend, soaks, and any Linux host. All results are one macOS machine.</li>
+    <li>{{loom_note}}</li>
+    <li>That configuration is worth its surface: the API is proposed, not measured against a user.</li>
+  </ul>
+</section>
+
+<section id="order">
+  <h2>Order of work</h2>
+  <ol style="margin:0;padding-left:20px;display:grid;gap:6px;max-width:74ch">
+    <li>ADR-009 (Proposed) and this page. ADR-001, ADR-002 and ADR-006 are amended in the code slice, not before; no contract has changed.</li>
+    <li>Your decisions above.</li>
+    <li>One slice: move the executor to <code>crates/</code>, change the contract, delete <code>async-executor</code> from production, add the builder, run all gates.</li>
+    <li>Time-boxed studies afterwards: tail and fairness per policy, SSE wake-up cost, <code>Affinity</code> and <code>ClassAware</code> as research candidates.</li>
+  </ol>
+</section>
+
+</main>
+</body>
+</html>

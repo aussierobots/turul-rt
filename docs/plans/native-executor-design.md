@@ -51,15 +51,19 @@ waiting task's future each time a runtime is dropped.
   records it.
 - **Local queues (optional).** `Executor::with_local_queues` gives each worker a queue. A task that a worker spawns or wakes goes
   there, the worker takes it next, and an idle worker steals from it; tasks from other threads go to the shared queue. The shared
-  queue is looked at first every 61 ticks. A second task on a local queue wakes a sleeper (`LocalWake::Surplus`), or every task
-  does (`LocalWake::Every`).
+  queue is looked at first every 61 ticks. Every local push wakes a sleeping worker, if one sleeps (one failed compare-and-swap
+  when none does): a first version woke one only when the queue held a second task, and a task queued behind a long poll then
+  waited for it while other workers slept (`tests/fairness.rs`). A caller of `try_tick` is not a worker: what it spawns goes to
+  the shared queue.
 - **I/O.** A worker is a future, `Executor::run`, that a caller drives with `async_io::block_on`, so a worker with nothing to do
   waits in the reactor as the native backend's workers do today.
 
 ## How each requirement is checked
 
-`benchmarks/executor/tests/lifecycle.rs` runs every test on the shared queue and on both local-queue modes (42 tests). Each
-property below was also broken on purpose in the source, and a test failed each time:
+`benchmarks/executor/tests/lifecycle.rs` runs every test on the shared queue and with local queues (14 tests each).
+`tests/fairness.rs` checks that work queued behind a long poll reaches an idle worker, and the unit tests check what a tick spawns and
+that nothing runs once the queue has closed. Each property below was also broken on purpose in the source, and a test failed each
+time:
 
 | Requirement | Test | Defect that it catches |
 | --- | --- | --- |
@@ -76,20 +80,27 @@ property below was also broken on purpose in the source, and a test failed each 
 
 ## Connected to the native backend (a working-tree experiment, not kept)
 
-`native-backend.patch` in this directory replaces `async_executor::Executor` with this executor in `turul-rt` (the `Backend::executor`
-type and the executor-form handle) and `turul-rt-native` (workers drive `Executor::run`; the current-thread form joins it with
-the future). With it applied, the `turul-rt-native` conformance, stress, allocation (one allocation a spawn) and task suites pass.
-The tests of `turul-rt` that name the lent type (`executor_form`, `executor_allocations`) were not migrated, and none of the other gates
-ran. `benchmarks/runtime-contract/integration_check.py` measures it; results are in `integration-check.tsv`. They show that the
-Turul layer's cost does not add up as the projection did: see the performance investigation. Nothing in production uses the
-executor.
+`native-backend.patch` in this directory replaces `async_executor::Executor` with this executor in `turul-rt` and
+`turul-rt-native`: `Backend::executor` lends `Option<&Executor>` (a borrow: no mutex and no shared count on a spawn), workers drive
+`Executor::run`, the current-thread form joins it with the future, and shutdown stops and joins the workers and then calls
+`Executor::shutdown`. With it applied, the `turul-rt-native` conformance, stress, allocation and task suites pass, and so do the
+`turul-http` transport checks (both backends), the soak-harness and the concurrency-harness tests. The `turul-rt` tests that name
+the lent type (`executor_form`, `executor_allocations`) are not migrated, and the other gates did not run.
+
+`benchmarks/runtime-contract/integration_check.py` measures it (`integration-check.tsv`) and `producer_scaling.py` measures one to
+eight producers (`producer-scaling.tsv`). `producer-ablation.tsv` records the first connection, where every spawn took a mutex to
+reach the executor: with four producers the Turul layer cost more than the executor alone by 229 ns, and removing the mutex took 171
+of them; borrowing instead of cloning took 16 more. Nothing in production uses the executor.
 
 ## What is not verified
 
-- The idle-worker protocol has no loom model. It is tested by the thread tests and the benchmarks, not by exploring
-  interleavings. It is a rewrite of a known protocol, not a new one; a loom model of it is the first verification to add before
-  any promotion.
-- Miri runs the tests that need no threads (`scripts/check-miri.sh`, 42 pass); the thread tests skip themselves there.
+- The idle-worker protocol (`src/idle.rs`) has a loom model built from the module's own code, with the standard types swapped for
+  loom's (`src/sync.rs`) and the task queue's loom form standing in for the executor's queue: two workers and two queued tasks, and
+  a worker that is woken for a task and goes away. It passes at three pre-emptions (about a minute and a half) and fails when the
+  fence in `wake_one` is removed and when `leave` stops handing the wake-up on. The model could not show that the fence in `sleep`
+  is needed: loom does not move a load ahead of an earlier store, so removing it changes nothing there. The pairing needs it on
+  weaker hardware, so it stays. `async-task` itself is not loom-modelled; the queue and the tasks are stand-ins.
+- Miri runs the library, lifecycle and fairness tests (`scripts/check-miri.sh`; about ten minutes), and three of the thread tests skip themselves there.
 - Linux. macOS only.
 - Fairness under sustained overload, and the shared-queue check interval of 61, are unexamined.
 - The HTTP and event-stream studies have not been run on it; only the conformance, stress and allocation suites of `turul-rt-native` have (see below).
@@ -107,5 +118,5 @@ options:
 3. **A trait** that both executors implement, so that the contract does not name a type. More indirection on the spawn path, which
    is what the executor form exists to avoid.
 
-Recommendation: option 2, after the loom model, and after the Turul layer's cost is split (it is the largest piece left at two
-of the three spawn sites). No production change before you say so.
+Recommendation: option 2, after the Turul layer's cost is split (it is the largest piece left at two of the three spawn sites).
+No production change before you say so.
