@@ -1179,9 +1179,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "turul-rt-concurrency"
+version = "0.0.1"
+dependencies = [
+ "turul-http",
+ "turul-rt",
+ "turul-rt-native",
+ "turul-rt-tokio",
+]
+
+[[package]]
 name = "turul-rt-contract-harness"
 version = "0.0.1"
 dependencies = [
+ "async-executor",
+ "async-io",
  "turul-rt",
  "turul-rt-native",
  "turul-rt-tokio",

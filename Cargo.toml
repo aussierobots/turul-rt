@@ -24,6 +24,7 @@ members = [
   "examples/http-client",
   "examples/http-graceful-shutdown",
   "benchmarks/runtime-contract/harness",
+  "benchmarks/concurrency",
   "benchmarks/soak",
 ]
 
