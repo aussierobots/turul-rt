@@ -58,6 +58,12 @@ pub const CHECKS: &[Check] = checks![
     many_concurrent_connections,
     pool_reuses_connections,
     client_deadline_and_cancel,
+    disconnect_before_dispatch,
+    request_and_close_arrive_together,
+    disconnect_during_handler,
+    disconnect_during_request_body,
+    disconnect_during_response_stream,
+    disconnect_leaves_work_outside_the_request_running,
 ];
 
 // ---- The server under test.
@@ -68,6 +74,9 @@ struct State {
     dropped: AtomicUsize,
     sent_bytes: AtomicUsize,
     producer_done: AtomicBool,
+    durable_release: AtomicBool,
+    durable_done: AtomicBool,
+    upload_complete: AtomicBool,
 }
 
 struct Guard(Arc<State>);
@@ -131,6 +140,19 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                     }
                     Err(_) => respond(StatusCode::BAD_REQUEST, Body::empty()),
                 },
+                "upload" => {
+                    let _guard = Guard(Arc::clone(&state));
+                    state.started.fetch_add(1, Ordering::SeqCst);
+                    if request
+                        .into_body()
+                        .collect(limits.max_body_bytes)
+                        .await
+                        .is_ok()
+                    {
+                        state.upload_complete.store(true, Ordering::SeqCst);
+                    }
+                    respond(StatusCode::OK, Body::empty())
+                }
                 "pending" => {
                     let _guard = Guard(Arc::clone(&state));
                     state.started.fetch_add(1, Ordering::SeqCst);
@@ -166,6 +188,31 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                     });
                     respond(StatusCode::OK, body)
                 }
+                "durable" => {
+                    // Work handed to the runtime, outside the request: a disconnect must not cancel it.
+                    let work = Arc::clone(&state);
+                    let runtime = RuntimeHandle::current();
+                    runtime.spawn({
+                        let runtime = runtime.clone();
+                        async move {
+                            while !work.durable_release.load(Ordering::SeqCst) {
+                                runtime
+                                    .sleep_until(runtime.now() + Duration::from_millis(5))
+                                    .await;
+                            }
+                            work.durable_done.store(true, Ordering::SeqCst);
+                        }
+                    });
+                    // Work on the request scope, which a disconnect does cancel.
+                    let guard = Guard(Arc::clone(&state));
+                    cx.spawn(async move {
+                        let _guard = guard;
+                        pending::<()>().await;
+                    });
+                    let _guard = Guard(Arc::clone(&state));
+                    state.started.fetch_add(1, Ordering::SeqCst);
+                    pending().await
+                }
                 "big" => {
                     let (sender, body) = Body::channel(2, limits.max_frame_bytes);
                     let total: usize = segment.parse().unwrap_or(1) * 1024 * 1024;
@@ -185,6 +232,7 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                     respond(StatusCode::OK, body)
                 }
                 "sleep" => {
+                    state.started.fetch_add(1, Ordering::SeqCst);
                     let runtime = RuntimeHandle::current();
                     let millis: u64 = segment.parse().unwrap_or(0);
                     runtime
@@ -527,9 +575,10 @@ pub async fn graceful_shutdown_completes_requests_in_flight(transport: &dyn Tran
     let client = transport.client(ClientConfig::default());
     let runtime = transport.runtime();
     let request = send_owned(&client, get(uri(&server, "/sleep/300")), &runtime);
-    runtime
-        .sleep_until(runtime.now() + Duration::from_millis(80))
-        .await;
+    wait_until(&runtime, "the handler to start", || {
+        state.started.load(Ordering::SeqCst) == 1
+    })
+    .await;
     let began = runtime.now();
     server.shutdown(Duration::from_secs(10)).await;
     let took = runtime.now().duration_since(began);
@@ -590,9 +639,6 @@ pub async fn shutdown_ends_watching_streams(transport: &dyn Transport) {
     let runtime = transport.runtime();
     let response = send(&*client, get(uri(&server, "/idle-stream"))).await;
     let reader = runtime.spawn(async move { response.into_body().collect(usize::MAX).await });
-    runtime
-        .sleep_until(runtime.now() + Duration::from_millis(100))
-        .await;
     let began = runtime.now();
     server.shutdown(Duration::from_secs(10)).await;
     assert!(
@@ -680,10 +726,13 @@ pub async fn client_deadline_and_cancel(transport: &dyn Transport) {
     let token = CancellationToken::new();
     let stopper = token.clone();
     let stop_runtime = runtime.clone();
+    let seen = Arc::clone(&state);
     runtime.spawn(async move {
-        stop_runtime
-            .sleep_until(stop_runtime.now() + Duration::from_millis(50))
-            .await;
+        // The first request above started one handler; the second is the one in flight.
+        wait_until(&stop_runtime, "the second handler to start", || {
+            seen.started.load(Ordering::SeqCst) == 2
+        })
+        .await;
         stopper.cancel();
     });
     let options = SendOptions {
@@ -702,6 +751,236 @@ pub async fn client_deadline_and_cancel(transport: &dyn Transport) {
     .await;
     let response = send(&*client, get(uri(&server, "/hello"))).await;
     assert_eq!(response.status(), StatusCode::OK);
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// Hundreds of clients that connect and vanish before the server can dispatch anything (before any byte, or
+/// mid-head) start no handler and leave nothing behind. Shutdown is the synchronisation point of these storms: it returns only once every
+/// connection is gone, so the counts are final when it does.
+pub async fn disconnect_before_dispatch(transport: &dyn Transport) {
+    let state = disconnect_storm(transport, &[0, 1]).await;
+    assert_eq!(
+        state.started.load(Ordering::SeqCst),
+        0,
+        "a handler started for a request whose head never arrived"
+    );
+}
+
+/// A complete request and its close arriving together: the server cannot tell it from a half-close, so the handler
+/// may or may not start. Either way nothing is left behind.
+pub async fn request_and_close_arrive_together(transport: &dyn Transport) {
+    disconnect_storm(transport, &[3]).await;
+}
+
+/// 300 clients, each in one of `stages`: 0 connects and sends nothing, 1 sends part of a head, 3 sends a complete
+/// request. Each then drops its connection at once. Returns the state after shutdown, when every connection is gone.
+async fn disconnect_storm(transport: &dyn Transport, stages: &[usize]) -> Arc<State> {
+    // In waves of 50, so the listen backlog is never what the check measures.
+    const CLIENTS: usize = 300;
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let runtime = transport.runtime();
+    let addr = server.local_addr();
+    for wave in 0..CLIENTS / 50 {
+        let mut tasks = Vec::new();
+        for index in (wave * 50)..(wave * 50 + 50) {
+            let (connect, stage) = (transport.connect(addr), stages[index % stages.len()]);
+            tasks.push(runtime.spawn(async move {
+                let mut io = connect.await.expect("connects");
+                let bytes: &[u8] = match stage {
+                    0 => b"",
+                    1 => b"GET /pending HTT",
+                    _ => b"GET /pending HTTP/1.1\r\nHost: t\r\n\r\n",
+                };
+                if !bytes.is_empty() {
+                    raw_write(&mut io, bytes).await.expect("writes");
+                }
+                drop(io);
+            }));
+        }
+        for task in tasks {
+            task.await.expect("a client finished");
+        }
+    }
+    let began = runtime.now();
+    server.shutdown(Duration::from_secs(10)).await;
+    assert!(
+        runtime.now().duration_since(began) < Duration::from_secs(5),
+        "shutdown waited for connections that their clients had already closed"
+    );
+    assert_eq!(
+        state.started.load(Ordering::SeqCst),
+        state.dropped.load(Ordering::SeqCst),
+        "every handler that started must be dropped"
+    );
+    state
+}
+
+/// Clients that leave while their handlers are running cancel exactly those handlers. The clients hold their
+/// connections until every handler of the wave has started, so the disconnect always lands during execution.
+pub async fn disconnect_during_handler(transport: &dyn Transport) {
+    const WAVES: usize = 4;
+    const PER_WAVE: usize = 50;
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let runtime = transport.runtime();
+    let addr = server.local_addr();
+    for wave in 1..=WAVES {
+        let release = turul_rt::CancellationToken::new();
+        let mut tasks = Vec::new();
+        for _ in 0..PER_WAVE {
+            let (connect, release) = (transport.connect(addr), release.clone());
+            tasks.push(runtime.spawn(async move {
+                let mut io = connect.await.expect("connects");
+                raw_write(&mut io, b"GET /pending HTTP/1.1\r\nHost: t\r\n\r\n")
+                    .await
+                    .expect("writes");
+                release.cancelled().await;
+                drop(io);
+            }));
+        }
+        let target = wave * PER_WAVE;
+        wait_until(&runtime, "every handler of the wave to start", || {
+            state.started.load(Ordering::SeqCst) == target
+        })
+        .await;
+        assert_eq!(
+            state.dropped.load(Ordering::SeqCst),
+            target - PER_WAVE,
+            "a handler was dropped while its client was still connected"
+        );
+        release.cancel();
+        for task in tasks {
+            task.await.expect("a client finished");
+        }
+        wait_until(&runtime, "every handler of the wave to be dropped", || {
+            state.dropped.load(Ordering::SeqCst) == target
+        })
+        .await;
+    }
+    let client = transport.client(ClientConfig::default());
+    assert_eq!(
+        send(&*client, get(uri(&server, "/hello"))).await.status(),
+        StatusCode::OK
+    );
+    server.shutdown(Duration::from_secs(2)).await;
+}
+
+/// A client that leaves part-way through a request body: the handler is already running, waiting for the rest of
+/// the body, and must never see the truncated body as a complete one. It ends (the handler's future is dropped, or its
+/// body read fails) and nothing is left behind.
+pub async fn disconnect_during_request_body(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let runtime = transport.runtime();
+    let mut io = transport
+        .connect(server.local_addr())
+        .await
+        .expect("connects");
+    raw_write(
+        &mut io,
+        b"POST /upload HTTP/1.1\r\nHost: t\r\nContent-Length: 100\r\n\r\nabc",
+    )
+    .await
+    .unwrap();
+    wait_until(&runtime, "the handler to start", || {
+        state.started.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    assert_eq!(
+        state.dropped.load(Ordering::SeqCst),
+        0,
+        "the handler ended while the client was still sending"
+    );
+    drop(io);
+    wait_until(&runtime, "the handler to end after the client left", || {
+        state.dropped.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    assert!(
+        !state.upload_complete.load(Ordering::SeqCst),
+        "the handler read a truncated body as a complete one"
+    );
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// A client that leaves part-way through a response stream ends the producer on the request scope before it has
+/// produced the whole stream.
+pub async fn disconnect_during_response_stream(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let runtime = transport.runtime();
+    let mut io = transport
+        .connect(server.local_addr())
+        .await
+        .expect("connects");
+    raw_write(&mut io, b"GET /big/512 HTTP/1.1\r\nHost: t\r\n\r\n")
+        .await
+        .unwrap();
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut read = 0;
+    while read < 1024 * 1024 {
+        let count = raw_read(&mut io, &mut buffer)
+            .await
+            .expect("the stream delivers");
+        assert!(count > 0, "the stream ended before the client left");
+        read += count;
+    }
+    assert!(
+        !state.producer_done.load(Ordering::SeqCst),
+        "the producer ended while its client was still reading"
+    );
+    drop(io);
+    wait_until(
+        &runtime,
+        "the producer to end after the client left",
+        || state.producer_done.load(Ordering::SeqCst),
+    )
+    .await;
+    // The producer's future has dropped, so it can send nothing more; what it sent is what the client's departure left.
+    let stopped_at = state.sent_bytes.load(Ordering::SeqCst);
+    assert!(
+        stopped_at < 512 * 1024 * 1024,
+        "the whole stream was produced"
+    );
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// The transport cancels what belongs to the request and nothing else: work that the handler hands to the runtime
+/// outside the request scope keeps running after the client has gone, so durable execution is never cancelled by a
+/// disconnect.
+pub async fn disconnect_leaves_work_outside_the_request_running(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let runtime = transport.runtime();
+    let mut io = transport
+        .connect(server.local_addr())
+        .await
+        .expect("connects");
+    raw_write(&mut io, b"GET /durable HTTP/1.1\r\nHost: t\r\n\r\n")
+        .await
+        .unwrap();
+    wait_until(&runtime, "the handler to start", || {
+        state.started.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    drop(io);
+    // The handler and the task on the request scope are both dropped.
+    wait_until(&runtime, "the request to be cancelled", || {
+        state.dropped.load(Ordering::SeqCst) == 2
+    })
+    .await;
+    assert!(
+        !state.durable_done.load(Ordering::SeqCst),
+        "the work outside the request finished before it was released"
+    );
+    state.durable_release.store(true, Ordering::SeqCst);
+    wait_until(
+        &runtime,
+        "the work outside the request to finish after the disconnect",
+        || state.durable_done.load(Ordering::SeqCst),
+    )
+    .await;
     server.shutdown(Duration::from_secs(1)).await;
 }
 

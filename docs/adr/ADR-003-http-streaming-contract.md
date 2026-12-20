@@ -102,6 +102,21 @@ When the deadline passes before the response head is produced, the adapter answe
 
 Disconnect is seen only while hyper is reading or writing the connection. Not detected until the handler or the deadline ends the request: a pipelined request already buffered behind the one being handled; a request body the handler has not read once hyper's body buffer is full. A client that half-closes after sending is treated as gone (hyper's default). The conformance table lists the detected cases by name and tests each.
 
+Expected behaviour, each case a named check of the conformance table:
+
+| The client goes away | Expected | Check |
+| --- | --- | --- |
+| before any byte, or part-way through a head | no handler starts; nothing is left behind; shutdown returns at once | `disconnect_before_dispatch` |
+| at the instant a complete request arrives | the handler may or may not start: hyper reads the request and, in the same dispatcher step, looks for the end of the stream, and ends the connection before it polls the handler if the end is already there (`proto/h1/dispatch.rs`, `poll_loop`, with `mid_message_detect_eof` in `conn.rs`, hyper 1.13.1). If it starts it is dropped. This is the half-close rule above | `request_and_close_arrive_together` |
+| while the handler runs | the handler's future is dropped; other requests are unaffected; the clients hold their connections until every handler has started, so the disconnect always lands during execution | `disconnect_during_handler` |
+| while the handler runs and has spawned tasks on the request scope | those tasks are dropped with it | `disconnect_cancels_the_request` |
+| part-way through a request body | the handler ends and never sees the truncated body as a complete one | `disconnect_during_request_body` |
+| while a response streams | the producer's `send` fails, so it ends; the stream stops growing at once (that the scope cancels tasks that wait elsewhere is the row above) | `disconnect_during_response_stream` |
+
+The transport cancels the request scope and nothing else. A task that the handler starts with `RuntimeHandle::spawn`, outside the request scope (an accepted durable task, for example), keeps running after the client has gone: ending durable work is a protocol decision (an A2A cancel, an MCP `tasks/cancel`) and never a consequence of a disconnect (`disconnect_leaves_work_outside_the_request_running`). `RequestContext::spawn` is the only way the transport ties a task's life to the client.
+
+Differences between the native and tokio backends that a caller can see: none in these checks. The designs differ in three places: a host name is resolved on a thread per lookup on native and on tokio's blocking pool on tokio (an IP literal is not resolved on either); a current-thread native runtime runs tasks only while a thread is inside `block_on`; and timer precision comes from `async-io` on native and tokio's timer wheel on tokio, which `timer_accuracy` in the benchmarks measures.
+
 ### D6. The I/O seam
 
 ```rust
@@ -204,14 +219,14 @@ Drawbacks and risks:
 | Decision | Confirmed by |
 | --- | --- |
 | D3 | Unit tests per `Body` constructor; back-pressure test (`send` blocks at capacity); `collect` stops at the limit; a body dropped by the consumer completes `closed()` |
-| D4, D5 | Conformance: the request scope is cancelled on client disconnect, on deadline and on shutdown grace; a task spawned in it is dropped each time |
+| D4, D5 | Conformance: the request scope is cancelled on client disconnect (the four checks of D5), on deadline and on shutdown grace; a task spawned in it is dropped each time; work outside the scope is not cancelled |
 | D6 | Socket types pass the same conformance table; `scripts/check-tokio.sh` shows tokio reached only through hyper, `sync` only, without `rt-tokio` |
 | D1a, D1 | `scripts/check-tokio.sh` and `cargo deny` pass with `turul-http` features `hyper` and `rt-tokio` on: tokio resolves with `sync` only outside `turul-rt-tokio` |
 | D7 | Graceful shutdown with a request in flight completes it; with grace 0 cancels it; accept errors retried |
 | D8 | Header, body and event limits each have a test at the boundary and one past it |
 | D9 | The pool reuses a connection (the server counts accepts), drops one the server closed, and honours the per-authority limit and the idle timeout; deadline and cancellation abort a stalled request |
 | D10 | Spec fixtures for the encoder and decoder; a property test over chunk splits; keep-alive timing on the paused clock; slow-client disconnect |
-| D11 | The table runs on both tokio flavours; on native when it lands |
+| D11 | The table runs on both flavours of the tokio backend and of the native backend (`tokio_conformance.rs`, `native_conformance.rs`) |
 | Dependencies | `cargo deny`, `scripts/check-tokio.sh`, `cargo +1.94 check`, wasm32 checks for the io-free parts of both crates |
 
 Owners (one definition each; no wire or persisted artifact, so no schema digest applies):
