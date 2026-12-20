@@ -6,9 +6,16 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Benchmark harness: runs the conformance workloads through the turul-rt contract on the tokio backend"
+description = "Benchmark harness: runs the conformance workloads through the turul-rt contract on the tokio or the native backend"
 publish = false
+
+[features]
+# The backend the harness measures; one per build.
+default = ["tokio"]
+tokio = ["dep:turul-rt-tokio"]
+native = ["dep:turul-rt-native"]
 
 [dependencies]
 turul-rt = { workspace = true, features = ["conformance"] }
-turul-rt-tokio = { workspace = true }
+turul-rt-tokio = { workspace = true, optional = true }
+turul-rt-native = { workspace = true, optional = true }
