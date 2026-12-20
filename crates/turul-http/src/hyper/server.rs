@@ -2,6 +2,7 @@ use std::convert::Infallible;
 use std::future::{Future, poll_fn};
 use std::io;
 use std::net::SocketAddr;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -15,7 +16,7 @@ use http::{Request, Response, StatusCode, header};
 use http_body::{Frame, SizeHint};
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
-use turul_rt::{CancellationToken, JoinHandle, RuntimeHandle, ScopeHandle, TaskScope};
+use turul_rt::{BoxFuture, CancellationToken, JoinHandle, RuntimeHandle, ScopeHandle, TaskScope};
 
 use super::bridge::Io;
 use super::race::{Either, race};
@@ -32,6 +33,11 @@ pub struct Config {
     /// Time allowed for a client to send a request head after connecting or after its previous response.
     pub header_read_timeout: Option<Duration>,
     pub keep_alive: bool,
+    /// The most connections served at once, 1,024 by default. A connection that arrives while the server is at the
+    /// limit is accepted and closed at once, so it holds no descriptor for long and its client sees the close; `None`
+    /// leaves the count unbounded. The process needs a descriptor limit above this figure, or accepts fail with a
+    /// descriptor error and are retried.
+    pub max_connections: Option<usize>,
 }
 
 impl Default for Config {
@@ -41,6 +47,7 @@ impl Default for Config {
             request_timeout: Some(Duration::from_secs(30)),
             header_read_timeout: Some(Duration::from_secs(30)),
             keep_alive: true,
+            max_connections: Some(1024),
         }
     }
 }
@@ -53,6 +60,16 @@ struct Shared {
     connections: AtomicUsize,
     idle: Event,
     next_request: AtomicU64,
+}
+
+impl Shared {
+    /// The accept loop is the only place a connection is added, so a count read here cannot rise before the connection
+    /// is counted.
+    fn at_capacity(&self) -> bool {
+        self.config
+            .max_connections
+            .is_some_and(|limit| self.connections.load(Ordering::SeqCst) >= limit)
+    }
 }
 
 /// Counts a connection while it lives.
@@ -162,6 +179,7 @@ async fn accept_loop<L: Listener, H: Handler>(
             Either::Second(accepted) => accepted,
         };
         match accepted {
+            Ok((io, _)) if shared.at_capacity() => drop(io),
             Ok((io, peer)) => {
                 shared.connections.fetch_add(1, Ordering::SeqCst);
                 let counted = Connection(Arc::clone(&shared));
@@ -287,17 +305,22 @@ async fn respond<H: Handler>(
     let context = RequestContext::new(
         RequestId(shared.next_request.fetch_add(1, Ordering::Relaxed)),
         scope.handle(),
-        shared.shutdown.clone(),
+        // A child: a handler may cancel what it is given, and that must not stop the server.
+        shared.shutdown.child_token(),
         deadline,
         Some(peer),
     );
-    let handled = handler.handle(Request::from_parts(parts, body), context);
+    let handled = Contained::new(&*handler, Request::from_parts(parts, body), context);
     let response = match deadline {
         Some(deadline) => match race(handled, shared.runtime.sleep_until(deadline)).await {
             Either::First(response) => response,
             Either::Second(()) => return status_response(StatusCode::SERVICE_UNAVAILABLE, scope),
         },
         None => handled.await,
+    };
+    // The head has not been sent, so a handler that panicked can still be answered.
+    let Some(response) = response else {
+        return status_response(StatusCode::INTERNAL_SERVER_ERROR, scope);
     };
     let (parts, body) = response.into_parts();
     if let Some(failed) = body.failure_signal() {
@@ -315,6 +338,37 @@ async fn respond<H: Handler>(
             _scope: scope,
         },
     )
+}
+
+/// A handler's future with its panics contained: one that panics, while being called or while being polled, ends with
+/// `None` and is dropped, and nothing else is affected.
+struct Contained(Option<BoxFuture<'static, Response<Body>>>);
+
+impl Contained {
+    fn new<H: Handler>(handler: &H, request: Request<Body>, context: RequestContext) -> Self {
+        Self(catch_unwind(AssertUnwindSafe(|| handler.handle(request, context))).ok())
+    }
+}
+
+impl Future for Contained {
+    type Output = Option<Response<Body>>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let Some(future) = self.0.as_mut() else {
+            return Poll::Ready(None);
+        };
+        match catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(cx))) {
+            Ok(Poll::Pending) => Poll::Pending,
+            Ok(Poll::Ready(response)) => {
+                self.0 = None;
+                Poll::Ready(Some(response))
+            }
+            Err(_) => {
+                self.0 = None;
+                Poll::Ready(None)
+            }
+        }
+    }
 }
 
 /// hyper's request body, as a turul body.
@@ -365,5 +419,15 @@ impl http_body::Body for Guarded {
 
     fn size_hint(&self) -> SizeHint {
         self.body.size_hint()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    #[test]
+    fn a_server_is_bounded_by_default() {
+        assert_eq!(Config::default().max_connections, Some(1024));
     }
 }

@@ -2,7 +2,9 @@
 
 use bytes::Bytes;
 use proptest::prelude::*;
-use turul_sse::{Decoder, EncodeError, Event, Item, encode_comment};
+use std::time::{Duration, Instant};
+
+use turul_sse::{DecodeError, Decoder, EncodeError, Event, Item, encode_comment};
 
 fn decode_all(chunks: &[&[u8]]) -> Vec<Item> {
     let mut decoder = Decoder::new();
@@ -167,6 +169,101 @@ fn a_line_or_event_over_the_limit_is_an_error() {
             .is_err(),
         "data of one event grows without bound"
     );
+}
+
+/// Decoding takes time in proportion to the input however it is fragmented: an event of half a megabyte fed one byte
+/// at a time is half a million pushes, not half a million rescans of everything before.
+#[test]
+#[allow(clippy::disallowed_methods)] // A wall-clock bound on pure computation: no runtime is involved.
+fn a_large_event_fed_one_byte_at_a_time_decodes_in_linear_time() {
+    const SIZE: usize = 512 * 1024;
+    let mut stream = b"data: ".to_vec();
+    stream.extend(std::iter::repeat_n(b'x', SIZE));
+    stream.extend_from_slice(b"\n\n");
+    let mut decoder = Decoder::with_limit(2 * SIZE);
+    let started = Instant::now();
+    let mut items = Vec::new();
+    for (index, byte) in stream.iter().enumerate() {
+        items.extend(decoder.push(Bytes::copy_from_slice(&[*byte])).unwrap());
+        if index.is_multiple_of(4096) {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "{:?} for {index} of {} bytes: decoding is not linear",
+                started.elapsed(),
+                stream.len()
+            );
+        }
+    }
+    assert_eq!(items, [event(None, None, &"x".repeat(SIZE))]);
+}
+
+#[test]
+fn large_events_decode_the_same_however_the_stream_is_fragmented() {
+    let mut stream = Vec::new();
+    for index in 0..8 {
+        let data = format!("line {index} of an event\n{}\nlast", "y".repeat(40 * 1024));
+        let event = Event {
+            id: Some(index.to_string()),
+            event: Some("big".into()),
+            data,
+            retry: None,
+        };
+        stream.extend_from_slice(&event.encode(usize::MAX).unwrap());
+    }
+    let decode = |size: usize| {
+        let mut decoder = Decoder::with_limit(1 << 24);
+        stream
+            .chunks(size)
+            .flat_map(|chunk| decoder.push(Bytes::copy_from_slice(chunk)).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let whole = decode(stream.len());
+    assert_eq!(whole.len(), 8);
+    for size in [1, 7, 4093] {
+        assert_eq!(decode(size), whole, "chunks of {size} bytes");
+    }
+}
+
+#[test]
+fn an_unfinished_line_is_cut_off_at_the_limit_however_it_is_fragmented() {
+    for chunk in [1usize, 3, 100] {
+        let mut decoder = Decoder::with_limit(1000);
+        let mut fed = 0;
+        let error = loop {
+            match decoder.push(Bytes::from(vec![b'x'; chunk])) {
+                Ok(items) => {
+                    assert!(items.is_empty());
+                    fed += chunk;
+                }
+                Err(error) => break error,
+            }
+        };
+        assert_eq!(error, DecodeError { limit: 1000 });
+        assert!(
+            fed <= 1000 && fed + chunk > 1000,
+            "cut off after {fed} bytes in chunks of {chunk}"
+        );
+    }
+}
+
+#[test]
+fn the_default_decoder_is_bounded() {
+    for mut decoder in [Decoder::new(), Decoder::default()] {
+        let mut fed = 0;
+        let error = loop {
+            match decoder.push(Bytes::from(vec![b'x'; 64 * 1024])) {
+                Ok(_) => fed += 64 * 1024,
+                Err(error) => break error,
+            }
+            assert!(fed <= 2 * Decoder::DEFAULT_LIMIT, "{fed} bytes buffered");
+        };
+        assert_eq!(
+            error,
+            DecodeError {
+                limit: Decoder::DEFAULT_LIMIT
+            }
+        );
+    }
 }
 
 #[test]

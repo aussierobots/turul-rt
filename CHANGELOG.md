@@ -26,14 +26,19 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ADR-002 (runtime contract) and ADR-003 (HTTP and streaming contract), Proposed.
 
 - Proving: stress checks (spawn, cancellation, timer storms), HTTP disconnect checks (before dispatch, request and close together, during the handler, during a request body, during a response stream, work outside the request scope), `shutdown_closes_the_listener`, an event stream answered to a POST, a Miri gate over the socket-free tests, a crate-independence gate, `benchmarks/soak`, native backend benchmarks, coverage across all crates, `docs/plans/adr-traceability.md` and `docs/plans/status-2026-12.md`.
+- `Config::max_connections`, 1,024 by default: a connection over the cap is accepted and closed at once, and the place is taken again when a served connection ends. TLS stays unbuilt.
 - Safe-Rust policy: `unsafe_code = "forbid"` in `[workspace.lints.rust]`, inherited by every member; `scripts/check-lints.sh` and `scripts/audit-unsafe.sh`.
 
 ### Fixed
 
 - `Server::shutdown` returned before the listener was closed.
+- A handler that panics is answered `500 Internal Server Error` while its response head is unsent, and its connection and the server carry on; a panic after the head is isolated to its connection. Both are checks of the transport table.
+- A handler is given a child of the server's shutdown token, so cancelling `RequestContext::shutdown()` no longer shuts the server down.
+- The SSE decoder rescanned its whole buffer on every push, so a large event in small chunks took quadratic time; each byte is now scanned once.
 
 ### Changed
 
+- `Decoder::new` is bounded by `Decoder::DEFAULT_LIMIT` (1 MiB); `Decoder::with_limit(usize::MAX)` leaves a decoder unbounded.
 - `turul_rt::conformance::run_all` is removed; backends iterate `CHECKS`.
 - `JoinHandle::is_finished` on the executor form never goes from true back to false while a finished task is aborted.
 

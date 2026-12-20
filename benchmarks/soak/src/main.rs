@@ -200,7 +200,7 @@ async fn stream_loop(
         };
         counters.streams_opened.fetch_add(1, Ordering::Relaxed);
         let mut body = response.into_body();
-        let mut decoder = Decoder::with_limit(1 << 20);
+        let mut decoder = Decoder::new();
         let stay = 100 + next(&mut seed) % 1500;
         let leave = runtime.now() + Duration::from_millis(stay);
         while runtime.now() < leave {

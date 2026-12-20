@@ -25,6 +25,8 @@ pub struct Decoder {
     limit: usize,
     skip_lf: bool,
     buffer: Vec<u8>,
+    /// How many leading bytes of `buffer` are known to hold no line break, so a push scans only what is new.
+    scanned: usize,
     started: bool,
     last_event_id: Option<String>,
     event_type: String,
@@ -39,17 +41,22 @@ impl Default for Decoder {
 }
 
 impl Decoder {
-    /// A decoder with no memory bound: only for streams you trust.
+    /// What a line, or the data of one event, may reach in a decoder made by [`Decoder::new`].
+    pub const DEFAULT_LIMIT: usize = 1 << 20;
+
+    /// A decoder bounded by [`Decoder::DEFAULT_LIMIT`].
     pub fn new() -> Self {
-        Self::with_limit(usize::MAX)
+        Self::with_limit(Self::DEFAULT_LIMIT)
     }
 
-    /// A decoder that fails once a line, or the data of one event, passes `limit` bytes.
+    /// A decoder that fails once a line, or the data of one event, passes `limit` bytes. `usize::MAX` leaves it
+    /// unbounded, which is only for streams you trust.
     pub fn with_limit(limit: usize) -> Self {
         Self {
             limit,
             skip_lf: false,
             buffer: Vec::new(),
+            scanned: 0,
             started: false,
             last_event_id: None,
             event_type: String::new(),
@@ -79,7 +86,7 @@ impl Decoder {
         }
         let mut items = Vec::new();
         let mut start = 0;
-        let mut index = 0;
+        let mut index = self.scanned;
         // An empty chunk says nothing about the byte after a CR.
         if self.skip_lf && !self.buffer.is_empty() {
             if self.buffer[0] == b'\n' {
@@ -109,6 +116,7 @@ impl Decoder {
             self.line(&line, &mut items);
         }
         self.buffer.drain(..start);
+        self.scanned = self.buffer.len();
         if self.buffer.len() > self.limit || self.data.len() > self.limit {
             return Err(DecodeError { limit: self.limit });
         }

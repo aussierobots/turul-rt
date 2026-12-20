@@ -88,7 +88,7 @@ A closure `Fn(Request<Body>, RequestContext) -> impl Future<Output = Response<Bo
 | --- | --- |
 | `request_id` | `RequestId(u64)`, unique within the server (a counter), or taken from the host |
 | `spawn`, `cancelled()` | The adapter owns the request's `TaskScope`, and `RequestContext` lends it: `cx.spawn(future)` spawns a task on it, and `cx.cancelled()` completes when the request is cancelled. The context holds no owning scope, so a handler that returns while its tasks (a producer feeding a streaming body) run does not cancel them |
-| `shutdown()` | A `CancellationToken` that is cancelled when the server begins shutting down (level-triggered: a request that starts after it sees it cancelled). Long-lived streams watch it and end cleanly |
+| `shutdown()` | A child of the server's shutdown token, one per request: cancelled when the server begins shutting down (level-triggered: a request that starts after it sees it cancelled). Long-lived streams watch it and end cleanly. Cancelling it ends only what watches it; the server is unaffected (`a_handler_cannot_cancel_the_servers_shutdown`) |
 | `deadline` | `Option<Instant>` on the runtime's clock: the server's request timeout applied to the request start. It bounds the time until the response head is produced; a streaming body is not subject to it |
 | `remote_addr` | `Option<SocketAddr>` |
 
@@ -115,6 +115,8 @@ Expected behaviour, each case a named check of the conformance table:
 
 The transport cancels the request scope and nothing else. A task that the handler starts with `RuntimeHandle::spawn`, outside the request scope (an accepted durable task, for example), keeps running after the client has gone: ending durable work is a protocol decision (an A2A cancel, an MCP `tasks/cancel`) and never a consequence of a disconnect (`disconnect_leaves_work_outside_the_request_running`). `RequestContext::spawn` is the only way the transport ties a task's life to the client.
 
+A handler that panics is contained. While the response head is unsent, whether the panic is in the call of `Handler::handle` or in a poll of the future it returns, the adapter drops the future, which closes the request scope, and answers `500 Internal Server Error`; the connection and the server carry on (`handler_panic_answers_500_and_the_server_keeps_serving`). A panic once the head is with hyper, in the response body, cannot be answered: the panic is caught at the connection task (ADR-002), the connection closes, the client sees a response that does not end, and no other connection is affected (`panic_after_the_head_is_sent_ends_only_that_connection`). A producer task that panics is isolated the same way, and its body ends as a completed one does (see the producer known gap).
+
 Differences between the native and tokio backends that a caller can see: none in these checks. The designs differ in three places: a host name is resolved on a thread per lookup on native and on tokio's blocking pool on tokio (an IP literal is not resolved on either); a current-thread native runtime runs tasks only while a thread is inside `block_on`; and timer precision comes from `async-io` on native and tokio's timer wheel on tokio, which `timer_accuracy` in the benchmarks measures.
 
 ### D6. The I/O seam
@@ -139,7 +141,7 @@ pub trait Connector: MaybeSend + MaybeSync + 'static {
 
 - HTTP/1.1 through `hyper::server::conn::http1::Builder::serve_connection`, with the hyper `Service` written for `Handler`, hyper's `Timer` over `RuntimeHandle::sleep_until` (HTTP/1 takes no executor; the timer is required because the header read timeout is on by default). `Sleep` must be `Sync`, so the boxed sleep sits in `sync_wrapper::SyncFuture`. The I/O is `Listener::Io` behind a small safe bridge from `futures_io` to `hyper::rt::{Read, Write}` that reads through a scratch buffer, so `turul-http` needs no `unsafe`.
 - One accept loop. Each connection runs as a task on a connection scope; each request gets a child `TaskScope` (D5). An `accept` error of kind `ConnectionAborted`, `ConnectionReset`, `Interrupted`, `WouldBlock` or `TimedOut`, or a file-descriptor limit, is retried after a short delay; any other ends the server with that error. Nothing is logged: no sink exists yet, and `tracing` arrives with the cross-cutting work.
-- `Config` carries `Limits` (D8), the request timeout, the HTTP/1 settings the tests need (keep-alive, header read timeout) and nothing more.
+- `Config` carries `Limits` (D8), the request timeout, the HTTP/1 settings the tests need (keep-alive, header read timeout) and `max_connections`, 1,024 by default, `None` for no cap. A connection that arrives at the cap is accepted and closed at once, so its client sees a close, not a `503`; rejected connections are not counted, and a place freed by a closing connection is taken again (`connection_cap_rejects_the_excess_and_recovers`). The default is a chosen figure, not a measured one, and the cap is not a descriptor limit: the process's limit must be above it.
 - `Server::shutdown(grace)`: stop accepting; cancel the shutdown token (each connection task selects on it and calls `Connection::graceful_shutdown`, which must run inside that task; a connection accepted as shutdown begins sees the token already cancelled), which lets hyper finish the request in flight and close; wait up to `grace` for the connection tasks to end (the server counts them and an `event-listener` signals the last. Open streams end through `cx.shutdown()` at once, so they do not hold the grace period); then cancel the server scope, which closes every request scope and drops the connections. A request that finishes within the grace period completes normally. The server tracks its own connections because `hyper-util`'s helper is outside the dependency rule (Context).
 - `Server::local_addr()` for tests that bind to port 0.
 
@@ -173,7 +175,7 @@ Where the code differs from the decisions above, or is not yet covered. Each is 
 
 Built shape that differs from the text above:
 
-- `Body::channel(capacity, max_frame_bytes)` takes the frame limit; `Decoder::push` returns `Result<Vec<Item>, DecodeError>` (`Decoder::with_limit` bounds a line and the data of one event; `Decoder::new` is unbounded, for trusted streams); `EventStream::channel(config, shutdown)` returns `(EventSender, Body)`, takes the shutdown token and ends the body when it is cancelled, dropping events still queued; `EventSender::send(&Event)`.
+- `Body::channel(capacity, max_frame_bytes)` takes the frame limit; `Decoder::push` returns `Result<Vec<Item>, DecodeError>` (`Decoder::with_limit` bounds a line and the data of one event; `Decoder::new` bounds both at `Decoder::DEFAULT_LIMIT`, 1 MiB, and `usize::MAX` leaves a decoder unbounded, for trusted streams; each byte is scanned once however the chunks fall, `a_large_event_fed_one_byte_at_a_time_decodes_in_linear_time`); `EventStream::channel(config, shutdown)` returns `(EventSender, Body)`, takes the shutdown token and ends the body when it is cancelled, dropping events still queued; `EventSender::send(&Event)`.
 - Keep-alive is `Body::heartbeat`, a general body combinator, which `EventStream` applies. `Body::until` ends a body when a token is cancelled. `Body::failure_signal` and `BodySender::fail` are the slow-client cut between the crates: `fail` ends the body with an error ahead of queued frames and cancels the signal, and the adapter then drops the connection. Also public: `BodySender::{send_trailers, is_closed}`, `Server::failed`, `Client::idle_connections`, `turul_sse::encode_comment`.
 - `turul-rt` gains `ScopeHandle` (D4), `RuntimeHandle::timeout` and `Elapsed`; ADR-002 records them.
 - `TokioConnector` (feature `rt-tokio`) is a connector over `turul_rt_tokio::net`. `conformance::{Transport, RawIo, TokioTransport, within}` are the fixture; a backend implements `Transport` (serve, client, connect), not a `(RuntimeHandle, Listener, Connector)` triple.
@@ -189,8 +191,7 @@ Known gaps:
 - Outside a runtime, `EventSender::send` waits with no grace and the heartbeat never fires.
 - `Body::limited` still passes trailers after the limit is hit. `turul-http` limits the head and body; `max_headers` and the head limit have no at-the-limit test.
 - The accept loop's retry list names raw OS errors 23 and 24, which are Unix numbers, and also retries `WouldBlock` and `TimedOut`, which D7 does not list.
-- A panic in a handler ends its connection: the handler runs inside the connection task, the panic is caught at the task, and no `500` is sent; pipelined requests on that connection are lost. No check covers it, and the decision (answer `500` per request, or leave it) is open.
-- `RequestContext::shutdown()` returns the server's own token, so a handler can cancel it and shut the server down. A per-request child token would prevent that, at the cost of one more child on the server token per request.
+- Each request's shutdown token is a child of the server's, and `child_token` removes dead children from the parent's list on every call, so the cost of a request grows with the requests in flight on the server at that moment.
 - A `RuntimeHandle` that outlives its tokio runtime panics when it sleeps, where one that outlives a native runtime still works, because the `async-io` reactor belongs to the process. Spawning through either ends cancelled.
 - Each connection holds a scratch buffer of up to 64 KiB for the bridge from `futures_io` to hyper, besides hyper's own buffer, and a read is copied once.
 - Three hand-written concurrent protocols have no loom model: the server's connection count and the event that wakes `shutdown` (`hyper/server.rs`), the order of the failure path of a `Body` channel (mutex, token cancel, channel close), and the pool. Their tests are the conformance table and the soak.
@@ -201,7 +202,6 @@ Known gaps:
 These are not decided here. (HTTP/2 is decided: D1a.)
 
 1. TLS (D6): ADR-001 lists rustls on the native server; it is staged until a consumer needs direct TLS. Is that acceptable?
-2. Connection cap: not built; a server with no cap is open to descriptor exhaustion, which the front end normally bounds.
 
 ## Consequences
 
@@ -217,20 +217,20 @@ Drawbacks and risks:
 - hyper's tokio `sync` dependency stays in every native build (allowlisted, ADR-001).
 - The tokio backend's `net` module and the native one must behave alike on edge cases (half-close, reset); the conformance table is the test of that.
 - The pool and the graceful-shutdown tracker are ours, where `hyper-util` offers both: the price of keeping to ADR-001's tokio rule. If HTTP/2 under `rt-tokio` lands (D1a), they can be replaced behind `Server` and `Client` without a contract change.
-- HTTP/2, TLS, a connection cap and proxy support are not built (D1a, D6, D7, D9).
+- HTTP/2, TLS and proxy support are not built (D1a, D6, D9).
 
 ## Confirmation
 
 | Decision | Confirmed by |
 | --- | --- |
 | D3 | Unit tests per `Body` constructor; back-pressure test (`send` blocks at capacity); `collect` stops at the limit; a body dropped by the consumer completes `closed()` |
-| D4, D5 | Conformance: the request scope is cancelled on client disconnect (the four checks of D5), on deadline and on shutdown grace; a task spawned in it is dropped each time; work outside the scope is not cancelled |
+| D4, D5 | Conformance: the request scope is cancelled on client disconnect (the checks of D5), on deadline and on shutdown grace; a task spawned in it is dropped each time; work outside the scope is not cancelled; a panic is answered `500` before the head and isolated after it; a handler cancelling its shutdown token stops nothing else |
 | D6 | Socket types pass the same conformance table; `scripts/check-tokio.sh` shows tokio reached only through hyper, `sync` only, without `rt-tokio` |
 | D1a, D1 | `scripts/check-tokio.sh` and `cargo deny` pass with `turul-http` features `hyper` and `rt-tokio` on: tokio resolves with `sync` only outside `turul-rt-tokio` |
-| D7 | Graceful shutdown with a request in flight completes it; grace expiry cancels what is left (`shutdown_grace_expiry_cancels_what_is_left`); the listener is closed when `shutdown` returns (`shutdown_closes_the_listener`). Not tested: a grace of zero, the accept retry (known gaps) |
+| D7 | Graceful shutdown with a request in flight completes it; grace expiry cancels what is left (`shutdown_grace_expiry_cancels_what_is_left`); the listener is closed when `shutdown` returns (`shutdown_closes_the_listener`); the cap rejects the excess, leaves served connections alone and recovers (`connection_cap_rejects_the_excess_and_recovers`). Not tested: a grace of zero, the accept retry (known gaps) |
 | D8 | Body: at the limit and one past, declared and streamed (`body_and_header_limits`); head: one past, answered `431`; event: at the limit and one past (`format.rs`). Not tested: the head at its limit, `max_headers` (known gaps) |
 | D9 | The pool reuses a connection (the server counts accepts), drops one the server closed, and honours the per-authority limit and the idle timeout; deadline and cancellation abort a stalled request |
-| D10 | Spec fixtures for the encoder and decoder; a property test over chunk splits; keep-alive on a real timer (`an_idle_stream_sends_keep_alive_comments` on both backends; `Body::heartbeat` unit tests in `body.rs`); slow-client disconnect (`a_client_that_stops_reading_is_cut_off_and_sees_an_error_not_a_clean_end`) |
+| D10 | Spec fixtures for the encoder and decoder; a property test over chunk splits; one-byte fragments of a half-megabyte event decode in linear time, large events decode the same under any fragmentation, an unfinished line is cut at the limit however it is fragmented, and the default decoder is bounded (`format.rs`); keep-alive on a real timer (`an_idle_stream_sends_keep_alive_comments` on both backends; `Body::heartbeat` unit tests in `body.rs`); slow-client disconnect (`a_client_that_stops_reading_is_cut_off_and_sees_an_error_not_a_clean_end`) |
 | D11 | The table runs on both flavours of the tokio backend and of the native backend (`tokio_conformance.rs`, `native_conformance.rs`) |
 | Dependencies | `cargo deny`, `scripts/check-tokio.sh`, `cargo +1.94 check`, wasm32 checks for the io-free parts of both crates |
 
@@ -258,3 +258,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-20 | Opus review of the built code: the as-built shape and the known gaps are recorded; fixed in code: an accept no longer fails on a `set_nodelay` error, `Host` no longer carries credentials, IPv6 literals connect, the decoder dispatches CR-only streams at once and has a memory bound, and `EventStream` ends on shutdown. |
 | 2026-12-20 | D1a: the maintainer decided that native is HTTP/1.1 until after the park; HTTP/2 is recorded as future work, as a tokio-free path or under `rt-tokio`, and is no longer an open question. |
 | 2026-12-20 | Unsafe policy of ADR-001 applied to driver 5. D5 records the expected behaviour for each way a client goes away, the rule that the transport cancels the request scope and nothing else, and the differences a caller can see between the backends; the disconnect checks (six, where there was one) and the Confirmation rows for D4, D5 and D11 follow. |
+| 2026-12-20 | A handler panic is answered `500` while the head is unsent and isolated after it (D5); a handler gets a child of the shutdown token (D4); `Config::max_connections`, 1,024 by default (D7); the decoder scans each byte once and `Decoder::new` is bounded (D10). The two known gaps and the open question these close are removed. |

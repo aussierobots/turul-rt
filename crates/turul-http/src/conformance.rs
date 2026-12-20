@@ -7,12 +7,13 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
 use futures_io::{AsyncRead, AsyncWrite};
 use http::{Method, Request, Response, StatusCode, Uri};
-use http_body::Body as _;
+use http_body::{Body as _, Frame};
 use turul_rt::{BoxFuture, CancellationToken, RuntimeHandle};
 
 use crate::hyper::{ClientConfig, Config, Server};
@@ -65,6 +66,10 @@ pub const CHECKS: &[Check] = checks![
     disconnect_during_request_body,
     disconnect_during_response_stream,
     disconnect_leaves_work_outside_the_request_running,
+    handler_panic_answers_500_and_the_server_keeps_serving,
+    panic_after_the_head_is_sent_ends_only_that_connection,
+    a_handler_cannot_cancel_the_servers_shutdown,
+    connection_cap_rejects_the_excess_and_recovers,
 ];
 
 // ---- The server under test.
@@ -101,6 +106,46 @@ fn respond(status: StatusCode, body: impl Into<Body>) -> Response<Body> {
     let mut response = Response::new(body.into());
     *response.status_mut() = status;
     response
+}
+
+/// A body that yields one frame, then waits once so the server flushes the head and that frame, then panics.
+struct PanicsAfterTheHead(u8);
+
+impl http_body::Body for PanicsAfterTheHead {
+    type Data = Bytes;
+    type Error = BodyError;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, BodyError>>> {
+        self.0 += 1;
+        match self.0 {
+            1 => Poll::Ready(Some(Ok(Frame::data(Bytes::from_static(b"partial"))))),
+            2 => {
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            }
+            _ => panic!("body failed on purpose"),
+        }
+    }
+}
+
+/// Panics while being called, before there is a future to poll, and otherwise defers to the handler it wraps.
+struct PanicsOnCall(Arc<dyn Handler>);
+
+impl Handler for PanicsOnCall {
+    fn handle(
+        &self,
+        request: Request<Body>,
+        cx: RequestContext,
+    ) -> BoxFuture<'static, Response<Body>> {
+        assert!(
+            request.uri().path() != "/panic-call",
+            "handler failed on purpose when called"
+        );
+        self.0.handle(request, cx)
+    }
 }
 
 fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
@@ -169,6 +214,34 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                     });
                     let _guard = Guard(Arc::clone(&state));
                     pending().await
+                }
+                "panic" => panic!("handler failed on purpose"),
+                "panic-late" => {
+                    let _guard = Guard(Arc::clone(&state));
+                    let owned = Guard(Arc::clone(&state));
+                    cx.spawn(async move {
+                        let _owned = owned;
+                        pending::<()>().await;
+                    });
+                    state.started.fetch_add(1, Ordering::SeqCst);
+                    let runtime = RuntimeHandle::current();
+                    runtime
+                        .sleep_until(runtime.now() + Duration::from_millis(5))
+                        .await;
+                    panic!("handler failed on purpose after yielding")
+                }
+                "panic-body" => respond(StatusCode::OK, Body::wrap(PanicsAfterTheHead(0))),
+                "panic-producer" => {
+                    let (sender, body) = Body::channel(2, limits.max_frame_bytes);
+                    cx.spawn(async move {
+                        let _ = sender.send(Bytes::from_static(b"partial")).await;
+                        panic!("producer failed on purpose");
+                    });
+                    respond(StatusCode::OK, body)
+                }
+                "cancel-shutdown" => {
+                    cx.shutdown().cancel();
+                    respond(StatusCode::OK, "cancelled")
                 }
                 "peer" => respond(
                     StatusCode::OK,
@@ -334,6 +407,23 @@ async fn raw_status_line(io: &mut Box<dyn RawIo>) -> String {
     }
     let end = seen.windows(2).position(|pair| pair == b"\r\n").unwrap();
     String::from_utf8_lossy(&seen[..end]).into_owned()
+}
+
+/// The status line the server answers a request with, or `None` when the connection is closed or reset first.
+async fn status_if_served(io: &mut Box<dyn RawIo>) -> Option<String> {
+    raw_write(io, b"GET /hello HTTP/1.1\r\nHost: t\r\n\r\n")
+        .await
+        .ok()?;
+    let mut seen = Vec::new();
+    let mut buffer = [0u8; 512];
+    while !seen.windows(2).any(|pair| pair == b"\r\n") {
+        match raw_read(io, &mut buffer).await {
+            Ok(0) | Err(_) => return None,
+            Ok(read) => seen.extend_from_slice(&buffer[..read]),
+        }
+    }
+    let end = seen.windows(2).position(|pair| pair == b"\r\n")?;
+    Some(String::from_utf8_lossy(&seen[..end]).into_owned())
 }
 
 fn config() -> Config {
@@ -1085,3 +1175,153 @@ socket_transport!(
     NativeConnector,
     "native"
 );
+
+/// A handler that panics is answered with 500 while its response head is unsent, whether it panics when called, on
+/// its first poll or after it has yielded. What it owned is dropped, the request's scope is cancelled, and the server
+/// goes on serving.
+pub async fn handler_panic_answers_500_and_the_server_keeps_serving(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = transport
+        .serve(
+            Arc::new(PanicsOnCall(handler(Arc::clone(&state), config().limits))),
+            config(),
+        )
+        .await
+        .expect("the server starts");
+    let client = transport.client(ClientConfig::default());
+    let runtime = transport.runtime();
+    for path in ["/panic-call", "/panic", "/panic-late"] {
+        let response = send(&*client, get(uri(&server, path))).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{path}"
+        );
+    }
+    // The yielding handler's own state and the task it put on the request scope are both dropped.
+    wait_until(
+        &runtime,
+        "a panicked request to release what it owned",
+        || state.dropped.load(Ordering::SeqCst) == 2,
+    )
+    .await;
+    assert_eq!(state.started.load(Ordering::SeqCst), 1);
+    let response = send(&*client, get(uri(&server, "/hello"))).await;
+    assert_eq!(
+        (response.status(), text(response).await),
+        (StatusCode::OK, "hello".into())
+    );
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// A panic after the response head is sent cannot be answered with 500: the head stays 200 and the body does not end
+/// cleanly, so the client can tell it is incomplete. Only that connection is affected: another client's connection
+/// goes on, and the server accepts new ones. A producer task that panics after the head is isolated the same way; the
+/// transport cannot tell its ending from a completion, so how the body ends is not part of the contract.
+pub async fn panic_after_the_head_is_sent_ends_only_that_connection(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let bystander = transport.client(ClientConfig::default());
+    let before = text(send(&*bystander, get(uri(&server, "/peer"))).await).await;
+
+    let client = transport.client(ClientConfig::default());
+    let response = send(&*client, get(uri(&server, "/panic-body"))).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "the head was already sent"
+    );
+    assert!(
+        response.into_body().collect(usize::MAX).await.is_err(),
+        "a body that panicked ended as if it were complete"
+    );
+
+    let response = send(&*client, get(uri(&server, "/panic-producer"))).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let _ = response.into_body().collect(usize::MAX).await;
+
+    let after = text(send(&*bystander, get(uri(&server, "/peer"))).await).await;
+    assert_eq!(before, after, "another client's connection was disturbed");
+    let fresh = transport.client(ClientConfig::default());
+    let response = send(&*fresh, get(uri(&server, "/hello"))).await;
+    assert_eq!(
+        (response.status(), text(response).await),
+        (StatusCode::OK, "hello".into())
+    );
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// A handler is given a child of the server's shutdown token. Cancelling what it was given stops nothing else: the
+/// connection it ran on and new connections are served, and the server's own shutdown still reaches the handlers
+/// (`shutdown_ends_watching_streams`).
+pub async fn a_handler_cannot_cancel_the_servers_shutdown(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let client = transport.client(ClientConfig::default());
+    let response = send(&*client, get(uri(&server, "/cancel-shutdown"))).await;
+    assert_eq!(text(response).await, "cancelled");
+
+    let same_connection = send(&*client, get(uri(&server, "/hello"))).await;
+    assert_eq!(text(same_connection).await, "hello");
+    let new_connection = transport.client(ClientConfig::default());
+    let response = send(&*new_connection, get(uri(&server, "/hello"))).await;
+    assert_eq!(text(response).await, "hello");
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// At `max_connections` a further connection is closed at once, the connections being served are untouched, rejected
+/// connections take nothing from the count, and when a served connection closes the freed place is taken again.
+pub async fn connection_cap_rejects_the_excess_and_recovers(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let config = Config {
+        max_connections: Some(2),
+        ..config()
+    };
+    let server = serve(transport, &state, config).await;
+    let runtime = transport.runtime();
+    let addr = server.local_addr();
+    let ok = Some("HTTP/1.1 200 OK".to_owned());
+
+    let mut first = transport.connect(addr).await.expect("connects");
+    let mut second = transport.connect(addr).await.expect("connects");
+    assert_eq!(status_if_served(&mut first).await, ok);
+    assert_eq!(status_if_served(&mut second).await, ok);
+
+    for attempt in 0..3 {
+        let mut excess = transport.connect(addr).await.expect("the kernel accepts");
+        assert_eq!(
+            status_if_served(&mut excess).await,
+            None,
+            "connection {attempt} over the cap was served"
+        );
+    }
+    assert_eq!(
+        status_if_served(&mut first).await,
+        ok,
+        "a connection being served was disturbed"
+    );
+
+    drop(second);
+    let mut replacement = None;
+    for _ in 0..400 {
+        let mut candidate = transport.connect(addr).await.expect("connects");
+        if status_if_served(&mut candidate).await == ok {
+            replacement = Some(candidate);
+            break;
+        }
+        runtime
+            .sleep_until(runtime.now() + Duration::from_millis(10))
+            .await;
+    }
+    let mut replacement = replacement.expect("the freed place was never taken");
+
+    let mut excess = transport.connect(addr).await.expect("the kernel accepts");
+    assert_eq!(
+        status_if_served(&mut excess).await,
+        None,
+        "more connections than the cap were served after recovery"
+    );
+    assert_eq!(status_if_served(&mut first).await, ok);
+    assert_eq!(status_if_served(&mut replacement).await, ok);
+    server.shutdown(Duration::from_secs(1)).await;
+}
