@@ -39,7 +39,8 @@ python3 benchmarks/runtime-contract/render_tables.py        # rewrites the gener
 | File | Content |
 | --- | --- |
 | `env.tsv` | Host and toolchain record, written by `benchmarks/baseline/env.sh` |
-| `raw-samples.tsv`, `baseline-samples.tsv` | Every sample of the contract and of plain tokio: run, workload, flavour, unit, value |
+| `direct_spawn_join` (harness workload, native build only) | `spawn_join` on `async-executor` used directly: the floor the native backend's spawn cost is read against |
+| `raw-samples.tsv`, `baseline-samples.tsv`, `native-samples.tsv`, `native-baseline-samples.tsv` | Every sample of the contract and of plain tokio: run, workload, flavour, unit, value. Written by the run scripts and not committed (git ignores them); the summaries and comparisons are |
 | `summary.tsv`, `baseline-summary.tsv` | Median of per-run medians and p99, with 95% bootstrap intervals (`benchmarks/baseline/analyse_micro.py`) |
 | `allocations.tsv` | Heap allocations and bytes per spawn and join: plain tokio, the contract, and the contract's own cost with a backend that drops every task (`crates/turul-rt-tokio/tests/allocations.rs`, counted with dhat) |
 | `spawn-phases.tsv` | Spawn and join time per task on the multi-thread runtime, split into the spawning and the joining side, for plain tokio, plain tokio carrying the contract's two extra allocations, and the contract (`crates/turul-rt-tokio/tests/spawn_phases.rs`): run, series, spawn ns per task, join ns per task |
