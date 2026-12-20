@@ -24,6 +24,7 @@ members = [
   "examples/http-client",
   "examples/http-graceful-shutdown",
   "benchmarks/runtime-contract/harness",
+  "benchmarks/soak",
 ]
 
 # One version for every crate until turul-rt 1.0, after which each crate versions separately.

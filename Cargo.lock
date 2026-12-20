@@ -1183,6 +1183,7 @@ name = "turul-rt-contract-harness"
 version = "0.0.1"
 dependencies = [
  "turul-rt",
+ "turul-rt-native",
  "turul-rt-tokio",
 ]
 
@@ -1212,6 +1213,19 @@ dependencies = [
  "dhat",
  "futures-io",
  "turul-rt",
+]
+
+[[package]]
+name = "turul-rt-soak"
+version = "0.0.1"
+dependencies = [
+ "futures-io",
+ "http-body",
+ "turul-http",
+ "turul-rt",
+ "turul-rt-native",
+ "turul-rt-tokio",
+ "turul-sse",
 ]
 
 [[package]]
