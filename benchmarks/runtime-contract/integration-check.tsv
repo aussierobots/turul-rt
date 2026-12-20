@@ -1,0 +1,16 @@
+series	workers	workload	median_ns	min_ns	max_ns	runs
+turul	6	outside/trivial	203	150	306	36476
+executor	6	outside/trivial	598	203	950	12455
+reclaimable-local	6	outside/trivial	118	72	277	60882
+turul	6	inside/trivial	211	123	406	35168
+executor	6	inside/trivial	593	246	852	12554
+reclaimable-local	6	inside/trivial	117	94	244	63175
+turul	6	producers4/trivial	315	121	526	23657
+executor	6	producers4/trivial	601	237	1075	12385
+reclaimable-local	6	producers4/trivial	83	61	212	88194
+turul	12	inside/yields	321	233	678	23063
+executor	12	inside/yields	1035	335	6056	7185
+reclaimable-local	12	inside/yields	350	250	7684	21166
+turul	12	inside/pingpong	857	752	974	8717
+executor	12	inside/pingpong	1721	1525	2352	4338
+reclaimable-local	12	inside/pingpong	832	745	983	8978

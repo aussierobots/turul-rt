@@ -561,9 +561,6 @@ def numbers():
     n["tracked_1"], n["tracked_12"] = g(o, 1, "direct-tracked"), g(o, 12, "direct-tracked")
     for w in (1, 6, 12):
         n[f"tracked_in_{w}"], n[f"tracked_p4_{w}"] = g(i, w, "direct-tracked"), g(p4, w, "direct-tracked")
-    n["proj_out"] = n["tracked_6"] + n["layer_ns"]
-    n["proj_in"] = n["tracked_in_6"] + n["layer_in"]
-    n["proj_p4"] = n["tracked_p4_6"] + n["layer_p4"]
     n["imm_spawn_native"] = g(o, 6, "turul-native", "spawn_ns_per_task")
     n["imm_spawn_exec"] = g(o, 6, "direct-executor", "spawn_ns_per_task")
     n["imm_spawn_static"] = g(o, 6, "direct-static", "spawn_ns_per_task")
@@ -727,7 +724,17 @@ def numbers():
     for series, name in (("direct-static", "xstatic"), ("direct-executor", "xexec"), ("direct-reclaimable", "rec"), ("direct-reclaimable-local", "recl"), ("direct-tracked-poller", "xpoller")):
         for shape, key in (("yields", "y"), ("pingpong", "pp")):
             n[f"{name}_{key}_12"] = at(ex, "inside", 12, series, f"immediate/{shape}")
-    n["proj_out"], n["proj_in"], n["proj_p4"] = (n[f"recl_{k}"] + n[f"layer{suffix}"] for k, suffix in (("out", "_ns"), ("in", "_in"), ("p4", "_p4")))
+    with open(RUNTIME + "integration-check.tsv") as f:
+        check = {(r["series"], r["workers"], r["workload"]): r for r in csv.DictReader(f, delimiter="\t")}
+    for key, workload in (("out", "outside/trivial"), ("in", "inside/trivial"), ("p4", "producers4/trivial")):
+        n[f"int_{key}"] = check[("turul", "6", workload)]["median_ns"]
+        n[f"int_{key}_lo"], n[f"int_{key}_hi"] = check[("turul", "6", workload)]["min_ns"], check[("turul", "6", workload)]["max_ns"]
+    n["int_y_12"] = check[("turul", "12", "inside/yields")]["median_ns"]
+    n["int_pp_12"] = check[("turul", "12", "inside/pingpong")]["median_ns"]
+    n["int_runs"] = check[("turul", "6", "outside/trivial")]["runs"]
+    n["int_layer_out"] = int(n["int_out"]) - int(check[("reclaimable-local", "6", "outside/trivial")]["median_ns"])
+    n["int_layer_in"] = int(n["int_in"]) - int(check[("reclaimable-local", "6", "inside/trivial")]["median_ns"])
+    n["int_layer_p4"] = int(n["int_p4"]) - int(check[("reclaimable-local", "6", "producers4/trivial")]["median_ns"])
     n["rec_vs_exec_out"] = f"{n['xexec_out'] / n['rec_out']:.1f}"
     n["lifecycle_leak_kib"] = life[("lifecycle", 4, "resident_kib_per_cycle", "direct-static")][0]
     n["lifecycle_static_dropped"] = life[("lifecycle", 4, "futures_dropped_pct", "direct-static")][0]

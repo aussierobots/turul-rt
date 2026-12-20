@@ -74,15 +74,25 @@ property below was also broken on purpose in the source, and a test failed each 
 | R8 | `the_state_is_freed_when_the_executor_and_every_task_are_gone`, and the weak reference checks in the thread tests | |
 | Races | `shutdown_races_with_spawning_cancelling_and_waking`: three spawners, three workers, wakers handed out and woken after shutdown, 30 rounds; every future dropped exactly once and the state freed | |
 
+## Connected to the native backend (a working-tree experiment, not kept)
+
+`native-backend.patch` in this directory replaces `async_executor::Executor` with this executor in `turul-rt` (the `Backend::executor`
+type and the executor-form handle) and `turul-rt-native` (workers drive `Executor::run`; the current-thread form joins it with
+the future). With it applied, the `turul-rt-native` conformance, stress, allocation (one allocation a spawn) and task suites pass.
+The tests of `turul-rt` that name the lent type (`executor_form`, `executor_allocations`) were not migrated, and none of the other gates
+ran. `benchmarks/runtime-contract/integration_check.py` measures it; results are in `integration-check.tsv`. They show that the
+Turul layer's cost does not add up as the projection did: see the performance investigation. Nothing in production uses the
+executor.
+
 ## What is not verified
 
 - The idle-worker protocol has no loom model. It is tested by the thread tests and the benchmarks, not by exploring
   interleavings. It is a rewrite of a known protocol, not a new one; a loom model of it is the first verification to add before
   any promotion.
-- Miri runs the tests that need no threads (`scripts/check-miri.sh`); the thread tests are skipped there.
+- Miri runs the tests that need no threads (`scripts/check-miri.sh`, 42 pass); the thread tests skip themselves there.
 - Linux. macOS only.
 - Fairness under sustained overload, and the shared-queue check interval of 61, are unexamined.
-- It is not connected to `turul-rt-native`, so nothing here has served an HTTP request.
+- The HTTP and event-stream studies have not been run on it; only the conformance, stress and allocation suites of `turul-rt-native` have (see below).
 
 ## What needs a decision
 
