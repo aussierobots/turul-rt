@@ -1,0 +1,15 @@
+workload	flavour	unit	baseline_median	baseline_ci95_low	baseline_ci95_high	contract_median	contract_ci95_low	contract_ci95_high	ratio	intervals_overlap
+cancel_latency	ct	us_to_observe	16.58	14.27	17.12	15.65	14.38	16.5	0.944	yes
+cancel_latency	mt	us_to_observe	21	20.1	21.48	16.38	12.54	18.79	0.780	no
+idle_memory	ct	bytes_per_idle_task	291.6	291.6	293.3	357.2	352.3	358.8	1.225	no
+idle_memory	mt	bytes_per_idle_task	276.9	275.3	276.9	332.6	329.3	339.1	1.201	no
+mpsc_throughput	ct	msgs_per_s	8.692e+06	8.552e+06	8.733e+06	2.679e+07	2.473e+07	2.755e+07	3.082	no
+mpsc_throughput	mt	msgs_per_s	9.001e+06	8.871e+06	9.047e+06	2.166e+07	2.15e+07	2.188e+07	2.406	no
+runtime_init	ct	us	1.333	1.208	1.667	0.167	0.125	0.208	0.125	no
+runtime_init	mt	us	55.15	35.77	84.27	32.79	27.77	74.85	0.595	yes
+spawn_join	ct	ns_per_task	290.9	288.2	296	197.2	196.5	198.6	0.678	no
+spawn_join	mt	ns_per_task	182.2	177.7	202.4	595.6	588.8	597.3	3.269	no
+timer_accuracy	ct	ms_late	1.262	1.261	1.51	0.1329	0.1327	0.2568	0.105	no
+timer_accuracy	mt	ms_late	1.275	1.275	1.524	0.1331	0.1328	0.257	0.104	no
+wake_pingpong	ct	ns_per_roundtrip	1.197e+04	1.182e+04	1.238e+04	1.21e+04	1.168e+04	1.22e+04	1.011	yes
+wake_pingpong	mt	ns_per_roundtrip	6801	6698	6822	6786	6731	7495	0.998	yes

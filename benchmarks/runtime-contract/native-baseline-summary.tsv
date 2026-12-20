@@ -1,0 +1,15 @@
+workload	flavour	unit	runs	samples_per_run	median	ci95_low	ci95_high	p99	p99_ci95_low	p99_ci95_high
+cancel_latency	ct	us_to_observe	5	200	16.58	14.27	17.12	29	23.02	31.56
+cancel_latency	mt	us_to_observe	5	200	21	20.1	21.48	29.44	26.84	33.93
+idle_memory	ct	bytes_per_idle_task	5	1	291.6	291.6	293.3	291.6	291.6	293.3
+idle_memory	mt	bytes_per_idle_task	5	1	276.9	275.3	276.9	276.9	275.3	276.9
+mpsc_throughput	ct	msgs_per_s	5	25	8.692e+06	8.552e+06	8.733e+06	8.929e+06	8.886e+06	9.013e+06
+mpsc_throughput	mt	msgs_per_s	5	25	9.001e+06	8.871e+06	9.047e+06	9.608e+06	9.438e+06	1.018e+07
+runtime_init	ct	us	5	200	1.333	1.208	1.667	2.167	1.958	4.588
+runtime_init	mt	us	5	200	55.15	35.77	84.27	84.08	50.51	168.4
+spawn_join	ct	ns_per_task	5	200	290.9	288.2	296	309.6	303.1	311.4
+spawn_join	mt	ns_per_task	5	200	182.2	177.7	202.4	292.6	271.2	322.4
+timer_accuracy	ct	ms_late	5	2000	1.262	1.261	1.51	1.306	1.301	1.55
+timer_accuracy	mt	ms_late	5	2000	1.275	1.275	1.524	1.313	1.301	1.566
+wake_pingpong	ct	ns_per_roundtrip	5	180	1.197e+04	1.182e+04	1.238e+04	1.386e+04	1.236e+04	1.521e+04
+wake_pingpong	mt	ns_per_roundtrip	5	180	6801	6698	6822	7248	7007	7403
