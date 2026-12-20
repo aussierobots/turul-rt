@@ -1,0 +1,116 @@
+--- a/benchmarks/concurrency/src/main.rs	2026-12-20 19:14:37
++++ b/benchmarks/concurrency/src/main.rs	2026-12-20 19:14:37
+@@ -70,6 +70,7 @@
+         wait_for_stop(&handle, seconds).await;
+         server.shutdown(Duration::from_secs(5)).await;
+         println!("served={}", stats.served());
++        println!("accept_trace\t{}", turul_http::hyper::accept_trace::summary());
+         Ok::<_, Failed>(())
+     })
+ }
+@@ -107,6 +108,7 @@
+         }
+         server.shutdown(Duration::from_secs(5)).await;
+         println!("served={}", stats.served());
++        println!("accept_trace\t{}", turul_http::hyper::accept_trace::summary());
+         Ok::<_, Failed>(())
+     })
+ }
+@@ -182,6 +184,7 @@
+         Ok::<_, Failed>(report)
+     })?;
+     print_report(workload, active, &report);
++    println!("accept_trace\t{}", turul_http::hyper::accept_trace::summary());
+     Ok(())
+ }
+ 
+--- a/crates/turul-http/src/hyper/mod.rs	2026-12-20 19:14:37
++++ b/crates/turul-http/src/hyper/mod.rs	2026-12-20 19:14:37
+@@ -8,4 +8,4 @@
+ mod timer;
+ 
+ pub use client::{Client, ClientConfig};
+-pub use server::{Config, Server};
++pub use server::{Config, Server, accept_trace};
+--- a/crates/turul-http/src/hyper/server.rs	2026-12-20 19:14:37
++++ b/crates/turul-http/src/hyper/server.rs	2026-12-20 19:14:37
+@@ -180,16 +180,79 @@
+     ) || matches!(error.raw_os_error(), Some(23 | 24))
+ }
+ 
++
++/// Temporary measurement of the accept loop: when each accept was called and when it returned.
++pub mod accept_trace {
++    use std::sync::{Mutex, OnceLock};
++    use std::time::Instant;
++
++    static EPOCH: OnceLock<Instant> = OnceLock::new();
++    static TRACE: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
++
++    pub fn now() -> u64 {
++        EPOCH.get_or_init(Instant::now).elapsed().as_nanos() as u64
++    }
++
++    pub fn record(called: u64) {
++        let returned = now();
++        TRACE.lock().unwrap().push((called, returned));
++    }
++
++    fn percentile(sorted: &[u64], fraction: f64) -> u64 {
++        if sorted.is_empty() {
++            return 0;
++        }
++        sorted[((sorted.len() as f64 - 1.0) * fraction).round() as usize]
++    }
++
++    /// Accepts, then the time inside accept (wait), the time between a return and the next call (work), and the gap
++    /// between returns, each as p99 and largest in microseconds, the accepts more than a millisecond apart, and the
++    /// accepts that were ready at once (wait under 50 microseconds) in the largest run.
++    pub fn summary() -> String {
++        let trace = TRACE.lock().unwrap();
++        let n = trace.len();
++        let mut waits: Vec<u64> = trace.iter().map(|(c, r)| (r - c) / 1000).collect();
++        let mut work: Vec<u64> = trace.windows(2).map(|w| w[1].0.saturating_sub(w[0].1) / 1000).collect();
++        let mut gaps: Vec<u64> = trace.windows(2).map(|w| (w[1].1 - w[0].1) / 1000).collect();
++        let over = gaps.iter().filter(|g| **g > 1000).count();
++        let (mut run, mut largest) = (0u64, 0u64);
++        for (c, r) in trace.iter() {
++            if (r - c) / 1000 < 50 {
++                run += 1;
++                largest = largest.max(run);
++            } else {
++                run = 1;
++            }
++        }
++        waits.sort_unstable();
++        work.sort_unstable();
++        gaps.sort_unstable();
++        format!(
++            "accepts={n} wait_p99_us={} wait_max_us={} work_p99_us={} work_max_us={} gap_p99_us={} gap_max_us={} gaps_over_1ms={over} largest_ready_run={largest}",
++            percentile(&waits, 0.99),
++            waits.last().copied().unwrap_or(0),
++            percentile(&work, 0.99),
++            work.last().copied().unwrap_or(0),
++            percentile(&gaps, 0.99),
++            gaps.last().copied().unwrap_or(0),
++        )
++    }
++}
++
+ async fn accept_loop<L: Listener, H: Handler>(
+     listener: L,
+     handler: Arc<H>,
+     shared: Arc<Shared>,
+ ) -> io::Result<()> {
+     loop {
++        let called = accept_trace::now();
+         let accepted = match race(shared.shutdown.cancelled(), listener.accept()).await {
+             Either::First(()) => return Ok(()),
+             Either::Second(accepted) => accepted,
+         };
++        if accepted.is_ok() {
++            accept_trace::record(called);
++        }
+         match accepted {
+             Ok((io, _)) if shared.at_capacity() => drop(io),
+             Ok((io, peer)) => {

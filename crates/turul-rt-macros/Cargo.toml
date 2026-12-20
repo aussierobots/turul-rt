@@ -1,0 +1,25 @@
+[package]
+name = "turul-rt-macros"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+description = "Procedural macros for turul-rt test support"
+readme = "README.md"
+documentation = "https://docs.rs/turul-rt-macros"
+publish = false
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { workspace = true }
+quote = { workspace = true }
+proc-macro2 = { workspace = true }
+
+[lints]
+workspace = true

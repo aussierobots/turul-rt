@@ -1,0 +1,29 @@
+[package]
+name = "turul-rt-contract-harness"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Benchmark harness: runs the conformance workloads through the turul-rt contract on the tokio or the native backend"
+publish = false
+
+[features]
+# The backend the harness measures; one per build.
+default = ["tokio"]
+tokio = ["dep:turul-rt-tokio"]
+native = ["dep:turul-rt-native", "dep:turul-rt-executor", "dep:async-executor", "dep:async-io", "dep:pin-project-lite"]
+
+[dependencies]
+turul-rt = { workspace = true, features = ["conformance"] }
+turul-rt-tokio = { workspace = true, optional = true }
+turul-rt-native = { workspace = true, optional = true }
+turul-rt-executor = { workspace = true, optional = true }
+async-channel = { workspace = true }
+pin-project-lite = { workspace = true, optional = true }
+async-executor = { workspace = true, optional = true, features = ["static"] }
+async-io = { workspace = true, optional = true }
+
+[lints]
+workspace = true

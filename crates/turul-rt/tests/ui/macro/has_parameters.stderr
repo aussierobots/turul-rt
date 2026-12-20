@@ -1,0 +1,5 @@
+error: the test function takes no parameters
+ --> tests/ui/macro/has_parameters.rs:4:28
+  |
+4 | async fn takes_a_parameter(_value: u8) {}
+  |                            ^^^^^^^^^^

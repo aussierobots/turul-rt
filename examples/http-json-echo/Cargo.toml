@@ -1,0 +1,26 @@
+[package]
+name = "example-http-json-echo"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Parse a JSON request body and answer with JSON, and refuse a body that is not JSON"
+publish = false
+
+[features]
+# The backend the example runs on.
+default = ["tokio"]
+tokio = ["dep:turul-rt-tokio", "turul-http/rt-tokio"]
+native = ["dep:turul-rt-native", "turul-http/rt-native"]
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true, optional = true }
+turul-rt-native = { workspace = true, optional = true }
+turul-http = { workspace = true, features = ["hyper"] }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "turul-rt-wasm"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+description = "turul-rt backend for wasm32-unknown-unknown and wasm32-wasip2"
+readme = "README.md"
+documentation = "https://docs.rs/turul-rt-wasm"
+publish = false
+
+[lints]
+workspace = true

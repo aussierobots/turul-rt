@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs the loom models of turul-rt's own concurrent primitives. Loom replaces the standard synchronisation types, so
+# this builds with `--cfg loom` into its own target directory and leaves the normal build cache alone.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}/loom"
+# The three-thread model grows quickly with the number of pre-emptions. Four finishes in seconds and covers every
+# interleaving that needs at most four context switches.
+export LOOM_MAX_PREEMPTIONS="${LOOM_MAX_PREEMPTIONS:-4}"
+RUSTFLAGS="--cfg loom ${RUSTFLAGS:-}" cargo test --release -p turul-rt --test loom_cancellation
+# The two-thread task models are small enough to explore without a pre-emption bound.
+env -u LOOM_MAX_PREEMPTIONS RUSTFLAGS="--cfg loom ${RUSTFLAGS:-}" cargo test --release -p turul-rt --test loom_task

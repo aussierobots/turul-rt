@@ -1,0 +1,169 @@
+diff --git a/crates/turul-rt-native/Cargo.toml b/crates/turul-rt-native/Cargo.toml
+index 3aa6b7d..c620cda 100644
+--- a/crates/turul-rt-native/Cargo.toml
++++ b/crates/turul-rt-native/Cargo.toml
+@@ -15,7 +15,7 @@ publish = false
+ 
+ [dependencies]
+ turul-rt = { workspace = true, features = ["executor"] }
+-async-executor = { workspace = true }
++turul-rt-executor = { workspace = true }
+ async-io = { workspace = true }
+ async-channel = { workspace = true }
+ futures-io = { workspace = true }
+diff --git a/crates/turul-rt-native/src/lib.rs b/crates/turul-rt-native/src/lib.rs
+index cd7b647..e9b7cc5 100644
+--- a/crates/turul-rt-native/src/lib.rs
++++ b/crates/turul-rt-native/src/lib.rs
+@@ -6,19 +6,21 @@
+ 
+ #![forbid(unsafe_code)]
+ 
+-use std::future::Future;
++use std::future::{Future, poll_fn};
+ use std::io;
++use std::pin::pin;
+ use std::sync::{Arc, Mutex, PoisonError};
++use std::task::Poll;
+ use std::thread::{self, JoinHandle};
+ 
+-use async_executor::Executor;
+ use turul_rt::testing::{TestOptions, TestRuntime};
+ use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
++use turul_rt_executor::{Executor, LocalWake};
+ 
+ pub mod net;
+ 
+ /// The executor behind the backend. Shutdown takes it away, which cancels every task still pending.
+-type Slot = Mutex<Option<Arc<Executor<'static>>>>;
++type Slot = Mutex<Option<Arc<Executor>>>;
+ 
+ struct NativeBackend(Arc<Slot>);
+ 
+@@ -29,7 +31,7 @@ impl Backend for NativeBackend {
+         drop(task);
+     }
+ 
+-    fn executor(&self) -> Option<Arc<Executor<'static>>> {
++    fn executor(&self) -> Option<Arc<Executor>> {
+         self.0
+             .lock()
+             .unwrap_or_else(PoisonError::into_inner)
+@@ -67,7 +69,11 @@ impl Runtime {
+     /// A runtime with `workers` threads. Zero workers is the current-thread form.
+     #[allow(clippy::disallowed_methods)]
+     fn start(workers: usize) -> io::Result<Self> {
+-        let executor = Arc::new(Executor::new());
++        let executor = Arc::new(if workers == 0 {
++            Executor::new(1)
++        } else {
++            Executor::with_local_queues(workers, LocalWake::Surplus)
++        });
+         let slot: Arc<Slot> = Arc::new(Mutex::new(Some(Arc::clone(&executor))));
+         let (stop, stopped) = async_channel::bounded::<()>(1);
+         let mut threads = Vec::with_capacity(workers);
+@@ -77,9 +83,17 @@ impl Runtime {
+             let worker = thread::Builder::new()
+                 .name(format!("turul-rt-native-{index}"))
+                 .spawn(move || {
+-                    async_io::block_on(executor.run(async move {
+-                        let _ = stopped.recv().await;
+-                    }));
++                    async_io::block_on(async move {
++                        let mut run = pin!(executor.run());
++                        let mut stop = pin!(stopped.recv());
++                        poll_fn(|cx| {
++                            if stop.as_mut().poll(cx).is_ready() {
++                                return Poll::Ready(());
++                            }
++                            run.as_mut().poll(cx)
++                        })
++                        .await;
++                    });
+                 })?;
+             threads.push(worker);
+         }
+@@ -116,7 +130,15 @@ impl Runtime {
+                 .unwrap_or_else(PoisonError::into_inner)
+                 .clone()
+                 .expect("the runtime has not been shut down");
+-            async_io::block_on(executor.run(future))
++            let mut run = pin!(executor.run());
++            let mut future = pin!(future);
++            async_io::block_on(poll_fn(|cx| {
++                if let Poll::Ready(value) = future.as_mut().poll(cx) {
++                    return Poll::Ready(value);
++                }
++                let _ = run.as_mut().poll(cx);
++                Poll::Pending
++            }))
+         } else {
+             async_io::block_on(future)
+         }
+diff --git a/crates/turul-rt/Cargo.toml b/crates/turul-rt/Cargo.toml
+index 3db4ba3..840338a 100644
+--- a/crates/turul-rt/Cargo.toml
++++ b/crates/turul-rt/Cargo.toml
+@@ -19,7 +19,7 @@ conformance = []
+ # `#[turul_rt::test]`, which runs an async test function on a runtime the test names.
+ macros = ["dep:turul-rt-macros"]
+ # `Backend::executor`: a backend whose executor allocates the task record. Not available on wasm32 or under loom.
+-executor = ["dep:async-executor", "dep:parking_lot"]
++executor = ["dep:turul-rt-executor", "dep:async-task", "dep:parking_lot"]
+ 
+ [dependencies]
+ async-channel = { workspace = true }
+@@ -34,7 +34,8 @@ turul-rt-macros = { workspace = true, optional = true }
+ # Futures are not `Send` on wasm32, which this executor requires, and the executor does not build with the loom
+ # models of its queue.
+ [target.'cfg(not(any(loom, target_arch = "wasm32")))'.dependencies]
+-async-executor = { workspace = true, optional = true }
++turul-rt-executor = { workspace = true, optional = true }
++async-task = { workspace = true, optional = true }
+ parking_lot = { workspace = true, optional = true }
+ 
+ # Built only with `--cfg loom`, which swaps in loom's model of the standard synchronisation types.
+diff --git a/crates/turul-rt/src/handle.rs b/crates/turul-rt/src/handle.rs
+index 709152e..1ce3bd7 100644
+--- a/crates/turul-rt/src/handle.rs
++++ b/crates/turul-rt/src/handle.rs
+@@ -6,7 +6,7 @@ use std::sync::Arc;
+ use std::task::{Context, Poll};
+ 
+ #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+-use async_executor::Executor;
++use turul_rt_executor::Executor;
+ 
+ use crate::context;
+ use crate::marker::{BoxFuture, MaybeSend, MaybeSync};
+@@ -33,7 +33,7 @@ pub trait Backend: MaybeSend + MaybeSync + 'static {
+     /// on shutdown it returns `None` from then on, and dropping the last reference to the executor cancels the
+     /// tasks it holds, which their handles report as cancelled. The executor must run what is spawned on it.
+     #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+-    fn executor(&self) -> Option<Arc<Executor<'static>>> {
++    fn executor(&self) -> Option<Arc<Executor>> {
+         None
+     }
+ 
+diff --git a/crates/turul-rt/src/task.rs b/crates/turul-rt/src/task.rs
+index 2a40d51..cc9bad9 100644
+--- a/crates/turul-rt/src/task.rs
++++ b/crates/turul-rt/src/task.rs
+@@ -450,7 +450,7 @@ where
+ /// Spawns `future` as a task on `executor`, which allocates the task record, and returns the handle that reads it.
+ #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+ pub(crate) fn spawn_on<T, Fut>(
+-    executor: &async_executor::Executor<'static>,
++    executor: &turul_rt_executor::Executor,
+     handle: &RuntimeHandle,
+     future: Fut,
+ ) -> JoinHandle<T>
+@@ -472,7 +472,7 @@ mod executor {
+     use std::pin::Pin;
+     use std::task::{Context, Poll, Waker};
+ 
+-    use async_executor::FallibleTask;
++    use async_task::FallibleTask;
+     use parking_lot::Mutex;
+ 
+     use super::JoinError;

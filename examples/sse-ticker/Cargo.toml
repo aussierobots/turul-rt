@@ -1,0 +1,27 @@
+[package]
+name = "example-sse-ticker"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Stream server-sent events with keep-alives and read them back with the decoder"
+publish = false
+
+[features]
+# The backend the example runs on.
+default = ["tokio"]
+tokio = ["dep:turul-rt-tokio", "turul-http/rt-tokio"]
+native = ["dep:turul-rt-native", "turul-http/rt-native"]
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true, optional = true }
+turul-rt-native = { workspace = true, optional = true }
+turul-http = { workspace = true, features = ["hyper"] }
+turul-sse = { workspace = true, features = ["stream"] }
+http-body = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+workload	flavour	unit	runs	samples_per_run	median	ci95_low	ci95_high	p99	p99_ci95_low	p99_ci95_high
+broadcast_fanout	ct	deliveries_per_s	5	17	4.72e+07	4.549e+07	4.786e+07	4.925e+07	4.632e+07	5.109e+07
+broadcast_fanout	mt	deliveries_per_s	5	17	2.09e+08	2.005e+08	2.198e+08	2.378e+08	2.324e+08	2.427e+08
+cancel_latency	ct	us_to_observe	5	200	17.6	17.27	18.56	31.25	27.48	31.66
+cancel_latency	mt	us_to_observe	5	200	20.88	16.71	21.4	37.18	32.11	71.81
+idle_memory	ct	bytes_per_idle_task	5	1	293.3	293.3	294.9	293.3	293.3	294.9
+idle_memory	mt	bytes_per_idle_task	5	1	276.9	275.3	276.9	276.9	275.3	276.9
+mpsc_throughput	ct	msgs_per_s	5	25	8.613e+06	8.573e+06	8.645e+06	8.756e+06	8.689e+06	8.831e+06
+mpsc_throughput	mt	msgs_per_s	5	25	9.097e+06	9.024e+06	9.17e+06	9.517e+06	9.242e+06	9.773e+06
+runtime_init	ct	us	5	200	1.542	1.208	1.667	2.628	2.417	2.793
+runtime_init	mt	us	5	200	63.73	34.31	88.15	122	48.97	140.9
+spawn_join	ct	ns_per_task	5	200	291.2	288.4	305.7	318.2	307.6	331.7
+spawn_join	mt	ns_per_task	5	200	199.8	188	208	314.2	288.5	314.8
+timer_accuracy	ct	ms_late	5	2000	1.513	1.262	1.514	1.534	1.518	1.544
+timer_accuracy	mt	ms_late	5	2000	1.526	1.275	1.527	1.551	1.31	1.557
+wake_pingpong	ct	ns_per_roundtrip	5	180	1.225e+04	1.198e+04	1.236e+04	1.264e+04	1.234e+04	1.314e+04
+wake_pingpong	mt	ns_per_roundtrip	5	180	6896	6785	7011	7351	7094	7774

@@ -1,0 +1,7 @@
+error[E0046]: not all trait items implemented, missing: `block_on`
+ --> tests/ui/test_runtime_missing_method.rs:7:1
+  |
+7 | impl TestRuntime for Incomplete {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `block_on` in implementation
+  |
+  = help: implement the missing item: `fn block_on<F>(&self, _: F) -> <F as Future>::Output where F: Future { todo!() }`

@@ -1,0 +1,37 @@
+error[E0277]: `Rc<u8>` cannot be shared between threads safely
+ --> tests/ui/backend_not_send.rs:7:18
+  |
+7 | impl Backend for NotSend {
+  |                  ^^^^^^^ `Rc<u8>` cannot be shared between threads safely
+  |
+  = help: within `NotSend`, the trait `Sync` is not implemented for `Rc<u8>`
+note: required because it appears within the type `NotSend`
+ --> tests/ui/backend_not_send.rs:5:16
+  |
+5 | struct NotSend(Rc<u8>);
+  |                ^^^^^^ required by this field
+  = note: required for `NotSend` to implement `MaybeSync`
+note: required by a bound in `Backend`
+ --> src/handle.rs
+  |
+  | pub trait Backend: MaybeSend + MaybeSync + 'static {
+  |                                ^^^^^^^^^ required by this bound in `Backend`
+
+error[E0277]: `Rc<u8>` cannot be sent between threads safely
+ --> tests/ui/backend_not_send.rs:7:18
+  |
+7 | impl Backend for NotSend {
+  |                  ^^^^^^^ `Rc<u8>` cannot be sent between threads safely
+  |
+  = help: within `NotSend`, the trait `Send` is not implemented for `Rc<u8>`
+note: required because it appears within the type `NotSend`
+ --> tests/ui/backend_not_send.rs:5:16
+  |
+5 | struct NotSend(Rc<u8>);
+  |                ^^^^^^ required by this field
+  = note: required for `NotSend` to implement `MaybeSend`
+note: required by a bound in `Backend`
+ --> src/handle.rs
+  |
+  | pub trait Backend: MaybeSend + MaybeSync + 'static {
+  |                    ^^^^^^^^^ required by this bound in `Backend`

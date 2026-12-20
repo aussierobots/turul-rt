@@ -1,0 +1,115 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/turul-rt",
+  "crates/turul-rt-macros",
+  "crates/turul-rt-native",
+  "crates/turul-rt-tokio",
+  "crates/turul-rt-wasm",
+  "crates/turul-rt-fixtures",
+  "crates/turul-http",
+  "crates/turul-sse",
+  "crates/turul-task",
+  "crates/turul-lambda-runtime",
+  "crates/turul-aws",
+  "examples/spawn-and-join",
+  "examples/scope-cancellation",
+  "examples/token-trees",
+  "examples/timeouts-and-intervals",
+  "examples/mpsc-pipeline",
+  "examples/paused-clock-test",
+  "examples/http-hello-server",
+  "examples/http-json-echo",
+  "examples/sse-ticker",
+  "examples/http-client",
+  "examples/http-graceful-shutdown",
+  "benchmarks/executor",
+  "benchmarks/runtime-contract/harness",
+  "benchmarks/concurrency",
+  "benchmarks/soak",
+]
+
+# One version for every crate until turul-rt 1.0, after which each crate versions separately.
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+authors = ["Nick Hortovanyi <nick@aussierobots.com.au>"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/aussierobots/turul-rt"
+keywords = ["async", "runtime", "mcp", "a2a", "wasm"]
+categories = ["asynchronous", "network-programming", "wasm"]
+rust-version = "1.94"
+
+# Every dependency is declared once here and used as `{ workspace = true }`.
+# Internal crate entries are added with their first consumer, because cargo warns on
+# unused workspace dependencies.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
+
+[workspace.dependencies]
+turul-rt = { path = "crates/turul-rt", version = "0.0.1" }
+turul-rt-macros = { path = "crates/turul-rt-macros", version = "0.0.1" }
+turul-rt-tokio = { path = "crates/turul-rt-tokio", version = "0.0.1" }
+turul-rt-native = { path = "crates/turul-rt-native", version = "0.0.1" }
+turul-http = { path = "crates/turul-http", version = "0.0.1" }
+turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
+turul-rt-executor = { path = "benchmarks/executor", version = "0.0.1" }
+
+# Runtime-neutral crates behind turul-rt's sync and cancellation types. None of them depends on tokio.
+async-channel = { version = "2", default-features = false, features = ["std"] }
+event-listener = { version = "5", default-features = false, features = ["std"] }
+# An atomic cell carries a task's output to its handle without an allocation. std's Mutex allocates on its first lock
+# on some platforms, which would add an allocation to every spawn.
+crossbeam-utils = { version = "0.8", default-features = false, features = ["std"] }
+# Not a direct dependency of any crate: turul-rt names it under `--cfg loom` only, to switch on its loom support.
+concurrent-queue = { version = "2", default-features = false, features = ["std"] }
+# Models the cancellation token's concurrent paths under thread interleavings up to a bound (`--cfg loom`).
+loom = { version = "0.7", default-features = false, features = ["futures"] }
+# Derives Display and Error for every library error type.
+thiserror = { version = "2.0", default-features = false }
+# Wakes a task from another thread without a lock: the abort path and the join path of a spawned task.
+atomic-waker = { version = "1", default-features = false }
+# Pin projection without unsafe code, for the future that wraps every spawned task.
+pin-project-lite = { version = "0.2", default-features = false }
+# A backend whose executor allocates the task record lends it to turul-rt (feature `executor`); its handle's state sits
+# behind a lock that allocates nothing, where a std `Mutex` allocates on its first lock.
+async-executor = { version = "1", default-features = false }
+# The task allocation that async-executor and the executor under benchmarks/executor are both built on.
+async-task = { version = "4", default-features = false, features = ["std"] }
+parking_lot = { version = "0.12", default-features = false }
+# Clocks for wasm32-unknown-unknown, where std's clocks panic. turul-rt depends on it for that target only.
+web-time = { version = "1", default-features = false }
+# The byte-stream traits of sockets, which futures-rustls and the native reactor's sockets also speak.
+futures-io = { version = "0.3", default-features = false, features = ["std"] }
+# Polls a channel receiver as a stream, for streaming bodies.
+futures-core = { version = "0.3", default-features = false, features = ["std"] }
+# HTTP messages, bodies and the HTTP/1 implementation behind the native adapter. hyper reaches tokio's `sync` feature
+# only with these features; its `http2` feature and hyper-util's helpers reach more and are not used.
+bytes = { version = "1", default-features = false, features = ["std"] }
+http = { version = "1", default-features = false, features = ["std"] }
+http-body = { version = "1", default-features = false }
+hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
+# Makes a boxed sleep `Sync`, which hyper's timer requires.
+sync_wrapper = { version = "1", default-features = false, features = ["futures"] }
+# Only turul-rt-tokio depends on tokio. `net` is what lets its runtimes enable the I/O driver.
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }
+
+# JSON for the examples.
+serde_json = { version = "1", default-features = false, features = ["std"] }
+
+# Tests and benchmarks only.
+# Timers of the test backend that owns an executor.
+async-io = { version = "2", default-features = false }
+# Counts heap allocations, so the allocation cost of a spawn is measured and not assumed.
+dhat = { version = "0.3", default-features = false }
+# Property tests over operation sequences, and tokio's own token as the differential oracle for the cancellation token.
+proptest = { version = "1", default-features = false, features = ["std"] }
+tokio-util = { version = "0.7", default-features = false }
+
+# The test attribute macro parses a function and its arguments with syn and emits code with quote.
+syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "proc-macro"] }
+quote = { version = "1", default-features = false, features = ["proc-macro"] }
+proc-macro2 = { version = "1", default-features = false, features = ["proc-macro"] }
+# Compile-pass and compile-fail tests of the public traits and of the test attribute.
+trybuild = { version = "1", default-features = false }

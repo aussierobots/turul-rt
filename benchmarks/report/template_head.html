@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turul runtime performance investigation</title>
+<meta name="claude:search" content="Engineering analysis report on why a Rust async runtime backend might be slower than Tokio. It lists thirteen performance hypotheses with their measured status, the connection-burst experiments and their tables, what test harnesses were built, and the planned scheduler comparisons. Reads like a lab notebook or design review.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook. One reading column, wide tables that scroll inside their own frame, status carried by pills. */
+:root {
+  --paper: #f5f7f8;
+  --card: #ffffff;
+  --ink: #1b2a33;
+  --muted: #5a6b75;
+  --rule: #d5dde2;
+  --accent: #17607a;
+  --good: #1d6b43; --good-bg: #e0f1e8;
+  --warn: #8a5a00; --warn-bg: #fbeed0;
+  --open: #4a5a66; --open-bg: #e6ebee;
+  --stop: #8a2f2f; --stop-bg: #f6e0e0;
+  --display: "Source Serif 4", Georgia, serif;
+  --body: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12191d; --card: #1a242a; --ink: #e3ebef; --muted: #98a9b3; --rule: #2c3a42; --accent: #6bbad4;
+    --good: #7fd1a1; --good-bg: #1c3a2b; --warn: #efc16a; --warn-bg: #3b2f14; --open: #aebdc6; --open-bg: #26333b;
+    --stop: #f0a0a0; --stop-bg: #3d2121; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12191d; --card: #1a242a; --ink: #e3ebef; --muted: #98a9b3; --rule: #2c3a42; --accent: #6bbad4;
+  --good: #7fd1a1; --good-bg: #1c3a2b; --warn: #efc16a; --warn-bg: #3b2f14; --open: #aebdc6; --open-bg: #26333b;
+  --stop: #f0a0a0; --stop-bg: #3d2121; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--body); }
+main { max-width: 980px; margin: 0 auto; padding: 32px 16px 80px; display: grid; gap: 36px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: 2rem; }
+h2 { font-size: 1.4rem; padding-top: 8px; border-top: 2px solid var(--ink); }
+h3 { font-size: 1.05rem; margin-top: 4px; }
+p { margin: 0; max-width: 70ch; }
+.lede { color: var(--muted); }
+.meta { font: 13px/1.5 var(--mono); color: var(--muted); }
+.banner { background: var(--warn-bg); color: var(--warn); border-left: 4px solid var(--warn); padding: 10px 14px; font-weight: 500; }
+section { display: grid; gap: 14px; }
+ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 74ch; }
+.frame { overflow-x: auto; border: 1px solid var(--rule); background: var(--card); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; background: var(--paper); font-size: 12.5px; letter-spacing: .02em; }
+tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+code, .mono { font-family: var(--mono); font-size: .92em; }
+.pill { display: inline-block; font: 500 12px/1 var(--mono); padding: 4px 7px; white-space: nowrap; }
+.pill.good { background: var(--good-bg); color: var(--good); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.open { background: var(--open-bg); color: var(--open); }
+.pill.stop { background: var(--stop-bg); color: var(--stop); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.box { background: var(--card); border: 1px solid var(--rule); padding: 14px; display: grid; gap: 8px; align-content: start; }
+.box h3 { margin: 0; }
+.note { font-size: 14px; color: var(--muted); max-width: 74ch; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+figure { margin: 0; display: grid; gap: 4px; }
+figcaption { font-size: 13px; font-weight: 600; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+svg { width: 100%; height: auto; background: var(--card); border: 1px solid var(--rule); }
+svg .grid { stroke: var(--rule); stroke-width: 1; }
+svg .tick, svg .axis { fill: var(--muted); font: 11px var(--mono); }
+svg .ln { stroke-width: 2; }
+svg .dot { stroke: none; }
+:root { --c1: #6b7c87; --c2: #1f77b4; --c3: #d4491f; --c4: #7b4bb0; --c5: #1a8a4d; --c6: #0d8a8f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c1: #a3b2bb; --c2: #62aee6; --c3: #ff8a63; --c4: #b794e0; --c5: #5fd194; --c6: #5ccfd4; } }
+:root[data-theme="dark"] { --c1: #a3b2bb; --c2: #62aee6; --c3: #ff8a63; --c4: #b794e0; --c5: #5fd194; --c6: #5ccfd4; }
+.ln.plain-tokio { stroke: var(--c1); } .dot.plain-tokio, .sw.plain-tokio { fill: var(--c1); background: var(--c1); }
+.ln.turul-tokio { stroke: var(--c2); } .dot.turul-tokio, .sw.turul-tokio { fill: var(--c2); background: var(--c2); }
+.ln.turul-native { stroke: var(--c3); } .dot.turul-native, .sw.turul-native { fill: var(--c3); background: var(--c3); }
+.ln.direct-executor { stroke: var(--c4); } .dot.direct-executor, .sw.direct-executor { fill: var(--c4); background: var(--c4); }
+.ln.direct-static { stroke: var(--c5); } .dot.direct-static, .sw.direct-static { fill: var(--c5); background: var(--c5); }
+.ln.direct-tracked { stroke: var(--c6); } .dot.direct-tracked, .sw.direct-tracked { fill: var(--c6); background: var(--c6); }
+.legend { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; max-width: none; }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.sw { display: inline-block; width: 18px; height: 4px; }
+.conf { font: 500 11px/1 var(--mono); color: var(--muted); border: 1px solid var(--rule); padding: 2px 5px; margin-left: 6px; white-space: nowrap; }
+ol.findings { margin: 0; padding-left: 22px; display: grid; gap: 12px; max-width: 78ch; }
+</style>
+</head>

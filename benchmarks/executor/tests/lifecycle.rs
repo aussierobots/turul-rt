@@ -1,0 +1,489 @@
+//! What happens to tasks when the executor shuts down or is dropped, and that its memory comes back.
+
+// The executor under test has no runtime to spawn workers for it, so the tests start their own threads.
+#![allow(clippy::disallowed_methods)]
+
+use std::future::{Future, pending, poll_fn};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Wake, Waker};
+use std::thread::{self, Thread};
+
+use turul_rt_executor::{Executor, LocalWake};
+
+struct Unpark(Thread);
+
+impl Wake for Unpark {
+    fn wake(self: Arc<Self>) {
+        self.0.unpark();
+    }
+}
+
+/// Runs a future on the calling thread without a reactor, so the tests also run under Miri.
+fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = std::pin::pin!(future);
+    let waker = Waker::from(Arc::new(Unpark(thread::current())));
+    let mut cx = Context::from_waker(&waker);
+    loop {
+        if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {
+            return value;
+        }
+        thread::park();
+    }
+}
+
+/// Counts its own drops, so a test can tell how many futures were dropped.
+#[derive(Clone, Default)]
+struct Drops(Arc<AtomicUsize>);
+
+struct Guard(Drops);
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        self.0.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+impl Drops {
+    fn count(&self) -> usize {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    /// A future that waits for ever and counts its drop.
+    fn waiting(&self) -> impl Future<Output = ()> + Send + 'static {
+        let guard = Guard(self.clone());
+        async move {
+            let _guard = guard;
+            pending::<()>().await;
+        }
+    }
+
+    /// A future that finishes at its first poll and counts its drop.
+    fn finishing(&self, value: usize) -> impl Future<Output = usize> + Send + 'static {
+        let guard = Guard(self.clone());
+        async move {
+            let _guard = guard;
+            value
+        }
+    }
+}
+
+fn tick_all(executor: &Executor) {
+    while executor.try_tick() {}
+}
+
+/// Runs every test below on each way of making an executor: one shared queue, and a queue for each worker with either
+/// wake policy.
+macro_rules! suite {
+    ($name:ident, $make:expr) => {
+        mod $name {
+            use super::*;
+
+            fn make(workers: usize) -> Executor {
+                let make: fn(usize) -> Executor = $make;
+                make(workers)
+            }
+
+            #[test]
+            fn tasks_run_to_completion_and_leave_the_registry() {
+                let executor = make(4);
+                let drops = Drops::default();
+                let tasks: Vec<_> = (0..100)
+                    .map(|i| executor.spawn(drops.finishing(i)))
+                    .collect();
+                tick_all(&executor);
+                for (i, task) in tasks.into_iter().enumerate() {
+                    assert_eq!(block_on(task), i);
+                }
+                assert_eq!(drops.count(), 100);
+                assert_eq!(executor.registered(), 0);
+            }
+
+            #[test]
+            fn a_task_that_was_never_polled_is_dropped_at_shutdown() {
+                let executor = make(2);
+                let drops = Drops::default();
+                let tasks: Vec<_> = (0..50).map(|_| executor.spawn(drops.waiting())).collect();
+                assert_eq!(drops.count(), 0);
+                assert_eq!(executor.registered(), 0, "an unpolled task is not listed");
+                drop(executor);
+                assert_eq!(drops.count(), 50);
+                for task in tasks {
+                    assert_eq!(block_on(task.fallible()), None);
+                }
+            }
+
+            #[test]
+            fn a_waiting_task_is_dropped_at_shutdown() {
+                let executor = make(3);
+                let drops = Drops::default();
+                let tasks: Vec<_> = (0..50).map(|_| executor.spawn(drops.waiting())).collect();
+                tick_all(&executor);
+                assert_eq!(executor.registered(), 50);
+                assert_eq!(drops.count(), 0);
+                executor.shutdown();
+                assert_eq!(drops.count(), 50);
+                assert_eq!(executor.registered(), 0);
+                for task in tasks {
+                    assert_eq!(block_on(task.fallible()), None);
+                }
+            }
+
+            #[test]
+            fn a_detached_task_is_dropped_at_shutdown() {
+                let executor = make(2);
+                let drops = Drops::default();
+                for _ in 0..20 {
+                    executor.spawn(drops.waiting()).detach();
+                }
+                tick_all(&executor);
+                drop(executor);
+                assert_eq!(drops.count(), 20);
+            }
+
+            #[test]
+            fn a_cancelled_task_is_dropped_by_the_next_tick_and_leaves_the_registry() {
+                let executor = make(2);
+                let drops = Drops::default();
+                let task = executor.spawn(drops.waiting());
+                tick_all(&executor);
+                assert_eq!(executor.registered(), 1);
+                drop(task);
+                tick_all(&executor);
+                assert_eq!(drops.count(), 1);
+                assert_eq!(executor.registered(), 0);
+            }
+
+            #[test]
+            fn spawning_after_shutdown_drops_the_task_at_once() {
+                let executor = make(2);
+                executor.shutdown();
+                assert!(executor.is_shut_down());
+                let drops = Drops::default();
+                let task = executor.spawn(drops.waiting());
+                assert_eq!(drops.count(), 1);
+                assert_eq!(block_on(task.fallible()), None);
+                assert!(!executor.try_tick());
+            }
+
+            /// A future that hands its waker to `slot` and waits, as a timer or a channel does.
+            fn parked(
+                slot: &Arc<Mutex<Option<Waker>>>,
+                drops: &Drops,
+            ) -> impl Future<Output = ()> + Send + 'static {
+                let (slot, guard) = (Arc::clone(slot), Guard(drops.clone()));
+                async move {
+                    let _guard = guard;
+                    poll_fn(|cx: &mut Context<'_>| {
+                        *slot.lock().unwrap() = Some(cx.waker().clone());
+                        Poll::<()>::Pending
+                    })
+                    .await;
+                }
+            }
+
+            #[test]
+            fn a_waker_kept_elsewhere_does_not_hold_the_executor_or_the_future_after_shutdown() {
+                let executor = make(2);
+                let state = executor.watch();
+                let slot = Arc::new(Mutex::new(None));
+                let drops = Drops::default();
+                executor.spawn(parked(&slot, &drops)).detach();
+                tick_all(&executor);
+                assert_eq!(drops.count(), 0);
+                drop(executor);
+                assert_eq!(drops.count(), 1, "the future is dropped by shutdown");
+                // The kept waker still holds the task's memory and, through it, the state.
+                assert_eq!(state.strong_count(), 1);
+                let waker = slot.lock().unwrap().take().expect("the waker was kept");
+                waker.wake();
+                assert_eq!(
+                    state.strong_count(),
+                    0,
+                    "waking a task of a shut-down executor frees it"
+                );
+            }
+
+            #[test]
+            fn the_state_is_freed_when_the_executor_and_every_task_are_gone() {
+                for _ in 0..200 {
+                    let executor = make(4);
+                    let state = executor.watch();
+                    let drops = Drops::default();
+                    let handles: Vec<_> = (0..100)
+                        .map(|i| {
+                            if i % 2 == 0 {
+                                executor.spawn(drops.waiting())
+                            } else {
+                                let finishing = drops.finishing(i);
+                                executor.spawn(async move {
+                                    finishing.await;
+                                })
+                            }
+                        })
+                        .collect();
+                    for _ in 0..50 {
+                        executor.try_tick();
+                    }
+                    drop(executor);
+                    assert_eq!(drops.count(), 100);
+                    drop(handles);
+                    assert_eq!(state.strong_count(), 0);
+                }
+            }
+
+            #[test]
+            fn the_last_handle_can_drop_inside_a_task_that_shutdown_drops() {
+                struct Inside(Option<Arc<Executor>>);
+
+                impl Drop for Inside {
+                    fn drop(&mut self) {
+                        drop(self.0.take());
+                    }
+                }
+
+                let executor = Arc::new(make(2));
+                let state = executor.watch();
+                let held = Inside(Some(Arc::clone(&executor)));
+                executor
+                    .spawn(async move {
+                        let _held = held;
+                        pending::<()>().await;
+                    })
+                    .detach();
+                tick_all(&executor);
+                // The task owns the second handle. Shutdown drops the task, whose drop releases that handle, so the last
+                // handle outside the test drops inside shutdown's own wake.
+                executor.shutdown();
+                drop(executor);
+                assert_eq!(state.strong_count(), 0);
+            }
+
+            #[test]
+            fn a_task_that_first_polls_during_shutdown_is_dropped() {
+                // The task shuts the executor down in its own first poll, then waits: it is listed after the shards close.
+                let executor = Arc::new(make(2));
+                let drops = Drops::default();
+                let inner = Arc::clone(&executor);
+                let guard = Guard(drops.clone());
+                executor
+                    .spawn(async move {
+                        let _guard = guard;
+                        inner.shutdown();
+                        pending::<()>().await;
+                    })
+                    .detach();
+                tick_all(&executor);
+                assert_eq!(drops.count(), 1);
+                assert_eq!(executor.registered(), 0);
+            }
+
+            #[test]
+            fn workers_run_tasks_and_stop_when_the_executor_is_dropped() {
+                if cfg!(miri) {
+                    return;
+                }
+                let executor = make(4);
+                let state = executor.watch();
+                let workers: Vec<_> = (0..4)
+                    .map(|_| {
+                        let run = executor.run();
+                        std::thread::spawn(move || block_on(run))
+                    })
+                    .collect();
+                let drops = Drops::default();
+                let total = 2_000;
+                let tasks: Vec<_> = (0..total)
+                    .map(|i| executor.spawn(drops.finishing(i)))
+                    .collect();
+                let sum: usize = tasks.into_iter().map(block_on).sum();
+                assert_eq!(sum, total * (total - 1) / 2);
+                for _ in 0..100 {
+                    executor.spawn(drops.waiting()).detach();
+                }
+                drop(executor);
+                for worker in workers {
+                    worker.join().expect("a worker stops without panicking");
+                }
+                assert_eq!(drops.count(), total + 100);
+                assert_eq!(state.strong_count(), 0);
+            }
+
+            #[test]
+            fn shutdown_races_with_spawning_cancelling_and_waking() {
+                if cfg!(miri) {
+                    return;
+                }
+                for round in 0..30 {
+                    let executor = Arc::new(make(4));
+                    let state = executor.watch();
+                    let workers: Vec<_> = (0..3)
+                        .map(|_| {
+                            let run = executor.run();
+                            std::thread::spawn(move || block_on(run))
+                        })
+                        .collect();
+                    let drops = Drops::default();
+                    let spawned = Arc::new(AtomicUsize::new(0));
+                    let stop = Arc::new(AtomicBool::new(false));
+                    let slots: Arc<Mutex<Vec<Waker>>> = Arc::default();
+                    let spawners: Vec<_> = (0..3)
+                        .map(|id| {
+                            let (executor, drops, spawned, stop, slots) = (
+                                Arc::clone(&executor),
+                                drops.clone(),
+                                Arc::clone(&spawned),
+                                Arc::clone(&stop),
+                                Arc::clone(&slots),
+                            );
+                            std::thread::spawn(move || {
+                                let mut handles = Vec::new();
+                                let mut index = 0usize;
+                                while !stop.load(Ordering::Relaxed) {
+                                    index += 1;
+                                    spawned.fetch_add(1, Ordering::SeqCst);
+                                    let task = match (index + id) % 4 {
+                                        0 => executor.spawn(drops.waiting()),
+                                        1 => {
+                                            let finishing = drops.finishing(index);
+                                            executor.spawn(async move {
+                                                finishing.await;
+                                            })
+                                        }
+                                        2 => {
+                                            let guard = Guard(drops.clone());
+                                            let slots = Arc::clone(&slots);
+                                            executor.spawn(async move {
+                                                let _guard = guard;
+                                                poll_fn(|cx: &mut Context<'_>| {
+                                                    slots.lock().unwrap().push(cx.waker().clone());
+                                                    Poll::<()>::Pending
+                                                })
+                                                .await;
+                                            })
+                                        }
+                                        _ => {
+                                            let guard = Guard(drops.clone());
+                                            executor.spawn(async move {
+                                                let _guard = guard;
+                                                let mut left = 5;
+                                                poll_fn(|cx: &mut Context<'_>| {
+                                                    left -= 1;
+                                                    cx.waker().wake_by_ref();
+                                                    if left == 0 {
+                                                        Poll::Ready(())
+                                                    } else {
+                                                        Poll::Pending
+                                                    }
+                                                })
+                                                .await;
+                                            })
+                                        }
+                                    };
+                                    if index.is_multiple_of(3) {
+                                        drop(task);
+                                    } else if index % 3 == 1 {
+                                        task.detach();
+                                    } else {
+                                        handles.push(task);
+                                    }
+                                    if index.is_multiple_of(64) {
+                                        for waker in slots.lock().unwrap().drain(..) {
+                                            waker.wake();
+                                        }
+                                    }
+                                }
+                                drop(handles);
+                            })
+                        })
+                        .collect();
+                    std::thread::sleep(std::time::Duration::from_millis(5 + round % 7));
+                    executor.shutdown();
+                    stop.store(true, Ordering::Relaxed);
+                    for spawner in spawners {
+                        spawner.join().expect("a spawner stops without panicking");
+                    }
+                    drop(executor);
+                    for worker in workers {
+                        worker.join().expect("a worker stops without panicking");
+                    }
+                    for waker in slots.lock().unwrap().drain(..) {
+                        waker.wake();
+                    }
+                    assert_eq!(
+                        drops.count(),
+                        spawned.load(Ordering::SeqCst),
+                        "every future is dropped exactly once (round {round})"
+                    );
+                    assert_eq!(
+                        state.strong_count(),
+                        0,
+                        "the state is freed (round {round})"
+                    );
+                }
+            }
+
+            #[test]
+            fn a_registered_task_that_a_foreign_thread_wakes_is_run_by_a_worker() {
+                if cfg!(miri) {
+                    return;
+                }
+                let executor = make(2);
+                let worker = {
+                    let run = executor.run();
+                    std::thread::spawn(move || block_on(run))
+                };
+                let slot = Arc::new(Mutex::new(None));
+                let done = Arc::new(AtomicBool::new(false));
+                let (kept, flag) = (Arc::clone(&slot), Arc::clone(&done));
+                let task = executor.spawn(async move {
+                    let mut first = true;
+                    poll_fn(|cx: &mut Context<'_>| {
+                        if first {
+                            first = false;
+                            *kept.lock().unwrap() = Some(cx.waker().clone());
+                            Poll::Pending
+                        } else {
+                            Poll::Ready(())
+                        }
+                    })
+                    .await;
+                    flag.store(true, Ordering::SeqCst);
+                });
+                let waker = loop {
+                    if let Some(waker) = slot.lock().unwrap().take() {
+                        break waker;
+                    }
+                    std::thread::yield_now();
+                };
+                waker.wake();
+                block_on(task);
+                assert!(done.load(Ordering::SeqCst));
+                drop(executor);
+                worker.join().expect("the worker stops");
+            }
+
+            #[test]
+            fn run_is_a_future_that_ends_when_the_executor_does() {
+                let executor = make(1);
+                let mut run = Box::pin(executor.run());
+                let waker = Waker::noop();
+                let mut cx = Context::from_waker(waker);
+                assert_eq!(Pin::new(&mut run).poll(&mut cx), Poll::Pending);
+                executor.spawn(async {}).detach();
+                assert_eq!(Pin::new(&mut run).poll(&mut cx), Poll::Pending);
+                executor.shutdown();
+                assert_eq!(Pin::new(&mut run).poll(&mut cx), Poll::Ready(()));
+            }
+        }
+    };
+}
+
+suite!(shared_queue, Executor::new);
+suite!(local_queues_waking_on_surplus, |workers| {
+    Executor::with_local_queues(workers, LocalWake::Surplus)
+});
+suite!(local_queues_waking_on_every_task, |workers| {
+    Executor::with_local_queues(workers, LocalWake::Every)
+});

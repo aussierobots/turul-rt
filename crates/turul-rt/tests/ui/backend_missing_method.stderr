@@ -1,0 +1,7 @@
+error[E0046]: not all trait items implemented, missing: `sleep_until`
+ --> tests/ui/backend_missing_method.rs:5:1
+  |
+5 | impl Backend for Incomplete {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `sleep_until` in implementation
+  |
+  = help: implement the missing item: `fn sleep_until(&self, _: Instant) -> Pin<Box<(dyn Future<Output = ()> + Send + 'static)>> { todo!() }`

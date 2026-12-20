@@ -1,0 +1,27 @@
+[package]
+name = "turul-rt-soak"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Soak load: HTTP requests, server-sent event streams and abrupt disconnects against one server, on either backend"
+publish = false
+
+[features]
+default = ["tokio"]
+tokio = ["dep:turul-rt-tokio", "turul-http/rt-tokio"]
+native = ["dep:turul-rt-native", "turul-http/rt-native"]
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-http = { workspace = true, features = ["hyper"] }
+turul-sse = { workspace = true, features = ["stream"] }
+turul-rt-tokio = { workspace = true, optional = true }
+turul-rt-native = { workspace = true, optional = true }
+http-body = { workspace = true }
+futures-io = { workspace = true }
+
+[lints]
+workspace = true

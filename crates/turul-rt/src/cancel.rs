@@ -1,0 +1,173 @@
+//! Cancellation tokens. A parent's cancel reaches every child; a child's
+//! cancel never reaches its parent; `is_cancelled` is one atomic load.
+//!
+//! Built on `event-listener`, which has no runtime dependency. Its invariants are: the flag is set and the
+//! children are walked under the `children` lock, so a child registered during a cancel is cancelled by the walk or
+//! starts cancelled; waiters listen before they re-check the flag, so a cancel between check and wait is not lost.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::PoisonError;
+use std::task::{Context, Poll};
+
+use event_listener::{Event, EventListener};
+#[cfg(loom)]
+use loom::sync::atomic::{AtomicBool, Ordering};
+#[cfg(loom)]
+use loom::sync::{Arc, Mutex};
+#[cfg(not(loom))]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(loom))]
+use std::sync::{Arc, Mutex, Weak};
+
+// A reference from a parent to a child that does not keep the child alive. Loom has no `Weak`, so the model keeps
+// children alive instead; that changes when a token is freed and nothing about how a cancel and a registration race.
+#[cfg(not(loom))]
+type ChildLink = Weak<Inner>;
+#[cfg(loom)]
+type ChildLink = Arc<Inner>;
+
+fn link(child: &Arc<Inner>) -> ChildLink {
+    #[cfg(not(loom))]
+    return Arc::downgrade(child);
+    #[cfg(loom)]
+    return Arc::clone(child);
+}
+
+fn upgrade(link: &ChildLink) -> Option<Arc<Inner>> {
+    #[cfg(not(loom))]
+    return link.upgrade();
+    #[cfg(loom)]
+    return Some(Arc::clone(link));
+}
+
+#[cfg(not(loom))]
+fn is_alive(link: &ChildLink) -> bool {
+    link.strong_count() > 0
+}
+
+#[cfg(loom)]
+fn is_alive(_: &ChildLink) -> bool {
+    true
+}
+
+/// Cancellation signal. Clones share the same state.
+#[derive(Clone)]
+pub struct CancellationToken {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    cancelled: AtomicBool,
+    event: Event,
+    children: Mutex<Vec<ChildLink>>,
+    // Keeps the parent alive while this token is, so a cancel reaches a descendant even after the tokens between
+    // it and the cancelled ancestor have been dropped.
+    _parent: Option<Arc<Inner>>,
+}
+
+impl Inner {
+    fn new(parent: Option<Arc<Inner>>) -> Arc<Self> {
+        Arc::new(Self {
+            cancelled: AtomicBool::new(false),
+            event: Event::new(),
+            children: Mutex::new(Vec::new()),
+            _parent: parent,
+        })
+    }
+}
+
+impl CancellationToken {
+    pub fn new() -> Self {
+        Self {
+            inner: Inner::new(None),
+        }
+    }
+
+    /// Whether this token, or an ancestor, has been cancelled. One atomic load.
+    pub fn is_cancelled(&self) -> bool {
+        self.inner.cancelled.load(Ordering::Acquire)
+    }
+
+    /// Cancels this token and every descendant. Idempotent.
+    pub fn cancel(&self) {
+        cancel_inner(&self.inner);
+    }
+
+    /// A token that is cancelled when this one is. Cancelling the child does not cancel this token.
+    pub fn child_token(&self) -> Self {
+        let child = Inner::new(Some(Arc::clone(&self.inner)));
+        let mut children = self
+            .inner
+            .children
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if self.inner.cancelled.load(Ordering::Acquire) {
+            child.cancelled.store(true, Ordering::Release);
+        } else {
+            children.retain(is_alive);
+            children.push(link(&child));
+        }
+        Self { inner: child }
+    }
+
+    /// Completes once this token is cancelled. Completes at once if it already is.
+    pub fn cancelled(&self) -> CancelledFuture {
+        CancelledFuture {
+            inner: Arc::clone(&self.inner),
+            listener: None,
+        }
+    }
+}
+
+impl Default for CancellationToken {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn cancel_inner(inner: &Inner) {
+    let children = {
+        let mut children = inner
+            .children
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if inner.cancelled.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        std::mem::take(&mut *children)
+    };
+    // Woken after the lock is released, so a waker may use the token.
+    inner.event.notify(usize::MAX);
+    for child in children.iter().filter_map(upgrade) {
+        cancel_inner(&child);
+    }
+}
+
+/// Future returned by [`CancellationToken::cancelled`].
+pub struct CancelledFuture {
+    inner: Arc<Inner>,
+    listener: Option<EventListener>,
+}
+
+impl Future for CancelledFuture {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        loop {
+            if self.inner.cancelled.load(Ordering::Acquire) {
+                return Poll::Ready(());
+            }
+            match self.listener.as_mut() {
+                // Register first, then re-check the flag at the top of the loop.
+                None => self.listener = Some(self.inner.event.listen()),
+                Some(listener) => {
+                    if Pin::new(listener).poll(cx).is_pending() {
+                        return Poll::Pending;
+                    }
+                    self.listener = None;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+# Pin the local toolchain to what CI runs.
+#
+# CI uses `dtolnay/rust-toolchain@stable`. Tracking the stable channel, rather
+# than a frozen version, keeps local results and CI results in step as stable
+# moves. The wasm targets are needed for the wasm32 checks in CLAUDE.md.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown", "wasm32-wasip2"]

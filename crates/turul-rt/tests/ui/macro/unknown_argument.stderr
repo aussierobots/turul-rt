@@ -1,0 +1,5 @@
+error: unknown argument; expected `runtime`, `start_paused` or `worker_threads`
+ --> tests/ui/macro/unknown_argument.rs:3:37
+  |
+3 | #[turul_rt::test(runtime = Runtime, flavor = "multi_thread")]
+  |                                     ^^^^^^

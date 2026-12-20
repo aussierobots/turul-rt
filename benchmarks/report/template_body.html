@@ -1,0 +1,199 @@
+<body>
+<main>
+
+<header style="display:grid;gap:10px">
+  <p class="meta">turul-rt · branch m1/runtime-contract · host fig (Apple M5 Max, 18 cores, macOS) · 2026-12-21</p>
+  <h1>Turul runtime performance investigation</h1>
+  <p class="lede">Why the native backend trails tokio on spawn and join, whether it fails more under connection bursts, and which architecture is worth building. Thirteen hypotheses, the controlled experiments run on each, and a ranked list of options.</p>
+  <p class="banner">Diagnosis done for spawn and join, connection bursts, timers and HTTP workloads; what makes native costlier per event on open streams is still open. A prototype executor in safe Rust, outside production, is measured against async-executor. No production crate has changed since the frozen baseline. Nothing is merged or pushed. Every figure from these studies is computed by a script from the kept result files; the first harness's figures and Gióng's own report are quoted and say so.</p>
+</header>
+
+<section id="summary">
+  <h2>What the measurements say</h2>
+  <ol class="findings">
+    <li><strong>The lock around the executor's task registry is the largest cost of native's spawn and completion.</strong> <code>async-executor</code> keeps every live task in one mutex-guarded registry, taken on every spawn and every completion, and holds the lock across the push to the run queue and the wake-up of a sleeping worker. With six workers and a spawner outside the runtime a trivial task costs {{native_6}} ns on the Turul native backend, {{exec_6}} ns on <code>async-executor</code> directly, {{static_6}} ns on its static form (no registry, no shared reference count, and no way to shut down) and {{tokio_6}} ns on plain tokio. The spawn call is where the time goes: {{imm_spawn_native}} of the {{native_6}} ns. Tasks that spawn and join two children cost {{native_nested}} ns on native, {{exec_nested}} on <code>async-executor</code> directly and {{static_nested}} on the static form (tokio {{tokio_nested}}). <span class="conf">high for an outside spawner: 5 to 10 runs, six worker counts, and the source confirms the lock</span></li>
+    <li><strong>The lock is the cost. The reference counts are not, and a registry need not be.</strong> The static executor given only <code>async-executor</code>'s structure (one lock held across the spawn and taken again at the end, two shared reference counts) costs {{lock_out}}, {{lock_in}} and {{lock_p4}} ns at six workers, {{lock_pct_lo}}% to {{lock_pct_hi}}% of <code>async-executor</code> ({{regexec_out}}, {{regexec_in}}, {{regexec_p4}}); the static executor costs {{regstatic_out}}, {{regstatic_in}} and {{regstatic_p4}}, and the two counts alone add {{counted_ns_lo}} to {{counted_ns_hi}} ns. A sharded registry that lists a task in the shard of the worker that first polls it costs {{poller_out}}, {{poller_in}} and {{poller_p4}} ns and no acquisition finds its lock held. The first model chose the spawning worker's shard, which sends one worker's thousand tasks to one shard: it read {{spawner_in}} and {{spawner_p4}} on a worker and with four spawners, as slow as a single lock ({{one_in}}, {{one_p4}}), and the projection built on it was wrong. <span class="conf">high</span></li>
+    <li><strong>A reclaimable executor in safe Rust runs at the static executor's speed and shuts down.</strong> At six workers it costs {{rec_out}}, {{rec_in}} and {{rec_p4}} ns (static {{xstatic_out}}, {{xstatic_in}}, {{xstatic_p4}}; <code>async-executor</code> {{xexec_out}}, {{xexec_in}}, {{xexec_p4}}) and allocates once per spawn. Dropped, it drops every task whether never polled, waiting, detached or held by a waker elsewhere, and its memory does not grow over 400 create-and-drop cycles; the static executor drops {{lifecycle_static_dropped}}% of the futures and grows {{lifecycle_leak_kib}} KiB a cycle. An earlier idle-worker wait built on the <code>event-listener</code> crate was several times slower on message pairs at twelve workers; that run was replaced and is not kept. <span class="conf">high for the measurement; medium for the semantics until a loom model of the idle protocol exists</span></li>
+    <li><strong>Per-worker queues with stealing cut the scheduling cost, without unsafe code.</strong> Tasks that yield cost {{recl_y_12}} ns and message pairs {{recl_pp_12}} at twelve workers, against {{xstatic_y_12}} and {{xstatic_pp_12}} on the static executor and {{yields_tokio_12}} and {{pingpong_tokio_12}} on plain tokio; trivial tasks from four spawners cost {{recl_p4_12}} ns against {{xexec_p4_12}} on <code>async-executor</code>. Connected to the native backend in an experiment that is not kept (<code>benchmarks/executor/native-backend.patch</code>), the Turul layer on top costs {{int_out}}, {{int_in}} and {{int_p4}} ns for a trivial task at six workers (ranges {{int_out_lo}} to {{int_out_hi}}, {{int_in_lo}} to {{int_in_hi}}, {{int_p4_lo}} to {{int_p4_hi}} over {{int_runs}} processes), against {{native_6}}, {{inside_native_6}} and {{p4_native_6}} on the native backend now and {{turul_tokio_6}}, {{turul_tokio_in_6}} and {{turul_tokio_p4_6}} on the Turul tokio backend; yields and message pairs at twelve workers cost {{int_y_12}} and {{int_pp_12}} (plain tokio {{yields_tokio_12}} and {{pingpong_tokio_12}}). The layer adds {{int_layer_out}}, {{int_layer_in}} and {{int_layer_p4}} ns to the executor alone, less than the {{layer_ns}}, {{layer_in}} and {{layer_p4}} measured on <code>async-executor</code>, so the layer's cost does not add up. Ahead of the Turul tokio backend outside the runtime and on a worker, behind it with four producers and behind plain tokio on yields and pairs. The conformance, stress and allocation suites of the native backend pass on it; the other gates and the HTTP studies were not run. <span class="conf">medium: one machine, and the executor's idle-worker protocol has no loom model</span></li>
+    <li><strong>A second cost remains in the executor's scheduling path.</strong> Tasks that yield four times, and pairs of tasks that trade messages, take {{yields_native_12}} and {{pingpong_native_12}} ns on native at twelve workers, {{yields_ratio}}× and {{pingpong_ratio}}× the {{yields_tokio_12}} and {{pingpong_tokio_12}} ns of tokio. The static executor, which has no registry, lowers them by only {{yields_gain}}% and {{pingpong_gain}}% ({{yields_static_12}} and {{pingpong_static_12}}). What remains is the shared run queue and the wake-up of sleeping workers; its own source carries the note "TODO: If possible, push into the current local queue". The registry is not part of it. A queue for each worker removes most of it (below). <span class="conf">high for the measurement, low for which part</span></li>
+    <li><strong>The Turul layer adds {{layer_ns}} ns ({{layer_pct}}% of the native backend's cost) over <code>async-executor</code> with an outside spawner at six workers, {{layer_in}} ns ({{layer_in_pct}}%) on a worker and {{layer_p4}} ns ({{layer_p4_pct}}%) with four producers.</strong> On the tokio backend the same layer costs {{layer_tokio_out}}, {{layer_tokio_in}} and {{layer_tokio_p4}} ns. It is the join handle, the slot mutex and the handle installed on every poll. The slot mutex was measured at about 4% with one spawner; with four producers it is unmeasured, and the layer is largest there. <span class="conf">medium for the size, none for the split</span></li>
+    <li><strong>Random placement without stealing loses the tail; separating heavy work wins the tail and starves the heavy class.</strong> With 5% of requests costing 1 ms, pinning each request to a random worker (no stealing) gave a short-request p99 of {{local_04}} ms at 0.4 of capacity against {{shared_04}} ms for one shared executor. No other placement tried beat the shared executor: two-choice {{p2c_04}} ms, and with three runs each hybrid {{hybrid_04}}, queue-length {{jiq_04}} and spill {{spill_04}}. Putting heavy requests on their own two of four workers gave {{classes_04}} ms and control operations {{classes_control_04}} ms against {{shared_control_04}} ms, but heavy requests then wait longer (p50 {{classes_heavy_04}} ms against {{shared_heavy_04}}), the dispatcher knows in advance which requests are heavy, and at 0.7 the heavy class needs {{heavy_need_07}} of its two workers. This tests placement; it is not a model of Gióng, which also has connection affinity and I/O locality. <span class="conf">high that random pinning is worse at 0.4; at 0.7 the shared, two-choice and local ranges overlap and only the classes separate</span></li>
+    <li><strong>An idle native server fails connection bursts like tokio and like an independent Rust server; a native server already carrying 500 event streams fails more.</strong> With server and clients in separate processes, the three lose a similar small share of a 4,500-client burst. <span class="conf">medium: nine runs each, which cannot rank them</span> With 500 open event streams the native server lost a median of {{busy_native_med}} requests ({{busy_native_runs}}) and tokio {{busy_tokio_med}} ({{busy_tokio_runs}}, permutation p = {{busy_p}}), and event lateness suffers. Tokio's runs are spread from none lost to {{busy_tokio_max}}, so its median hides how often it is as bad. <span class="conf">medium; replicated; the cause is not isolated</span></li>
+    <li><strong>Serving open event streams costs native more CPU per event than tokio.</strong> Native uses {{ew_1}}× tokio's server CPU per event on one worker, {{ew_4}}× on four and {{ew_w8}}× on eight. The matrix read {{cpu_ratio_events_500}}× and {{cpu_ratio_events_1000}}× at 500 and 1,000 streams, so the same four-worker cell read {{cpu_ratio_events_1000}}× in one session and {{ew_4}}× in another. A plain request costs native {{imm_ratio_lo}}× to {{imm_ratio_hi}}× tokio's CPU and a request with a timer {{timer_ratio_lo}}× to {{timer_ratio_hi}}×, so there is a general per-request gap and open streams sit above it. <span class="conf">medium: three runs a cell, and the session-to-session spread is as large as the change with workers; low for the cause</span></li>
+    <li><strong>The detached-task API is not worth building on these figures.</strong> A task whose handle is dropped costs {{detached_native}} ns on native, against {{native_6}} ns when it is joined. The join itself is {{imm_join_native}} ns of that; the spawn call is the cost. <span class="conf">high</span></li>
+  </ol>
+</section>
+
+<section id="spawn">
+  <h2>Spawn and join</h2>
+  <p>One thousand tasks per batch, 200 batches per process, five or more independent processes per cell, every result checked. The same driver code runs on plain tokio, both Turul backends and <code>async-executor</code> directly.</p>
+  <p class="note">An earlier, simpler harness read 593 ns for the native backend, 521 for <code>async-executor</code> and 182 for plain tokio on this question (one spawner, a task that returns its index). This harness reads {{native_6}}, {{exec_6}} and {{tokio_6}}. The layer's share was 12% there and is {{layer_pct}}% here. The difference has not been reconciled; this page uses the new harness throughout because every series runs the same driver code.</p>
+  <div id="scaling-charts"></div>
+  <details><summary>Values behind the charts</summary><div id="scaling-table"></div></details>
+
+  <h3>Where the time goes</h3>
+  <div id="phases-table"></div>
+  <p class="note">With the gate, the spawn call alone costs {{phase_spawn_native}} ns on native against {{phase_spawn_tokio}} on tokio, because nothing completes while the spawner works. Without it the spawn call costs {{imm_spawn_native}} ns on native ({{imm_spawn_exec}} on <code>async-executor</code>, {{imm_spawn_static}} on its static form): workers finishing earlier tasks take the same registry lock. Completing after the gate opens is {{phase_done_native}} ns against {{phase_done_tokio}} on tokio and {{phase_done_static}} without the registry, but every worker also polls its tasks into the gate at the same moment, so that figure includes a stampede.</p>
+
+  <h3>Task shapes</h3>
+  <div id="shapes-table"></div>
+
+  <h3>Waking and rescheduling across worker counts</h3>
+  <div id="wake-table"></div>
+  <p class="note">On native a yield costs more with each worker added, and a message pair costs more as soon as a second worker exists and stays high; on tokio both fall after one worker (message pairs {{tokio_pingpong_1}} ns at one worker, {{tokio_pingpong_12}} at twelve). The static executor lowers native's figures by about a fifth and does not change their shape. One executor for each worker is flat, because every task runs on one thread.</p>
+</section>
+
+<section id="registry">
+  <h2>A registry and an executor of our own</h2>
+  <p>Three questions put to the first draft: is it the lock or the reference counts, did the registry model bias its shard choice, and can a registry in safe Rust shut down and free what it holds? Every series runs the same driver; five independent processes a cell.</p>
+  <h3>What the lock costs</h3>
+  <div id="lock-table"></div>
+  <h3>Where a task's entry goes</h3>
+  <div id="shard-table"></div>
+  <p class="note">The first model took the shard from the spawning worker. One worker spawning a thousand tasks fills one shard, which is one lock again; listing a task where a worker first polls it removes the contention, and the registry's own reference count costs little (last row). The static executor with a registry of this kind still cannot shut down.</p>
+  <h3>A reclaimable executor</h3>
+  <div id="executor-table"></div>
+  <p class="note">The reclaimable executor (<code>benchmarks/executor</code>) is one shared queue of <code>async-task</code> tasks, a registry with a shard for each worker, a shutdown that closes the shards and queue and drops what waits, and an idle-worker protocol with one flag that keeps a queued task from taking a lock when nobody sleeps. Local queues give each worker a queue that others steal from. It uses no unsafe code. Nested spawns are where a worker's own queue helps most.</p>
+  <h3>Creating and dropping</h3>
+  <div id="lifecycle-table"></div>
+  <p class="note">The static executor cannot be dropped: its queue, its waiting tasks' futures and its state last for the life of the process, so each runtime created leaks them. The reclaimable executor's design, its requirements, the tests that check them and what is not verified are in <code>docs/plans/native-executor-design.md</code>.</p>
+  <h3>Lending idle workers to heavy requests</h3>
+  <div id="borrow-table"></div>
+  <p class="note">{{borrow_note}}</p>
+</section>
+
+<section id="giong">
+  <h2>Gióng-style worker ownership</h2>
+  <p>Gióng is a thread-per-core runtime on io_uring with worker-owned tasks, a timing wheel and connection affinity. Its authors report 38.3 ns for spawn and join against 621 ns for multi-thread tokio on a 4-vCPU Linux VM, and a 1.83× p99 loss to tokio when short requests mix with 1 ms CPU requests. That is an external report, Linux-first, and it uses <code>unsafe</code>. What we measured, in safe Rust over real executors:</p>
+  <ul>
+    <li><strong>Spawning into another worker's executor from outside is expensive here.</strong> One executor for each worker, with spawns going round-robin from outside, takes {{owned_outside_6}} ns per task at six workers, against {{exec_6}} for the shared executor. Gated, the same round-robin spawn costs {{rr_gated_spawn}} ns, so the hand-off is not expensive by itself. A worker that parks after each trivial task and is woken by the next spawn is the leading explanation; it was not isolated.</li>
+    <li><strong>Local spawning and waking are cheap, on one thread.</strong> A task spawning onto its own worker's executor costs {{owned_inside_6}} ns flat from one worker to twelve; yields cost {{owned_yield}} ns flat; two children spawned and joined cost {{owned_nested}} ns (shared: {{exec_nested_inside}}). All of that work ran on one worker, so it prices a single-thread executor, not a hand-off between workers.</li>
+    <li><strong>Without stealing, it also gives up parallelism.</strong> The same locality puts 1,000 CPU-shaped children on one worker: {{owned_cpu}} ns per task against {{exec_cpu}}.</li>
+    <li><strong>Under a skewed load, random placement without stealing loses the tail</strong> (below). Of the placements tried, none beat the shared executor at 0.4 of capacity. That is a result about those placements, not a proof that none could.</li>
+  </ul>
+  <div id="skew-table"></div>
+  <p class="note">Medians of {{skew_runs}} runs for shared, local, two-choice and classes; hybrid, queue-length and spill have {{skew_runs_few}}. The ranges show how much the 0.7 results overlap. Outside the spread: random pinning is worse than shared at 0.4, and separating heavy work onto its own workers is better for short and control tails at both loads. Two-choice placement was never better than one shared executor. Plain tokio and <code>async-executor</code> behave alike under every policy. At 0.7 of capacity the heavy class needs {{heavy_need_07}} of its two workers, so it is overloaded (heavy p50 {{classes_heavy_07}} ms) and that cell is not a steady state; a fixed split needs a way to borrow idle capacity, and a design that borrows was not measured. The dispatcher here knows which requests are heavy before they run.</p>
+</section>
+
+<section id="bursts">
+  <h2>Connection bursts</h2>
+  <p>N clients connect at once, one request each. All results are for macOS; Linux is unmeasured.</p>
+
+  <h3>Servers and clients in separate processes, 4,500 clients, 9 runs per server</h3>
+  <div id="pairs-table"></div>
+  <p class="note">The median over all {{pairs_runs}} runs is {{pairs_median_all}} failures ({{pairs_pct_all}}%), and {{pairs_median_failing}} over the runs with failures. At 3,000 clients {{pairs_3000}} runs failed. Nine runs per cell cannot rank the backends.</p>
+
+  <div class="cols">
+    <div class="box">
+      <h3>Requested backlog</h3>
+      <p>Control server, {{backlog_text}}</p>
+      <p class="note">The kernel holds the smaller of the requested backlog and 128 (measured directly). Failure onset does not follow it.</p>
+    </div>
+    <div class="box">
+      <h3>Slowed accepting</h3>
+      <div id="drain-table"></div>
+      <p class="note">Turul's accept loop spends {{accept_work}} µs (p99) between accepts.</p>
+    </div>
+  </div>
+
+  <h3>Where the clients run</h3>
+  <div id="coloc-table"></div>
+  <p class="note">Native fails from a smaller burst than tokio in both in-process arrangements. Plain-thread clients never failed. The independent control also fails when its server and clients share a process (8 of 12 at 2,000), and never in separate processes, so an in-process burst is a harsher test for every server.</p>
+
+  <h3>A server that is already busy</h3>
+  <p>A server carrying 500 open event streams (100 events, 50 ms apart) takes a burst from another process.</p>
+  <div id="busy-table"></div>
+  <p class="note">At 4,500 clients, native failed in {{busy_native_failing}} runs with a median of {{busy_native_med}} lost requests (range {{busy_native_min}} to {{busy_native_max}}); tokio in {{busy_tokio_failing}} with a median of {{busy_tokio_med}} (range {{busy_tokio_min}} to {{busy_tokio_max}}), so tokio's median hides runs as bad as native's. On an idle server the same burst gave native a median of {{idle_native_med}} and tokio {{idle_tokio_med}} (nine runs each, three client kinds). A background of mixed traffic with cancelled requests was tried first and abandoned: each cancel closes its connection, and at that rate the host's 16,384 ephemeral ports run out within seconds.</p>
+
+  <h3>A server that is also a client</h3>
+  <p>The server under test also reads 500 open event streams from another server, on its own runtime, while the burst arrives.</p>
+  <div id="shared-table"></div>
+  <p class="note">At 4,500 clients: median {{shared_native_med}} lost on native ({{shared_native_runs}}) and {{shared_tokio_med}} on tokio ({{shared_tokio_runs}}), with failures in {{shared_native_failing}} runs on native and {{shared_tokio_failing}} on tokio. No separation here (p = {{shared_p}}); both are far above their idle figures, and the spreads are wide.</p>
+
+  <p class="note"><strong>Held as inferred:</strong> the kernel mechanism (a full queue evicts a half-open connection and the client later gets a reset). It rests on kernel source; no packet capture was taken. <strong>Held as a hypothesis:</strong> that arrival speed explains the failures at ordinary accept speed, and what a server that carries streams costs native that it does not cost tokio. Event streams hold 500 timers that each fire every 50 ms. Timers alone do not slow native (below), but timers combined with socket reads and writes were not isolated, and the shared reactor and the wake path are untested suspects.</p>
+</section>
+
+<section id="timers">
+  <h2>Timers and HTTP</h2>
+  <p>Timers first: tasks that do nothing but sleep for 5 ms in a loop, with no network, on four workers. Registrations a second equal the task count times 200 when every sleep ends together, and fall below that when expiries are spread.</p>
+  <div id="timers-block"></div>
+  <p class="note">Timers alone do not slow native here. It registers as many sleeps as tokio at every size and ends them more punctually (tokio's wheel works in whole milliseconds). Neither backend was saturated: with every sleep ending together both completed exactly the task count times 200 a second, and with spread expiries the rates follow from the sleep length plus lateness (the ideal for 100 tasks is 13,333 a second; native {{timers_ideal_native}}, tokio {{timers_ideal_tokio}}). So this is not a capacity result. Timer contention is closed as an explanation of the spawn gap. Timers combined with socket I/O, which is what a busy server does, were not isolated.</p>
+  <h3>HTTP workloads, server and load in separate processes</h3>
+  <p>Three request shapes against each server, 500 and 1,000 clients, three runs a cell: <em>immediate</em> (answer at once), <em>timer</em> (the handler sleeps 5 ms first) and <em>events</em> (an open stream that delivers an event every 50 ms). Throughput is closed-loop, so it falls when a request takes longer.</p>
+  <div id="http-block"></div>
+  <p class="note">Server CPU for the same work, native against tokio: {{cpu_ratio_immediate_500}}× and {{cpu_ratio_immediate_1000}}× per request on the immediate workload at 500 and 1,000 clients (native serves {{rps_ratio_immediate_500}} of tokio's rate at 500), {{cpu_ratio_timer_500}}× and {{cpu_ratio_timer_1000}}× per request with a timer, and <strong>{{cpu_ratio_events_500}}× and {{cpu_ratio_events_1000}}× per event on open streams</strong> ({{cpu_cores_events_500_native}} cores against {{cpu_cores_events_500_tokio}} at 500 streams, {{cpu_cores_events_1000_native}} against {{cpu_cores_events_1000_tokio}} at 1,000). Native's higher throughput in the timer workload fits tokio's millisecond timer wheel making each 5 ms sleep last longer; that cause is inferred, not measured. The timer workload runs the server at {{cores_timer_range}} cores, where workers seldom park; event streams run it at {{cores_events_range}}, where wake-ups weigh more. So timers do not explain the event cost at high load, and timers combined with I/O in the mostly idle regime were not isolated. Native's event lateness (p99) at 500 streams ranged from {{events_late_native_500}} ms across its three runs, so the median of that figure is not stable. Where the cost comes from is tested next.</p>
+  <h3>Event streams against one to eight server workers</h3>
+  <div id="eventworkers-table"></div>
+  <p class="note">Native costs {{ew_1}}× tokio's CPU per event on one worker, {{ew_2}}× on two, {{ew_4}}× on four and {{ew_w8}}× on eight. Part of the gap does not need several workers. The change with workers is about the size of the difference between sessions (the same four-worker cell read {{cpu_ratio_events_1000}}× in the matrix), so a growth with workers is not established. A single stack sample of the native server at four workers has {{sample_signal_native}} samples whose top frame is a condvar signal, a thread waking a parked thread; the stacks are kept outside the repository, and the table of top frames is `benchmarks/concurrency/events-sample-tops.tsv`. The tokio sample cannot be compared: only {{sample_busy_tokio}} of its samples are outside blocking waits, which is not what {{ew_tokio_cores_4}} cores of CPU looks like, so the sampler missed its busy time. The sample suggests where to look and says nothing about the fixed gap.</p>
+</section>
+
+<section id="hypotheses">
+  <h2>The thirteen hypotheses</h2>
+  <div class="frame"><table>
+    <thead><tr><th>Hypothesis</th><th>Status</th><th>Evidence</th><th>Disposition</th></tr></thead>
+    <tbody>
+      <tr><td>Native executor slot mutex</td><td><span class="pill good">Measured</span></td><td>About 4% of a native spawn with one outside spawner (593 ns, 567 ns with the mutex bypassed; earlier harness). With four producers the Turul layer costs {{layer_p4}} ns on native against {{layer_tokio_p4}} on the tokio backend, and the mutex share is unmeasured.</td><td>Deprioritised for one spawner; measure with several.</td></tr>
+      <tr><td>Cancellation-token pruning</td><td><span class="pill good">Measured</span></td><td>Removing it changed neither backend on the immediate workload: native {{prune_native_500}} against {{prune_native_np_500}} requests a second at 500 clients and {{prune_native_1000}} against {{prune_native_np_1000}} at 1,000; tokio {{prune_tokio_500}} against {{prune_tokio_np_500}} and {{prune_tokio_1000}} against {{prune_tokio_np_1000}}. A child token itself costs {{token_0}} ns with no live siblings and {{token_1000}} ns with 1,000, on both backends.</td><td>Retain. The linear scan matters only for a parent holding thousands of live children.</td></tr>
+      <tr><td>macOS connection backlog</td><td><span class="pill warn">Contributing</span></td><td>A threshold, not a cause: requested backlogs of 16 to 128 fail alike; separate-process failures are alike on every server.</td><td>Closed for now. No sysctl, no sudo.</td></tr>
+      <tr><td>Shared async-io reactor</td><td><span class="pill warn">Plausible</span></td><td>One process-wide reactor (source). Native is worse in one process and under 500 open streams, not on an idle server. Native uses {{ew_lo}}× to {{ew_hi}}× tokio's CPU per event across one to eight workers ({{cpu_ratio_events_1000}}× in the matrix). Not isolated.</td><td>Open. The next experiment is a profile that separates reactor, wake-up and writing.</td></tr>
+      <tr><td>Timer registry contention</td><td><span class="pill {{timers_pill}}">{{timers_status}}</span></td><td>{{timers_evidence}}</td><td>{{timers_disposition}}</td></tr>
+      <tr><td>Executor active-task registry</td><td><span class="pill good">Confirmed, outside spawner</span></td><td><code>async-executor</code> directly, trivial spawn and join {{exec_6}} ns at six workers, {{static_6}} on its static form; nested {{exec_nested}} to {{static_nested}}. The Turul layer adds {{layer_ns}} ns on top of the executor ({{native_6}} native). The ordinary executor's structure alone reproduces it ({{lock_out}} ns); a registry sharded by the first-polling worker costs {{poller_out}}, {{poller_in}} and {{poller_p4}} ns, and a reclaimable executor that shuts down {{rec_out}}, {{rec_in}} and {{rec_p4}} ns.</td><td>Prototype built, outside production. Using it changes the contract's executor type.</td></tr>
+      <tr><td>Cross-thread allocation and destruction</td><td><span class="pill open">Not isolated</span></td><td>With an outside spawner the static series rises {{static_1}} to {{static_12}} ns from one worker to twelve, so it is not dominant there. The rise of the first sharded model on a worker and with four producers was its shard choice. Allocator swaps need new dependencies and were not run.</td><td>Defer.</td></tr>
+      <tr><td>Gióng-style independent worker executors</td><td><span class="pill warn">Measured, mixed</span></td><td>Cheap local spawn and wake on one thread; round-robin spawning from outside is {{owned_ratio}}× worse (cause not isolated); random placement without stealing loses the tail. Connection affinity, I/O locality and Gióng itself were not modelled.</td><td>Not as a replacement. A hybrid with classes is the candidate, unmeasured.</td></tr>
+      <tr><td>Worker-local timers and buffers</td><td><span class="pill open">Conditional</span></td><td>Waits on the timer result.</td><td>Only if profiling points there.</td></tr>
+      <tr><td>Tokio-style local handoff</td><td><span class="pill good">Measured, large gain</span></td><td>The scheduling path was the second cost. In the prototype executor a queue for each worker, with stealing, brings yields to {{recl_y_12}} ns and message pairs to {{recl_pp_12}} at twelve workers, from {{xstatic_y_12}} and {{xstatic_pp_12}} on the static executor (plain tokio {{yields_tokio_12}} and {{pingpong_tokio_12}}). No unsafe code was needed. Whether it lowers the HTTP event-stream cost ({{ew_1}}× tokio's CPU per event on one worker) is untested: the HTTP studies were not run on the connected backend.</td><td>Part of the prototype. Fairness and the wake policy are unexamined.</td></tr>
+      <tr><td>Rayon-style work-first execution</td><td><span class="pill open">Indicated</span></td><td>Two children polled inside the parent cost {{nested_inline_native}} ns on native; spawned and joined, {{native_nested}}.</td><td>A usage rule: do not spawn tiny children. No runtime change.</td></tr>
+      <tr><td>Detached task optimisation</td><td><span class="pill good">Measured, no gain</span></td><td>Dropped handle {{detached_native}} ns, joined {{native_6}} ns on native.</td><td>No API change.</td></tr>
+      <tr><td>Custom scheduler (ADR-009)</td><td><span class="pill stop">Deferred</span></td><td>The prototype above is a scheduler of our own, in safe Rust, and no unsafe code was needed for the gains measured. An unsafe exception is not justified by these data.</td><td>Decide after the contract question, a loom model and the Turul layer split.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="ranking">
+  <h2>Options ranked</h2>
+  <div class="frame"><table>
+    <thead><tr><th>#</th><th>Option</th><th>Measured gain</th><th>Correctness risk</th><th>Complexity and upkeep</th></tr></thead>
+    <tbody>
+      <tr><td class="n">1</td><td>Replace <code>async-executor</code> with a reclaimable executor of our own: one shared queue, a registry with a shard for each worker, shutdown that drops every task</td><td>The executor alone at six workers: {{xexec_out}} to {{rec_out}} ns outside, {{xexec_in}} to {{rec_in}} on a worker, {{xexec_p4}} to {{rec_p4}} with four spawners; one allocation per spawn.</td><td>Shutdown, abort, unpolled and detached tasks and the last handle dropping inside a task are tested (each property broken on purpose and caught). No loom model of the idle-worker protocol. The contract's executor type changes.</td><td>One small crate of safe Rust and an ADR-002 amendment. Medium.</td></tr>
+      <tr><td class="n">2</td><td>Protected execution classes: heavy work on its own workers, control and short work on the rest</td><td>Short p99 {{classes_04}} against {{shared_04}} ms; control p99 {{classes_control_04}} against {{shared_control_04}} ms at 0.4</td><td>A fixed split starves the heavy class at high load; it needs to borrow idle workers.</td><td>Matches the execution classes already in the contract. Medium; needs a design.</td></tr>
+      <tr><td class="n">3</td><td>Split the Turul layer: handle wrapper, slot mutex, per-poll handle install</td><td>{{layer_ns}} ns outside, {{layer_in}} on a worker, {{layer_p4}} with four producers ({{layer_pct}}%, {{layer_in_pct}}% and {{layer_p4_pct}}% of the native cost at those sites)</td><td>Low</td><td>Needs a measurement to attribute it first, with several producers. Small.</td></tr>
+      <tr><td class="n">4</td><td>A queue for each worker with stealing (an option of the same executor)</td><td>Yields {{xstatic_y_12}} to {{recl_y_12}} ns and message pairs {{xstatic_pp_12}} to {{recl_pp_12}} at twelve workers; four spawners at twelve workers {{xexec_p4_12}} to {{recl_p4_12}}. Connected to the native backend with the Turul layer, {{int_out}}, {{int_in}} and {{int_p4}} ns (Turul tokio backend {{turul_tokio_6}}, {{turul_tokio_in_6}}, {{turul_tokio_p4_6}}).</td><td>Stealing and wake policy unexamined; no unsafe code was needed</td><td>Medium; decided with option 1.</td></tr>
+      <tr><td class="n">5</td><td>Pure worker-owned executors as the default</td><td>Local spawn flat at about {{owned_inside_6}} ns; tail latency worse</td><td>No balancing: one worker did all the CPU work</td><td>Rejected as a replacement.</td></tr>
+      <tr><td class="n">6</td><td>A detached-task API; allocator swaps; work-first runtime</td><td>No measurable gain on these data</td><td>New public API</td><td>Deferred.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="built">
+  <h2>What has been built</h2>
+  <div class="frame"><table>
+    <thead><tr><th>Piece</th><th>What it does</th><th>Checked by</th></tr></thead>
+    <tbody>
+      <tr><td>Scheduler study</td><td>One driver over plain tokio, both Turul backends and <code>async-executor</code> (ordinary, static, round-robin, tracked, worker-owned); three spawn sites, six worker counts, phases, completions, shapes, open-loop skew with seven dispatch policies. Replaces the earlier direct-executor workload.</td><td>Every join is checked; clippy clean on both builds</td></tr>
+      <tr><td>Reclaimable executor (<code>benchmarks/executor</code>)</td><td>A work-sharing executor on <code>async-task</code> in safe Rust: registry sharded by worker, shutdown, optional per-worker queues. Not used by any production crate.</td><td>42 lifecycle tests (three modes), an allocation test; every property broken on purpose and caught</td></tr>
+      <tr><td>Registry, executor and lifecycle studies</td><td>Reference counts, one lock held across the spawn, six shard choices with lock contention counted, the executors side by side, and 400 create-and-drop cycles with memory read from the process.</td><td>Same driver for every series; results in <code>registry-summary.tsv</code>, <code>executor-summary.tsv</code>, <code>lifecycle-summary.tsv</code></td></tr>
+      <tr><td>Soak harness, rebuilt</td><td>Library and binary; counts failed load tasks and failed disconnects; fails on unreadable memory or a missing load.</td><td>11 negative and positive tests, both backends</td></tr>
+      <tr><td>Concurrency harness, rebuilt</td><td>Server and clients in separate processes; one-shot burst workload; full error chains; back-off; quiet-socket wait that rejects contaminated runs; a server that also loads another server.</td><td>10 tests, both backends</td></tr>
+      <tr><td>Independent control (<code>listen-control</code>)</td><td>Safe-Rust <code>mio</code> and <code>socket2</code> server and client with no Turul code; probes queue capacity directly.</td><td>Capacity probe over backlogs 0 to 4,096</td></tr>
+      <tr><td>Accept trace</td><td>A patch, never applied to the crates, that times each accept.</td><td>Applies cleanly; crates unchanged</td></tr>
+      <tr><td>Burst studies</td><td><code>pairs</code>, <code>backlog</code>, <code>drain</code>, <code>colocation</code>, <code>busy</code>, <code>sharedbusy</code>; raw logs of every run kept with the revision.</td><td>Contamination handling; an invalid first busy study discarded</td></tr>
+      <tr><td>Gates</td><td>Safe-Rust gate now covers the two standalone benchmark crates; harness tests on the native backend and the control's lints are in the gate script.</td><td>25 members and 2 standalone crates pass</td></tr>
+      <tr><td>Proposal</td><td>ADR-001 amendment: a core performance milestone that requires a measured advantage over tokio, soak tiers, evidence retention with checksums.</td><td>For decision</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The corrected connection figures are in <code>docs/plans/connection-burst-investigation.md</code>.</p>
+</section>
+
+<section id="decisions">
+  <h2>Decisions needed and what is not done</h2>
+  <ul>
+    <li><strong>The executor is a prototype.</strong> Nothing in production uses it; a patch that connects it to the native backend is kept beside it. To use it, the contract's executor type changes (ADR-002 D4 lends <code>async_executor::Executor</code>), which is yours to decide; options and a recommendation are in <code>docs/plans/native-executor-design.md</code>. Before promotion: a loom model of the idle-worker protocol, the Turul layer's {{layer_ns}} to {{layer_p4}} ns split, the HTTP and event-stream studies and the soaks repeated on the connected backend, and the tests of <code>turul-rt</code> that name the lent type migrated.</li>
+    <li><strong>The ADR-001 amendment</strong> (qualify core performance before the framework ports; soak tiers; evidence retention) is written, revised so that core qualification needs a measured advantage over tokio and not only parity, and waits for a yes or edits.</li>
+    <li>Not run: allocator swaps (new dependencies), Linux (no host), packet capture and kernel settings (root, not planned), cancellation responsiveness under a burst, a profile of where the Turul layer's time goes.</li>
+    <li>Limits: one host; 3 to 12 runs a cell for bursts, 5 to 10 for the microbenchmarks, 3 to 7 for skew; the skew study has run-to-run spread that hides the order of its middle policies; the old and new harnesses differ on the same question (see Spawn and join); Gióng's own figures are unreproduced.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Standalone: its own (empty) workspace, so it is not a member of turul-rt. It has no Turul code and no async runtime,
+# only the operating system's sockets through mio and socket2. It is an independent control for the Turul servers.
+[package]
+name = "listen-control"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[[bin]]
+name = "listen-control"
+path = "src/main.rs"
+
+[dependencies]
+mio = { version = "1", default-features = false, features = ["os-poll", "net"] }
+socket2 = { version = "0.6", features = ["all"] }
+
+[workspace]

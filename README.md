@@ -1,0 +1,30 @@
+# turul-rt
+
+turul-rt holds the shared foundations for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): one runtime contract, one transport contract, durable execution and host integration, kept separate.
+
+| Foundation | Crates | Owns |
+| --- | --- | --- |
+| Runtime | `turul-rt`, `turul-rt-macros`, `turul-rt-native`, `turul-rt-tokio`, `turul-rt-wasm` | Runtime handles, scopes, execution classes, time, sync, cancellation |
+| Transport | `turul-http`, `turul-sse` | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
+| Durable execution | `turul-task` | Acceptance, dispatch, claims and fenced leases, recovery, distributed cancellation, authorisation |
+| Host integration | `turul-lambda-runtime`, `turul-aws` | Lambda Runtime API, AWS SDK adapter, SQS and Lambda dispatchers |
+
+The governing design is [ADR-001](docs/adr/ADR-001-shared-runtime-transport-durable-execution.md).
+
+## Status
+
+Pre-release, in development and research. Every ADR is Proposed and the maintainer accepts them; the crates are at 0.0.1 and nothing is published. Milestones follow ADR-001. The repository carries benchmark and study harnesses beside the crates (`benchmarks/`), and the studies' findings are in `docs/plans/`.
+
+| Milestone | State |
+| --- | --- |
+| Workspace scaffold | done, merged to `main` |
+| M0 Baseline (`m0/baseline`) | exit criterion met: inventories and numbers recorded; open items in [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md) (Lambda cold start and x86_64, Linux hosts; the dev-dependency graph is audited and a CI job enforces it) |
+| M1 Runtime contract (`m1/runtime-contract`) | `turul-rt` contract with `current()`, `set_default()` and one task wrapper that every backend runs; `turul-rt-tokio` backend; a conformance suite on both tokio flavours; loom models of the cancellation token and the task record; property and differential tests; `#[turul_rt::test]` with a paused clock on the tokio backend; trybuild fixtures on native and wasm32; six examples under `examples/` that run in the gates; coverage per crate with `scripts/coverage.sh`; benchmarked against the tokio baseline on fig. Findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md). Two extra allocations per spawn on the tokio backend are accepted. No framework changes in M1 |
+| M2 HTTP contract | built on the tokio backend: `turul-http`, `turul-sse` and the hyper adapter pass 27 transport checks on both backends and both flavours; ADR-003 awaits acceptance |
+| M3 Native reference backend | `turul-rt-native` passes the runtime, executor-form, transport and stream suites and runs the examples; ADR-006 awaits acceptance; the A2A and MCP ports have not started |
+| Proving (2026-12-20) | proving done: stress, 30-minute soaks, Miri, coverage, benchmarks, the safe-Rust policy and an ADR traceability audit; evidence and open decisions in [`docs/plans/status-2026-12.md`](docs/plans/status-2026-12.md) and [`docs/plans/adr-traceability.md`](docs/plans/adr-traceability.md) |
+| Performance investigation (2026-12-20 and 2026-12-21) | causes of the native backend's spawn cost, connection-burst failures and per-event CPU measured on the scheduler, burst, timer and HTTP studies, and a reclaimable executor in safe Rust prototyped in [`benchmarks/executor`](benchmarks/executor) (not used by any production crate; connected to the native backend by a kept patch, the Turul layer on top costs 203, 211 and 315 ns a trivial task at six workers against 788, 837 and 906 now); findings in [`docs/plans/performance-investigation.md`](docs/plans/performance-investigation.md), [`docs/plans/connection-burst-investigation.md`](docs/plans/connection-burst-investigation.md) and [`docs/plans/native-executor-design.md`](docs/plans/native-executor-design.md); open decisions P11 to P13 in [`docs/plans/decisions-for-nick.md`](docs/plans/decisions-for-nick.md) |
+
+## License
+
+MIT OR Apache-2.0

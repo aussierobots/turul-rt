@@ -1,0 +1,42 @@
+[package]
+name = "turul-rt-tokio"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+description = "Optional tokio backend for turul-rt, the only crate allowed to depend on tokio"
+readme = "README.md"
+documentation = "https://docs.rs/turul-rt-tokio"
+publish = false
+
+[features]
+# A runtime whose clock starts stopped and moves when a test advances it. tokio's own `test-util` slows every clock
+# read, so it is never on by default.
+test-util = ["tokio/test-util"]
+
+[dependencies]
+turul-rt = { workspace = true }
+tokio = { workspace = true }
+futures-io = { workspace = true }
+
+[dev-dependencies]
+turul-rt = { workspace = true, features = ["conformance", "macros"] }
+dhat = { workspace = true }
+proptest = { workspace = true }
+tokio-util = { workspace = true }
+
+[[test]]
+name = "allocations"
+# A plain `main`: the default test harness allocates on other threads, which would disturb the counts.
+harness = false
+
+[[test]]
+name = "virtual_time"
+required-features = ["test-util"]
+
+[lints]
+workspace = true

@@ -1,0 +1,22 @@
+[package]
+name = "turul-rt-executor"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A work-sharing executor on async-task with a task registry sharded by worker and emptied when the executor shuts down"
+publish = false
+
+[dependencies]
+async-task = { workspace = true }
+concurrent-queue = { workspace = true }
+pin-project-lite = { workspace = true }
+
+[dev-dependencies]
+async-io = { workspace = true }
+dhat = { workspace = true }
+
+[lints]
+workspace = true

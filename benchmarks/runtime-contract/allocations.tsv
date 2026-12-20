@@ -1,0 +1,4 @@
+series	allocations_per_spawn	bytes_per_spawn
+plain_tokio	1.00	128
+contract	3.00	256
+contract_without_backend	2.00	128

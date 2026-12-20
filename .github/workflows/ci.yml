@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  gates:
+    name: Workspace gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown, wasm32-wasip2
+      - name: Install the minimum supported Rust version
+        run: rustup toolchain install "$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" --profile minimal
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Run the gates
+        run: scripts/ci-gates.sh
+
+  dev-dependency-audit:
+    name: Framework dev-dependency graph
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Clone the frameworks at the audited commits
+        run: benchmarks/baseline/ci-inputs.sh
+      - name: Compare the dev-dependency graph with the audit
+        run: benchmarks/baseline/devgraph.sh --check

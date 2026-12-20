@@ -1,0 +1,18 @@
+[package]
+name = "turul-rt-fixtures"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+description = "Implementations of turul-rt's public traits, compiled on every target to check they can be implemented there"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+
+[lints]
+workspace = true

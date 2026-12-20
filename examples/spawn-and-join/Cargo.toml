@@ -1,0 +1,24 @@
+[package]
+name = "example-spawn-and-join"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Spawn tasks, join their outputs, capture a panic and abort a task"
+publish = false
+
+[features]
+# The backend the example runs on.
+default = ["tokio"]
+tokio = ["dep:turul-rt-tokio"]
+native = ["dep:turul-rt-native"]
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true, optional = true }
+turul-rt-native = { workspace = true, optional = true }
+
+[lints]
+workspace = true
