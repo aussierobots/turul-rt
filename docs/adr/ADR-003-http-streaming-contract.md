@@ -138,7 +138,7 @@ pub trait Connector: MaybeSend + MaybeSync + 'static {
 `turul_http::hyper::Server::bind(listener, handler, config, runtime)` returns a `Server` that serves until `shutdown`.
 
 - HTTP/1.1 through `hyper::server::conn::http1::Builder::serve_connection`, with the hyper `Service` written for `Handler`, hyper's `Timer` over `RuntimeHandle::sleep_until` (HTTP/1 takes no executor; the timer is required because the header read timeout is on by default). `Sleep` must be `Sync`, so the boxed sleep sits in `sync_wrapper::SyncFuture`. The I/O is `Listener::Io` behind a small safe bridge from `futures_io` to `hyper::rt::{Read, Write}` that reads through a scratch buffer, so `turul-http` needs no `unsafe`.
-- One accept loop. Each connection runs as a task on a connection scope; each request gets a child `TaskScope` (D5). An `accept` error of kind `ConnectionAborted`, `ConnectionReset`, `Interrupted` or a file-descriptor limit is retried after a short delay; any other ends the server with that error. Nothing is logged: no sink exists yet, and `tracing` arrives with the cross-cutting work.
+- One accept loop. Each connection runs as a task on a connection scope; each request gets a child `TaskScope` (D5). An `accept` error of kind `ConnectionAborted`, `ConnectionReset`, `Interrupted`, `WouldBlock` or `TimedOut`, or a file-descriptor limit, is retried after a short delay; any other ends the server with that error. Nothing is logged: no sink exists yet, and `tracing` arrives with the cross-cutting work.
 - `Config` carries `Limits` (D8), the request timeout, the HTTP/1 settings the tests need (keep-alive, header read timeout) and nothing more.
 - `Server::shutdown(grace)`: stop accepting; cancel the shutdown token (each connection task selects on it and calls `Connection::graceful_shutdown`, which must run inside that task; a connection accepted as shutdown begins sees the token already cancelled), which lets hyper finish the request in flight and close; wait up to `grace` for the connection tasks to end (the server counts them and an `event-listener` signals the last. Open streams end through `cx.shutdown()` at once, so they do not hold the grace period); then cancel the server scope, which closes every request scope and drops the connections. A request that finishes within the grace period completes normally. The server tracks its own connections because `hyper-util`'s helper is outside the dependency rule (Context).
 - `Server::local_addr()` for tests that bind to port 0.
@@ -165,7 +165,7 @@ SSE is the framing of a streamed HTTP response; it is not a transport. The `Deco
 
 ### D11. HTTP conformance, parameterised by backend
 
-`turul_http::conformance` (feature `conformance`) holds a table of checks like `turul_rt::conformance::CHECKS`, each taking a `Backend` fixture `(RuntimeHandle, Listener, Connector)`: request and response; echo of a body larger than the channel capacity (back-pressure); streaming in both directions; SSE end to end including keep-alive; client disconnect cancelling the request scope; slow-client disconnect after grace; deadline answered with 503; a task spawned on the request scope surviving the handler's return of a streaming body; disconnect detected while writing a stream and while the handler awaits (and the undetected cases named in D5 shown to end at the deadline); graceful shutdown with requests in flight; body and header limits; many concurrent connections; the pooled client reusing a connection. `turul-http`'s tests run it on the tokio backend; `turul-rt-native` runs the same table on its own sockets. No check is written twice.
+`turul_http::conformance` (feature `conformance`) holds a table of checks like `turul_rt::conformance::CHECKS`, each taking a `Backend` fixture `(RuntimeHandle, Listener, Connector)`: request and response; echo of a body larger than the channel capacity (back-pressure); streaming in both directions; SSE end to end including keep-alive; client disconnect cancelling the request scope; slow-client disconnect after grace; deadline answered with 503; a task spawned on the request scope surviving the handler's return of a streaming body; disconnect detected while writing a stream and while the handler awaits (and the undetected cases named in D5 shown to end at the deadline); graceful shutdown with requests in flight; body and header limits; many concurrent connections; the pooled client reusing a connection. `turul-http/tests/tokio_conformance.rs` and `native_conformance.rs` run the same table on each backend's own sockets, on both scheduler flavours. No check is written twice.
 
 ## As built, and known gaps
 
@@ -183,12 +183,16 @@ Built shape that differs from the text above:
 
 Known gaps:
 
-- The conformance table does not yet hold the SSE checks (they run in `turul-sse/tests/stream.rs` against the tokio transport only), the undetected-disconnect cases ending at the deadline, accept-error retry, shutdown with a zero grace, the stale-pooled-connection retry of an unsent request, and the server closing an idle pooled connection. The retry branch (`try_send_request` returning the unsent message) has no test.
+- The conformance table does not hold the SSE checks (they run in `turul-sse/tests/stream.rs` on both backends), and has no check for: the undetected-disconnect cases ending at the deadline, accept-error retry, shutdown with a zero grace, the stale-pooled-connection retry of an unsent request (the branch where `try_send_request` returns the unsent message), and the server closing an idle pooled connection. The pool's limit, idle-timeout and return-to-pool tests (`turul-http/tests/client.rs`) run on the tokio backend only; on native the pool is covered by `pool_reuses_connections` alone.
 - A producer that drops its `BodySender`, by returning, panicking or being cancelled, ends the body cleanly, and the client cannot tell that from completion. A producer that fails must call `fail`.
 - With `max_sse_event_bytes` above `max_frame_bytes`, an event is split into several frames, and a keep-alive can land between them. The defaults are equal.
 - Outside a runtime, `EventSender::send` waits with no grace and the heartbeat never fires.
 - `Body::limited` still passes trailers after the limit is hit. `turul-http` limits the head and body; `max_headers` and the head limit have no at-the-limit test.
-- The accept loop's retry list names raw OS errors 23 and 24, which are Unix numbers.
+- The accept loop's retry list names raw OS errors 23 and 24, which are Unix numbers, and also retries `WouldBlock` and `TimedOut`, which D7 does not list.
+- A panic in a handler ends its connection: the handler runs inside the connection task, the panic is caught at the task, and no `500` is sent; pipelined requests on that connection are lost. No check covers it, and the decision (answer `500` per request, or leave it) is open.
+- `RequestContext::shutdown()` returns the server's own token, so a handler can cancel it and shut the server down. A per-request child token would prevent that, at the cost of one more child on the server token per request.
+- A `RuntimeHandle` that outlives its tokio runtime panics when it sleeps, where one that outlives a native runtime still works, because the `async-io` reactor belongs to the process. Spawning through either ends cancelled.
+- Each connection holds a scratch buffer of up to 64 KiB for the bridge from `futures_io` to hyper, besides hyper's own buffer, and a read is copied once.
 - Four places select between two futures (`hyper/race.rs`, `RuntimeHandle::timeout`, the client's deadline-or-cancel poll, `Body::until`), and the conformance and SSE tests each have a `raw_write`.
 
 ## Open questions for the maintainer
@@ -222,10 +226,10 @@ Drawbacks and risks:
 | D4, D5 | Conformance: the request scope is cancelled on client disconnect (the four checks of D5), on deadline and on shutdown grace; a task spawned in it is dropped each time; work outside the scope is not cancelled |
 | D6 | Socket types pass the same conformance table; `scripts/check-tokio.sh` shows tokio reached only through hyper, `sync` only, without `rt-tokio` |
 | D1a, D1 | `scripts/check-tokio.sh` and `cargo deny` pass with `turul-http` features `hyper` and `rt-tokio` on: tokio resolves with `sync` only outside `turul-rt-tokio` |
-| D7 | Graceful shutdown with a request in flight completes it; with grace 0 cancels it; accept errors retried |
-| D8 | Header, body and event limits each have a test at the boundary and one past it |
+| D7 | Graceful shutdown with a request in flight completes it; grace expiry cancels what is left (`shutdown_grace_expiry_cancels_what_is_left`); the listener is closed when `shutdown` returns (`shutdown_closes_the_listener`). Not tested: a grace of zero, the accept retry (known gaps) |
+| D8 | Body: at the limit and one past, declared and streamed (`body_and_header_limits`); head: one past, answered `431`; event: at the limit and one past (`format.rs`). Not tested: the head at its limit, `max_headers` (known gaps) |
 | D9 | The pool reuses a connection (the server counts accepts), drops one the server closed, and honours the per-authority limit and the idle timeout; deadline and cancellation abort a stalled request |
-| D10 | Spec fixtures for the encoder and decoder; a property test over chunk splits; keep-alive timing on the paused clock; slow-client disconnect |
+| D10 | Spec fixtures for the encoder and decoder; a property test over chunk splits; keep-alive on a real timer (`an_idle_stream_sends_keep_alive_comments` on both backends; `Body::heartbeat` unit tests in `body.rs`); slow-client disconnect (`a_client_that_stops_reading_is_cut_off_and_sees_an_error_not_a_clean_end`) |
 | D11 | The table runs on both flavours of the tokio backend and of the native backend (`tokio_conformance.rs`, `native_conformance.rs`) |
 | Dependencies | `cargo deny`, `scripts/check-tokio.sh`, `cargo +1.94 check`, wasm32 checks for the io-free parts of both crates |
 

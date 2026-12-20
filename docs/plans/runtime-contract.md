@@ -40,7 +40,7 @@ Defined before any code. Each is checked by a command, and the result is recorde
 - `broadcast_fanout` is not run. ADR-001 specifies broadcast as an own primitive, which needs invariants, loom, property and cancellation tests. That is a separate slice.
 - `idle_memory` parks tasks on `CancellationToken::cancelled()` instead of the baseline's `tokio::sync::Notify`. The per-task cost is therefore that of this design, not of Notify.
 - The tokio backend enables `rt`, `rt-multi-thread`, `net` and `time`. The baseline enabled `full`. Runtime paths for spawn and timers are the same; the difference is recorded as a confound.
-- Miri is not run: `turul-rt` and `turul-rt-tokio` contain no `unsafe` code.
+- Miri runs over the socket-free tests of `turul-rt` (`scripts/check-miri.sh`); the tests that need threads, sockets or timers cannot run under it.
 - `JoinHandle` and `CancelledFuture` take no part in tokio's cooperative budget, so a task that polls them in a loop while they stay ready is not forced to yield by tokio.
 - The `compile_fail` fixtures record the compiler's messages, which change between compiler releases; regenerate them with `TRYBUILD=overwrite`. A bound error from `#[turul_rt::test(runtime = T)]` for a `T` that is not a `TestRuntime` cannot be a fixture, because a `#[test]` function is not compiled outside a test build; the test macro's own tests show the success cases.
 - The wasm32 fixtures are compile checks only: no wasm32 test is run.
@@ -236,4 +236,4 @@ Run on fig. The benchmark results are under Results above.
 
 Mutants of the executor handle, each run against `turul-rt-native`'s `tasks` and `conformance` tests; every one fails a test or hangs one (a hang is a failure here): abort never polls the cancellation; `is_finished` polls with a waker that does nothing; the cancelling state forgets the last waker; `is_finished` never polls the cancellation; an abort that finds the task finished discards the output; dropping the handle cancels instead of detaching; the future drops without the task's handle current. A review found that aborting a finished task let `is_finished` report false for a moment; `a_finished_task_never_reports_unfinished_while_it_is_aborted` fails without the fix.
 
-Not covered: loom cannot model `async-task`; Miri has not run.
+Not covered: loom cannot model `async-task`; Miri covers the executor form single-threaded only.

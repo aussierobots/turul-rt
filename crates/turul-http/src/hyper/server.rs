@@ -120,9 +120,11 @@ impl Server {
 
     /// Stops accepting, lets requests in flight finish for up to `grace`, then cancels what is left. Streams that
     /// watch [`RequestContext::shutdown`] end at once.
-    pub async fn shutdown(self, grace: Duration) {
+    pub async fn shutdown(mut self, grace: Duration) {
         let shared = &self.shared;
         shared.shutdown.cancel();
+        // The accept loop owns the listener; once it has ended no new connection is accepted or left in the backlog.
+        let _ = (&mut self.accept).await;
         let deadline = shared.runtime.now() + grace;
         loop {
             if shared.connections.load(Ordering::SeqCst) == 0 {

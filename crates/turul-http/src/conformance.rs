@@ -55,6 +55,7 @@ pub const CHECKS: &[Check] = checks![
     graceful_shutdown_completes_requests_in_flight,
     shutdown_grace_expiry_cancels_what_is_left,
     shutdown_ends_watching_streams,
+    shutdown_closes_the_listener,
     many_concurrent_connections,
     pool_reuses_connections,
     client_deadline_and_cancel,
@@ -76,6 +77,7 @@ struct State {
     producer_done: AtomicBool,
     durable_release: AtomicBool,
     durable_done: AtomicBool,
+    durable_ticks: AtomicUsize,
     upload_complete: AtomicBool,
 }
 
@@ -196,6 +198,7 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                         let runtime = runtime.clone();
                         async move {
                             while !work.durable_release.load(Ordering::SeqCst) {
+                                work.durable_ticks.fetch_add(1, Ordering::SeqCst);
                                 runtime
                                     .sleep_until(runtime.now() + Duration::from_millis(5))
                                     .await;
@@ -631,6 +634,20 @@ pub async fn shutdown_grace_expiry_cancels_what_is_left(transport: &dyn Transpor
     );
 }
 
+/// Once shutdown has returned the listener is closed: a new connection is refused, with no request in flight to have
+/// kept the server waiting.
+pub async fn shutdown_closes_the_listener(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let addr = server.local_addr();
+    server.shutdown(Duration::from_secs(1)).await;
+    // A blocking connect: the runtime gets no chance to close the listener between the return and the attempt.
+    assert!(
+        std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(1)).is_err(),
+        "the listener was still open after shutdown returned"
+    );
+}
+
 /// A stream that watches the shutdown signal ends cleanly at once, so shutdown does not wait out its grace period.
 pub async fn shutdown_ends_watching_streams(transport: &dyn Transport) {
     let state: Arc<State> = Arc::default();
@@ -969,6 +986,14 @@ pub async fn disconnect_leaves_work_outside_the_request_running(transport: &dyn 
     wait_until(&runtime, "the request to be cancelled", || {
         state.dropped.load(Ordering::SeqCst) == 2
     })
+    .await;
+    // It is still running after the client has gone: its tick count keeps advancing.
+    let ticks = state.durable_ticks.load(Ordering::SeqCst);
+    wait_until(
+        &runtime,
+        "the work outside the request to keep running",
+        || state.durable_ticks.load(Ordering::SeqCst) > ticks,
+    )
     .await;
     assert!(
         !state.durable_done.load(Ordering::SeqCst),

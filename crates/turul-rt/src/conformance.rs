@@ -427,7 +427,9 @@ pub async fn stress_cancellation_storm(handle: &RuntimeHandle) {
     for _ in 0..ROUNDS {
         let dropped = Arc::new(AtomicUsize::new(0));
         let root = handle.scope();
-        let scopes = [root.child(), root.child().child(), root.child()];
+        // The middle scope stays bound: a scope cancels its children when it drops.
+        let middle = root.child();
+        let scopes = [root.child(), middle.child(), root.child()];
         let mut joins = Vec::new();
         for scope in &scopes {
             for index in 0..TASKS {
