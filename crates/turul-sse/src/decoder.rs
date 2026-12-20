@@ -57,7 +57,9 @@ impl Decoder {
     /// between its lines. A line or an event of exactly `limit` bytes is accepted and one more is refused, however the
     /// stream is cut into chunks, and the total over many events is not limited. After an error the decoder is
     /// finished: events completed in the same chunk are not returned, and a new decoder reads the next stream.
-    /// `usize::MAX` leaves it unbounded, which is only for streams you trust.
+    /// The decoder keeps at most `limit` bytes of a line or an event, plus the chunk being pushed, which is copied once
+    /// before it is scanned, so a caller that wants a hard bound on memory bounds its chunks too. `usize::MAX` leaves
+    /// it unbounded, which is only for streams you trust.
     pub fn with_limit(limit: usize) -> Self {
         Self {
             limit,

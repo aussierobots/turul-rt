@@ -267,7 +267,8 @@ impl<C: Connector> Inner<C> {
             .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"close"));
         let returning = Returning {
             incoming,
-            held: (!closing).then(|| (live, key, Arc::clone(self))),
+            held: Some((live, key, Arc::clone(self))),
+            reusable: !closing,
         };
         let mut returning = returning;
         if returning.incoming.is_end_stream() {
@@ -281,18 +282,26 @@ impl<C: Connector> Inner<C> {
         let Some(sender) = live.sender.take() else {
             return;
         };
+        let now = self.runtime.now();
         let idle = Idle {
             sender: Some(sender),
             kill: live.kill.clone(),
-            since: self.runtime.now(),
+            since: now,
         };
         let mut pool = self.pool.lock().unwrap_or_else(PoisonError::into_inner);
-        let entry = pool.entry(key).or_default();
-        entry.retain(|idle| {
-            idle.sender
-                .as_ref()
-                .is_some_and(|sender| !sender.is_closed())
+        // Every release drops what is closed or past its idle timeout, for every authority, and an authority with
+        // nothing left, so a client that talks to many hosts holds neither their connections nor their keys.
+        pool.retain(|_, entries| {
+            entries.retain(|idle| {
+                idle.since + self.config.idle_timeout >= now
+                    && idle
+                        .sender
+                        .as_ref()
+                        .is_some_and(|sender| !sender.is_closed())
+            });
+            !entries.is_empty()
         });
+        let entry = pool.entry(key).or_default();
         if entry.len() < self.config.max_idle_per_authority {
             entry.push(idle);
         }
@@ -303,11 +312,17 @@ impl<C: Connector> Inner<C> {
 struct Returning<C: Connector> {
     incoming: Incoming,
     held: Option<(Live, Key, Arc<Inner<C>>)>,
+    /// Whether the connection goes back to the pool when the body ends. A response that said `Connection: close`
+    /// holds its connection until then and lets it go, closed, once the whole body has been read.
+    reusable: bool,
 }
 
 impl<C: Connector> Returning<C> {
     fn release(&mut self) {
-        if let Some((live, key, inner)) = self.held.take() {
+        // A connection that is not reusable is dropped here, closed, now that its body is over.
+        if let Some((live, key, inner)) = self.held.take()
+            && self.reusable
+        {
             inner.release(key, live);
         }
     }

@@ -16,6 +16,7 @@ use http::{Method, Request, Response, StatusCode, Uri};
 use http_body::{Body as _, Frame};
 use turul_rt::{BoxFuture, CancellationToken, RuntimeHandle};
 
+use crate::Listener;
 use crate::hyper::{ClientConfig, Config, Server};
 use crate::{Body, BodyError, Handler, HttpClient, HttpError, Limits, RequestContext, SendOptions};
 
@@ -71,6 +72,8 @@ pub const CHECKS: &[Check] = checks![
     a_handler_cannot_cancel_the_servers_shutdown,
     connection_cap_rejects_the_excess_and_recovers,
     connection_cap_boundaries,
+    shutdown_after_a_failed_accept_returns,
+    client_reads_the_whole_body_of_a_closing_response,
 ];
 
 // ---- The server under test.
@@ -149,13 +152,56 @@ impl Handler for PanicsOnCall {
     }
 }
 
+/// A listener whose accept fails with an error the server does not retry.
+struct FailingListener;
+
+/// The connection type of a listener that never accepts one.
+struct NoIo;
+
+impl AsyncRead for NoIo {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        _: &mut [u8],
+    ) -> Poll<io::Result<usize>> {
+        Poll::Ready(Err(io::Error::other("no connection")))
+    }
+}
+
+impl AsyncWrite for NoIo {
+    fn poll_write(self: Pin<&mut Self>, _: &mut Context<'_>, _: &[u8]) -> Poll<io::Result<usize>> {
+        Poll::Ready(Err(io::Error::other("no connection")))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl Listener for FailingListener {
+    type Io = NoIo;
+
+    fn accept(&self) -> BoxFuture<'_, io::Result<(NoIo, SocketAddr)>> {
+        Box::pin(async { Err(io::Error::other("accept failed on purpose")) })
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        Ok(([127, 0, 0, 1], 0).into())
+    }
+}
+
 fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
     Arc::new(move |request: Request<Body>, cx: RequestContext| {
         let state = Arc::clone(&state);
         async move {
             let path = request.uri().path().to_owned();
             let segment = path.rsplit('/').next().unwrap_or("").to_owned();
-            match path.trim_start_matches('/').split('/').next().unwrap_or("") {
+            let route = path.trim_start_matches('/').split('/').next().unwrap_or("");
+            match route {
                 "hello" => respond(StatusCode::OK, "hello"),
                 "status" => {
                     let mut response = respond(StatusCode::IM_A_TEAPOT, "short and stout");
@@ -290,7 +336,7 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                     state.started.fetch_add(1, Ordering::SeqCst);
                     pending().await
                 }
-                "big" => {
+                "big" | "close-big" => {
                     let (sender, body) = Body::channel(2, limits.max_frame_bytes);
                     let total: usize = segment.parse().unwrap_or(1) * 1024 * 1024;
                     cx.spawn(async move {
@@ -306,7 +352,13 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                             state.sent_bytes.store(sent, Ordering::SeqCst);
                         }
                     });
-                    respond(StatusCode::OK, body)
+                    let mut response = respond(StatusCode::OK, body);
+                    if route == "close-big" {
+                        response
+                            .headers_mut()
+                            .insert("connection", "close".parse().unwrap());
+                    }
+                    response
                 }
                 "sleep" => {
                     state.started.fetch_add(1, Ordering::SeqCst);
@@ -1262,11 +1314,15 @@ pub async fn a_handler_cannot_cancel_the_servers_shutdown(transport: &dyn Transp
     let state: Arc<State> = Arc::default();
     let server = serve(transport, &state, config()).await;
     let client = transport.client(ClientConfig::default());
+    let before = text(send(&*client, get(uri(&server, "/peer"))).await).await;
     let response = send(&*client, get(uri(&server, "/cancel-shutdown"))).await;
     assert_eq!(text(response).await, "cancelled");
 
-    let same_connection = send(&*client, get(uri(&server, "/hello"))).await;
-    assert_eq!(text(same_connection).await, "hello");
+    let after = text(send(&*client, get(uri(&server, "/peer"))).await).await;
+    assert_eq!(
+        before, after,
+        "the connection the handler ran on did not survive"
+    );
     let new_connection = transport.client(ClientConfig::default());
     let response = send(&*new_connection, get(uri(&server, "/hello"))).await;
     assert_eq!(text(response).await, "hello");
@@ -1356,4 +1412,40 @@ pub async fn connection_cap_boundaries(transport: &dyn Transport) {
         }
         server.shutdown(Duration::from_secs(1)).await;
     }
+}
+
+/// A server whose accept loop ended with a fatal error reports it once through `failed`, and `shutdown` after that
+/// returns: the accept loop's result is read once.
+pub async fn shutdown_after_a_failed_accept_returns(transport: &dyn Transport) {
+    let runtime = transport.runtime();
+    let handler = |_: Request<Body>, _: RequestContext| async { respond(StatusCode::OK, "unused") };
+    let mut server =
+        Server::bind(FailingListener, handler, config(), &runtime).expect("the server starts");
+    let error = server.failed().await;
+    assert_eq!(error.to_string(), "accept failed on purpose");
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// A response that carries `Connection: close` is read to its end before the client lets the connection go, and the
+/// connection is not pooled.
+pub async fn client_reads_the_whole_body_of_a_closing_response(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let client = transport.client(ClientConfig::default());
+    let response = send(&*client, get(uri(&server, "/close-big/4"))).await;
+    assert!(
+        response
+            .headers()
+            .get("connection")
+            .is_some_and(|value| value == "close")
+    );
+    let body = response
+        .into_body()
+        .collect(usize::MAX)
+        .await
+        .expect("the whole body arrives");
+    assert_eq!(body.len(), 4 * 1024 * 1024);
+    let next = send(&*client, get(uri(&server, "/hello"))).await;
+    assert_eq!(text(next).await, "hello");
+    server.shutdown(Duration::from_secs(1)).await;
 }

@@ -263,13 +263,13 @@ fn a_request_context_spawns_on_its_scope_and_sees_cancellation() {
 
 #[test]
 fn a_sender_dropped_by_a_panic_fails_the_body_and_any_other_drop_ends_it() {
-    run(|_| async {
+    run(|handle| async move {
         let (sender, body) = Body::channel(2, 1024);
-        let producer = std::thread::spawn(move || {
+        let producer = handle.spawn(async move {
             let _sender = sender;
             panic!("producer failed on purpose");
         });
-        assert!(producer.join().is_err());
+        assert!(producer.await.is_err());
         assert!(matches!(
             body.collect(10).await,
             Err(BodyError::ProducerPanicked)
@@ -279,5 +279,65 @@ fn a_sender_dropped_by_a_panic_fails_the_body_and_any_other_drop_ends_it() {
         sender.send(Bytes::from_static(b"done")).await.unwrap();
         drop(sender);
         assert_eq!(body.collect(10).await.unwrap(), Bytes::from_static(b"done"));
+    });
+}
+
+/// A failure that lands while the consumer is polling is never read as the end of the body. The body's channel is
+/// closed only by `fail` here, so ending without an error is wrong however the two interleave; the offset between the
+/// consumer's first poll and the failure sweeps across rounds.
+#[test]
+fn a_failure_racing_a_poll_is_never_read_as_the_end_of_the_body() {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+    use std::task::{Context, Poll, Waker};
+
+    const ROUNDS: usize = 300_000;
+    const NONE: u8 = 0;
+    const ENDED: u8 = 1;
+    const FAILED: u8 = 2;
+    let slot: Mutex<Option<Body>> = Mutex::new(None);
+    let ready = AtomicBool::new(false);
+    let outcome = AtomicU8::new(NONE);
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut cx = Context::from_waker(Waker::noop());
+            while !done.load(Ordering::Acquire) {
+                if !ready.swap(false, Ordering::AcqRel) {
+                    std::hint::spin_loop();
+                    continue;
+                }
+                let mut body = slot.lock().unwrap().take().expect("a body was handed over");
+                let result = loop {
+                    match http_body::Body::poll_frame(Pin::new(&mut body), &mut cx) {
+                        Poll::Pending => std::hint::spin_loop(),
+                        Poll::Ready(None) => break ENDED,
+                        Poll::Ready(Some(Err(_))) => break FAILED,
+                        Poll::Ready(Some(Ok(_))) => {}
+                    }
+                };
+                outcome.store(result, Ordering::Release);
+            }
+        });
+        let mut failed_round = None;
+        for round in 0..ROUNDS {
+            let (sender, body) = Body::channel(1, 1024);
+            *slot.lock().unwrap() = Some(body);
+            ready.store(true, Ordering::Release);
+            for _ in 0..round % 300 {
+                std::hint::spin_loop();
+            }
+            sender.fail(BodyError::Disconnected);
+            while outcome.load(Ordering::Acquire) == NONE {
+                std::hint::spin_loop();
+            }
+            if outcome.swap(NONE, Ordering::AcqRel) != FAILED {
+                failed_round = Some(round);
+                break;
+            }
+        }
+        // The consumer thread is released before the result is judged, so a failure does not leave it spinning.
+        done.store(true, Ordering::Release);
+        assert_eq!(failed_round, None, "a failed body ended as a finished one");
     });
 }

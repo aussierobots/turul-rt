@@ -92,7 +92,8 @@ pub struct Server {
     local_addr: SocketAddr,
     shared: Arc<Shared>,
     scope: TaskScope,
-    accept: JoinHandle<io::Result<()>>,
+    /// The accept loop's result is read once, by `failed` or by `shutdown`; `None` once it has been.
+    accept: Option<JoinHandle<io::Result<()>>>,
 }
 
 impl Server {
@@ -123,7 +124,7 @@ impl Server {
             local_addr,
             shared,
             scope,
-            accept,
+            accept: Some(accept),
         })
     }
 
@@ -133,10 +134,14 @@ impl Server {
 
     /// Resolves with the error that ended the accept loop, which only a fatal accept error does.
     pub async fn failed(&mut self) -> io::Error {
-        match (&mut self.accept).await {
-            Ok(Err(error)) => error,
-            Ok(Ok(())) | Err(_) => std::future::pending().await,
+        if let Some(accept) = self.accept.as_mut() {
+            let ended = accept.await;
+            self.accept = None;
+            if let Ok(Err(error)) = ended {
+                return error;
+            }
         }
+        std::future::pending().await
     }
 
     /// Stops accepting, lets requests in flight finish for up to `grace`, then cancels what is left. Streams that
@@ -145,7 +150,9 @@ impl Server {
         let shared = &self.shared;
         shared.shutdown.cancel();
         // The accept loop owns the listener; once it has ended no new connection is accepted or left in the backlog.
-        let _ = (&mut self.accept).await;
+        if let Some(accept) = self.accept.as_mut() {
+            let _ = accept.await;
+        }
         let deadline = shared.runtime.now() + grace;
         loop {
             if shared.connections.load(Ordering::SeqCst) == 0 {

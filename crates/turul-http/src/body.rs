@@ -60,6 +60,19 @@ struct Shared {
     failure: Mutex<Option<BodyError>>,
 }
 
+impl Shared {
+    /// The producer's failure, once it has failed the body: the error it gave the first time, `Disconnected` after.
+    fn failure(&self) -> Option<BodyError> {
+        self.failed.is_cancelled().then(|| {
+            self.failure
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+                .unwrap_or(BodyError::Disconnected)
+        })
+    }
+}
+
 impl Body {
     pub fn empty() -> Self {
         Self { kind: Kind::Empty }
@@ -224,16 +237,17 @@ impl http_body::Body for Body {
             Kind::Empty => Poll::Ready(None),
             Kind::Full(bytes) => Poll::Ready(bytes.take().map(|bytes| Ok(Frame::data(bytes)))),
             Kind::Channel { receiver, shared } => {
-                if shared.failed.is_cancelled() {
-                    let error = shared
-                        .failure
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .take()
-                        .unwrap_or(BodyError::Disconnected);
+                if let Some(error) = shared.failure() {
                     return Poll::Ready(Some(Err(error)));
                 }
-                receiver.as_mut().poll_next(cx)
+                match receiver.as_mut().poll_next(cx) {
+                    // A failure that landed after the check above closed the channel: the end is the failure's.
+                    Poll::Ready(None) => match shared.failure() {
+                        Some(error) => Poll::Ready(Some(Err(error))),
+                        None => Poll::Ready(None),
+                    },
+                    other => other,
+                }
             }
             Kind::Wrapped(body) => body.as_mut().poll_frame(cx),
             Kind::Until { inner, stop } => {

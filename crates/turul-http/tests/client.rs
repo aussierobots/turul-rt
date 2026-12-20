@@ -209,3 +209,29 @@ fn a_server_answers_each_request_with_a_distinct_id() {
         server.shutdown(Duration::from_secs(1)).await;
     });
 }
+
+#[test]
+fn an_idle_connection_to_an_authority_not_visited_again_is_dropped() {
+    run(|handle| async move {
+        let first = start(&handle, Config::default()).await;
+        let second = start(&handle, Config::default()).await;
+        let config = ClientConfig {
+            idle_timeout: Duration::from_millis(50),
+            ..ClientConfig::default()
+        };
+        let client = Client::new(TokioConnector, &handle, config);
+        fetch(&client, &first).await;
+        assert_eq!(client.idle_connections(), 1);
+        handle
+            .sleep_until(handle.now() + Duration::from_millis(150))
+            .await;
+        fetch(&client, &second).await;
+        assert_eq!(
+            client.idle_connections(),
+            1,
+            "the connection to the first server stayed in the pool past its idle timeout"
+        );
+        first.shutdown(Duration::from_secs(1)).await;
+        second.shutdown(Duration::from_secs(1)).await;
+    });
+}
