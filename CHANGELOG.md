@@ -25,6 +25,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `turul_rt::conformance::CHECKS` and `Check`: the one list of checks every backend runs, with a new check that an aborted task's future drops, with its handle current, before its handle reports the cancellation.
 - ADR-002 (runtime contract) and ADR-003 (HTTP and streaming contract), Proposed.
 
+- Proving: stress checks (spawn, cancellation, timer storms), HTTP disconnect checks (before dispatch, request and close together, during the handler, during a request body, during a response stream, work outside the request scope), `shutdown_closes_the_listener`, an event stream answered to a POST, a Miri gate over the socket-free tests, a crate-independence gate, `benchmarks/soak`, native backend benchmarks, coverage across all crates, `docs/plans/adr-traceability.md` and `docs/plans/status-2026-12.md`.
+- Safe-Rust policy: `unsafe_code = "forbid"` in `[workspace.lints.rust]`, inherited by every member; `scripts/check-lints.sh` and `scripts/audit-unsafe.sh`.
+
+### Fixed
+
+- `Server::shutdown` returned before the listener was closed.
+
 ### Changed
 
 - `turul_rt::conformance::run_all` is removed; backends iterate `CHECKS`.
