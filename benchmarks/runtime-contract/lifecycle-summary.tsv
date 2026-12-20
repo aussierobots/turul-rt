@@ -3,10 +3,10 @@ lifecycle	mt	4	futures_dropped_pct	direct-executor	5	100	100	100
 lifecycle	mt	4	futures_dropped_pct	direct-reclaimable	5	100	100	100
 lifecycle	mt	4	futures_dropped_pct	direct-reclaimable-local	5	100	100	100
 lifecycle	mt	4	futures_dropped_pct	direct-static	5	0	0	0
-lifecycle	mt	4	ns_per_cycle	direct-executor	5	84000	83167	85958
-lifecycle	mt	4	ns_per_cycle	direct-reclaimable	5	66583	65812	68312
-lifecycle	mt	4	ns_per_cycle	direct-reclaimable-local	5	66812	66209	68416
-lifecycle	mt	4	ns_per_cycle	direct-static	5	52042	50875	53416
+lifecycle	mt	4	ns_per_cycle	direct-executor	5	85980	84062	86438
+lifecycle	mt	4	ns_per_cycle	direct-reclaimable	5	67292	66833	72125
+lifecycle	mt	4	ns_per_cycle	direct-reclaimable-local	5	68271	67416	70688
+lifecycle	mt	4	ns_per_cycle	direct-static	5	50833	46959	58480
 lifecycle	mt	4	resident_kib_per_cycle	direct-executor	5	0	0	0
 lifecycle	mt	4	resident_kib_per_cycle	direct-reclaimable	5	0	0	0
 lifecycle	mt	4	resident_kib_per_cycle	direct-reclaimable-local	5	0	0	0

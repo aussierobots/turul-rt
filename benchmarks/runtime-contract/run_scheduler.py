@@ -31,7 +31,7 @@ SERIES = {
     "direct-static": ("TURUL_NATIVE", "static"),
     "direct-roundrobin": ("TURUL_NATIVE", "roundrobin"),
     "direct-tracked": ("TURUL_NATIVE", "tracked"),
-    **{f"direct-{name}": ("TURUL_NATIVE", name) for name in ("reclaimable", "reclaimable-local", "reclaimable-local-every")},
+    **{f"direct-{name}": ("TURUL_NATIVE", name) for name in ("reclaimable", "reclaimable-local")},
     **{f"direct-{name}": ("TURUL_NATIVE", name) for name in REGISTRY_SERIES},
     "direct-owned": ("TURUL_NATIVE", "owned"),
     **{f"direct-many{n}": ("TURUL_NATIVE", f"many{n}") for n in (8, 32, 128, 1000)},
@@ -103,8 +103,7 @@ def plan(tier):
         jobs += [(s, "inside/immediate/pingpong", "mt", 6) for s in series]
     elif tier == "own":
         # the reclaimable executor against the executors it is measured against, in one run
-        series = ["direct-executor", "direct-static", "direct-tracked-poller", "direct-reclaimable", "direct-reclaimable-local",
-                  "direct-reclaimable-local-every"]
+        series = ["direct-executor", "direct-static", "direct-tracked-poller", "direct-reclaimable", "direct-reclaimable-local"]
         for site in ("outside", "inside", "producers4"):
             for workers in (1, 2, 4, 6, 8, 12):
                 jobs += [(s, f"{site}/immediate/trivial", "mt", workers) for s in series]

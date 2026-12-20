@@ -1,43 +1,63 @@
 #!/usr/bin/env python3
-"""A short check of the Turul layer on the reclaimable executor.
+"""A short check of the Turul layer on the reclaimable executor, against plain tokio, in one session.
 
-Apply `benchmarks/executor/native-backend.patch` to a scratch checkout, build the harness with
-`--no-default-features --features native`, and pass the binary: `integration_check.py <binary>`. Each cell is five
-independent processes of 1.5 seconds; the file records the median, minimum and maximum. The series are `turul` (the backend,
-now on the reclaimable executor), `executor` (`async-executor` used directly) and `reclaimable-local` (the executor
-alone with per-worker queues).
+Apply `benchmarks/executor/native-backend.patch` to a scratch checkout and build the harness with
+`--no-default-features --features native` for the native series, and build it with its default features for the tokio
+backend. Plain tokio is the baseline harness (`benchmarks/baseline/tokio-baseline`). Then
+`integration_check.py OUTPUT.tsv LABEL=BINARY:SERIES ...`, for example
+`integration_check.py integration-check.tsv turul-native=$NATIVE:turul direct-executor=$NATIVE:executor
+direct-reclaimable-local=$NATIVE:reclaimable-local turul-tokio=$HARNESS:turul plain-tokio=$BASELINE:tokio`.
+
+Each cell is `RUNS` independent processes of 1.5 seconds for every series, run in turn (one process of each series, then the
+next round), so a drift in the machine reaches every series alike. A process is reduced to the median of its batches first; the
+file records the median of those process medians, a 95% bootstrap interval of it (10,000 resamples, fixed seed) and the
+smallest and largest process median.
 """
-import collections
 import os
+import random
 import statistics
 import subprocess
 import sys
 
-RUNS = int(os.environ.get("RUNS", "5"))
+RUNS = int(os.environ.get("RUNS", "9"))
 CELLS = [(6, site, "trivial") for site in ("outside", "inside", "producers4")] + [(12, "inside", "yields"), (12, "inside", "pingpong")]
-SERIES = ["turul", "executor", "reclaimable-local"]
+
+
+def interval(medians):
+    """A 95% bootstrap interval of the median of the process medians."""
+    rng = random.Random(1)
+    resampled = sorted(statistics.median(rng.choices(medians, k=len(medians))) for _ in range(10_000))
+    return resampled[249], resampled[9_749]
+
+
+def process_median(binary, series, site, shape, workers):
+    out = subprocess.run([binary, f"sched/{series}/{site}/immediate/{shape}", "mt", str(workers)], capture_output=True, text=True,
+                         env={**os.environ, "SPAWN_SECONDS": "1.5"}, check=True).stdout
+    return statistics.median(float(p[3]) for p in (line.split("\t") for line in out.splitlines()) if len(p) == 4 and p[2] == "ns_per_task")
 
 
 def main():
-    binary = sys.argv[1]
-    here = os.path.dirname(os.path.abspath(__file__))
+    target = sys.argv[1]
+    series = []
+    for arg in sys.argv[2:]:
+        label, rest = arg.split("=", 1)
+        binary, name = rest.rsplit(":", 1)
+        series.append((label, binary, name))
     rows = []
     for workers, site, shape in CELLS:
-        for series in SERIES:
-            values = []
-            for _ in range(RUNS):
-                out = subprocess.run([binary, f"sched/{series}/{site}/immediate/{shape}", "mt", str(workers)], capture_output=True, text=True,
-                                     env={**os.environ, "SPAWN_SECONDS": "1.5"}, check=True).stdout
-                for line in out.splitlines():
-                    parts = line.split("\t")
-                    if len(parts) == 4 and parts[2] == "ns_per_task":
-                        values.append(float(parts[3]))
-            rows.append((series, workers, f"{site}/{shape}", statistics.median(values), min(values), max(values), len(values)))
-    with open(os.path.join(here, "integration-check.tsv"), "w") as f:
-        f.write("series\tworkers\tworkload\tmedian_ns\tmin_ns\tmax_ns\truns\n")
-        for series, workers, workload, med, lo, hi, n in rows:
-            f.write(f"{series}\t{workers}\t{workload}\t{med:.0f}\t{lo:.0f}\t{hi:.0f}\t{n}\n")
-            print(f"{series:20s}{workers:3d} {workload:22s}{med:7.0f} ({lo:.0f}-{hi:.0f})")
+        medians = {label: [] for label, _, _ in series}
+        for _ in range(RUNS):
+            for label, binary, name in series:
+                medians[label].append(process_median(binary, name, site, shape, workers))
+        for label, _, _ in series:
+            ms = medians[label]
+            lo, hi = interval(ms)
+            rows.append((label, workers, f"{site}/{shape}", statistics.median(ms), lo, hi, min(ms), max(ms), len(ms)))
+    with open(target, "w") as f:
+        f.write("series\tworkers\tworkload\tmedian_ns\tci_lo_ns\tci_hi_ns\tmin_ns\tmax_ns\truns\n")
+        for label, workers, workload, med, lo, hi, least, most, n in rows:
+            f.write(f"{label}\t{workers}\t{workload}\t{med:.0f}\t{lo:.0f}\t{hi:.0f}\t{least:.0f}\t{most:.0f}\t{n}\n")
+            print(f"{label:26s}{workers:3d} {workload:22s}{med:7.0f}  CI {lo:.0f}-{hi:.0f}  processes {least:.0f}-{most:.0f}")
 
 
 if __name__ == "__main__":

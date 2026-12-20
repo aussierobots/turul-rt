@@ -1,0 +1,13 @@
+variant	series	producers	median_ns	ci_lo_ns	ci_hi_ns	min_ns	max_ns	runs
+borrowed	turul	1	142	142	143	142	162	7
+-	reclaimable-local	1	93	92	93	91	95	7
+-	executor	1	589	583	603	573	605	7
+borrowed	turul	2	141	139	145	138	149	7
+-	reclaimable-local	2	88	84	88	84	89	7
+-	executor	2	662	658	664	652	664	7
+borrowed	turul	4	126	124	127	116	128	7
+-	reclaimable-local	4	83	82	84	80	88	7
+-	executor	4	602	579	606	577	610	7
+borrowed	turul	8	119	115	120	104	122	7
+-	reclaimable-local	8	81	80	82	80	83	7
+-	executor	8	626	606	635	604	639	7

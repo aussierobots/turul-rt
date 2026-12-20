@@ -489,7 +489,7 @@ def shard_table():
 
 EXECUTORS = [("direct-executor", "<code>async-executor</code>"), ("direct-static", "Static executor (no registry, cannot shut down)"),
              ("direct-tracked-poller", "Static executor plus sharded registry (cost model, no shutdown)"), ("direct-reclaimable", "Reclaimable executor, one shared queue"),
-             ("direct-reclaimable-local", "Reclaimable executor, a queue for each worker"), ("direct-reclaimable-local-every", "Same, waking a worker for every task queued")]
+             ("direct-reclaimable-local", "Reclaimable executor, a queue for each worker")]
 
 
 def executor_table():
@@ -724,17 +724,45 @@ def numbers():
     for series, name in (("direct-static", "xstatic"), ("direct-executor", "xexec"), ("direct-reclaimable", "rec"), ("direct-reclaimable-local", "recl"), ("direct-tracked-poller", "xpoller")):
         for shape, key in (("yields", "y"), ("pingpong", "pp")):
             n[f"{name}_{key}_12"] = at(ex, "inside", 12, series, f"immediate/{shape}")
+    cells = {}
+    for (workload, workers, unit, series), (median, low, high, *_rest) in ex.items():
+        if unit == "ns_per_task":
+            cells.setdefault((workload, workers), {})[series] = (median, low, high)
+    both = [c for c in cells.values() if "direct-reclaimable" in c and "direct-reclaimable-local" in c]
+    shared_faster = [c for c in both if c["direct-reclaimable"][2] < c["direct-reclaimable-local"][1]]
+    local_faster = [c for c in both if c["direct-reclaimable-local"][2] < c["direct-reclaimable"][1]]
+    n["modes_cells"], n["shared_wins"], n["local_wins"] = len(both), len(shared_faster), len(local_faster)
+    n["shared_best_pct"] = max((round(100 * (c["direct-reclaimable-local"][0] / c["direct-reclaimable"][0] - 1)) for c in shared_faster), default=0)
+    n["local_best_x"] = f"{max(c['direct-reclaimable'][0] / c['direct-reclaimable-local'][0] for c in local_faster):.1f}" if local_faster else "0"
+    with open(RUNTIME + "producer-ablation.tsv") as f:
+        ablation = {(r["variant"], r["series"], int(r["producers"])): r for r in csv.DictReader(f, delimiter="\t")}
+    for producers in (1, 2, 4, 8):
+        for variant, key in (("mutex+count", "mutex"), ("count", "count"), ("neither", "neither")):
+            n[f"abl_{key}_{producers}"] = ablation[(variant, "turul", producers)]["median_ns"]
+        n[f"abl_alone_{producers}"] = ablation[("-", "reclaimable-local", producers)]["median_ns"]
+    for producers in (1, 4, 8):
+        n[f"abl_over_mutex_{producers}"] = int(n[f"abl_mutex_{producers}"]) - int(n[f"abl_alone_{producers}"])
+        n[f"abl_over_neither_{producers}"] = int(n[f"abl_neither_{producers}"]) - int(n[f"abl_alone_{producers}"])
+    n["abl_mutex_pct_4"] = f"{100 * (int(n['abl_mutex_4']) - int(n['abl_count_4'])) / (int(n['abl_mutex_4']) - int(n['abl_alone_4'])):.0f}"
     with open(RUNTIME + "integration-check.tsv") as f:
         check = {(r["series"], r["workers"], r["workload"]): r for r in csv.DictReader(f, delimiter="\t")}
-    for key, workload in (("out", "outside/trivial"), ("in", "inside/trivial"), ("p4", "producers4/trivial")):
-        n[f"int_{key}"] = check[("turul", "6", workload)]["median_ns"]
-        n[f"int_{key}_lo"], n[f"int_{key}_hi"] = check[("turul", "6", workload)]["min_ns"], check[("turul", "6", workload)]["max_ns"]
-    n["int_y_12"] = check[("turul", "12", "inside/yields")]["median_ns"]
-    n["int_pp_12"] = check[("turul", "12", "inside/pingpong")]["median_ns"]
-    n["int_runs"] = check[("turul", "6", "outside/trivial")]["runs"]
-    n["int_layer_out"] = int(n["int_out"]) - int(check[("reclaimable-local", "6", "outside/trivial")]["median_ns"])
-    n["int_layer_in"] = int(n["int_in"]) - int(check[("reclaimable-local", "6", "inside/trivial")]["median_ns"])
-    n["int_layer_p4"] = int(n["int_p4"]) - int(check[("reclaimable-local", "6", "producers4/trivial")]["median_ns"])
+    check_cells = (("out", "6", "outside/trivial"), ("in", "6", "inside/trivial"), ("p4", "6", "producers4/trivial"), ("y", "12", "inside/yields"), ("pp", "12", "inside/pingpong"))
+    for series, short in (("turul-native", "int"), ("turul-native-today", "today"), ("turul-tokio", "tt"), ("plain-tokio", "pt"), ("direct-reclaimable-local", "rl"), ("direct-executor", "ae")):
+        for key, workers, workload in check_cells:
+            row = check[(series, workers, workload)]
+            n[f"{short}_{key}"] = row["median_ns"]
+            n[f"{short}_{key}_lo"], n[f"{short}_{key}_hi"] = row["ci_lo_ns"], row["ci_hi_ns"]
+            n[f"{short}_{key}_min"], n[f"{short}_{key}_max"] = row["min_ns"], row["max_ns"]
+    n["int_runs"] = check[("turul-native", "6", "outside/trivial")]["runs"]
+    for key in ("out", "in", "p4"):
+        n[f"int_layer_{key}"] = int(n[f"int_{key}"]) - int(n[f"rl_{key}"])
+    # The text says the first-party executor is ahead of both tokio rows on trivial tasks, level with the Turul tokio backend on
+    # yields and behind plain tokio there, and behind both on message pairs. A rerun that breaks one of these stops the build.
+    below = lambda x, y: int(n[f"{x}_hi"]) < int(n[f"{y}_lo"])
+    for key in ("out", "in", "p4"):
+        assert below(f"int_{key}", f"pt_{key}") and below(f"int_{key}", f"tt_{key}"), f"native is not ahead on {key}"
+    assert not below("int_y", "tt_y") and not below("tt_y", "int_y") and below("pt_y", "int_y"), "yields are not as the text says"
+    assert below("pt_pp", "int_pp") and below("tt_pp", "int_pp"), "message pairs are not as the text says"
     n["rec_vs_exec_out"] = f"{n['xexec_out'] / n['rec_out']:.1f}"
     n["lifecycle_leak_kib"] = life[("lifecycle", 4, "resident_kib_per_cycle", "direct-static")][0]
     n["lifecycle_static_dropped"] = life[("lifecycle", 4, "futures_dropped_pct", "direct-static")][0]
@@ -744,6 +772,8 @@ def numbers():
         lent = study("borrow")
         got = lambda policy, load, unit: lent[(f"skew:{policy}/{load}", 4, unit, "direct-executor")]
         ms = lambda value: f"{value / 1000:.1f}"
+        n["borrow_short"], n["borrow_control"], n["borrow_heavy"] = (ms(got("borrow", "0.7", unit)[0]) for unit in ("short_p99_us", "control_p99_us", "heavy_p50_us"))
+        n["classes_heavy"] = ms(got("classes", "0.7", "heavy_p50_us")[0])
         n["borrow_note"] = (f"At 0.7 of capacity the fixed split leaves the heavy class overloaded (heavy p50 {ms(got('classes', '0.7', 'heavy_p50_us')[0])} ms, runs from {ms(got('classes', '0.7', 'heavy_p50_us')[1])} to {ms(got('classes', '0.7', 'heavy_p50_us')[2])}). "
                             f"Lending idle workers brings it to {ms(got('borrow', '0.7', 'heavy_p50_us')[0])} ms while short p99 stays {ms(got('borrow', '0.7', 'short_p99_us')[0])} ms and control p99 {ms(got('borrow', '0.7', 'control_p99_us')[0])} ms, "
                             f"against {ms(got('shared', '0.7', 'short_p99_us')[0])} and {ms(got('shared', '0.7', 'control_p99_us')[0])} ms for one shared executor. "

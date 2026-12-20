@@ -706,10 +706,7 @@ mod direct {
                     let executor = if series == "reclaimable" {
                         turul_rt_executor::Executor::new(4)
                     } else {
-                        turul_rt_executor::Executor::with_local_queues(
-                            4,
-                            turul_rt_executor::LocalWake::Surplus,
-                        )
+                        turul_rt_executor::Executor::with_local_queues(4)
                     };
                     for _ in 0..TASKS_PER_CYCLE {
                         executor.spawn(waiting(&dropped)).detach();
@@ -852,12 +849,11 @@ mod direct {
                     run_tracked(executor, Arc::new(registry), spec, emit);
                 }
             }
-            "reclaimable" | "reclaimable-local" | "reclaimable-local-every" => {
-                use turul_rt_executor::{Executor as Own, LocalWake};
+            "reclaimable" | "reclaimable-local" => {
+                use turul_rt_executor::Executor as Own;
                 let executor = Arc::new(match series {
                     "reclaimable" => Own::new(count),
-                    "reclaimable-local" => Own::with_local_queues(count, LocalWake::Surplus),
-                    _ => Own::with_local_queues(count, LocalWake::Every),
+                    _ => Own::with_local_queues(count),
                 });
                 for _ in 0..count {
                     let run = executor.run();
