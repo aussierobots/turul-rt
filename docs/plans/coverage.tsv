@@ -1,12 +1,12 @@
 file	regions	missed_regions	functions	missed_functions	lines	missed_lines
-crates/turul-http/src/body.rs	179	6	34	0	201	6
-crates/turul-http/src/conformance.rs	1528	24	138	0	991	17
+crates/turul-http/src/body.rs	193	6	37	0	214	6
+crates/turul-http/src/conformance.rs	1626	40	152	6	1055	34
 crates/turul-http/src/context.rs	26	0	6	0	37	0
 crates/turul-http/src/handler.rs	9	0	2	0	14	0
 crates/turul-http/src/hyper/bridge.rs	25	0	5	0	32	0
-crates/turul-http/src/hyper/client.rs	215	18	31	4	232	18
+crates/turul-http/src/hyper/client.rs	221	18	31	4	242	18
 crates/turul-http/src/hyper/race.rs	18	0	3	0	19	0
-crates/turul-http/src/hyper/server.rs	250	30	38	5	266	25
+crates/turul-http/src/hyper/server.rs	257	19	38	2	273	16
 crates/turul-http/src/hyper/timer.rs	15	4	4	1	12	3
 crates/turul-http/src/limits.rs	7	0	1	0	9	0
 crates/turul-http/src/native_net.rs	25	4	6	1	21	1
