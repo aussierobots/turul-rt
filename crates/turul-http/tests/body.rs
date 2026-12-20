@@ -260,3 +260,24 @@ fn a_request_context_spawns_on_its_scope_and_sees_cancellation() {
         cancelled.await;
     });
 }
+
+#[test]
+fn a_sender_dropped_by_a_panic_fails_the_body_and_any_other_drop_ends_it() {
+    run(|_| async {
+        let (sender, body) = Body::channel(2, 1024);
+        let producer = std::thread::spawn(move || {
+            let _sender = sender;
+            panic!("producer failed on purpose");
+        });
+        assert!(producer.join().is_err());
+        assert!(matches!(
+            body.collect(10).await,
+            Err(BodyError::ProducerPanicked)
+        ));
+
+        let (sender, body) = Body::channel(2, 1024);
+        sender.send(Bytes::from_static(b"done")).await.unwrap();
+        drop(sender);
+        assert_eq!(body.collect(10).await.unwrap(), Bytes::from_static(b"done"));
+    });
+}

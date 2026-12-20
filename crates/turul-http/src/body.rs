@@ -311,6 +311,15 @@ pub struct BodySender {
     max_frame_bytes: usize,
 }
 
+impl Drop for BodySender {
+    /// A producer that panics fails its body: dropped any other way, a sender ends the body as a finished one.
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.fail(BodyError::ProducerPanicked);
+        }
+    }
+}
+
 impl BodySender {
     /// Sends `bytes`, split into frames of at most the body's frame limit, and waits while the channel is full.
     /// Fails with `BodyError::Disconnected` once the consumer has dropped the body.

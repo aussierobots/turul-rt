@@ -1217,8 +1217,8 @@ pub async fn handler_panic_answers_500_and_the_server_keeps_serving(transport: &
 
 /// A panic after the response head is sent cannot be answered with 500: the head stays 200 and the body does not end
 /// cleanly, so the client can tell it is incomplete. Only that connection is affected: another client's connection
-/// goes on, and the server accepts new ones. A producer task that panics after the head is isolated the same way; the
-/// transport cannot tell its ending from a completion, so how the body ends is not part of the contract.
+/// goes on, and the server accepts new ones. A producer task that panics after the head is isolated the same way, and
+/// its body ends with an error too: a stream that failed is never read as one that finished.
 pub async fn panic_after_the_head_is_sent_ends_only_that_connection(transport: &dyn Transport) {
     let state: Arc<State> = Arc::default();
     let server = serve(transport, &state, config()).await;
@@ -1239,7 +1239,10 @@ pub async fn panic_after_the_head_is_sent_ends_only_that_connection(transport: &
 
     let response = send(&*client, get(uri(&server, "/panic-producer"))).await;
     assert_eq!(response.status(), StatusCode::OK);
-    let _ = response.into_body().collect(usize::MAX).await;
+    assert!(
+        response.into_body().collect(usize::MAX).await.is_err(),
+        "a producer that panicked ended its body as if it were complete"
+    );
 
     let after = text(send(&*bystander, get(uri(&server, "/peer"))).await).await;
     assert_eq!(before, after, "another client's connection was disturbed");

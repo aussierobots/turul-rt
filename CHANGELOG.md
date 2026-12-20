@@ -33,6 +33,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `Server::shutdown` returned before the listener was closed.
 - A handler that panics is answered `500 Internal Server Error` while its response head is unsent, and its connection and the server carry on; a panic after the head is isolated to its connection. Both are checks of the transport table.
+- A producer task that panics fails its body (`BodyError::ProducerPanicked`) instead of ending it as a finished one.
 - A handler is given a child of the server's shutdown token, so cancelling `RequestContext::shutdown()` no longer shuts the server down.
 - The SSE decoder rescanned its whole buffer on every push, so a large event in small chunks took quadratic time; each byte is now scanned once. Its limit applies to each line and each event as it completes, so a stream is accepted or refused the same way however it is chunked.
 
