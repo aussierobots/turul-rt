@@ -32,7 +32,7 @@ The cost grows linearly with the children alive. Four tasks contending make 4 / 
 
 Controls, same workload:
 
-- **Shutdown child removed** (the handler is given the server's token itself), three runs at 500 and 1,000 active: tokio 73,258 and 144,637 requests a second, p99 8,381 and 8,507; native 97,851 and 124,874, p99 5,258 and 9,642. No difference from the table above.
+- **Shutdown child removed** (the handler is given the server's token itself), three runs at 500 and 1,000 active: tokio 73,258 and 144,637 requests a second, p99 8,381 and 8,507; native 97,851 and 124,874, p99 5,258 and 9,642. No difference from the table above. One of the three tokio runs at 500 active in this control recorded 13 failed requests (the other runs, and all runs in the table, none); it was not reproduced and not investigated.
 - **Pruning removed from `child_token` for every child** (one build with the `retain` line deleted, one without; clients ramped in over three seconds): at 500 and 1,000 active, tokio 71,109 and 137,035 requests a second with pruning and 71,107 and 138,072 without, p99 8,613 and 8,666 against 8,573 and 8,800; native 94,595 and 124,820 against 95,757 and 124,523, p99 6,111 and 9,630 against 6,023 and 9,693.
 
 Under this workload (up to 1,000 active requests, 4 workers, one machine) pruning the children costs nothing visible, and no change is made to `child_token`. The linear cost is real and would show at a request rate near the saturation figure above or with many more live children; nothing here measures that.

@@ -304,7 +304,7 @@ fn a_failure_racing_a_poll_is_never_read_as_the_end_of_the_body() {
             let mut cx = Context::from_waker(Waker::noop());
             while !done.load(Ordering::Acquire) {
                 if !ready.swap(false, Ordering::AcqRel) {
-                    std::hint::spin_loop();
+                    std::thread::yield_now();
                     continue;
                 }
                 let mut body = slot.lock().unwrap().take().expect("a body was handed over");
@@ -329,7 +329,7 @@ fn a_failure_racing_a_poll_is_never_read_as_the_end_of_the_body() {
             }
             sender.fail(BodyError::Disconnected);
             while outcome.load(Ordering::Acquire) == NONE {
-                std::hint::spin_loop();
+                std::thread::yield_now();
             }
             if outcome.swap(NONE, Ordering::AcqRel) != FAILED {
                 failed_round = Some(round);

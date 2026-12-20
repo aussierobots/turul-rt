@@ -132,7 +132,8 @@ impl Server {
         self.local_addr
     }
 
-    /// Resolves with the error that ended the accept loop, which only a fatal accept error does.
+    /// Resolves with the error that ended the accept loop, which only a fatal accept error does. The error is delivered
+    /// once: a later call, and a call after a panic in `accept`, never resolve.
     pub async fn failed(&mut self) -> io::Error {
         if let Some(accept) = self.accept.as_mut() {
             let ended = accept.await;

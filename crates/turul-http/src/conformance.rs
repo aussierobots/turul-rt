@@ -1426,8 +1426,7 @@ pub async fn shutdown_after_a_failed_accept_returns(transport: &dyn Transport) {
     server.shutdown(Duration::from_secs(1)).await;
 }
 
-/// A response that carries `Connection: close` is read to its end before the client lets the connection go, and the
-/// connection is not pooled.
+/// A response that carries `Connection: close` is read to its end before the client lets the connection go.
 pub async fn client_reads_the_whole_body_of_a_closing_response(transport: &dyn Transport) {
     let state: Arc<State> = Arc::default();
     let server = serve(transport, &state, config()).await;
