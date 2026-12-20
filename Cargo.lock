@@ -1212,6 +1212,7 @@ dependencies = [
  "async-task",
  "concurrent-queue",
  "dhat",
+ "loom",
  "pin-project-lite",
 ]
 

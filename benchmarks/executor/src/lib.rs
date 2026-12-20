@@ -19,6 +19,7 @@
 //!   so a task that first polls during shutdown is dropped by its own poll and cannot be missed.
 //! - A task whose waker is held somewhere else (a timer, a channel) is dropped the same way. When that waker is woken
 //!   or dropped later, the task's memory is freed and nothing runs.
+//! - A task taken from a queue after shutdown began is dropped and not run.
 //! - A detached task is a task like any other. A task that is cancelled is dropped by the next worker to take it, and
 //!   leaves its shard when its future drops.
 //! - The executor is not leaked. Its state is shared by the tasks and workers that hold it and is freed with the last
@@ -27,11 +28,16 @@
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
 
 use async_task::{Builder, Runnable, Task};
+
+use idle::Idle;
+
+mod idle;
+mod sync;
 use concurrent_queue::{ConcurrentQueue, PopError, PushError};
 
 /// How many tasks a worker runs before it returns to its driver, so that a driver that also polls I/O does so.
@@ -41,15 +47,6 @@ const TASKS_PER_TURN: usize = 200;
 const SHARED_QUEUE_INTERVAL: u32 = 61;
 
 static NEXT_EXECUTOR: AtomicUsize = AtomicUsize::new(1);
-
-/// When a task queued on a worker's own queue wakes a sleeping worker to steal.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum LocalWake {
-    /// When the queue holds a second task, which the worker that owns it will not take next.
-    Surplus,
-    /// On every task, so that an idle worker can take it while the owner runs a long one.
-    Every,
-}
 
 /// The wakers of the tasks listed in one shard, and whether the shard still takes entries.
 #[derive(Default)]
@@ -86,76 +83,16 @@ impl Entries {
 
 type Shard = Mutex<Entries>;
 
-/// The workers that have nothing to run, each waiting to be woken by a task being queued.
-#[derive(Default)]
-struct Sleepers {
-    /// How many workers sleep, woken or not.
-    count: usize,
-    /// The workers that sleep and have not been woken, by id. A sleeping worker that is not here has been woken.
-    wakers: Vec<(usize, Waker)>,
-    free_ids: Vec<usize>,
-}
-
-impl Sleepers {
-    fn insert(&mut self, waker: &Waker) -> usize {
-        let id = self.free_ids.pop().unwrap_or(self.count + 1);
-        self.count += 1;
-        self.wakers.push((id, waker.clone()));
-        id
-    }
-
-    /// Records a new waker for a worker that sleeps. False if it was woken meanwhile, so it must look for work.
-    fn update(&mut self, id: usize, waker: &Waker) -> bool {
-        if let Some(entry) = self.wakers.iter_mut().find(|entry| entry.0 == id) {
-            entry.1.clone_from(waker);
-            return true;
-        }
-        self.wakers.push((id, waker.clone()));
-        false
-    }
-
-    /// Removes a worker. True if it had been woken.
-    fn remove(&mut self, id: usize) -> bool {
-        self.count -= 1;
-        self.free_ids.push(id);
-        match self.wakers.iter().rposition(|entry| entry.0 == id) {
-            Some(at) => {
-                self.wakers.remove(at);
-                false
-            }
-            None => true,
-        }
-    }
-
-    /// True if no worker sleeps or one has been woken and not yet looked for work.
-    fn is_woken(&self) -> bool {
-        self.count == 0 || self.count > self.wakers.len()
-    }
-
-    /// Takes the waker of one sleeping worker, unless one has been woken and has not yet resumed.
-    fn wake_one(&mut self) -> Option<Waker> {
-        if self.wakers.len() == self.count {
-            self.wakers.pop().map(|entry| entry.1)
-        } else {
-            None
-        }
-    }
-}
-
 fn lock(shard: &Shard) -> MutexGuard<'_, Entries> {
     shard.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 struct Core {
     id: usize,
-    local_wake: LocalWake,
     queue: ConcurrentQueue<Runnable>,
     /// One queue for each worker, or none when every task goes through the shared queue.
     locals: Vec<ConcurrentQueue<Runnable>>,
-    sleepers: Mutex<Sleepers>,
-    /// True while a worker has been woken and has not yet looked for work, or no worker sleeps: a queued task then
-    /// needs no wake-up and no lock is taken.
-    woken: AtomicBool,
+    idle: Idle,
     shards: Vec<Arc<Shard>>,
     next_home: AtomicUsize,
 }
@@ -176,11 +113,9 @@ impl Core {
         };
         match local {
             Some(index) => match self.locals[index].push(runnable) {
-                Ok(()) => {
-                    if self.local_wake == LocalWake::Every || self.locals[index].len() > 1 {
-                        self.wake_a_worker();
-                    }
-                }
+                // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
+                // sleeps this is one failed compare-and-swap.
+                Ok(()) => self.wake_a_worker(),
                 Err(PushError::Closed(runnable) | PushError::Full(runnable)) => drop(runnable),
             },
             None => match self.queue.push(runnable) {
@@ -223,22 +158,13 @@ impl Core {
         }
     }
 
-    fn lock_sleepers(&self) -> MutexGuard<'_, Sleepers> {
-        self.sleepers.lock().unwrap_or_else(PoisonError::into_inner)
+    fn is_closed(&self) -> bool {
+        self.queue.is_closed()
     }
 
     /// Wakes one sleeping worker to take a task that was queued, if none has been woken already.
     fn wake_a_worker(&self) {
-        if self
-            .woken
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok()
-        {
-            let waker = self.lock_sleepers().wake_one();
-            if let Some(waker) = waker {
-                waker.wake();
-            }
-        }
+        self.idle.wake_one();
     }
 
     fn shutdown(&self) {
@@ -246,15 +172,7 @@ impl Core {
         for local in &self.locals {
             local.close();
         }
-        let sleeping: Vec<Waker> = self
-            .lock_sleepers()
-            .wakers
-            .drain(..)
-            .map(|entry| entry.1)
-            .collect();
-        for waker in sleeping {
-            waker.wake();
-        }
+        self.idle.wake_all();
         for shard in &self.shards {
             let waiting: Vec<Waker> = {
                 let mut entries = lock(shard);
@@ -301,6 +219,15 @@ impl HomeGuard {
         Self {
             shard: HOME.with(|slot| slot.replace(Some(Arc::clone(home)))),
             worker: WORKER.replace(Some((id, index))),
+        }
+    }
+
+    /// Lists tasks first polled on this thread in `home`, without making the thread a worker: what a task spawns or wakes
+    /// goes to the shared queue, which every worker looks at.
+    fn enter_unbound(home: &Arc<Shard>) -> Self {
+        Self {
+            shard: HOME.with(|slot| slot.replace(Some(Arc::clone(home)))),
+            worker: WORKER.replace(None),
         }
     }
 }
@@ -365,7 +292,7 @@ impl Executor {
     /// If `shards` is zero.
     #[must_use]
     pub fn new(shards: usize) -> Self {
-        Self::build(shards, None)
+        Self::build(shards, false)
     }
 
     /// An executor with `workers` registry shards and a queue for each worker; see the crate documentation.
@@ -374,24 +301,22 @@ impl Executor {
     ///
     /// If `workers` is zero.
     #[must_use]
-    pub fn with_local_queues(workers: usize, wake: LocalWake) -> Self {
-        Self::build(workers, Some(wake))
+    pub fn with_local_queues(workers: usize) -> Self {
+        Self::build(workers, true)
     }
 
-    fn build(shards: usize, local_wake: Option<LocalWake>) -> Self {
+    fn build(shards: usize, local_queues: bool) -> Self {
         assert!(shards > 0, "an executor has at least one registry shard");
         Self {
             core: Arc::new(Core {
                 id: NEXT_EXECUTOR.fetch_add(1, Ordering::Relaxed),
                 queue: ConcurrentQueue::unbounded(),
-                local_wake: local_wake.unwrap_or(LocalWake::Surplus),
-                locals: if local_wake.is_some() {
+                locals: if local_queues {
                     (0..shards).map(|_| ConcurrentQueue::unbounded()).collect()
                 } else {
                     Vec::new()
                 },
-                sleepers: Mutex::new(Sleepers::default()),
-                woken: AtomicBool::new(false),
+                idle: Idle::default(),
                 shards: (0..shards).map(|_| Arc::new(Shard::default())).collect(),
                 next_home: AtomicUsize::new(0),
             }),
@@ -416,13 +341,19 @@ impl Executor {
         task
     }
 
-    /// Runs one queued task, if there is one, on the current thread.
+    /// Runs one queued task, if there is one, on the current thread. The caller is not a worker: what the task spawns or
+    /// wakes goes to the shared queue.
     pub fn try_tick(&self) -> bool {
-        let (index, home) = self.core.home();
-        let _home = HomeGuard::enter(self.core.id, index, &home);
+        let (_, home) = self.core.home();
+        let _home = HomeGuard::enter_unbound(&home);
         match self.core.find(None, 1) {
             Found::Task(runnable) => {
-                runnable.run();
+                // A task taken after shutdown began is dropped, not run.
+                if self.core.is_closed() {
+                    drop(runnable);
+                } else {
+                    runnable.run();
+                }
                 true
             }
             Found::Empty | Found::Closed => false,
@@ -495,48 +426,9 @@ pub struct Run {
     sleeping: usize,
 }
 
-impl Run {
-    /// Records that this worker has nothing to run. False if it was woken since, so it must look for work again.
-    fn sleep(&mut self, waker: &Waker) -> bool {
-        let mut sleepers = self.core.lock_sleepers();
-        let moved = if self.sleeping == 0 {
-            self.sleeping = sleepers.insert(waker);
-            true
-        } else {
-            !sleepers.update(self.sleeping, waker)
-        };
-        self.core
-            .woken
-            .store(sleepers.is_woken(), Ordering::Release);
-        moved
-    }
-
-    fn wake_up(&mut self) {
-        if self.sleeping != 0 {
-            let mut sleepers = self.core.lock_sleepers();
-            sleepers.remove(self.sleeping);
-            self.core
-                .woken
-                .store(sleepers.is_woken(), Ordering::Release);
-        }
-        self.sleeping = 0;
-    }
-}
-
 impl Drop for Run {
     fn drop(&mut self) {
-        if self.sleeping != 0 {
-            let mut sleepers = self.core.lock_sleepers();
-            let was_woken = sleepers.remove(self.sleeping);
-            self.core
-                .woken
-                .store(sleepers.is_woken(), Ordering::Release);
-            drop(sleepers);
-            // A worker that was woken for a task and goes away hands the wake-up to another.
-            if was_woken {
-                self.core.wake_a_worker();
-            }
-        }
+        self.core.idle.leave(&mut self.sleeping);
     }
 }
 
@@ -551,10 +443,15 @@ impl Future for Run {
             this.ticks = this.ticks.wrapping_add(1);
             match this.core.find(Some(this.index), this.ticks) {
                 Found::Task(runnable) => {
-                    this.wake_up();
+                    this.core.idle.wake_up(&mut this.sleeping);
                     // Another worker takes over the queue while this one runs a task that may be long.
                     this.core.wake_a_worker();
-                    runnable.run();
+                    // A task taken after shutdown began is dropped, not run.
+                    if this.core.is_closed() {
+                        drop(runnable);
+                    } else {
+                        runnable.run();
+                    }
                     ran += 1;
                     if ran == TASKS_PER_TURN {
                         cx.waker().wake_by_ref();
@@ -562,12 +459,12 @@ impl Future for Run {
                     }
                 }
                 Found::Closed => {
-                    this.wake_up();
+                    this.core.idle.wake_up(&mut this.sleeping);
                     return Poll::Ready(());
                 }
                 Found::Empty => {
                     // Sleep, then look at the queues again, so that a task queued in between is not missed.
-                    if !this.sleep(cx.waker()) {
+                    if !this.core.idle.sleep(&mut this.sleeping, cx.waker()) {
                         return Poll::Pending;
                     }
                 }
@@ -589,6 +486,45 @@ mod tests {
         fn drop(&mut self) {
             self.0.store(true, Ordering::SeqCst);
         }
+    }
+
+    /// What a task spawns during a tick goes to the shared queue, which every worker looks at: the caller is not a worker.
+    #[test]
+    fn a_task_spawned_during_a_tick_goes_to_the_shared_queue() {
+        let executor = Arc::new(Executor::with_local_queues(2));
+        let inner = Arc::clone(&executor);
+        executor
+            .spawn(async move { inner.spawn(async {}).detach() })
+            .detach();
+        assert!(executor.try_tick());
+        assert_eq!(executor.core.queue.len(), 1);
+        assert!(executor.core.locals.iter().all(|local| local.is_empty()));
+    }
+
+    /// A task that is taken from the queue once shutdown has closed it is dropped, and its future is never polled.
+    #[test]
+    fn a_task_taken_after_shutdown_began_is_not_run() {
+        let executor = Executor::new(1);
+        let polled = Arc::new(AtomicBool::new(false));
+        let dropped = Arc::new(AtomicBool::new(false));
+        let (flag, seen) = (Flag(Arc::clone(&dropped)), Arc::clone(&polled));
+        executor
+            .spawn(async move {
+                let _flag = flag;
+                seen.store(true, Ordering::SeqCst);
+            })
+            .detach();
+        // Closing the queue alone leaves the task in it, as it is for a worker that has already taken it.
+        executor.core.queue.close();
+        assert!(executor.try_tick());
+        assert!(
+            !polled.load(Ordering::SeqCst),
+            "the task ran after the queue closed"
+        );
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "the task's future was not dropped"
+        );
     }
 
     /// A task taken from the queue before shutdown and first polled after it is refused a place in the registry, and

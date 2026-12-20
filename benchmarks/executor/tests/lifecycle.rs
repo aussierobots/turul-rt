@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
 
-use turul_rt_executor::{Executor, LocalWake};
+use turul_rt_executor::Executor;
 
 struct Unpark(Thread);
 
@@ -481,9 +481,4 @@ macro_rules! suite {
 }
 
 suite!(shared_queue, Executor::new);
-suite!(local_queues_waking_on_surplus, |workers| {
-    Executor::with_local_queues(workers, LocalWake::Surplus)
-});
-suite!(local_queues_waking_on_every_task, |workers| {
-    Executor::with_local_queues(workers, LocalWake::Every)
-});
+suite!(local_queues, Executor::with_local_queues);

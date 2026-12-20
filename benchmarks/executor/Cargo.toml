@@ -14,7 +14,13 @@ async-task = { workspace = true }
 concurrent-queue = { workspace = true }
 pin-project-lite = { workspace = true }
 
-[dev-dependencies]
+# Built only with `--cfg loom`, which swaps in loom's model of the standard synchronisation types.
+[target.'cfg(loom)'.dependencies]
+loom = { workspace = true }
+concurrent-queue = { workspace = true, features = ["loom"] }
+
+# The integration tests do not build under loom: async-io's parker has no loom form.
+[target.'cfg(not(loom))'.dev-dependencies]
 async-io = { workspace = true }
 dhat = { workspace = true }
 

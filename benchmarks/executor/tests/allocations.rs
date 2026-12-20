@@ -2,7 +2,7 @@
 //! process-wide.
 
 use async_io::block_on;
-use turul_rt_executor::{Executor, LocalWake};
+use turul_rt_executor::Executor;
 
 #[global_allocator]
 static ALLOCATOR: dhat::Alloc = dhat::Alloc;
@@ -35,10 +35,7 @@ fn a_spawn_allocates_once_and_running_it_allocates_nothing() {
     let _profiler = dhat::Profiler::builder().testing().build();
     for (name, executor) in [
         ("shared queue", Executor::new(4)),
-        (
-            "local queues",
-            Executor::with_local_queues(4, LocalWake::Surplus),
-        ),
+        ("local queues", Executor::with_local_queues(4)),
     ] {
         let (spawned, finished) = blocks(&executor);
         println!(
