@@ -170,4 +170,3 @@ Checked 2026-12-19 against the GitHub API (read-only). `.github/workflows/ci.yml
 | A2A HTTP+JSON binding streams with `POST /message:stream` and `POST /tasks/{id}:subscribe`, answered with `text/event-stream`; the JSON-RPC binding streams `SendStreamingMessage` and `SubscribeToTask` as SSE over the one JSON-RPC endpoint | a2a-protocol.org/latest/specification, sections 11.3.1, 11.3.2, 11.7, 6.2, 9.1, 9.4.2, 9.4.6 |
 | Not verified: A2A section 5.3 (Method Mapping Reference) was not read; the paths above come from sections 11.3 and 11.7. | |
 | Discrepancy for the turul-a2a owner: turul-a2a ADR-008 lists `GET /tasks/{id}:subscribe`, and the latest specification says `POST`. Which A2A version turul-a2a 0.3 targets decides; this repo does not touch turul-a2a. | turul-a2a `docs/adr/ADR-008-lambda-adapter-and-streaming-coordination.md`, line 44 |
-
