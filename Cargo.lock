@@ -1182,18 +1182,22 @@ dependencies = [
 name = "turul-rt-concurrency"
 version = "0.0.1"
 dependencies = [
+ "http-body",
  "turul-http",
  "turul-rt",
  "turul-rt-native",
  "turul-rt-tokio",
+ "turul-sse",
 ]
 
 [[package]]
 name = "turul-rt-contract-harness"
 version = "0.0.1"
 dependencies = [
+ "async-channel",
  "async-executor",
  "async-io",
+ "pin-project-lite",
  "turul-rt",
  "turul-rt-native",
  "turul-rt-tokio",

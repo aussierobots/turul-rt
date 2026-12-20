@@ -13,13 +13,15 @@ publish = false
 # The backend the harness measures; one per build.
 default = ["tokio"]
 tokio = ["dep:turul-rt-tokio"]
-native = ["dep:turul-rt-native", "dep:async-executor", "dep:async-io"]
+native = ["dep:turul-rt-native", "dep:async-executor", "dep:async-io", "dep:pin-project-lite"]
 
 [dependencies]
 turul-rt = { workspace = true, features = ["conformance"] }
 turul-rt-tokio = { workspace = true, optional = true }
 turul-rt-native = { workspace = true, optional = true }
-async-executor = { workspace = true, optional = true }
+async-channel = { workspace = true }
+pin-project-lite = { workspace = true, optional = true }
+async-executor = { workspace = true, optional = true, features = ["static"] }
 async-io = { workspace = true, optional = true }
 
 [lints]

@@ -1,0 +1,113 @@
+study	server	client	clients	rep	backlog	pause_us	failed	slowest_first_us	classes	server_stats
+backlog	control	control	64	1	16	0	0	1179	-	server;accepted=64;replied=64;batches=57;largest_batch=2;first_accept_us=6560;last_accept_us=7449;longest_gap_us=29;gaps_over_1ms=0;-
+backlog	control	control	128	1	16	0	0	2306	-	server;accepted=128;replied=128;batches=111;largest_batch=2;first_accept_us=7035;last_accept_us=8974;longest_gap_us=49;gaps_over_1ms=0;-
+backlog	control	control	256	1	16	0	0	4625	-	server;accepted=256;replied=256;batches=220;largest_batch=3;first_accept_us=7490;last_accept_us=11540;longest_gap_us=56;gaps_over_1ms=0;-
+backlog	control	control	512	1	16	0	0	8742	-	server;accepted=512;replied=512;batches=428;largest_batch=5;first_accept_us=6423;last_accept_us=14409;longest_gap_us=164;gaps_over_1ms=0;-
+backlog	control	control	1024	1	16	0	0	17438	-	server;accepted=1024;replied=1024;batches=869;largest_batch=4;first_accept_us=6441;last_accept_us=22334;longest_gap_us=85;gaps_over_1ms=0;-
+backlog	control	control	2048	1	16	0	0	38751	-	server;accepted=2048;replied=2048;batches=1788;largest_batch=3;first_accept_us=7990;last_accept_us=43443;longest_gap_us=225;gaps_over_1ms=0;-
+backlog	control	control	4096	1	16	0	0	218016	-	server;accepted=4096;replied=4096;batches=3286;largest_batch=7;first_accept_us=11485;last_accept_us=226932;longest_gap_us=131298;gaps_over_1ms=2;-
+backlog	control	control	64	1	32	0	0	1222	-	server;accepted=64;replied=64;batches=56;largest_batch=2;first_accept_us=6631;last_accept_us=7477;longest_gap_us=44;gaps_over_1ms=0;-
+backlog	control	control	128	1	32	0	0	2287	-	server;accepted=128;replied=128;batches=108;largest_batch=3;first_accept_us=6494;last_accept_us=8308;longest_gap_us=67;gaps_over_1ms=0;-
+backlog	control	control	256	1	32	0	0	7155	-	server;accepted=256;replied=256;batches=230;largest_batch=3;first_accept_us=6247;last_accept_us=12828;longest_gap_us=132;gaps_over_1ms=0;-
+backlog	control	control	512	1	32	0	0	19767	-	server;accepted=512;replied=512;batches=507;largest_batch=2;first_accept_us=7880;last_accept_us=25042;longest_gap_us=376;gaps_over_1ms=0;-
+backlog	control	control	1024	1	32	0	0	27939	-	server;accepted=1024;replied=1024;batches=868;largest_batch=3;first_accept_us=7311;last_accept_us=32086;longest_gap_us=447;gaps_over_1ms=0;-
+backlog	control	control	2048	1	32	0	0	37275	-	server;accepted=2048;replied=2048;batches=1876;largest_batch=5;first_accept_us=6371;last_accept_us=40325;longest_gap_us=271;gaps_over_1ms=0;-
+backlog	control	control	4096	1	32	0	9	210653	Read ConnectionReset/osSome(54)=9	server;accepted=4087;replied=4087;batches=3913;largest_batch=6;first_accept_us=6672;last_accept_us=217003;longest_gap_us=102982;gaps_over_1ms=7;-
+backlog	control	control	64	1	64	0	0	1182	-	server;accepted=64;replied=64;batches=44;largest_batch=7;first_accept_us=7828;last_accept_us=8541;longest_gap_us=93;gaps_over_1ms=0;-
+backlog	control	control	128	1	64	0	0	2286	-	server;accepted=128;replied=128;batches=110;largest_batch=3;first_accept_us=7455;last_accept_us=9272;longest_gap_us=98;gaps_over_1ms=0;-
+backlog	control	control	256	1	64	0	0	4329	-	server;accepted=256;replied=256;batches=212;largest_batch=3;first_accept_us=6840;last_accept_us=10625;longest_gap_us=123;gaps_over_1ms=0;-
+backlog	control	control	512	1	64	0	0	11392	-	server;accepted=512;replied=512;batches=354;largest_batch=26;first_accept_us=8504;last_accept_us=19024;longest_gap_us=431;gaps_over_1ms=0;-
+backlog	control	control	1024	1	64	0	0	18514	-	server;accepted=1024;replied=1024;batches=913;largest_batch=3;first_accept_us=7572;last_accept_us=24323;longest_gap_us=103;gaps_over_1ms=0;-
+backlog	control	control	2048	1	64	0	0	38537	-	server;accepted=2048;replied=2048;batches=1851;largest_batch=13;first_accept_us=7202;last_accept_us=42318;longest_gap_us=247;gaps_over_1ms=0;-
+backlog	control	control	4096	1	64	0	0	199116	-	server;accepted=4096;replied=4096;batches=3193;largest_batch=20;first_accept_us=13563;last_accept_us=209759;longest_gap_us=102518;gaps_over_1ms=5;-
+backlog	control	control	64	1	128	0	0	1100	-	server;accepted=64;replied=64;batches=23;largest_batch=14;first_accept_us=7382;last_accept_us=8028;longest_gap_us=86;gaps_over_1ms=0;-
+backlog	control	control	128	1	128	0	0	2166	-	server;accepted=128;replied=128;batches=83;largest_batch=19;first_accept_us=6617;last_accept_us=8319;longest_gap_us=107;gaps_over_1ms=0;-
+backlog	control	control	256	1	128	0	0	4300	-	server;accepted=256;replied=256;batches=214;largest_batch=3;first_accept_us=6411;last_accept_us=9976;longest_gap_us=117;gaps_over_1ms=0;-
+backlog	control	control	512	1	128	0	0	13590	-	server;accepted=512;replied=512;batches=418;largest_batch=3;first_accept_us=8418;last_accept_us=19457;longest_gap_us=369;gaps_over_1ms=0;-
+backlog	control	control	1024	1	128	0	0	26731	-	server;accepted=1024;replied=1024;batches=840;largest_batch=4;first_accept_us=8620;last_accept_us=31578;longest_gap_us=638;gaps_over_1ms=0;-
+backlog	control	control	2048	1	128	0	0	37740	-	server;accepted=2048;replied=2048;batches=1809;largest_batch=4;first_accept_us=7236;last_accept_us=41808;longest_gap_us=292;gaps_over_1ms=0;-
+backlog	control	control	4096	1	128	0	0	210551	-	server;accepted=4096;replied=4096;batches=3318;largest_batch=10;first_accept_us=14078;last_accept_us=220403;longest_gap_us=82781;gaps_over_1ms=3;-
+backlog	control	control	64	2	16	0	0	1172	-	server;accepted=64;replied=64;batches=58;largest_batch=2;first_accept_us=6948;last_accept_us=7821;longest_gap_us=43;gaps_over_1ms=0;-
+backlog	control	control	128	2	16	0	0	2315	-	server;accepted=128;replied=128;batches=109;largest_batch=3;first_accept_us=6267;last_accept_us=8229;longest_gap_us=56;gaps_over_1ms=0;-
+backlog	control	control	256	2	16	0	0	4576	-	server;accepted=256;replied=256;batches=224;largest_batch=4;first_accept_us=6277;last_accept_us=10363;longest_gap_us=91;gaps_over_1ms=0;-
+backlog	control	control	512	2	16	0	0	13793	-	server;accepted=512;replied=512;batches=437;largest_batch=5;first_accept_us=7604;last_accept_us=19466;longest_gap_us=251;gaps_over_1ms=0;-
+backlog	control	control	1024	2	16	0	0	20741	-	server;accepted=1024;replied=1024;batches=849;largest_batch=4;first_accept_us=7353;last_accept_us=25344;longest_gap_us=331;gaps_over_1ms=0;-
+backlog	control	control	2048	2	16	0	0	38308	-	server;accepted=2048;replied=2048;batches=1825;largest_batch=5;first_accept_us=6589;last_accept_us=41618;longest_gap_us=232;gaps_over_1ms=0;-
+backlog	control	control	4096	2	16	0	260	224081	Read ConnectionReset/osSome(54)=260	server;accepted=3836;replied=3836;batches=3212;largest_batch=8;first_accept_us=10946;last_accept_us=232909;longest_gap_us=129539;gaps_over_1ms=4;-
+backlog	control	control	64	2	32	0	0	1413	-	server;accepted=64;replied=64;batches=50;largest_batch=3;first_accept_us=6749;last_accept_us=7765;longest_gap_us=168;gaps_over_1ms=0;-
+backlog	control	control	128	2	32	0	0	2478	-	server;accepted=128;replied=128;batches=99;largest_batch=5;first_accept_us=6662;last_accept_us=8676;longest_gap_us=181;gaps_over_1ms=0;-
+backlog	control	control	256	2	32	0	0	4579	-	server;accepted=256;replied=256;batches=228;largest_batch=3;first_accept_us=7057;last_accept_us=11007;longest_gap_us=84;gaps_over_1ms=0;-
+backlog	control	control	512	2	32	0	0	14836	-	server;accepted=512;replied=512;batches=453;largest_batch=3;first_accept_us=7590;last_accept_us=20336;longest_gap_us=291;gaps_over_1ms=0;-
+backlog	control	control	1024	2	32	0	0	28146	-	server;accepted=1024;replied=1024;batches=869;largest_batch=4;first_accept_us=8020;last_accept_us=32618;longest_gap_us=469;gaps_over_1ms=0;-
+backlog	control	control	2048	2	32	0	0	53247	-	server;accepted=2048;replied=2048;batches=1703;largest_batch=3;first_accept_us=10438;last_accept_us=57971;longest_gap_us=916;gaps_over_1ms=0;-
+backlog	control	control	4096	2	32	0	11	224229	Read ConnectionReset/osSome(54)=11	server;accepted=4085;replied=4085;batches=3643;largest_batch=20;first_accept_us=7830;last_accept_us=231629;longest_gap_us=110224;gaps_over_1ms=2;-
+backlog	control	control	64	2	64	0	0	1341	-	server;accepted=64;replied=64;batches=47;largest_batch=7;first_accept_us=7119;last_accept_us=8107;longest_gap_us=259;gaps_over_1ms=0;-
+backlog	control	control	128	2	64	0	0	2529	-	server;accepted=128;replied=128;batches=107;largest_batch=3;first_accept_us=6499;last_accept_us=8482;longest_gap_us=122;gaps_over_1ms=0;-
+backlog	control	control	256	2	64	0	0	4913	-	server;accepted=256;replied=256;batches=219;largest_batch=4;first_accept_us=7016;last_accept_us=11151;longest_gap_us=122;gaps_over_1ms=0;-
+backlog	control	control	512	2	64	0	0	9454	-	server;accepted=512;replied=512;batches=431;largest_batch=6;first_accept_us=7063;last_accept_us=15344;longest_gap_us=169;gaps_over_1ms=0;-
+backlog	control	control	1024	2	64	0	0	20760	-	server;accepted=1024;replied=1024;batches=890;largest_batch=5;first_accept_us=7035;last_accept_us=26195;longest_gap_us=1466;gaps_over_1ms=1;-
+backlog	control	control	2048	2	64	0	0	39212	-	server;accepted=2048;replied=2048;batches=1843;largest_batch=6;first_accept_us=6577;last_accept_us=42790;longest_gap_us=329;gaps_over_1ms=0;-
+backlog	control	control	4096	2	64	0	23	199997	Read ConnectionReset/osSome(54)=23	server;accepted=4073;replied=4073;batches=3177;largest_batch=8;first_accept_us=13022;last_accept_us=210480;longest_gap_us=103934;gaps_over_1ms=7;-
+backlog	control	control	64	2	128	0	0	966	-	server;accepted=64;replied=64;batches=16;largest_batch=35;first_accept_us=7134;last_accept_us=7717;longest_gap_us=99;gaps_over_1ms=0;-
+backlog	control	control	128	2	128	0	0	2161	-	server;accepted=128;replied=128;batches=70;largest_batch=16;first_accept_us=6681;last_accept_us=8268;longest_gap_us=135;gaps_over_1ms=0;-
+backlog	control	control	256	2	128	0	0	4447	-	server;accepted=256;replied=256;batches=211;largest_batch=3;first_accept_us=6547;last_accept_us=10439;longest_gap_us=166;gaps_over_1ms=0;-
+backlog	control	control	512	2	128	0	0	8820	-	server;accepted=512;replied=512;batches=438;largest_batch=3;first_accept_us=7083;last_accept_us=14979;longest_gap_us=131;gaps_over_1ms=0;-
+backlog	control	control	1024	2	128	0	0	23111	-	server;accepted=1024;replied=1024;batches=875;largest_batch=5;first_accept_us=7169;last_accept_us=28378;longest_gap_us=4329;gaps_over_1ms=1;-
+backlog	control	control	2048	2	128	0	0	37932	-	server;accepted=2048;replied=2048;batches=1866;largest_batch=4;first_accept_us=7225;last_accept_us=41799;longest_gap_us=348;gaps_over_1ms=0;-
+backlog	control	control	4096	2	128	0	0	208920	-	server;accepted=4096;replied=4096;batches=3282;largest_batch=10;first_accept_us=10992;last_accept_us=216007;longest_gap_us=106630;gaps_over_1ms=5;-
+backlog	control	control	64	3	16	0	0	1225	-	server;accepted=64;replied=64;batches=57;largest_batch=2;first_accept_us=6853;last_accept_us=7740;longest_gap_us=36;gaps_over_1ms=0;-
+backlog	control	control	128	3	16	0	0	2367	-	server;accepted=128;replied=128;batches=102;largest_batch=4;first_accept_us=6151;last_accept_us=8124;longest_gap_us=54;gaps_over_1ms=0;-
+backlog	control	control	256	3	16	0	0	4502	-	server;accepted=256;replied=256;batches=224;largest_batch=5;first_accept_us=6473;last_accept_us=10474;longest_gap_us=84;gaps_over_1ms=0;-
+backlog	control	control	512	3	16	0	0	9101	-	server;accepted=512;replied=512;batches=445;largest_batch=4;first_accept_us=6629;last_accept_us=14918;longest_gap_us=93;gaps_over_1ms=0;-
+backlog	control	control	1024	3	16	0	0	18357	-	server;accepted=1024;replied=1024;batches=884;largest_batch=4;first_accept_us=7005;last_accept_us=23784;longest_gap_us=169;gaps_over_1ms=0;-
+backlog	control	control	2048	3	16	0	0	39093	-	server;accepted=2048;replied=2048;batches=1847;largest_batch=4;first_accept_us=6744;last_accept_us=42901;longest_gap_us=280;gaps_over_1ms=0;-
+backlog	control	control	4096	3	16	0	0	186774	-	server;accepted=4096;replied=4096;batches=3430;largest_batch=11;first_accept_us=12317;last_accept_us=197983;longest_gap_us=99396;gaps_over_1ms=4;-
+backlog	control	control	64	3	32	0	0	1221	-	server;accepted=64;replied=64;batches=51;largest_batch=3;first_accept_us=7170;last_accept_us=8038;longest_gap_us=49;gaps_over_1ms=0;-
+backlog	control	control	128	3	32	0	0	2289	-	server;accepted=128;replied=128;batches=111;largest_batch=2;first_accept_us=6469;last_accept_us=8328;longest_gap_us=49;gaps_over_1ms=0;-
+backlog	control	control	256	3	32	0	0	4264	-	server;accepted=256;replied=256;batches=217;largest_batch=3;first_accept_us=6556;last_accept_us=10248;longest_gap_us=55;gaps_over_1ms=0;-
+backlog	control	control	512	3	32	0	0	8518	-	server;accepted=512;replied=512;batches=445;largest_batch=3;first_accept_us=6540;last_accept_us=14182;longest_gap_us=63;gaps_over_1ms=0;-
+backlog	control	control	1024	3	32	0	0	18553	-	server;accepted=1024;replied=1024;batches=894;largest_batch=6;first_accept_us=7353;last_accept_us=24279;longest_gap_us=98;gaps_over_1ms=0;-
+backlog	control	control	2048	3	32	0	0	39013	-	server;accepted=2048;replied=2048;batches=1828;largest_batch=6;first_accept_us=6459;last_accept_us=42449;longest_gap_us=293;gaps_over_1ms=0;-
+backlog	control	control	4096	3	32	0	11	241814	Read ConnectionReset/osSome(54)=11	server;accepted=4085;replied=4085;batches=3951;largest_batch=5;first_accept_us=6621;last_accept_us=248047;longest_gap_us=93884;gaps_over_1ms=6;-
+backlog	control	control	64	3	64	0	0	1146	-	server;accepted=64;replied=64;batches=47;largest_batch=10;first_accept_us=6752;last_accept_us=7498;longest_gap_us=80;gaps_over_1ms=0;-
+backlog	control	control	128	3	64	0	0	2319	-	server;accepted=128;replied=128;batches=103;largest_batch=3;first_accept_us=6942;last_accept_us=8620;longest_gap_us=87;gaps_over_1ms=0;-
+backlog	control	control	256	3	64	0	0	4663	-	server;accepted=256;replied=256;batches=199;largest_batch=6;first_accept_us=6784;last_accept_us=10980;longest_gap_us=136;gaps_over_1ms=0;-
+backlog	control	control	512	3	64	0	0	9432	-	server;accepted=512;replied=512;batches=418;largest_batch=4;first_accept_us=7074;last_accept_us=15663;longest_gap_us=92;gaps_over_1ms=0;-
+backlog	control	control	1024	3	64	0	0	19547	-	server;accepted=1024;replied=1024;batches=858;largest_batch=8;first_accept_us=7284;last_accept_us=24823;longest_gap_us=131;gaps_over_1ms=0;-
+backlog	control	control	2048	3	64	0	0	39118	-	server;accepted=2048;replied=2048;batches=1795;largest_batch=7;first_accept_us=6951;last_accept_us=43014;longest_gap_us=294;gaps_over_1ms=0;-
+backlog	control	control	4096	3	64	0	559	231422	Read ConnectionReset/osSome(54)=559	server;accepted=3537;replied=3537;batches=3028;largest_batch=6;first_accept_us=12538;last_accept_us=240812;longest_gap_us=128865;gaps_over_1ms=5;-
+backlog	control	control	64	3	128	0	0	1127	-	server;accepted=64;replied=64;batches=24;largest_batch=17;first_accept_us=6889;last_accept_us=7593;longest_gap_us=95;gaps_over_1ms=0;-
+backlog	control	control	128	3	128	0	0	2192	-	server;accepted=128;replied=128;batches=79;largest_batch=7;first_accept_us=6945;last_accept_us=8553;longest_gap_us=145;gaps_over_1ms=0;-
+backlog	control	control	256	3	128	0	0	4157	-	server;accepted=256;replied=256;batches=203;largest_batch=3;first_accept_us=6538;last_accept_us=10087;longest_gap_us=146;gaps_over_1ms=0;-
+backlog	control	control	512	3	128	0	0	8798	-	server;accepted=512;replied=512;batches=420;largest_batch=4;first_accept_us=6572;last_accept_us=14510;longest_gap_us=121;gaps_over_1ms=0;-
+backlog	control	control	1024	3	128	0	0	18060	-	server;accepted=1024;replied=1024;batches=882;largest_batch=4;first_accept_us=6739;last_accept_us=23173;longest_gap_us=115;gaps_over_1ms=0;-
+backlog	control	control	2048	3	128	0	0	40467	-	server;accepted=2048;replied=2048;batches=1793;largest_batch=9;first_accept_us=6737;last_accept_us=43713;longest_gap_us=330;gaps_over_1ms=0;-
+backlog	control	control	4096	3	128	0	38	206504	Read ConnectionReset/osSome(54)=38	server;accepted=4058;replied=4058;batches=3231;largest_batch=10;first_accept_us=14363;last_accept_us=217551;longest_gap_us=104478;gaps_over_1ms=7;-
+backlog	control	control	64	4	16	0	0	1296	-	server;accepted=64;replied=64;batches=59;largest_batch=3;first_accept_us=7214;last_accept_us=8147;longest_gap_us=61;gaps_over_1ms=0;-
+backlog	control	control	128	4	16	0	0	2339	-	server;accepted=128;replied=128;batches=108;largest_batch=3;first_accept_us=6494;last_accept_us=8501;longest_gap_us=46;gaps_over_1ms=0;-
+backlog	control	control	256	4	16	0	0	4455	-	server;accepted=256;replied=256;batches=224;largest_batch=4;first_accept_us=6829;last_accept_us=10801;longest_gap_us=74;gaps_over_1ms=0;-
+backlog	control	control	512	4	16	0	0	9317	-	server;accepted=512;replied=512;batches=440;largest_batch=3;first_accept_us=6973;last_accept_us=15453;longest_gap_us=88;gaps_over_1ms=0;-
+backlog	control	control	1024	4	16	0	0	19101	-	server;accepted=1024;replied=1024;batches=889;largest_batch=5;first_accept_us=6261;last_accept_us=23700;longest_gap_us=224;gaps_over_1ms=0;-
+backlog	control	control	2048	4	16	0	0	40952	-	server;accepted=2048;replied=2048;batches=1778;largest_batch=9;first_accept_us=6527;last_accept_us=44114;longest_gap_us=311;gaps_over_1ms=0;-
+backlog	control	control	4096	4	16	0	183	222384	Read ConnectionReset/osSome(54)=183	server;accepted=3913;replied=3913;batches=3211;largest_batch=7;first_accept_us=11567;last_accept_us=232207;longest_gap_us=119103;gaps_over_1ms=4;-
+backlog	control	control	64	4	32	0	0	1425	-	server;accepted=64;replied=64;batches=56;largest_batch=3;first_accept_us=6824;last_accept_us=7769;longest_gap_us=134;gaps_over_1ms=0;-
+backlog	control	control	128	4	32	0	0	2273	-	server;accepted=128;replied=128;batches=103;largest_batch=3;first_accept_us=7106;last_accept_us=8949;longest_gap_us=76;gaps_over_1ms=0;-
+backlog	control	control	256	4	32	0	0	4372	-	server;accepted=256;replied=256;batches=191;largest_batch=6;first_accept_us=6496;last_accept_us=10306;longest_gap_us=175;gaps_over_1ms=0;-
+backlog	control	control	512	4	32	0	0	8510	-	server;accepted=512;replied=512;batches=434;largest_batch=3;first_accept_us=6450;last_accept_us=14174;longest_gap_us=65;gaps_over_1ms=0;-
+backlog	control	control	1024	4	32	0	0	18164	-	server;accepted=1024;replied=1024;batches=829;largest_batch=4;first_accept_us=6985;last_accept_us=23592;longest_gap_us=110;gaps_over_1ms=0;-
+backlog	control	control	2048	4	32	0	0	37959	-	server;accepted=2048;replied=2048;batches=1828;largest_batch=4;first_accept_us=6855;last_accept_us=41152;longest_gap_us=463;gaps_over_1ms=0;-
+backlog	control	control	4096	4	32	0	12	223338	Read ConnectionReset/osSome(54)=12	server;accepted=4084;replied=4084;batches=3271;largest_batch=12;first_accept_us=10882;last_accept_us=222748;longest_gap_us=92458;gaps_over_1ms=11;-
+backlog	control	control	64	4	64	0	0	1120	-	server;accepted=64;replied=64;batches=45;largest_batch=5;first_accept_us=7338;last_accept_us=8039;longest_gap_us=80;gaps_over_1ms=0;-
+backlog	control	control	128	4	64	0	0	2346	-	server;accepted=128;replied=128;batches=110;largest_batch=3;first_accept_us=7045;last_accept_us=8812;longest_gap_us=59;gaps_over_1ms=0;-
+backlog	control	control	256	4	64	0	0	4275	-	server;accepted=256;replied=256;batches=222;largest_batch=6;first_accept_us=6831;last_accept_us=10426;longest_gap_us=98;gaps_over_1ms=0;-
+backlog	control	control	512	4	64	0	0	8616	-	server;accepted=512;replied=512;batches=424;largest_batch=3;first_accept_us=7110;last_accept_us=14745;longest_gap_us=132;gaps_over_1ms=0;-
+backlog	control	control	1024	4	64	0	0	18607	-	server;accepted=1024;replied=1024;batches=852;largest_batch=4;first_accept_us=7329;last_accept_us=24167;longest_gap_us=101;gaps_over_1ms=0;-
+backlog	control	control	2048	4	64	0	0	40586	-	server;accepted=2048;replied=2048;batches=1793;largest_batch=7;first_accept_us=6858;last_accept_us=43996;longest_gap_us=340;gaps_over_1ms=0;-
+backlog	control	control	4096	4	64	0	27	206929	Read ConnectionReset/osSome(54)=27	server;accepted=4069;replied=4069;batches=3377;largest_batch=8;first_accept_us=11870;last_accept_us=216535;longest_gap_us=119215;gaps_over_1ms=2;-
+backlog	control	control	64	4	128	0	0	1192	-	server;accepted=64;replied=64;batches=23;largest_batch=15;first_accept_us=7429;last_accept_us=8229;longest_gap_us=152;gaps_over_1ms=0;-
+backlog	control	control	128	4	128	0	0	2186	-	server;accepted=128;replied=128;batches=88;largest_batch=7;first_accept_us=6602;last_accept_us=8243;longest_gap_us=155;gaps_over_1ms=0;-
+backlog	control	control	256	4	128	0	0	4321	-	server;accepted=256;replied=256;batches=207;largest_batch=3;first_accept_us=7011;last_accept_us=10797;longest_gap_us=150;gaps_over_1ms=0;-
+backlog	control	control	512	4	128	0	0	8857	-	server;accepted=512;replied=512;batches=428;largest_batch=6;first_accept_us=7759;last_accept_us=15574;longest_gap_us=108;gaps_over_1ms=0;-
+backlog	control	control	1024	4	128	0	0	19002	-	server;accepted=1024;replied=1024;batches=876;largest_batch=5;first_accept_us=7128;last_accept_us=24298;longest_gap_us=255;gaps_over_1ms=0;-
+backlog	control	control	2048	4	128	0	0	41427	-	server;accepted=2048;replied=2048;batches=1818;largest_batch=4;first_accept_us=8100;last_accept_us=45816;longest_gap_us=304;gaps_over_1ms=0;-
+backlog	control	control	4096	4	128	0	41	222191	Read ConnectionReset/osSome(54)=41	server;accepted=4055;replied=4055;batches=3797;largest_batch=6;first_accept_us=9525;last_accept_us=231393;longest_gap_us=98683;gaps_over_1ms=10;-

@@ -14,5 +14,6 @@ path = "src/main.rs"
 [dependencies]
 tokio = { version = "=1.54.1", features = ["full"] }
 tokio-util = { version = "=0.7.20", features = ["rt"] }
+async-channel = "2"
 
 [workspace]

@@ -1,6 +1,13 @@
 //! Microbenchmarks on tokio. One process runs one workload in one scheduler flavour and
 //! prints one TSV line per sample: `workload<TAB>flavour<TAB>unit<TAB>value`.
 //! Usage: tokio-baseline <workload> <mt|ct> <workers>
+#![forbid(unsafe_code)]
+#[path = "../../../runtime-contract/harness/src/sites.rs"]
+mod sites;
+#[path = "../../../runtime-contract/harness/src/skew.rs"]
+mod skew;
+mod tokio_sched;
+
 use std::time::{Duration, Instant};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::{Notify, broadcast, mpsc};
@@ -31,6 +38,15 @@ fn main() {
     let (workload, flavour) = (args[1].as_str(), args[2].as_str());
     let workers: usize = args.get(3).map(|w| w.parse().unwrap()).unwrap_or(6);
     let f = flavour;
+
+    if let Some(rest) = workload.strip_prefix("sched/") {
+        assert!(tokio_sched::run(rest, f, &runtime(f, workers)), "unknown scheduler workload {workload}");
+        return;
+    }
+    if let Some(rest) = workload.strip_prefix("skew/") {
+        assert!(tokio_sched::skew(rest, f, workers), "unknown skew workload {workload}");
+        return;
+    }
 
     match workload {
         // Runtime init: wall time to build a runtime, per build.

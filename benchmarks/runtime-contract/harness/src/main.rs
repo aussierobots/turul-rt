@@ -10,6 +10,10 @@
 // This crate measures the runtime from outside and is not runtime code, so it reads the wall clock directly.
 #![allow(clippy::disallowed_methods)]
 
+mod sched;
+mod sites;
+mod skew;
+
 use std::time::{Duration, Instant};
 
 use turul_rt::{CancellationToken, RuntimeHandle, conformance};
@@ -61,57 +65,24 @@ fn main() {
         return;
     }
 
-    #[cfg(feature = "native")]
-    if workload == "direct_spawn_join" {
-        direct_spawn_join(flavour, workers);
+    if let Some(rest) = workload.strip_prefix("sched/") {
+        assert!(
+            sched::run(rest, flavour, workers),
+            "unknown scheduler workload {workload}"
+        );
+        return;
+    }
+    if let Some(rest) = workload.strip_prefix("skew/") {
+        assert!(
+            sched::skew(rest, flavour, workers),
+            "unknown skew workload {workload}"
+        );
         return;
     }
 
     let runtime = runtime(flavour, workers);
     let handle = runtime.handle();
     runtime.block_on(run(workload, flavour, &handle));
-}
-
-/// `spawn_join` on `async-executor` used directly, with worker threads that run it and the main thread joining, and
-/// none of the turul-rt layer: the floor the native backend's spawn cost is measured against. Workers are left to the
-/// end of the process.
-#[cfg(feature = "native")]
-fn direct_spawn_join(flavour: &str, workers: usize) {
-    const TASKS: usize = 1000;
-    let executor = std::sync::Arc::new(async_executor::Executor::new());
-    assert_eq!(
-        flavour, "mt",
-        "the direct executor is measured with workers only"
-    );
-    for _ in 0..workers {
-        let executor = std::sync::Arc::clone(&executor);
-        std::thread::spawn(move || {
-            async_io::block_on(executor.run(std::future::pending::<()>()));
-        });
-    }
-    let round = || async {
-        let handles: Vec<_> = (0..TASKS)
-            .map(|i| executor.spawn(async move { i }))
-            .collect();
-        for (i, task) in handles.into_iter().enumerate() {
-            assert_eq!(task.await, i);
-        }
-    };
-    async_io::block_on(async {
-        for _ in 0..20 {
-            round().await;
-        }
-        for _ in 0..200 {
-            let start = Instant::now();
-            round().await;
-            emit(
-                "direct_spawn_join",
-                flavour,
-                "ns_per_task",
-                start.elapsed().as_secs_f64() * 1e9 / TASKS as f64,
-            );
-        }
-    });
 }
 
 async fn run(workload: &str, flavour: &str, handle: &RuntimeHandle) {

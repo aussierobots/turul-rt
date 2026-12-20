@@ -1,0 +1,145 @@
+study	server	client	clients	rep	backlog	pause_us	failed	slowest_first_us	classes	server_stats
+colocation	shared	tokio	500	1	-	-	0	18090	-	accept_trace;accepts=501 wait_p99_us=213 wait_max_us=8875 work_p99_us=2 work_max_us=3 gap_p99_us=211 gap_max_us=8876 gaps_over_1ms=1 largest_ready_run=194
+colocation	split	tokio	500	1	-	-	0	16515	-	accept_trace;accepts=501 wait_p99_us=281 wait_max_us=3460 work_p99_us=3 work_max_us=11 gap_p99_us=253 gap_max_us=3435 gaps_over_1ms=2 largest_ready_run=128
+colocation	threads	tokio	500	1	-	-	0	-	-	-
+colocation	shared	native	500	1	-	-	139	36441	protocol@first=139	accept_trace;accepts=362 wait_p99_us=20 wait_max_us=29896 work_p99_us=4 work_max_us=8 gap_p99_us=22 gap_max_us=29896 gaps_over_1ms=2 largest_ready_run=233
+colocation	split	native	500	1	-	-	179	11909	connect/ConnectionReset@first=22;protocol@first=157	accept_trace;accepts=374 wait_p99_us=199 wait_max_us=818 work_p99_us=7 work_max_us=12 gap_p99_us=194 gap_max_us=418 gaps_over_1ms=0 largest_ready_run=88
+colocation	threads	native	500	1	-	-	0	-	-	-
+colocation	mio	control	500	1	-	-	0	10345	-	server;accepted=500;replied=500;batches=150;largest_batch=218;first_accept_us=2059;last_accept_us=9310;longest_gap_us=326;gaps_over_1ms=0;-
+colocation	control	control	500	1	128	0	0	22617	-	server;accepted=500;replied=500;batches=485;largest_batch=2;first_accept_us=9690;last_accept_us=26725;longest_gap_us=791;gaps_over_1ms=0;-
+colocation	shared	tokio	1000	1	-	-	58	66795	connect/ConnectionReset@first=50;protocol@first=8	accept_trace;accepts=947 wait_p99_us=220 wait_max_us=47499 work_p99_us=3 work_max_us=28 gap_p99_us=194 gap_max_us=47499 gaps_over_1ms=3 largest_ready_run=128
+colocation	split	tokio	1000	1	-	-	0	16656	-	accept_trace;accepts=1001 wait_p99_us=90 wait_max_us=5896 work_p99_us=8 work_max_us=37 gap_p99_us=90 gap_max_us=5897 gaps_over_1ms=1 largest_ready_run=160
+colocation	threads	tokio	1000	1	-	-	0	-	-	-
+colocation	shared	native	1000	1	-	-	202	65302	connect/ConnectionReset@first=69;protocol@first=133	accept_trace;accepts=827 wait_p99_us=180 wait_max_us=51722 work_p99_us=6 work_max_us=36 gap_p99_us=56 gap_max_us=51723 gaps_over_1ms=5 largest_ready_run=278
+colocation	split	native	1000	1	-	-	0	34987	-	accept_trace;accepts=1001 wait_p99_us=139 wait_max_us=9057 work_p99_us=11 work_max_us=21 gap_p99_us=123 gap_max_us=9059 gaps_over_1ms=2 largest_ready_run=174
+colocation	threads	native	1000	1	-	-	0	-	-	-
+colocation	mio	control	1000	1	-	-	0	18006	-	server;accepted=1000;replied=1000;batches=568;largest_batch=147;first_accept_us=482;last_accept_us=16392;longest_gap_us=410;gaps_over_1ms=0;-
+colocation	control	control	1000	1	128	0	0	35868	-	server;accepted=1000;replied=1000;batches=905;largest_batch=3;first_accept_us=9327;last_accept_us=40850;longest_gap_us=745;gaps_over_1ms=0;-
+colocation	shared	tokio	2000	1	-	-	0	45482	-	accept_trace;accepts=2001 wait_p99_us=119 wait_max_us=14711 work_p99_us=4 work_max_us=44 gap_p99_us=119 gap_max_us=14712 gaps_over_1ms=5 largest_ready_run=562
+colocation	split	tokio	2000	1	-	-	0	48906	-	accept_trace;accepts=2001 wait_p99_us=216 wait_max_us=16109 work_p99_us=5 work_max_us=20 gap_p99_us=215 gap_max_us=16110 gaps_over_1ms=1 largest_ready_run=781
+colocation	threads	tokio	2000	1	-	-	0	-	-	-
+colocation	shared	native	2000	1	-	-	667	44646	connect/ConnectionReset@first=300;connect/InvalidInput@first=1;protocol@first=366	accept_trace;accepts=1646 wait_p99_us=95 wait_max_us=20228 work_p99_us=7 work_max_us=20 gap_p99_us=90 gap_max_us=20228 gaps_over_1ms=8 largest_ready_run=356
+colocation	split	native	2000	1	-	-	91	66937	connect/ConnectionReset@first=91	accept_trace;accepts=1910 wait_p99_us=83 wait_max_us=12887 work_p99_us=11 work_max_us=25 gap_p99_us=83 gap_max_us=12888 gaps_over_1ms=9 largest_ready_run=905
+colocation	threads	native	2000	1	-	-	0	-	-	-
+colocation	mio	control	2000	1	-	-	20	50461	Read ConnectionReset/osSome(54)=20	server;accepted=1984;replied=1984;batches=981;largest_batch=524;first_accept_us=3546;last_accept_us=45825;longest_gap_us=1172;gaps_over_1ms=2;serve read ConnectionReset=4
+colocation	control	control	2000	1	128	0	0	52405	-	server;accepted=2000;replied=2000;batches=1625;largest_batch=10;first_accept_us=9241;last_accept_us=55768;longest_gap_us=1088;gaps_over_1ms=2;-
+colocation	shared	tokio	500	2	-	-	70	32108	connect/ConnectionReset@first=5;protocol@first=65	accept_trace;accepts=451 wait_p99_us=643 wait_max_us=26010 work_p99_us=3 work_max_us=15 gap_p99_us=56 gap_max_us=26011 gaps_over_1ms=2 largest_ready_run=128
+colocation	split	tokio	500	2	-	-	0	7283	-	accept_trace;accepts=501 wait_p99_us=97 wait_max_us=1884 work_p99_us=6 work_max_us=75 gap_p99_us=97 gap_max_us=696 gaps_over_1ms=0 largest_ready_run=128
+colocation	threads	tokio	500	2	-	-	0	-	-	-
+colocation	shared	native	500	2	-	-	0	13626	-	accept_trace;accepts=501 wait_p99_us=303 wait_max_us=4104 work_p99_us=11 work_max_us=25 gap_p99_us=288 gap_max_us=4106 gaps_over_1ms=1 largest_ready_run=150
+colocation	split	native	500	2	-	-	210	11410	protocol@first=210	accept_trace;accepts=316 wait_p99_us=367 wait_max_us=873 work_p99_us=5 work_max_us=20 gap_p99_us=358 gap_max_us=874 gaps_over_1ms=0 largest_ready_run=108
+colocation	threads	native	500	2	-	-	0	-	-	-
+colocation	mio	control	500	2	-	-	0	9769	-	server;accepted=500;replied=500;batches=105;largest_batch=291;first_accept_us=2374;last_accept_us=8435;longest_gap_us=372;gaps_over_1ms=0;-
+colocation	control	control	500	2	128	0	0	23508	-	server;accepted=500;replied=500;batches=491;largest_batch=2;first_accept_us=9710;last_accept_us=27186;longest_gap_us=491;gaps_over_1ms=0;-
+colocation	shared	tokio	1000	2	-	-	0	25860	-	accept_trace;accepts=1001 wait_p99_us=134 wait_max_us=8872 work_p99_us=3 work_max_us=7 gap_p99_us=133 gap_max_us=6795 gaps_over_1ms=1 largest_ready_run=487
+colocation	split	tokio	1000	2	-	-	0	17438	-	accept_trace;accepts=1001 wait_p99_us=212 wait_max_us=6498 work_p99_us=4 work_max_us=25 gap_p99_us=202 gap_max_us=6499 gaps_over_1ms=1 largest_ready_run=158
+colocation	threads	tokio	1000	2	-	-	0	-	-	-
+colocation	shared	native	1000	2	-	-	338	42925	connect/ConnectionReset@first=42;protocol@first=296	accept_trace;accepts=663 wait_p99_us=152 wait_max_us=25378 work_p99_us=7 work_max_us=19 gap_p99_us=142 gap_max_us=25379 gaps_over_1ms=3 largest_ready_run=128
+colocation	split	native	1000	2	-	-	539	84256	connect/ConnectionReset@first=32;protocol@first=507	accept_trace;accepts=577 wait_p99_us=244 wait_max_us=71350 work_p99_us=7 work_max_us=17 gap_p99_us=207 gap_max_us=71351 gaps_over_1ms=2 largest_ready_run=186
+colocation	threads	native	1000	2	-	-	0	-	-	-
+colocation	mio	control	1000	2	-	-	0	37220	-	server;accepted=1000;replied=1000;batches=917;largest_batch=3;first_accept_us=3429;last_accept_us=35226;longest_gap_us=1037;gaps_over_1ms=1;-
+colocation	control	control	1000	2	128	0	0	36135	-	server;accepted=1000;replied=1000;batches=923;largest_batch=3;first_accept_us=10520;last_accept_us=40730;longest_gap_us=1101;gaps_over_1ms=1;-
+colocation	shared	tokio	2000	2	-	-	0	42452	-	accept_trace;accepts=2001 wait_p99_us=137 wait_max_us=23059 work_p99_us=3 work_max_us=24 gap_p99_us=128 gap_max_us=23060 gaps_over_1ms=5 largest_ready_run=765
+colocation	split	tokio	2000	2	-	-	37	30693	protocol@first=37	accept_trace;accepts=1996 wait_p99_us=65 wait_max_us=2550 work_p99_us=9 work_max_us=43 gap_p99_us=68 gap_max_us=2550 gaps_over_1ms=2 largest_ready_run=505
+colocation	threads	tokio	2000	2	-	-	0	-	-	-
+colocation	shared	native	2000	2	-	-	258	55098	connect/ConnectionReset@first=161;protocol@first=97	accept_trace;accepts=1840 wait_p99_us=207 wait_max_us=17834 work_p99_us=16 work_max_us=224 gap_p99_us=207 gap_max_us=17835 gaps_over_1ms=7 largest_ready_run=491
+colocation	split	native	2000	2	-	-	974	53496	connect/ConnectionReset@first=24;protocol@first=950	accept_trace;accepts=1213 wait_p99_us=263 wait_max_us=8136 work_p99_us=4 work_max_us=14 gap_p99_us=243 gap_max_us=8136 gaps_over_1ms=2 largest_ready_run=288
+colocation	threads	native	2000	2	-	-	0	-	-	-
+colocation	mio	control	2000	2	-	-	551	40132	Read ConnectionReset/osSome(54)=551	server;accepted=1743;replied=1743;batches=494;largest_batch=723;first_accept_us=1815;last_accept_us=33741;longest_gap_us=2541;gaps_over_1ms=1;serve read ConnectionReset=294
+colocation	control	control	2000	2	128	0	0	52406	-	server;accepted=2000;replied=2000;batches=1625;largest_batch=12;first_accept_us=10332;last_accept_us=55146;longest_gap_us=1479;gaps_over_1ms=1;-
+colocation	shared	tokio	500	3	-	-	0	6595	-	accept_trace;accepts=501 wait_p99_us=316 wait_max_us=2810 work_p99_us=3 work_max_us=56 gap_p99_us=135 gap_max_us=2811 gaps_over_1ms=1 largest_ready_run=147
+colocation	split	tokio	500	3	-	-	0	7358	-	accept_trace;accepts=501 wait_p99_us=108 wait_max_us=2274 work_p99_us=7 work_max_us=35 gap_p99_us=106 gap_max_us=2274 gaps_over_1ms=1 largest_ready_run=131
+colocation	threads	tokio	500	3	-	-	0	-	-	-
+colocation	shared	native	500	3	-	-	0	9773	-	accept_trace;accepts=501 wait_p99_us=323 wait_max_us=3630 work_p99_us=9 work_max_us=25 gap_p99_us=304 gap_max_us=3631 gaps_over_1ms=2 largest_ready_run=108
+colocation	split	native	500	3	-	-	0	16961	-	accept_trace;accepts=501 wait_p99_us=265 wait_max_us=2468 work_p99_us=9 work_max_us=15 gap_p99_us=232 gap_max_us=2471 gaps_over_1ms=1 largest_ready_run=254
+colocation	threads	native	500	3	-	-	0	-	-	-
+colocation	mio	control	500	3	-	-	0	8236	-	server;accepted=500;replied=500;batches=236;largest_batch=88;first_accept_us=272;last_accept_us=7533;longest_gap_us=407;gaps_over_1ms=0;-
+colocation	control	control	500	3	128	0	0	17080	-	server;accepted=500;replied=500;batches=458;largest_batch=3;first_accept_us=8401;last_accept_us=23017;longest_gap_us=530;gaps_over_1ms=0;-
+colocation	shared	tokio	1000	3	-	-	0	20166	-	accept_trace;accepts=1001 wait_p99_us=121 wait_max_us=6927 work_p99_us=3 work_max_us=9 gap_p99_us=121 gap_max_us=6928 gaps_over_1ms=2 largest_ready_run=313
+colocation	split	tokio	1000	3	-	-	111	16114	protocol@first=111	accept_trace;accepts=945 wait_p99_us=85 wait_max_us=3997 work_p99_us=6 work_max_us=29 gap_p99_us=87 gap_max_us=3998 gaps_over_1ms=1 largest_ready_run=194
+colocation	threads	tokio	1000	3	-	-	0	-	-	-
+colocation	shared	native	1000	3	-	-	272	36050	connect/ConnectionReset@first=76;protocol@first=196	accept_trace;accepts=729 wait_p99_us=648 wait_max_us=22542 work_p99_us=8 work_max_us=25 gap_p99_us=160 gap_max_us=22542 gaps_over_1ms=5 largest_ready_run=174
+colocation	split	native	1000	3	-	-	0	35743	-	accept_trace;accepts=1001 wait_p99_us=81 wait_max_us=9275 work_p99_us=11 work_max_us=22 gap_p99_us=81 gap_max_us=9276 gaps_over_1ms=2 largest_ready_run=287
+colocation	threads	native	1000	3	-	-	0	-	-	-
+colocation	mio	control	1000	3	-	-	0	15519	-	server;accepted=1000;replied=1000;batches=414;largest_batch=255;first_accept_us=273;last_accept_us=13633;longest_gap_us=787;gaps_over_1ms=0;-
+colocation	control	control	1000	3	128	0	0	34153	-	server;accepted=1000;replied=1000;batches=878;largest_batch=3;first_accept_us=9676;last_accept_us=38706;longest_gap_us=1091;gaps_over_1ms=1;-
+colocation	shared	tokio	2000	3	-	-	274	35570	connect/ConnectionReset@first=112;protocol@first=162	accept_trace;accepts=1831 wait_p99_us=205 wait_max_us=5678 work_p99_us=2 work_max_us=27 gap_p99_us=190 gap_max_us=5680 gaps_over_1ms=10 largest_ready_run=234
+colocation	split	tokio	2000	3	-	-	0	30832	-	accept_trace;accepts=2001 wait_p99_us=106 wait_max_us=8744 work_p99_us=5 work_max_us=35 gap_p99_us=106 gap_max_us=8745 gaps_over_1ms=1 largest_ready_run=167
+colocation	threads	tokio	2000	3	-	-	0	-	-	-
+colocation	shared	native	2000	3	-	-	546	47713	connect/ConnectionReset@first=36;protocol@first=510	accept_trace;accepts=1831 wait_p99_us=64 wait_max_us=22235 work_p99_us=8 work_max_us=41 gap_p99_us=63 gap_max_us=5056 gaps_over_1ms=6 largest_ready_run=341
+colocation	split	native	2000	3	-	-	64	85389	connect/ConnectionReset@first=64	accept_trace;accepts=1937 wait_p99_us=54 wait_max_us=57489 work_p99_us=11 work_max_us=29 gap_p99_us=55 gap_max_us=57489 gaps_over_1ms=1 largest_ready_run=965
+colocation	threads	native	2000	3	-	-	0	-	-	-
+colocation	mio	control	2000	3	-	-	215	33194	Read ConnectionReset/osSome(54)=215	server;accepted=1970;replied=1970;batches=699;largest_batch=623;first_accept_us=227;last_accept_us=28436;longest_gap_us=1920;gaps_over_1ms=1;serve read ConnectionReset=185
+colocation	control	control	2000	3	128	0	0	54234	-	server;accepted=2000;replied=2000;batches=1698;largest_batch=7;first_accept_us=10107;last_accept_us=56955;longest_gap_us=959;gaps_over_1ms=0;-
+colocation	shared	tokio	500	4	-	-	49	64226	protocol@first=49	accept_trace;accepts=487 wait_p99_us=160 wait_max_us=57764 work_p99_us=3 work_max_us=10 gap_p99_us=139 gap_max_us=57765 gaps_over_1ms=1 largest_ready_run=123
+colocation	split	tokio	500	4	-	-	0	9305	-	accept_trace;accepts=501 wait_p99_us=99 wait_max_us=1784 work_p99_us=14 work_max_us=23 gap_p99_us=85 gap_max_us=1369 gaps_over_1ms=1 largest_ready_run=112
+colocation	threads	tokio	500	4	-	-	0	-	-	-
+colocation	shared	native	500	4	-	-	87	32598	connect/ConnectionReset@first=11;protocol@first=76	accept_trace;accepts=475 wait_p99_us=384 wait_max_us=25206 work_p99_us=6 work_max_us=30 gap_p99_us=346 gap_max_us=25206 gaps_over_1ms=3 largest_ready_run=163
+colocation	split	native	500	4	-	-	0	17941	-	accept_trace;accepts=501 wait_p99_us=70 wait_max_us=5882 work_p99_us=11 work_max_us=21 gap_p99_us=70 gap_max_us=5883 gaps_over_1ms=1 largest_ready_run=88
+colocation	threads	native	500	4	-	-	0	-	-	-
+colocation	mio	control	500	4	-	-	0	8840	-	server;accepted=500;replied=500;batches=311;largest_batch=34;first_accept_us=317;last_accept_us=8200;longest_gap_us=190;gaps_over_1ms=0;-
+colocation	control	control	500	4	128	0	0	9696	-	server;accepted=500;replied=500;batches=425;largest_batch=3;first_accept_us=6912;last_accept_us=15598;longest_gap_us=206;gaps_over_1ms=0;-
+colocation	shared	tokio	1000	4	-	-	0	29776	-	accept_trace;accepts=1001 wait_p99_us=111 wait_max_us=7884 work_p99_us=6 work_max_us=28 gap_p99_us=112 gap_max_us=7885 gaps_over_1ms=3 largest_ready_run=275
+colocation	split	tokio	1000	4	-	-	0	15431	-	accept_trace;accepts=1001 wait_p99_us=78 wait_max_us=4935 work_p99_us=9 work_max_us=26 gap_p99_us=75 gap_max_us=4936 gaps_over_1ms=1 largest_ready_run=328
+colocation	threads	tokio	1000	4	-	-	0	-	-	-
+colocation	shared	native	1000	4	-	-	159	38122	connect/ConnectionReset@first=159	accept_trace;accepts=842 wait_p99_us=23 wait_max_us=22802 work_p99_us=10 work_max_us=38 gap_p99_us=33 gap_max_us=22802 gaps_over_1ms=4 largest_ready_run=323
+colocation	split	native	1000	4	-	-	3	58842	connect/ConnectionReset@first=3	accept_trace;accepts=998 wait_p99_us=102 wait_max_us=38266 work_p99_us=10 work_max_us=18 gap_p99_us=79 gap_max_us=38266 gaps_over_1ms=4 largest_ready_run=158
+colocation	threads	native	1000	4	-	-	0	-	-	-
+colocation	mio	control	1000	4	-	-	0	17042	-	server;accepted=1000;replied=1000;batches=557;largest_batch=162;first_accept_us=298;last_accept_us=15670;longest_gap_us=935;gaps_over_1ms=0;-
+colocation	control	control	1000	4	128	0	0	32628	-	server;accepted=1000;replied=1000;batches=866;largest_batch=3;first_accept_us=9447;last_accept_us=36830;longest_gap_us=831;gaps_over_1ms=0;-
+colocation	shared	tokio	2000	4	-	-	197	40193	connect/ConnectionReset@first=36;protocol@first=161	accept_trace;accepts=1900 wait_p99_us=114 wait_max_us=8641 work_p99_us=3 work_max_us=8 gap_p99_us=100 gap_max_us=8641 gaps_over_1ms=7 largest_ready_run=426
+colocation	split	tokio	2000	4	-	-	0	28414	-	accept_trace;accepts=2001 wait_p99_us=95 wait_max_us=7276 work_p99_us=8 work_max_us=34 gap_p99_us=96 gap_max_us=7277 gaps_over_1ms=1 largest_ready_run=210
+colocation	threads	tokio	2000	4	-	-	0	-	-	-
+colocation	shared	native	2000	4	-	-	331	54733	connect/ConnectionReset@first=296;protocol@first=35	accept_trace;accepts=1683 wait_p99_us=193 wait_max_us=23281 work_p99_us=10 work_max_us=47 gap_p99_us=179 gap_max_us=13598 gaps_over_1ms=7 largest_ready_run=363
+colocation	split	native	2000	4	-	-	73	66092	connect/ConnectionReset@first=73	accept_trace;accepts=1928 wait_p99_us=64 wait_max_us=18328 work_p99_us=11 work_max_us=68 gap_p99_us=65 gap_max_us=18328 gaps_over_1ms=8 largest_ready_run=768
+colocation	threads	native	2000	4	-	-	0	-	-	-
+colocation	mio	control	2000	4	-	-	160	35269	Read ConnectionReset/osSome(54)=160	server;accepted=1951;replied=1951;batches=990;largest_batch=349;first_accept_us=272;last_accept_us=31253;longest_gap_us=2333;gaps_over_1ms=1;serve read ConnectionReset=111
+colocation	control	control	2000	4	128	0	0	44947	-	server;accepted=2000;replied=2000;batches=1714;largest_batch=3;first_accept_us=8389;last_accept_us=47706;longest_gap_us=841;gaps_over_1ms=0;-
+colocation	shared	tokio	500	5	-	-	0	7020	-	accept_trace;accepts=501 wait_p99_us=215 wait_max_us=2838 work_p99_us=3 work_max_us=11 gap_p99_us=198 gap_max_us=2527 gaps_over_1ms=1 largest_ready_run=130
+colocation	split	tokio	500	5	-	-	0	7970	-	accept_trace;accepts=501 wait_p99_us=121 wait_max_us=2511 work_p99_us=5 work_max_us=19 gap_p99_us=117 gap_max_us=2511 gaps_over_1ms=1 largest_ready_run=71
+colocation	threads	tokio	500	5	-	-	0	-	-	-
+colocation	shared	native	500	5	-	-	0	18123	-	accept_trace;accepts=501 wait_p99_us=222 wait_max_us=7843 work_p99_us=9 work_max_us=20 gap_p99_us=177 gap_max_us=7843 gaps_over_1ms=2 largest_ready_run=100
+colocation	split	native	500	5	-	-	0	16394	-	accept_trace;accepts=501 wait_p99_us=246 wait_max_us=1927 work_p99_us=6 work_max_us=25 gap_p99_us=241 gap_max_us=1927 gaps_over_1ms=2 largest_ready_run=90
+colocation	threads	native	500	5	-	-	0	-	-	-
+colocation	mio	control	500	5	-	-	0	11412	-	server;accepted=500;replied=500;batches=184;largest_batch=214;first_accept_us=2054;last_accept_us=10276;longest_gap_us=510;gaps_over_1ms=0;-
+colocation	control	control	500	5	128	0	0	22828	-	server;accepted=500;replied=500;batches=487;largest_batch=2;first_accept_us=8383;last_accept_us=26478;longest_gap_us=398;gaps_over_1ms=0;-
+colocation	shared	tokio	1000	5	-	-	0	30778	-	accept_trace;accepts=1001 wait_p99_us=188 wait_max_us=7652 work_p99_us=3 work_max_us=8 gap_p99_us=178 gap_max_us=7652 gaps_over_1ms=2 largest_ready_run=238
+colocation	split	tokio	1000	5	-	-	0	15694	-	accept_trace;accepts=1001 wait_p99_us=97 wait_max_us=4765 work_p99_us=8 work_max_us=13 gap_p99_us=95 gap_max_us=4765 gaps_over_1ms=1 largest_ready_run=204
+colocation	threads	tokio	1000	5	-	-	0	-	-	-
+colocation	shared	native	1000	5	-	-	175	50142	connect/ConnectionReset@first=51;protocol@first=124	accept_trace;accepts=826 wait_p99_us=172 wait_max_us=34819 work_p99_us=10 work_max_us=24 gap_p99_us=29 gap_max_us=34820 gaps_over_1ms=3 largest_ready_run=339
+colocation	split	native	1000	5	-	-	4	50701	connect/ConnectionReset@first=4	accept_trace;accepts=997 wait_p99_us=63 wait_max_us=37629 work_p99_us=12 work_max_us=30 gap_p99_us=65 gap_max_us=37631 gaps_over_1ms=2 largest_ready_run=210
+colocation	threads	native	1000	5	-	-	0	-	-	-
+colocation	mio	control	1000	5	-	-	1	16333	Read ConnectionReset/osSome(54)=1	server;accepted=1000;replied=1000;batches=381;largest_batch=259;first_accept_us=296;last_accept_us=14200;longest_gap_us=858;gaps_over_1ms=0;serve read ConnectionReset=1
+colocation	control	control	1000	5	128	0	0	35384	-	server;accepted=1000;replied=1000;batches=911;largest_batch=3;first_accept_us=9215;last_accept_us=39790;longest_gap_us=766;gaps_over_1ms=0;-
+colocation	shared	tokio	2000	5	-	-	0	39927	-	accept_trace;accepts=2001 wait_p99_us=106 wait_max_us=14412 work_p99_us=4 work_max_us=30 gap_p99_us=100 gap_max_us=14413 gaps_over_1ms=7 largest_ready_run=350
+colocation	split	tokio	2000	5	-	-	52	31512	protocol@first=52	accept_trace;accepts=2000 wait_p99_us=95 wait_max_us=12124 work_p99_us=7 work_max_us=40 gap_p99_us=95 gap_max_us=12125 gaps_over_1ms=1 largest_ready_run=253
+colocation	threads	tokio	2000	5	-	-	0	-	-	-
+colocation	shared	native	2000	5	-	-	585	76277	connect/ConnectionReset@first=296;protocol@first=289	accept_trace;accepts=1657 wait_p99_us=134 wait_max_us=43620 work_p99_us=7 work_max_us=44 gap_p99_us=134 gap_max_us=43620 gaps_over_1ms=5 largest_ready_run=545
+colocation	split	native	2000	5	-	-	0	70710	-	accept_trace;accepts=2001 wait_p99_us=53 wait_max_us=45504 work_p99_us=11 work_max_us=37 gap_p99_us=57 gap_max_us=45505 gaps_over_1ms=1 largest_ready_run=829
+colocation	threads	native	2000	5	-	-	0	-	-	-
+colocation	mio	control	2000	5	-	-	496	53615	Read ConnectionReset/osSome(54)=496	server;accepted=1668;replied=1668;batches=686;largest_batch=365;first_accept_us=506;last_accept_us=46784;longest_gap_us=3002;gaps_over_1ms=1;serve read ConnectionReset=164
+colocation	control	control	2000	5	128	0	0	54351	-	server;accepted=2000;replied=2000;batches=1604;largest_batch=5;first_accept_us=9713;last_accept_us=58025;longest_gap_us=5066;gaps_over_1ms=1;-
+colocation	shared	tokio	500	6	-	-	0	5962	-	accept_trace;accepts=501 wait_p99_us=102 wait_max_us=2976 work_p99_us=2 work_max_us=5 gap_p99_us=93 gap_max_us=2720 gaps_over_1ms=1 largest_ready_run=85
+colocation	split	tokio	500	6	-	-	0	8773	-	accept_trace;accepts=501 wait_p99_us=94 wait_max_us=1828 work_p99_us=8 work_max_us=12 gap_p99_us=93 gap_max_us=1044 gaps_over_1ms=1 largest_ready_run=124
+colocation	threads	tokio	500	6	-	-	0	-	-	-
+colocation	shared	native	500	6	-	-	51	64529	connect/ConnectionReset@first=1;protocol@first=50	accept_trace;accepts=477 wait_p99_us=16 wait_max_us=60233 work_p99_us=8 work_max_us=12 gap_p99_us=19 gap_max_us=60234 gaps_over_1ms=2 largest_ready_run=250
+colocation	split	native	500	6	-	-	0	17723	-	accept_trace;accepts=501 wait_p99_us=306 wait_max_us=4259 work_p99_us=11 work_max_us=14 gap_p99_us=307 gap_max_us=4260 gaps_over_1ms=1 largest_ready_run=255
+colocation	threads	native	500	6	-	-	0	-	-	-
+colocation	mio	control	500	6	-	-	0	8293	-	server;accepted=500;replied=500;batches=224;largest_batch=124;first_accept_us=373;last_accept_us=7530;longest_gap_us=412;gaps_over_1ms=0;-
+colocation	control	control	500	6	128	0	0	23858	-	server;accepted=500;replied=500;batches=490;largest_batch=2;first_accept_us=9200;last_accept_us=27504;longest_gap_us=782;gaps_over_1ms=0;-
+colocation	shared	tokio	1000	6	-	-	0	25615	-	accept_trace;accepts=1001 wait_p99_us=156 wait_max_us=6893 work_p99_us=3 work_max_us=35 gap_p99_us=141 gap_max_us=6895 gaps_over_1ms=4 largest_ready_run=287
+colocation	split	tokio	1000	6	-	-	0	15301	-	accept_trace;accepts=1001 wait_p99_us=92 wait_max_us=5515 work_p99_us=7 work_max_us=30 gap_p99_us=92 gap_max_us=5517 gaps_over_1ms=1 largest_ready_run=155
+colocation	threads	tokio	1000	6	-	-	0	-	-	-
+colocation	shared	native	1000	6	-	-	157	43239	protocol@first=157	accept_trace;accepts=930 wait_p99_us=30 wait_max_us=32409 work_p99_us=7 work_max_us=28 gap_p99_us=33 gap_max_us=32410 gaps_over_1ms=5 largest_ready_run=349
+colocation	split	native	1000	6	-	-	0	36556	-	accept_trace;accepts=1001 wait_p99_us=46 wait_max_us=21122 work_p99_us=9 work_max_us=22 gap_p99_us=47 gap_max_us=21122 gaps_over_1ms=1 largest_ready_run=656
+colocation	threads	native	1000	6	-	-	0	-	-	-
+colocation	mio	control	1000	6	-	-	0	18542	-	server;accepted=1000;replied=1000;batches=594;largest_batch=83;first_accept_us=356;last_accept_us=17024;longest_gap_us=245;gaps_over_1ms=0;-
+colocation	control	control	1000	6	128	0	0	17017	-	server;accepted=1000;replied=1000;batches=894;largest_batch=3;first_accept_us=7030;last_accept_us=22346;longest_gap_us=144;gaps_over_1ms=0;-
+colocation	shared	tokio	2000	6	-	-	195	95371	connect/ConnectionReset@first=135;protocol@first=60	accept_trace;accepts=1827 wait_p99_us=195 wait_max_us=64821 work_p99_us=2 work_max_us=5 gap_p99_us=165 gap_max_us=64821 gaps_over_1ms=4 largest_ready_run=389
+colocation	split	tokio	2000	6	-	-	46	33438	protocol@first=46	accept_trace;accepts=2000 wait_p99_us=99 wait_max_us=10636 work_p99_us=8 work_max_us=26 gap_p99_us=99 gap_max_us=10636 gaps_over_1ms=1 largest_ready_run=161
+colocation	threads	tokio	2000	6	-	-	0	-	-	-
+colocation	shared	native	2000	6	-	-	417	75618	connect/ConnectionReset@first=323;protocol@first=94	accept_trace;accepts=1594 wait_p99_us=126 wait_max_us=43663 work_p99_us=8 work_max_us=18 gap_p99_us=110 gap_max_us=43663 gaps_over_1ms=6 largest_ready_run=425
+colocation	split	native	2000	6	-	-	47	67979	connect/ConnectionReset@first=47	accept_trace;accepts=1954 wait_p99_us=58 wait_max_us=20434 work_p99_us=10 work_max_us=46 gap_p99_us=59 gap_max_us=20436 gaps_over_1ms=3 largest_ready_run=519
+colocation	threads	native	2000	6	-	-	0	-	-	-
+colocation	mio	control	2000	6	-	-	13	41391	Read ConnectionReset/osSome(54)=13	server;accepted=2000;replied=2000;batches=1180;largest_batch=124;first_accept_us=323;last_accept_us=38078;longest_gap_us=1320;gaps_over_1ms=1;serve read ConnectionReset=13
+colocation	control	control	2000	6	128	0	0	37703	-	server;accepted=2000;replied=2000;batches=1736;largest_batch=9;first_accept_us=7549;last_accept_us=41982;longest_gap_us=206;gaps_over_1ms=0;-

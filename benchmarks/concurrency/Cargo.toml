@@ -17,6 +17,8 @@ native = ["dep:turul-rt-native", "turul-http/rt-native"]
 [dependencies]
 turul-rt = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
+turul-sse = { workspace = true, features = ["stream"] }
+http-body = { workspace = true }
 turul-rt-tokio = { workspace = true, optional = true }
 turul-rt-native = { workspace = true, optional = true }
 

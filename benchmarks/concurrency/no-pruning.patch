@@ -1,0 +1,11 @@
+--- pa/crates/turul-rt/src/cancel.rs	2026-12-20 20:53:41
++++ pb/crates/turul-rt/src/cancel.rs	2026-12-20 20:53:41
+@@ -105,7 +105,7 @@
+         if self.inner.cancelled.load(Ordering::Acquire) {
+             child.cancelled.store(true, Ordering::Release);
+         } else {
+-            children.retain(is_alive);
++            // pruning removed for the control build
+             children.push(link(&child));
+         }
+         Self { inner: child }
