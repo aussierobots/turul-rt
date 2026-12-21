@@ -9,6 +9,8 @@
 # non-zero when they differ, which is how CI enforces the dev-dependency graph.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
+# The graph is resolved for one target, so that the tables do not depend on the host that writes or checks them.
+target=aarch64-apple-darwin
 inputs="$here/.inputs"
 out="$here"
 check=no
@@ -37,14 +39,14 @@ packages() { awk '{print $1 " " $2}' | sort -u; }
 # tokio features enabled in the graph of the given edge kinds, comma separated.
 tokio_features() {
   local root=$1 kinds=$2; shift 2
-  (cd "$root" && cargo tree --locked "$@" -e "$kinds,features" -i tokio --prefix none -f '{p} {f}' 2>/dev/null) |
+  (cd "$root" && cargo tree --locked --target "$target" "$@" -e "$kinds,features" -i tokio --prefix none -f '{p} {f}' 2>/dev/null) |
     awk '/^tokio feature/ {gsub(/"/,"",$3); print $3}' | sort -u
 }
 
 # Direct dependents of tokio in the graph of the given edge kinds, one per line, sorted.
 tokio_dependents() {
   local root=$1 kinds=$2; shift 2
-  (cd "$root" && cargo tree --locked "$@" -e "$kinds" -i tokio --depth 1 --prefix none -f '{p}' 2>/dev/null) |
+  (cd "$root" && cargo tree --locked --target "$target" "$@" -e "$kinds" -i tokio --depth 1 --prefix none -f '{p}' 2>/dev/null) |
     awk 'NR>1 && $1 != "tokio" {print $1}' | sort -u
 }
 
@@ -53,9 +55,9 @@ join_commas() { local joined; joined=$(paste -sd, -); printf '%s\n' "${joined:-n
 while IFS='|' read -r set repo args; do
   root="$inputs/$repo"
   # shellcheck disable=SC2086
-  normal=$(cd "$root" && cargo tree --locked $args -e normal --prefix none -f '{p}' | packages)
+  normal=$(cd "$root" && cargo tree --locked --target "$target" $args -e normal --prefix none -f '{p}' | packages)
   # shellcheck disable=SC2086
-  with_dev=$(cd "$root" && cargo tree --locked $args -e normal,dev --prefix none -f '{p}' | packages)
+  with_dev=$(cd "$root" && cargo tree --locked --target "$target" $args -e normal,dev --prefix none -f '{p}' | packages)
   dev_only=$(comm -13 <(printf '%s\n' "$normal") <(printf '%s\n' "$with_dev"))
   printf '%s\n' "$dev_only" | awk -v s="$set" 'NF {print s "\t" $1 "\t" $2}' >> "$out/devgraph-packages.tsv"
 

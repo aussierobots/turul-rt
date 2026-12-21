@@ -10,8 +10,11 @@
 // This crate measures the runtime from outside and is not runtime code, so it reads the wall clock directly.
 #![allow(clippy::disallowed_methods)]
 
+mod load;
+mod messages;
 mod rpc;
 mod sched;
+mod serve;
 mod sites;
 mod skew;
 
@@ -94,6 +97,26 @@ fn main() {
         assert!(
             sched::skew(rest, flavour, workers),
             "unknown skew workload {workload}"
+        );
+        return;
+    }
+
+    if let Some(rest) = workload.strip_prefix("load/") {
+        assert!(load::run(rest), "unknown load workload {workload}");
+        return;
+    }
+    if let Some(series) = workload.strip_prefix("serve/") {
+        assert!(
+            sched::serve(series, flavour, workers),
+            "unknown server series {series}"
+        );
+        return;
+    }
+
+    if let Some(rest) = workload.strip_prefix("msg/") {
+        assert!(
+            sched::messages(rest, flavour, workers),
+            "unknown message workload {workload}"
         );
         return;
     }

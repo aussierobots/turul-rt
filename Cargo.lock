@@ -1160,6 +1160,7 @@ dependencies = [
  "async-trait",
  "dhat",
  "futures-core",
+ "futures-io",
  "pin-project-lite",
  "serde_json",
  "thiserror",

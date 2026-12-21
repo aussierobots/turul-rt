@@ -25,9 +25,18 @@
 use std::future::Future;
 use std::sync::OnceLock;
 
+use crate::messages;
 use crate::rpc;
+use crate::serve;
 use crate::sites::{self, Joined, Rt, Spec};
 use crate::skew::{self, Policy};
+use futures_io::{AsyncRead, AsyncWrite};
+use std::future::poll_fn;
+use std::pin::Pin;
+#[cfg(feature = "native")]
+use turul_rt_native::net::{TcpListener, TcpStream};
+#[cfg(not(feature = "native"))]
+use turul_rt_tokio::net::{TcpListener, TcpStream};
 
 static LABEL: OnceLock<(String, String)> = OnceLock::new();
 
@@ -90,6 +99,83 @@ pub fn rpc(workload: &str, flavour: &str, workers: usize, blocks: Option<fn() ->
         return true;
     }
     runtime.block_on(rpc::run(Turul(handle), workload, blocks, emit))
+}
+
+/// Runs `msg/<series>/<link>/<placement>/<pairs>` (the part after `msg/`) on this build's backend. Returns false if the
+/// name is not understood.
+pub fn messages(workload: &str, flavour: &str, workers: usize) -> bool {
+    let Some(("turul", rest)) = workload.split_once('/') else {
+        return false;
+    };
+    let Some((link, spec)) = messages::parse(rest) else {
+        return false;
+    };
+    LABEL
+        .set((format!("msg/{workload}"), flavour.to_owned()))
+        .expect("one run a process");
+    let runtime = crate::runtime(flavour, workers);
+    let turul = Turul(runtime.handle());
+    #[cfg(feature = "native")]
+    let (place, wake_ups): (messages::Place, _) = (
+        |worker, spawn| turul_rt_executor::placed_on(worker, spawn),
+        || runtime.wake_ups(),
+    );
+    #[cfg(not(feature = "native"))]
+    let (place, wake_ups): (messages::Place, _) = (|_, spawn| spawn(), || None);
+    match link {
+        "slot" => runtime.block_on(messages::run::<_, messages::Slot>(
+            turul, spec, place, wake_ups, emit,
+        )),
+        "async-channel" => runtime.block_on(messages::run::<_, messages::AsyncChannel>(
+            turul, spec, place, wake_ups, emit,
+        )),
+        _ => return false,
+    }
+    true
+}
+
+impl serve::Stream for TcpStream {
+    async fn read_frame(&mut self, frame: &mut [u8; serve::FRAME]) -> bool {
+        let mut read = 0;
+        while read < frame.len() {
+            match poll_fn(|cx| Pin::new(&mut *self).poll_read(cx, &mut frame[read..])).await {
+                Ok(0) | Err(_) => return false,
+                Ok(more) => read += more,
+            }
+        }
+        true
+    }
+
+    async fn write_frame(&mut self, frame: &[u8; serve::FRAME]) -> bool {
+        let mut written = 0;
+        while written < frame.len() {
+            match poll_fn(|cx| Pin::new(&mut *self).poll_write(cx, &frame[written..])).await {
+                Ok(0) | Err(_) => return false,
+                Ok(more) => written += more,
+            }
+        }
+        true
+    }
+}
+
+/// Runs `serve/turul` on this build's backend until standard input closes. Connections are spawned from the thread in
+/// `block_on`, which is no worker, so a runtime whose tasks have owners gives them out in turn.
+pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
+    if series != "turul" {
+        return false;
+    }
+    let runtime = crate::runtime(flavour, workers);
+    let handle = runtime.handle();
+    runtime.block_on(async {
+        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into())
+            .await
+            .expect("binds");
+        serve::announce(listener.local_addr().expect("an address").port());
+        loop {
+            let (stream, _) = listener.accept().await.expect("accepts");
+            drop(handle.spawn(serve::connection(Turul(handle.clone()), stream)));
+        }
+    })
 }
 
 impl skew::Spawn for Turul {

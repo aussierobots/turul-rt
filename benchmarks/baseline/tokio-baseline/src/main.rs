@@ -2,8 +2,12 @@
 //! prints one TSV line per sample: `workload<TAB>flavour<TAB>unit<TAB>value`.
 //! Usage: tokio-baseline <workload> <mt|ct> <workers>
 #![forbid(unsafe_code)]
+#[path = "../../../runtime-contract/harness/src/messages.rs"]
+mod messages;
 #[path = "../../../runtime-contract/harness/src/rpc.rs"]
 mod rpc;
+#[path = "../../../runtime-contract/harness/src/serve.rs"]
+mod serve;
 #[path = "../../../runtime-contract/harness/src/sites.rs"]
 mod sites;
 #[path = "../../../runtime-contract/harness/src/skew.rs"]
@@ -76,6 +80,21 @@ fn main() {
         assert!(
             tokio_sched::skew(rest, f, workers),
             "unknown skew workload {workload}"
+        );
+        return;
+    }
+    if let Some(series) = workload.strip_prefix("serve/") {
+        assert!(
+            tokio_sched::serve(series, workers),
+            "unknown server series {series}"
+        );
+        return;
+    }
+    if let Some(rest) = workload.strip_prefix("msg/") {
+        let runtime = runtime(f, workers);
+        assert!(
+            tokio_sched::messages(rest, f, &runtime),
+            "unknown message workload {workload}"
         );
         return;
     }
