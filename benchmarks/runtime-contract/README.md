@@ -71,7 +71,7 @@ processes in a rotating order and reduces each process's samples to a median.
 - Series: `tokio` (plain tokio), `turul` (the backend the build measures), and on the native build `executor`
   (`async-executor`'s ordinary executor), `static` (its static form, which has no task registry), `tracked` (the static
   executor plus a sharded registry of wakers kept by the harness: it prices a registry, it does not implement shutdown),
-  `tracked-<choice>` (the same with the entry's shard chosen by `spawner`, `rotating`, `hashed`, `counter`, `poller` or `one`; `-leaked`, `-s<shards>`; each run reports how the entries spread and how often a lock was found held), `static-counted` and `static-locked` (the static executor given the ordinary executor's reference counts, and its counts and lock), `reclaimable` and `reclaimable-local` (the executor of `benchmarks/executor`, with one shared queue or a queue for each worker), `owned` (one executor for each worker; a task spawned on a worker stays there), `roundrobin` (one executor for each worker, spawns
+  `tracked-<choice>` (the same with the entry's shard chosen by `spawner`, `rotating`, `hashed`, `counter`, `poller` or `one`; `-leaked`, `-s<shards>`; each run reports how the entries spread and how often a lock was found held), `static-counted` and `static-locked` (the static executor given the ordinary executor's reference counts, and its counts and lock), `reclaimable` and `reclaimable-local` (the executor of `crates/turul-rt-executor`, with one shared queue or a queue for each worker), `owned` (one executor for each worker; a task spawned on a worker stays there), `roundrobin` (one executor for each worker, spawns
   going round-robin), `many<N>` (`spawn_many` in batches) and `local` (one thread, tasks that never move).
 - Sites: `outside` (a thread outside the runtime), `inside` (one task on a worker), `producers2` and `producers4`. Completions:
   `immediate`, `gated` (submission timed apart from completion), `detached`, `unordered`. Shapes: `trivial`, `cpu`, `yields`,
@@ -81,16 +81,19 @@ processes in a rotating order and reduces each process's samples to a median.
 
 The findings are in [`docs/plans/performance-investigation.md`](../../docs/plans/performance-investigation.md).
 
-## The executor connected to the native backend
+## The candidates
 
-`../executor/native-backend.patch` replaces `async-executor` in `turul-rt` and `turul-rt-native` with the first-party executor
-(`../executor`). It is not applied to the tree. To measure it, apply it to a scratch copy of the repository and build the harness
-with `--no-default-features --features native`; build the harness with its default features for the Turul tokio backend and
-`../baseline/tokio-baseline` for plain tokio.
+The native backend runs on `async-executor` by default and, with its `candidates` feature, on the first-party executor (`crates/turul-rt-executor`)
+in four forms; `TURUL_RT_NATIVE_CANDIDATE` names the one a harness runs (ADR-006 D8, ADR-009). `run_candidates.sh BIN_DIR` builds the
+tokio harness, the native harness with `candidates` and the plain-tokio baseline, and runs every candidate through the same
+workloads in one session, writing the `candidate-*.tsv` files; `../report/build_candidates.py` turns them into
+`docs/plans/candidate-matrix.md`. The series of the scheduler harness are `turul` (the Turul layer on the backend the harness was built
+for; `turul@CANDIDATE` picks the native candidate), `executor` (`async-executor` alone) and `reclaimable-local` (the first-party executor
+alone).
 
-- `integration_check.py OUTPUT.tsv LABEL=BINARY:SERIES ...` runs the five workload cells with one process of each series in turn,
+- `integration_check.py OUTPUT.tsv LABEL=BINARY:SERIES[@CANDIDATE] ...` runs the five workload cells with one process of each series in turn,
   so a drift in the machine reaches every series alike, and writes the median of the process medians, a 95% bootstrap interval and
-  the smallest and largest process. The committed `integration-check.tsv` has the native backend now, the patched native backend,
+  the smallest and largest process. The committed `integration-check.tsv`, taken before the candidates were selectable, has the native backend now, the patched native backend,
   `async-executor` and the executor on their own, the Turul tokio backend and plain tokio.
 - `producer_scaling.py OUTPUT.tsv LABEL=BINARY:SERIES ...` runs one, two, four and eight producers the same way
   (`producer-scaling.tsv`: the first connection with its slot mutex, the mutex removed, the borrowed design, and the borrowed design

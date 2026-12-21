@@ -1,0 +1,80 @@
+--- a/src/reactor.rs
++++ b/src/reactor.rs
+@@ -7,7 +7,7 @@
+ use std::mem;
+ use std::panic;
+ use std::pin::Pin;
+-use std::sync::atomic::{AtomicUsize, Ordering};
++use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+ use std::task::{ready, Context, Poll, Waker};
+ use std::time::{Duration, Instant};
+@@ -86,8 +86,21 @@
+     /// When inserting or removing a timer, we don't process it immediately - we just push it into
+     /// this queue. Timers actually get processed when the queue fills up or the reactor is polled.
+     timer_ops: ConcurrentQueue<TimerOp>,
++
++    /// EXPERIMENT: when the reactor is blocked in the poller, the time (nanoseconds after `base()`) at which it wakes by
++    /// itself, or `u64::MAX` when it waits without a limit; 0 when it is not blocked.
++    armed_until: AtomicU64,
+ }
+ 
++fn base() -> Instant {
++    static BASE: OnceLock<Instant> = OnceLock::new();
++    *BASE.get_or_init(Instant::now)
++}
++
++fn nanos(at: Instant) -> u64 {
++    at.saturating_duration_since(base()).as_nanos() as u64 + 1
++}
++
+ impl Reactor {
+     /// Returns a reference to the reactor.
+     pub(crate) fn get() -> &'static Reactor {
+@@ -102,6 +115,7 @@
+                 events: Mutex::new(Events::new()),
+                 timers: Mutex::new(BTreeMap::new()),
+                 timer_ops: ConcurrentQueue::bounded(TIMER_QUEUE_SIZE),
++                armed_until: AtomicU64::new(0),
+             }
+         })
+     }
+@@ -162,8 +176,11 @@
+             self.process_timer_ops(&mut timers);
+         }
+ 
+-        // Notify that a timer has been inserted.
+-        self.notify();
++        // EXPERIMENT: wake the reactor only when it is blocked past this timer's time. A reactor that is not blocked reads
++        // the queue before it next blocks, and one that is about to block reads it after arming (SeqCst on both sides).
++        if nanos(when) < self.armed_until.load(Ordering::SeqCst) {
++            self.notify();
++        }
+ 
+         id
+     }
+@@ -297,6 +314,16 @@
+             .wrapping_add(1);
+ 
+         self.events.clear();
++
++        // EXPERIMENT: arm, then look at the queue once more, so an insert that raced with the arming is not missed.
++        let blocking = timeout != Some(Duration::from_secs(0));
++        let timeout = if blocking {
++            let until = timeout.map_or(u64::MAX, |t| nanos(Instant::now() + t));
++            self.reactor.armed_until.store(until, Ordering::SeqCst);
++            if self.reactor.timer_ops.is_empty() { timeout } else { Some(Duration::from_secs(0)) }
++        } else {
++            timeout
++        };
+ 
+         // Block on I/O events.
+         let res = match self.reactor.poller.wait(&mut self.events, timeout) {
+@@ -363,6 +390,7 @@
+             panic::catch_unwind(|| waker.wake()).ok();
+         }
+ 
++        self.reactor.armed_until.store(0, Ordering::SeqCst);
+         res
+     }
+ }

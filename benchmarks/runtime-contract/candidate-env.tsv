@@ -1,0 +1,13 @@
+key	value
+os	macOS 27.3
+kernel	Darwin 27.3.0 arm64
+hostname	fig.local
+computer_name	fig
+hw_model	Mac17,14
+cpu	Apple M5 Max
+logical_cpus	18
+performance_cores	6
+memory_bytes	68719476736
+rustc_stable	rustc 1.100.1 (20ddd0171 2026-11-25)
+rustc_nightly	rustc 1.103.0-nightly (1e69bab43 2026-12-19)
+cargo_stable	cargo 1.100.1 (3acc79c0c 2026-11-05)

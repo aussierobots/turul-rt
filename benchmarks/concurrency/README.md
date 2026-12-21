@@ -33,7 +33,7 @@ Environment: `RUNS`, `DURATION`, `WORKLOADS`, `LEVELS`, `CLIENT`, `DEADLINES`, `
 | `matrix` | each workload at several numbers of active clients, against each server backend |
 | `prune` | the same on builds with and without the pruning in `child_token` (`no-pruning.patch`; `NOPRUNE_DIR` holds the two builds) |
 | `eventworkers` | open event streams against servers of one, two, four and eight workers |
-| `eventworkers-executor` | the same at one, four and eight workers, with the native backend also built on the first-party executor (`EXECUTOR_BINARY`, a native server built from a tree with `benchmarks/executor/native-backend.patch` applied; its rows are labelled `native-executor`) |
+| `candidates` | immediate requests and open event streams against the tokio backend and every native candidate (`CANDIDATES`, spelt as `TURUL_RT_NATIVE_CANDIDATE` spells them), at `SERVER_WORKERS` workers; the order of the servers rotates each run. `eventworkers-executor.tsv` is the record of an earlier study of the first-party executor on this workload, taken at revision 45a6451 from a server built with a patch that no longer exists; its `native-executor` rows are the `borrowed` candidate |
 | `timers` | tasks that only sleep, expiries together or spread, on both backends |
 | `token` | the cost of a child token against the children alive |
 

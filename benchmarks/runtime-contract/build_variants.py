@@ -4,8 +4,9 @@ and `integration_check.py` to compare.
 
 Usage: build_variants.py TREE OUT_DIR TARGET_DIR VARIANT...
 
-TREE is a copy of the repository with `benchmarks/executor/native-backend.patch` applied (`git apply`); it is edited and restored in
-place, so it must not be the working tree. Each variant is built with `cargo build --release -p turul-rt-contract-harness
+TREE is a copy of the repository as it was while the first-party executor was a patch to the native backend, with the patch applied:
+`git archive 45a6451 | tar -x -C TREE`, then `git apply benchmarks/executor/native-backend.patch` in TREE. The variants edit that tree's
+sources and restore them in place, so it must not be the working tree; the current tree has the layers as candidates instead. Each variant is built with `cargo build --release -p turul-rt-contract-harness
 --no-default-features --features native` into TARGET_DIR and copied to OUT_DIR/var-NAME. Run its series with `NAME=OUT_DIR/var-NAME:turul`
 (the Turul layer on the executor) or `NAME=OUT_DIR/var-NAME:reclaimable-local` (the executor alone).
 

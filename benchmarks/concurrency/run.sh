@@ -4,8 +4,10 @@
 #   run.sh matrix   every workload at several numbers of active clients, each server backend against one fixed client
 #   run.sh prune    the matrix's timer and immediate workloads on builds with and without `child_token`'s pruning (see no-pruning.patch)
 #   run.sh eventworkers   open event streams (LEVELS clients, 1,000 by default) against servers of 1, 2, 4 and 8 workers on both backends
-#   run.sh eventworkers-executor   open event streams against servers of 1, 4 and 8 workers on both backends and on the native backend
-#                                  with the first-party executor (EXECUTOR_BINARY: the native server built from a tree with benchmarks/executor/native-backend.patch applied)
+#   run.sh candidates   immediate requests and open event streams (WORKLOADS, LEVELS) against the tokio backend and every native candidate
+#                       (CANDIDATES, in the spelling of TURUL_RT_NATIVE_CANDIDATE), at SERVER_WORKERS workers (4); the order rotates each run.
+#                       NATIVE_EXPERIMENT names a second native server (built with a patched dependency, for example
+#                       async-io-timer-notify.patch), which runs beside each candidate as `<candidate>+experiment`
 #   run.sh timers   tasks that only sleep, no HTTP, with expiries together or random, on both backends
 #   run.sh token    the cost of a child token against the children alive, on both backends
 #
@@ -14,7 +16,8 @@
 # server's request and header-read timeouts).
 #
 # Each line carries the server and client backends, the load's own columns (see `load` in src/main.rs), the server's
-# CPU seconds over the load and its context switches. The ramp, the load's worker count (the server has 4) and whether the
+# CPU seconds over the load, its context switches and, for the server's whole life, its user and system seconds and the
+# instructions retired and cycles elapsed that `time -l` reports. The ramp, the load's worker count (the server has 4) and whether the
 # server's deadlines were on are columns of their own. The listen backlog both backends request is 128 (std's and mio's
 # constant); a listener holds min(backlog, kern.ipc.somaxconn) connections, and somaxconn is written to <study>.env.
 # The TCP counters of `netstat -s` read zero for an unprivileged user on this host, so no counter of it is used.
@@ -77,8 +80,10 @@ one() { # server client workload active ramp_ms [binary]
   exec 3>&-
   switches=$(awk '/voluntary context switches/ && !/involuntary/ { v = $1 } /involuntary context switches/ { i = $1 } END { print v "/" i }' "$dir/time.txt")
   rss=$(awk '/maximum resident set size/ { print int($1 / 1024) }' "$dir/time.txt")
+  # The whole life of the server: user and system seconds, and the instructions and cycles `time -l` reads from the processor's counters.
+  counters=$(awk '/ real .* user .* sys/ { user = $3; sys = $5 } /instructions retired/ { instructions = $1 } /cycles elapsed/ { cycles = $1 } END { print "user_s=" user "\tsys_s=" sys "\tinstructions=" instructions "\tcycles=" cycles }' "$dir/time.txt")
   cpu=$(awk -v a="$cpu_before" -v b="$cpu_after" -v s="$SECONDS_RUN" 'BEGIN { printf "%.2f", (b - a) / s }')
-  printf '%s\t%s\tramp_ms=%s\tworkers=%s\tdeadlines=%s\t%s\tcpu_cores=%s\tserver_rss_kib=%s\tswitches=%s\n' "$server" "$client" "$ramp" 8 "${DEADLINES:-deadlines}" "$row" "$cpu" "$rss" "$switches" >> "$OUT"
+  printf '%s\t%s\tramp_ms=%s\tworkers=%s\tdeadlines=%s\t%s\tcpu_cores=%s\tserver_rss_kib=%s\tswitches=%s\t%s\n' "$server" "$client" "$ramp" 8 "${DEADLINES:-deadlines}" "$row" "$cpu" "$rss" "$switches" "$counters" >> "$OUT"
   head -3 "$dir/load.err" >&2 || true
 }
 
@@ -114,15 +119,25 @@ case "$STUDY" in
         done
       done
     done ;;
-  eventworkers-executor)
-    : > "$OUT"
-    cp "${EXECUTOR_BINARY:?set EXECUTOR_BINARY to the native server built with the executor patch}" "$SCRATCH/native-executor"
+  candidates)
+    set -- ${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots}
+    [ -z "${NATIVE_EXPERIMENT:-}" ] || cp "$NATIVE_EXPERIMENT" "$SCRATCH/native-experiment"
     for run in $(seq "$RUNS"); do
-      for workers in 1 4 8; do
-        for server in tokio native native-executor; do
-          SERVER_WORKERS=$workers one "$server-w$workers" "$CLIENT" events "${LEVELS:-1000}" 3000 "$server"
+      for workload in ${WORKLOADS:-immediate events}; do
+        for level in ${LEVELS:-500 1000}; do
+          for server in tokio "$@"; do
+            if [ "$server" = tokio ]; then unset TURUL_RT_NATIVE_CANDIDATE; binary=tokio
+            else export TURUL_RT_NATIVE_CANDIDATE=$server; binary=native; fi
+            one "$server" "$CLIENT" "$workload" "$level" 3000 "$binary"
+            # The same candidate on the experimental native server, labelled `<candidate>+experiment`.
+            if [ "$server" != tokio ] && [ -n "${NATIVE_EXPERIMENT:-}" ]; then
+              one "$server+experiment" "$CLIENT" "$workload" "$level" 3000 native-experiment
+            fi
+          done
         done
       done
+      # The next run starts with the next candidate.
+      first=$1; shift; set -- "$@" "$first"
     done ;;
   timers)
     for run in $(seq "$RUNS"); do
@@ -139,5 +154,5 @@ case "$STUDY" in
         for live in 0 100 500 1000; do "$SCRATCH/$backend" token 5 "$live" >> "$OUT"; done
       done
     done ;;
-  *) echo "the study is matrix, prune, eventworkers, eventworkers-executor, timers or token" >&2; exit 1 ;;
+  *) echo "the study is matrix, prune, eventworkers, candidates, timers or token" >&2; exit 1 ;;
 esac

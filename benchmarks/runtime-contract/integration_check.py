@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""A short check of the Turul layer on the reclaimable executor, against plain tokio, in one session.
+"""A short check of the runtime candidates and the executors under them, against plain tokio, in one session.
 
-Apply `benchmarks/executor/native-backend.patch` to a scratch checkout and build the harness with
-`--no-default-features --features native` for the native series, and build it with its default features for the tokio
-backend. Plain tokio is the baseline harness (`benchmarks/baseline/tokio-baseline`). Then
-`integration_check.py OUTPUT.tsv LABEL=BINARY:SERIES ...`, for example
-`integration_check.py integration-check.tsv turul-native=$NATIVE:turul direct-executor=$NATIVE:executor
-direct-reclaimable-local=$NATIVE:reclaimable-local turul-tokio=$HARNESS:turul plain-tokio=$BASELINE:tokio`.
+Build the harness with `--no-default-features --features native` for the native series, and with its default features for the
+tokio backend. Plain tokio is the baseline harness (`benchmarks/baseline/tokio-baseline`). Then
+`integration_check.py OUTPUT.tsv LABEL=BINARY:SERIES[@CANDIDATE] ...`, for example
+`integration_check.py candidates.tsv reference=$NATIVE:turul@reference worker-local=$NATIVE:turul@worker-local
+direct-first-party=$NATIVE:reclaimable-local turul-tokio=$HARNESS:turul plain-tokio=$BASELINE:tokio`. `@CANDIDATE` sets
+TURUL_RT_NATIVE_CANDIDATE for that series, which only a native harness reads.
 
 Each cell is `RUNS` independent processes (`PROCESS_SECONDS`, 1.5 by default) for every series, run in turn (one process of each series, then the
 next round), so a drift in the machine reaches every series alike. A process is reduced to the median of its batches first; the
@@ -24,6 +24,9 @@ RUNS = int(os.environ.get("RUNS", "9"))
 # quarter of the time of the default.
 SECONDS = os.environ.get("PROCESS_SECONDS", "1.5")
 CELLS = [(6, site, "trivial") for site in ("outside", "inside", "producers4")] + [(12, "inside", "yields"), (12, "inside", "pingpong")]
+if "CELLS" in os.environ:
+    # `CELLS=1:producers4:trivial,6:inside:yields`: workers, site and shape of each cell.
+    CELLS = [(int(w), site, shape) for w, site, shape in (cell.split(":") for cell in os.environ["CELLS"].split(","))]
 
 
 def interval(medians):
@@ -35,8 +38,11 @@ def interval(medians):
 
 def process_median(binary, series, site, shape, workers, tasks=None):
     """The median of one process's batches, in ns a task. `tasks` is how many tasks a round spawns, 1,000 if None."""
+    series, _, candidate = series.partition("@")
+    env = {**os.environ, "SPAWN_SECONDS": SECONDS, **({"SPAWN_TASKS": str(tasks)} if tasks else {}),
+           **({"TURUL_RT_NATIVE_CANDIDATE": candidate} if candidate else {})}
     out = subprocess.run([binary, f"sched/{series}/{site}/immediate/{shape}", "mt", str(workers)], capture_output=True, text=True,
-                         env={**os.environ, "SPAWN_SECONDS": SECONDS, **({"SPAWN_TASKS": str(tasks)} if tasks else {})}, check=True).stdout
+                         env=env, check=True).stdout
     return statistics.median(float(p[3]) for p in (line.split("\t") for line in out.splitlines()) if len(p) == 4 and p[2] == "ns_per_task")
 
 
