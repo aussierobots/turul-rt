@@ -75,7 +75,7 @@ Errors:
 
 ## Dependencies
 
-- Gate a dependency by the condition it is needed under, and no wider. A platform-only crate sits under a target condition (`web-time` on wasm32-unknown-unknown). A backend sits behind its own crate and a feature (tokio only through `turul-rt-tokio`, selected by an `rt-tokio` feature on the crates that offer it). A dependency is unconditional only when every build needs it. A backend is never on by default.
+- Gate a dependency by the condition it is needed under, and no wider. A platform-only crate sits under a target condition (`web-time` on wasm32-unknown-unknown). A backend sits behind its own crate and a feature (tokio only through `turul-rt-tokio`, selected by an `rt-tokio` feature on the crates that offer it). A dependency is unconditional only when every build needs it. A backend is never on by default in a shared or protocol crate, this repository's included. The application-facing A2A and MCP crates are meant to default to the native backend once ADR-001's gate passes, and not before.
 - `[workspace.dependencies]` declares each dependency once, with `default-features = false` and the features the workspace uses.
 
 ## ADRs

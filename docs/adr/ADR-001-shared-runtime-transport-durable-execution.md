@@ -78,7 +78,7 @@ flowchart TB
   HC["Host capabilities<br/>profile per framework<br/>checked at build and start-up"]
   FW --> RT & HT & TK & HC
   subgraph Hosts["Backends and host adapters, one per host"]
-    N["Native server: turul-rt-native (default), hyper 1, rustls"]
+    N["Native server: turul-rt-native (intended default), hyper 1, rustls"]
     T["Tokio (optional): turul-rt-tokio"]
     L["AWS Lambda: turul-lambda-runtime, turul-aws, SQS dispatcher"]
     W["Cloudflare Workers: turul-rt-wasm, Workers Queues"]
@@ -102,7 +102,16 @@ Frameworks depend only on the four foundations. Each host supplies one backend o
 | `turul-lambda-runtime` | Host adapter | Lambda Runtime API loop, response streaming, invocation scopes |
 | `turul-aws` | Integration | AWS SDK `HttpClient` and `AsyncSleep` on `turul-rt`, or minimal own clients; SQS and Lambda dispatchers for `turul-task` |
 
-Adapters start as modules of `turul-http` and become crates only when their dependencies or release cadence require it. Framework features: `rt-native` (default on native), `rt-wasm` (automatic on wasm32), `rt-tokio` (optional).
+Adapters start as modules of `turul-http` and become crates only when their dependencies or release cadence require it. Framework features are `rt-native`, `rt-tokio` and `rt-wasm`.
+
+**Runtime defaults.** Turul Native is meant to be the runtime an application gets without asking. Four different things are called a default, and they are kept apart:
+
+| Default | What it is |
+| --- | --- |
+| Shared infrastructure and protocol libraries (this repository, `turul-http`, the protocol and type crates) | None. They are backend-independent and enable no backend. |
+| Intended default of the application-facing A2A and MCP crates | `rt-native`, on native targets, once the benchmark gate under Verification strategy passes for that framework, correctness included. `rt-tokio` stays optional and fully supported: an application selects it with `default-features = false`. |
+| Current development default of those crates | Tokio. No framework is ported, and nothing switches until the gate passes. |
+| Scheduler inside the native backend | The reference on `async-executor`; the other schedulers are internal candidates (ADR-009). Which backend an application uses does not depend on this choice. |
 
 ## Runtime contract
 
@@ -257,7 +266,17 @@ Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
 6. Responsiveness target: cancellation and status latency under saturating CPU-heavy user load is a benchmark gate, not a hope.
 7. Lambda mode: one worker plus the reserved `Control` lane, no extra threads, no work stealing.
 
-ADR-009 and ADR-006 D8 amend this section. A backend is chosen by dependency and never by default, and the native backend's schedulers are candidates that run side by side: the reference on `async-executor` is the default, and the first-party executor (`turul-rt-executor`, a crate under `crates/`) is selectable behind the `candidates` feature of `turul-rt-native` until a comparison on the same workloads selects a default (`docs/plans/candidate-matrix.md`). The slice that selects a default deletes the other candidates and the selector, and with them `async-executor` if the reference loses. Requirements 2, 4 and 5 below still stand before the default can flip to the first-party scheduler; the first-party candidates meet none of them, nor the cooperative budget of requirement 3.
+ADR-009 and ADR-006 D8 amend this section. A backend is chosen by dependency (the defaults are under Runtime defaults), and the native backend's schedulers are candidates that run side by side: the reference on `async-executor` is the default, and the first-party executor (`turul-rt-executor`, a crate under `crates/`) is selectable behind the `candidates` feature of `turul-rt-native` until a comparison on the same workloads selects a default (`docs/plans/candidate-matrix.md`). The slice that selects a default deletes every candidate that ADR-009 D10 does not retain, the selector if none is retained, and `async-executor` if the reference is neither the default nor retained. Requirements 2, 4 and 5 below still stand before the default can flip to the first-party scheduler; the first-party candidates meet none of them, nor the cooperative budget of requirement 3.
+
+Three choices are separate and are made by different people at different times:
+
+| Choice | Made by | When | State |
+| --- | --- | --- | --- |
+| Backend: Tokio, native or wasm | the application, by Cargo dependency and feature, else the framework's default (Runtime defaults) | at compile time | Tokio and native built (ADR-002, ADR-006) |
+| Native scheduler candidate | whoever measures, by `TURUL_RT_NATIVE_CANDIDATE` behind the `candidates` feature; internal and experimental | when a runtime starts | the reference is the default (ADR-006 D8, ADR-009 D3) |
+| Retained scheduling policy | the application, through a `Scheduling` setting | when a runtime is built | none retained; the setting is a design (ADR-009 D4, D10) |
+
+None of the three is visible to a library, which sees only a `RuntimeHandle`, or to a task.
 
 All first-party turul crates use safe Rust. An exception needs its own ADR documenting necessity, alternatives, safety invariants, verification (Miri, loom) and maintenance cost; performance exceptions need reproducible benchmarks. The M7 scheduler is the only anticipated candidate (ADR-009). The workspace sets `unsafe_code = "forbid"` in `[workspace.lints.rust]`, every member inherits it, and a gate fails a member that does not.
 
@@ -539,7 +558,7 @@ The portable architecture comes first; the own scheduler is last, and failing it
 | M4 Stateless portability | `turul-rt-wasm`; Workers, wasi:http and browser-bridge adapters; MCP stateless and A2A request-only profiles on each host | Host e2e checks pass for the stateless profiles |
 | M5 Durable-execution contract | `turul-task` with in-process dispatcher; A2A tasks and MCP tasks extension on it; authorisation policy | Durable-execution conformance passes on the in-process dispatcher and each `TaskStore` |
 | M6 Distributed workers | `turul-lambda-runtime`, `turul-aws`, SQS and Lambda self-invocation dispatchers, Workers Queues dispatcher | Durable conformance, Lambda contract tests and AWS provider matrix pass; cancellation and recovery tested across processes |
-| M7 Turul scheduler | ADR-009 design and implementation | Benchmark gate passes; the default backend flips in a minor release |
+| M7 Turul scheduler | ADR-009 design and implementation | Benchmark gate passes; the native backend's default scheduler changes in a minor release |
 | M8 Stabilise | `turul-rt` and `turul-task` 1.0 | Versioning rule 2 met |
 
 ## Risks
@@ -595,4 +614,6 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-22 | Runtime defaults: Turul Native is the intended default of the application-facing A2A and MCP crates, subject to the gate; shared and protocol libraries enable no backend; nothing switches before the gate passes. |
+| 2026-12-22 | Native runtime: backend, scheduler candidate and retained policy are set apart, and what a selected default deletes follows ADR-009 D10. |
 | 2026-12-21 | The transport foundation (`turul-http`, `turul-sse`, the hyper adapter and ADR-003) is owned by the `turul-http` repository, which depends on this repository's runtime crates. The dependency directions and rules stated here for HTTP and SSE are unchanged and are gated there. |
