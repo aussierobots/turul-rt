@@ -142,11 +142,36 @@ fn every_poll_on_every_worker_sees_the_runtime_and_tasks_migrate() {
         ),
         // A task is lent only while a worker is idle, which this test does not arrange.
         Candidate::OwnedLending => {}
+        // A lone task stays with its worker until the worker is held, so hold one.
+        Candidate::WorkerLocalWatched => assert!(
+            runtime
+                .block_on(
+                    runtime
+                        .handle()
+                        .spawn(runs_elsewhere_while_a_worker_is_held(handle))
+                )
+                .unwrap(),
+            "a task queued behind a held worker was not run by another"
+        ),
         _ => assert!(
             migrated.load(Ordering::SeqCst) > 0,
             "no task was polled by two different workers"
         ),
     }
+}
+
+/// Waits for a task that wakes this one and then holds its worker in the same poll, and reports whether this one went
+/// on to run on another worker, with its runtime current there.
+async fn runs_elsewhere_while_a_worker_is_held(handle: RuntimeHandle) -> bool {
+    let (send, receive) = async_channel::bounded(1);
+    let holder = handle.spawn(async move {
+        send.send(thread::current().id()).await.expect("received");
+        thread::sleep(Duration::from_millis(100));
+    });
+    let held = receive.recv().await.expect("sent");
+    let elsewhere = thread::current().id() != held && is_current(&handle);
+    holder.await.unwrap();
+    elsewhere
 }
 
 #[test]

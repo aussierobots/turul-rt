@@ -20,10 +20,12 @@ pub(crate) enum Event {
     Slept,
     /// Was woken, looked and found nothing to run.
     WokenForNothing,
+    /// Woke on its own timer, as the watcher, and looked at the other workers.
+    Looked,
 }
 
 #[cfg(feature = "counters")]
-pub(crate) const NAMES: [&str; 8] = [
+pub(crate) const NAMES: [&str; 9] = [
     "ran",
     "stolen",
     "queued_in_slot",
@@ -32,6 +34,7 @@ pub(crate) const NAMES: [&str; 8] = [
     "wake_requests",
     "slept",
     "woken_for_nothing",
+    "watcher_looks",
 ];
 
 /// One worker's counts, on cache lines of its own so that counting adds no sharing between workers.

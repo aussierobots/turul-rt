@@ -41,18 +41,21 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Waker};
+use std::time::Duration;
 
 use async_task::{Builder, Runnable, Task};
 
 use counts::{Counts, Event};
 use idle::Idle;
 use sync::{AtomicBool, Mutex, fence, lock};
+use watch::{Look, Watch, Watcher};
 
 mod counts;
 mod idle;
 #[cfg(all(test, loom))]
 mod model;
 mod sync;
+mod watch;
 use concurrent_queue::{ConcurrentQueue, PopError, PushError};
 
 /// How many tasks a worker runs before it returns to its driver, so that a driver that also polls I/O does so.
@@ -80,6 +83,9 @@ enum Policy {
     Owned,
     /// As [`Policy::Owned`], but an idle worker may run a task of a worker that has [`LENDABLE`] waiting.
     Lending,
+    /// A lone task waits for the worker that queued it while another worker watches; an idle worker may run a task of a
+    /// worker that has [`LENDABLE`] waiting, and the watcher one of a worker that is held.
+    Watched,
 }
 
 /// The wakers of the tasks listed in one shard.
@@ -135,6 +141,8 @@ struct Core {
     /// worker runs before its queue and any worker may take.
     slots: Vec<ConcurrentQueue<Runnable>>,
     idle: Idle,
+    /// The watch over the workers' queues, under [`Policy::Watched`].
+    watch: Option<Watch>,
     shards: Vec<Arc<Shard>>,
     next_home: AtomicUsize,
     /// The index the next worker takes: each call of [`Executor::run`] takes one in turn, so that every owned queue has a
@@ -209,7 +217,11 @@ impl Core {
             Some(index) => match self.push_local(index, runnable) {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
-                Ok(()) => self.wake_a_worker(),
+                Ok(()) => {
+                    if self.needs_a_wake(index) {
+                        self.wake_a_worker();
+                    }
+                }
                 Err(PushError::Closed(runnable) | PushError::Full(runnable)) => {
                     self.discard(runnable)
                 }
@@ -262,6 +274,10 @@ impl Core {
             (0..self.locals.len())
                 .map(|offset| (start + offset) % self.locals.len())
                 .filter(|victim| Some(*victim) != own)
+                // A watched worker keeps its lone task, unless the watcher finds it held.
+                .filter(|victim| {
+                    own.is_none() || self.watch.is_none() || self.locals[*victim].len() >= LENDABLE
+                })
                 .find_map(|victim| {
                     take(&self.locals[victim], &mut closed).or_else(|| {
                         self.slots
@@ -310,8 +326,74 @@ impl Core {
             }),
             Policy::Owned => self.idle.wake_up(sleeping, index),
             Policy::Lending => self.idle.wake_up_and_hand_on(sleeping, index, || {
-                self.asks_to_hand_on(self.locals.iter().any(|queue| queue.len() >= LENDABLE))
+                self.asks_to_hand_on(self.has_a_backlog())
             }),
+            Policy::Watched => {
+                let watch = self.watch.as_ref().expect("made with the policy");
+                watch.took(index);
+                // With nobody watching, a lone task needs a worker woken to watch over it.
+                self.idle.wake_up_and_hand_on(sleeping, index, || {
+                    self.asks_to_hand_on(
+                        !self.queue.is_empty()
+                            || self.has_a_backlog()
+                            || (!watch.is_watched() && self.has_queued_locally()),
+                    )
+                });
+            }
+        }
+    }
+
+    fn has_a_backlog(&self) -> bool {
+        self.locals.iter().any(|queue| queue.len() >= LENDABLE)
+    }
+
+    fn has_queued_locally(&self) -> bool {
+        self.locals.iter().any(|queue| !queue.is_empty())
+    }
+
+    /// Whether a task that worker `own` has just queued for itself needs a sleeping worker woken.
+    fn needs_a_wake(&self, own: usize) -> bool {
+        self.watch.as_ref().is_none_or(|watch| {
+            watch.unwatched_after_a_push() || self.locals[own].len() >= LENDABLE
+        })
+    }
+
+    /// Ends the calling worker's watch, handing what still waits to another worker.
+    fn end_watch(&self) {
+        let watch = self
+            .watch
+            .as_ref()
+            .expect("only a watched executor has watchers");
+        watch.release();
+        if self.has_queued_locally() {
+            self.wake_a_worker();
+        }
+    }
+
+    /// A task of a held worker, if the watcher's time is up and there is one. Ends a watch over nothing.
+    fn look(
+        &self,
+        watcher: &mut Option<Watcher>,
+        own: usize,
+        cx: &mut Context<'_>,
+    ) -> Option<Runnable> {
+        let (watch, held) = (self.watch.as_ref()?, watcher.as_mut()?);
+        let waiting = |worker: usize| !self.locals[worker].is_empty();
+        let found = watch.look(held, own, waiting, cx);
+        if !matches!(found, Look::NotYet) {
+            self.counts.note(Some(own), Event::Looked);
+        }
+        match found {
+            Look::NotYet | Look::Wait => None,
+            Look::Held(worker) => self.locals[worker]
+                .pop()
+                .ok()
+                .inspect(|_| self.counts.note(Some(own), Event::Stole)),
+            Look::Quiet => {
+                *watcher = None;
+                self.end_watch();
+                None
+            }
         }
     }
 
@@ -604,6 +686,34 @@ impl Executor {
         Self::build(workers, true, false, Policy::Lending)
     }
 
+    /// An executor like [`Executor::with_local_queues`] in which a task queued alone on its worker's queue wakes nobody
+    /// while another worker watches. The watcher wakes every `period`, waiting on `timer`, and runs the task of a worker
+    /// that has taken none since it last looked, so a worker held in one poll delays that task by at most two periods.
+    /// The watch stops when nothing is queued and
+    /// nothing has been taken since it last looked. This is a scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If `workers` or `period` is zero.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_watched_queues<F>(
+        workers: usize,
+        period: Duration,
+        timer: impl Fn(Duration) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        assert!(!period.is_zero(), "a watcher that does not wait would spin");
+        let mut executor = Self::build(workers, true, false, Policy::Watched);
+        let core = Arc::get_mut(&mut executor.core).expect("nothing else holds it yet");
+        core.watch = Some(Watch::new(workers, period, move |period| {
+            Box::pin(timer(period))
+        }));
+        executor
+    }
+
     fn build(shards: usize, local_queues: bool, slots: bool, policy: Policy) -> Self {
         assert!(shards > 0, "an executor has at least one registry shard");
         Self {
@@ -621,9 +731,10 @@ impl Executor {
                 } else {
                     Vec::new()
                 },
+                watch: None,
                 idle: Idle::new(match policy {
                     Policy::Owned | Policy::Lending => shards,
-                    Policy::Free | Policy::QueuedHandoff => 0,
+                    Policy::Free | Policy::QueuedHandoff | Policy::Watched => 0,
                 }),
                 shards: (0..shards).map(|_| Arc::new(Shard::default())).collect(),
                 next_home: AtomicUsize::new(0),
@@ -704,6 +815,7 @@ impl Executor {
             home: Arc::clone(&self.core.shards[index]),
             ticks: 0,
             sleeping: 0,
+            watcher: None,
         }
     }
 
@@ -767,11 +879,16 @@ pub struct Run {
     ticks: u32,
     /// This worker's id among the sleepers, or zero while it is awake.
     sleeping: usize,
+    /// Set while this worker is the watcher.
+    watcher: Option<Watcher>,
 }
 
 impl Drop for Run {
     fn drop(&mut self) {
         self.core.idle.leave(&mut self.sleeping, self.index);
+        if self.watcher.take().is_some() {
+            self.core.end_watch();
+        }
     }
 }
 
@@ -782,11 +899,26 @@ impl Future for Run {
         let this = self.get_mut();
         let _home = HomeGuard::enter(this.core.id, this.index, &this.home);
         let mut ran = 0;
+        // Set when this poll gave up a watch over nothing: claiming it again at once would keep the timer running.
+        // A task queued since then has to be watched all the same, for a wake-up for it may have reached only this
+        // worker.
+        let mut quiet = false;
         loop {
             this.ticks = this.ticks.wrapping_add(1);
-            match this.core.find(Some(this.index), this.ticks) {
+            let watching = this.watcher.is_some();
+            let held = this.core.look(&mut this.watcher, this.index, cx);
+            quiet |= watching && this.watcher.is_none();
+            let found = match held {
+                Some(runnable) => Found::Task(runnable),
+                None => this.core.find(Some(this.index), this.ticks),
+            };
+            match found {
                 Found::Task(runnable) => {
                     this.core.took_a_task(&mut this.sleeping, this.index);
+                    // A worker with a task to run no longer watches.
+                    if this.watcher.take().is_some() {
+                        this.core.end_watch();
+                    }
                     // A task taken after shutdown began is dropped, not run.
                     if this.core.is_closed() {
                         this.core.discard(runnable);
@@ -805,6 +937,9 @@ impl Future for Run {
                     return Poll::Ready(());
                 }
                 Found::Empty => {
+                    if this.watcher.is_none() && (!quiet || this.core.has_queued_locally()) {
+                        this.watcher = this.core.watch.as_ref().and_then(|watch| watch.claim(cx));
+                    }
                     let was_sleeping = this.sleeping != 0;
                     // Sleep, then look at the queues again, so that a task queued in between is not missed.
                     if !this

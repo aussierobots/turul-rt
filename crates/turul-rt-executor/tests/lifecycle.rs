@@ -73,6 +73,17 @@ fn tick_all(executor: &Executor) {
     while executor.try_tick() {}
 }
 
+/// A watched executor. Miri cannot run the reactor behind the timer, so there its watcher's time is never up.
+fn watched(workers: usize) -> Executor {
+    use std::time::Duration;
+    Executor::with_watched_queues(workers, Duration::from_millis(1), |period| async move {
+        if cfg!(miri) {
+            std::future::pending::<()>().await;
+        }
+        async_io::Timer::after(period).await;
+    })
+}
+
 /// Runs every test below on each way of making an executor: one shared queue, and a queue for each worker with either
 /// wake policy.
 macro_rules! suite {
@@ -525,3 +536,4 @@ suite!(stealable_slots, Executor::with_stealable_slots);
 suite!(queued_handoff, Executor::with_queued_handoff);
 suite!(owned_queues, Executor::with_owned_queues);
 suite!(lending_queues, Executor::with_lending_queues);
+suite!(watched_queues, watched);

@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::future::{Future, poll_fn};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, mpsc};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread, ThreadId};
 use std::time::{Duration, Instant};
@@ -408,4 +409,267 @@ fn a_lending_worker_that_is_held_hands_on_the_backlog() {
         stop(&executor, threads);
         assert!(lent, "a backlog waited while a worker was idle");
     }
+}
+
+/// A watched executor whose watcher looks every `period`, and how many timers it has asked for.
+fn watched(workers: usize, period: Duration) -> (Executor, Arc<AtomicUsize>) {
+    let timers = Arc::new(AtomicUsize::new(0));
+    let asked = Arc::clone(&timers);
+    let executor = Executor::with_watched_queues(workers, period, move |period| {
+        asked.fetch_add(1, Ordering::SeqCst);
+        async move {
+            async_io::Timer::after(period).await;
+        }
+    });
+    (executor, timers)
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "Miri cannot run the reactor that drives the timer")]
+fn watched_queues() {
+    a_task_queued_behind_a_long_task_runs_on_an_idle_worker(
+        watched(2, Duration::from_millis(10)).0,
+    );
+}
+
+/// With a watcher in place, a task that queues another and then holds its worker wakes nobody, and the watcher runs the
+/// queued task.
+#[test]
+#[cfg_attr(miri, ignore = "Miri cannot run the reactor that drives the timer")]
+fn the_watcher_runs_a_task_queued_without_a_wake_up_behind_a_held_worker() {
+    let executor = Arc::new(watched(2, Duration::from_millis(200)).0);
+    let workers = workers(&executor, 2);
+    let first_ran = Arc::new(AtomicBool::new(false));
+    let second_ran = Arc::new(AtomicBool::new(false));
+    let inner = Arc::clone(&executor);
+    let task = {
+        let (first_ran, second_ran) = (Arc::clone(&first_ran), Arc::clone(&second_ran));
+        executor.spawn(async move {
+            let spawn_flag = |flag: &Arc<AtomicBool>| {
+                let flag = Arc::clone(flag);
+                inner
+                    .spawn(async move { flag.store(true, Ordering::Release) })
+                    .detach();
+            };
+            // Nobody watches yet, so this wakes the other worker, which watches and then runs the task.
+            spawn_flag(&first_ran);
+            assert!(
+                wait_for(&first_ran, Duration::from_secs(2)),
+                "a lone task behind a held worker was not run"
+            );
+            // Time for the worker that ran it to watch again.
+            thread::sleep(Duration::from_millis(20));
+            let before = inner.wake_ups();
+            spawn_flag(&second_ran);
+            let woke = inner.wake_ups() - before;
+            let ran = wait_for(&second_ran, Duration::from_secs(2));
+            (woke, ran)
+        })
+    };
+    let (woke, ran) = block_on(task);
+    stop(&executor, workers);
+    assert_eq!(woke, 0, "the push woke a worker while one watched");
+    assert!(ran, "the watcher never ran the task of the held worker");
+}
+
+/// Once nothing is queued or running, the watcher stops asking for timers.
+#[test]
+#[cfg_attr(miri, ignore = "Miri cannot run the reactor that drives the timer")]
+fn an_idle_watched_executor_asks_for_no_timers() {
+    let (executor, timers) = watched(2, Duration::from_millis(1));
+    let executor = Arc::new(executor);
+    let workers = workers(&executor, 2);
+    let inner = Arc::clone(&executor);
+    block_on(executor.spawn(async move {
+        for _ in 0..100 {
+            inner.spawn(async {}).await;
+        }
+    }));
+    thread::sleep(Duration::from_millis(100));
+    let settled = timers.load(Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(200));
+    let later = timers.load(Ordering::SeqCst);
+    stop(&executor, workers);
+    assert!(settled > 0, "no worker ever watched");
+    assert_eq!(later, settled, "an idle executor kept its timer running");
+}
+
+/// Tasks that keep yielding keep every worker's queue full; a task spawned from outside must run all the same.
+fn an_outside_task_runs_while_workers_stay_busy(executor: Executor) {
+    let executor = Arc::new(executor);
+    let workers = workers(&executor, 2);
+    let stop_yielding = Arc::new(AtomicBool::new(false));
+    let yielders: Vec<_> = (0..4)
+        .map(|_| {
+            let stop_yielding = Arc::clone(&stop_yielding);
+            executor.spawn(poll_fn(move |cx| {
+                if stop_yielding.load(Ordering::Acquire) {
+                    return Poll::Ready(());
+                }
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            }))
+        })
+        .collect();
+    thread::sleep(Duration::from_millis(50));
+    let ran = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&ran);
+    executor
+        .spawn(async move { seen.store(true, Ordering::Release) })
+        .detach();
+    let reached = wait_for(&ran, Duration::from_secs(2));
+    stop_yielding.store(true, Ordering::Release);
+    for yielder in yielders {
+        block_on(yielder);
+    }
+    stop(&executor, workers);
+    assert!(
+        reached,
+        "a task spawned from outside was starved by the workers' own queues"
+    );
+}
+
+#[test]
+fn local_queues_do_not_starve_an_outside_task() {
+    an_outside_task_runs_while_workers_stay_busy(Executor::with_local_queues(2));
+}
+
+#[test]
+fn stealable_slots_do_not_starve_an_outside_task() {
+    an_outside_task_runs_while_workers_stay_busy(Executor::with_stealable_slots(2));
+}
+
+#[test]
+fn queued_handoff_does_not_starve_an_outside_task() {
+    an_outside_task_runs_while_workers_stay_busy(Executor::with_queued_handoff(2));
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "Miri cannot run the reactor that drives the timer")]
+fn watched_queues_do_not_starve_an_outside_task() {
+    an_outside_task_runs_while_workers_stay_busy(watched(2, Duration::from_millis(1)).0);
+}
+
+/// A waker that records that it was used.
+struct Woken(AtomicBool);
+
+impl Wake for Woken {
+    fn wake(self: Arc<Self>) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+/// A timer the test rings by hand.
+#[derive(Default)]
+struct HandClock {
+    rings: AtomicUsize,
+    waiting: Mutex<Vec<Waker>>,
+}
+
+impl HandClock {
+    fn timer(self: &Arc<Self>) -> impl Future<Output = ()> + Send + use<> {
+        let clock = Arc::clone(self);
+        let made = clock.rings.load(Ordering::SeqCst);
+        poll_fn(move |cx| {
+            if clock.rings.load(Ordering::SeqCst) > made {
+                return Poll::Ready(());
+            }
+            clock
+                .waiting
+                .lock()
+                .expect("unpoisoned")
+                .push(cx.waker().clone());
+            Poll::Pending
+        })
+    }
+
+    fn ring(&self) {
+        self.rings.fetch_add(1, Ordering::SeqCst);
+        for waker in std::mem::take(&mut *self.waiting.lock().expect("unpoisoned")) {
+            waker.wake();
+        }
+    }
+}
+
+/// The watcher finds nothing to watch and gives the watch up, takes a task from the shared queue, and while it runs that
+/// task another is queued behind a held worker. No wake-up reaches anyone, the watcher being the only idle worker, so it
+/// must take up the watch again before it sleeps.
+#[test]
+fn a_watch_given_up_is_taken_again_for_a_task_queued_before_the_worker_sleeps() {
+    let clock = Arc::new(HandClock::default());
+    let timers = Arc::clone(&clock);
+    let executor = Arc::new(Executor::with_watched_queues(
+        2,
+        Duration::from_millis(1),
+        move |_| timers.timer(),
+    ));
+    // This thread drives one worker by hand, so that the order of events is fixed. As a driver would, it polls only
+    // when the worker has been woken.
+    let woken = Arc::new(Woken(AtomicBool::new(true)));
+    let waker = Waker::from(Arc::clone(&woken));
+    let mut watcher = std::pin::pin!(executor.run());
+    let mut drive = move || {
+        if woken.0.swap(false, Ordering::SeqCst) {
+            let mut cx = Context::from_waker(&waker);
+            assert!(watcher.as_mut().poll(&mut cx).is_pending());
+        }
+    };
+    drive();
+    // The other worker registers after it, so it is the one a wake-up takes first.
+    let held = executor.run();
+    let held = thread::spawn(move || block_on(held));
+    thread::sleep(Duration::from_millis(100));
+
+    let release = Arc::new(AtomicBool::new(false));
+    let queued_ran = Arc::new(AtomicBool::new(false));
+    let (holding, is_holding) = mpsc::channel();
+    let (queue_now, queue_asked) = mpsc::channel::<()>();
+    let (queued, is_queued) = mpsc::channel();
+    let holder = {
+        let inner = Arc::clone(&executor);
+        let (release, queued_ran) = (Arc::clone(&release), Arc::clone(&queued_ran));
+        executor.spawn(async move {
+            holding
+                .send(thread::current().id())
+                .expect("the test waits");
+            queue_asked.recv().expect("asked");
+            inner
+                .spawn(async move { queued_ran.store(true, Ordering::Release) })
+                .detach();
+            queued.send(()).expect("the test waits");
+            while !release.load(Ordering::Acquire) {
+                thread::sleep(Duration::from_millis(1));
+            }
+        })
+    };
+    let holder_thread = is_holding
+        .recv_timeout(Duration::from_secs(2))
+        .expect("the other worker took the holding task");
+    assert_ne!(holder_thread, thread::current().id());
+    // A first look, at which the watcher sees that the other worker has taken a task since it began.
+    clock.ring();
+    drive();
+    // A second look finds nothing to watch; the same poll then takes this task from the shared queue, and it has the
+    // other worker queue a task.
+    executor
+        .spawn(async move {
+            queue_now.send(()).expect("the holder waits");
+            is_queued.recv().expect("queued");
+        })
+        .detach();
+    clock.ring();
+    drive();
+    for _ in 0..3 {
+        clock.ring();
+        drive();
+    }
+    let ran = queued_ran.load(Ordering::Acquire);
+    release.store(true, Ordering::Release);
+    block_on(holder);
+    executor.shutdown();
+    held.join().expect("a worker panicked");
+    assert!(
+        ran,
+        "the queued task waited for the held worker while the other slept"
+    );
 }

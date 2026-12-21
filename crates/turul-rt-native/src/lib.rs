@@ -21,6 +21,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 #[cfg(feature = "candidates")]
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, JoinHandle};
+#[cfg(feature = "candidates")]
+use std::time::Duration;
 
 use async_executor::Executor as ReferenceExecutor;
 #[cfg(feature = "candidates")]
@@ -53,6 +55,8 @@ pub enum Candidate {
     WorkerLocalSlots,
     /// `WorkerLocal`, waking another worker only from one that had slept and only while a task waits.
     WorkerLocalHandoff,
+    /// `WorkerLocal`, waking nobody for a lone task while an idle worker watches for held workers on a timer.
+    WorkerLocalWatched,
     /// Each task belongs to one worker, which alone runs it.
     Owned,
     /// `Owned`, with idle workers borrowing from a worker that has a backlog.
@@ -61,13 +65,14 @@ pub enum Candidate {
 
 #[cfg(feature = "candidates")]
 impl Candidate {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Reference,
         Self::Borrowed,
         Self::WorkerLocal,
         Self::BorrowedSlots,
         Self::WorkerLocalSlots,
         Self::WorkerLocalHandoff,
+        Self::WorkerLocalWatched,
         Self::Owned,
         Self::OwnedLending,
     ];
@@ -82,6 +87,7 @@ impl Candidate {
             Self::BorrowedSlots => "borrowed-slots",
             Self::WorkerLocalSlots => "worker-local-slots",
             Self::WorkerLocalHandoff => "worker-local-handoff",
+            Self::WorkerLocalWatched => "worker-local-watched",
             Self::Owned => "owned",
             Self::OwnedLending => "owned-lending",
         }
@@ -116,10 +122,22 @@ impl Candidate {
             Self::BorrowedSlots => Engine::own(workers, false, Executor::with_stealable_slots),
             Self::WorkerLocalSlots => Engine::own(workers, true, Executor::with_stealable_slots),
             Self::WorkerLocalHandoff => Engine::own(workers, true, Executor::with_queued_handoff),
+            Self::WorkerLocalWatched => Engine::own(workers, true, watched_executor),
             Self::Owned => Engine::own(workers, true, Executor::with_owned_queues),
             Self::OwnedLending => Engine::own(workers, true, Executor::with_lending_queues),
         }
     }
+}
+
+/// How long a watching worker sleeps between looks: a held worker delays a task queued behind it by at most twice this.
+#[cfg(feature = "candidates")]
+const WATCH_PERIOD: Duration = Duration::from_millis(1);
+
+#[cfg(feature = "candidates")]
+fn watched_executor(workers: usize) -> Executor {
+    Executor::with_watched_queues(workers, WATCH_PERIOD, |period| async move {
+        async_io::Timer::after(period).await;
+    })
 }
 
 /// How a worker thread waits while it has nothing to run. It is chosen apart from the scheduler, through the
