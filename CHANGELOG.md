@@ -6,12 +6,23 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A runtime dropped or shut down by one of its own tasks, or by code a task runs, no longer panics (tokio backend) or fails to join its own thread (native backend). Such a drop does not wait for the workers. A native worker that starts after the runtime has gone no longer panics. A shared suite holds both backends to this.
+- The native backend's `TcpStream::poll_close` shuts down the sending half, as the tokio backend's does; it only flushed, so a peer that read to the end waited for ever. A shared socket suite runs on both backends and both flavours.
+- `scripts/check-independence.sh` and `scripts/check-tokio.sh` fail when a dependency tree cannot be read, and read every target and feature.
+
+### Known issues
+
+- The native backend's reference scheduler (`async-executor` 1.14.1) can leave a task unresolved when another thread wakes it while the runtime is being dropped: its future is never dropped and its handle never resolves. `async-executor` empties its queue once on drop and does not close it. An ignored test in `turul-rt-native` reproduces it (10 of 16 parallel debug runs on an 18-core macOS host); the first-party candidates passed the same race in 48 of 48 runs.
+
 ### Removed
 
 - `turul-http`, `turul-sse`, the hyper adapter, their five examples, the soak and concurrency harnesses, the listen control and ADR-003 moved to the `turul-http` repository. This workspace keeps the runtime crates; its gates no longer run HTTP or SSE suites. The result files the generated documents read stay under `benchmarks/`.
 
 ### Added
 
+- Experimental native scheduler candidates, behind the `candidates` feature and not defaults: `worker-local-handoff` (only a worker that had slept wakes another, and only while a task waits), `owned` (each task belongs to one worker) and `owned-lending` (idle workers borrow from a worker with a backlog), and a second axis, `TURUL_RT_NATIVE_DRIVER=reactor|park`, for how an idle worker waits.
 - JSON-RPC benchmarks over `turul-rpc` 0.2.5 on plain Tokio, the Turul tokio backend and every native candidate, with compile times (`docs/plans/rpc-integration.md`, generated). `turul-rpc` is a dependency of the benchmarks only.
 - Performance investigation tooling, benchmark and documentation only (no runtime behaviour changes, so no version bump): the scheduler study (`benchmarks/runtime-contract`: spawn and join across plain tokio, both backends and `async-executor`, skewed open-loop dispatch; `docs/plans/performance-investigation.md`), the burst studies and an independent safe-Rust control (`benchmarks/listen-control`; `docs/plans/connection-burst-investigation.md`), a rebuilt concurrency harness with the server and load in separate processes, a rebuilt soak harness with negative tests, `docs/plans/adr-001-amendment-proposal.md`, the `eventworkers` and stack-sample studies of open event streams, the registry, executor, lifecycle and execution-class studies, the reclaimable executor prototype (now `crates/turul-rt-executor`), `docs/plans/native-executor-design.md`, `integration_check.py` (every series in one session, one process of each in turn) and `producer_scaling.py`, a loom model of the executor's idle-worker protocol in `scripts/check-loom.sh`, fairness tests, ADR-009 (Proposed), the layer ablation, burst-size sweep and executor variants (`build_variants.py`, `producer_scaling.py` with `SITES`, `PER_PRODUCER`, `RUNS` and `PROCESS_SECONDS`), the `eventworkers-executor` study, `docs/plans/runtime-abstraction-review.md`, `*.profraw` ignored and the tracked profile removed, `benchmarks/report` (builds the investigation document and page from the result files), and the safe-Rust gate now covering standalone benchmark crates.
 - Removed as superseded: the `direct_spawn_join` workload and the in-process `requests` benchmark with its results.

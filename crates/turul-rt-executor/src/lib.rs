@@ -11,6 +11,14 @@
 //! tasks from other threads go to the shared queue. The shared queue is looked at first every so often, so that it is not
 //! starved.
 //!
+//! Three further policies exist to be measured against these. With a queued hand-off, a worker that takes a task wakes
+//! another only if it had been sleeping and a task still waits. With owned queues, a task belongs to one worker, which
+//! alone runs it: the one named by [`placed_on`], else the worker that spawns it, else the next in turn (a caller of
+//! [`Executor::try_tick`] is no worker and takes from any queue). Lending queues are owned queues in which an idle worker
+//! runs a task of a worker that has at least two waiting; the task goes back to its owner the next time it is woken.
+//! Under both owned policies a task waits for its owner however busy that is, unless it is lent, so they suit work that
+//! does not hold a worker for long.
+//!
 //! # Lifecycle
 //!
 //! - A task that was spawned but never polled sits in the queue. Shutdown closes the queue and drops what it holds.
@@ -54,7 +62,23 @@ const SHARED_QUEUE_INTERVAL: u32 = 61;
 /// How often a worker looks at its queue before its slot, so that a task parked in the slot does not hold up the queue.
 const SLOT_INTERVAL: u32 = 4;
 
+/// How many tasks must wait for a worker before another worker may run one of them, when queues lend.
+const LENDABLE: usize = 2;
+
 static NEXT_EXECUTOR: AtomicUsize = AtomicUsize::new(1);
+
+/// Who may run a queued task, and when a worker that takes one wakes another.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Policy {
+    /// Any worker may run any task, and a worker that takes one wakes another to look after the rest.
+    Free,
+    /// Any worker may run any task. Only a worker that had slept wakes another, and only while a task still waits.
+    QueuedHandoff,
+    /// A task is queued for the worker that owns it, which alone runs it.
+    Owned,
+    /// As [`Policy::Owned`], but an idle worker may run a task of a worker that has [`LENDABLE`] waiting.
+    Lending,
+}
 
 /// The wakers of the tasks listed in one shard.
 #[derive(Default)]
@@ -101,6 +125,7 @@ impl Shard {
 
 struct Core {
     id: usize,
+    policy: Policy,
     queue: ConcurrentQueue<Runnable>,
     /// One queue for each worker, or none when every task goes through the shared queue.
     locals: Vec<ConcurrentQueue<Runnable>>,
@@ -110,6 +135,9 @@ struct Core {
     idle: Idle,
     shards: Vec<Arc<Shard>>,
     next_home: AtomicUsize,
+    /// The index the next worker takes: each call of [`Executor::run`] takes one in turn, so that every owned queue has a
+    /// worker.
+    next_runner: AtomicUsize,
     /// What destroys a task that is discarded, where the default is to drop it.
     discard: OnceLock<Box<dyn Fn(Runnable) + Send + Sync>>,
 }
@@ -125,20 +153,54 @@ impl Core {
         }
     }
 
-    /// The next worker slot in turn: its index and its registry shard.
-    fn home(&self) -> (usize, Arc<Shard>) {
+    /// The next registry shard in turn.
+    fn a_shard(&self) -> Arc<Shard> {
         let at = self.next_home.fetch_add(1, Ordering::Relaxed) % self.shards.len();
-        (at, Arc::clone(&self.shards[at]))
+        Arc::clone(&self.shards[at])
+    }
+
+    /// The index of the worker running on this thread, if it is one of this executor's with a queue of its own.
+    fn own_index(&self) -> Option<usize> {
+        match WORKER.with(Cell::get) {
+            Some((id, index)) if id == self.id && index < self.locals.len() => Some(index),
+            _ => None,
+        }
+    }
+
+    /// The worker a new task belongs to, when tasks belong to workers.
+    fn owner_of_a_new_task(&self) -> Option<usize> {
+        if !matches!(self.policy, Policy::Owned | Policy::Lending) {
+            return None;
+        }
+        let workers = self.locals.len();
+        let placed = PLACE.with(Cell::get).map(|worker| worker % workers);
+        Some(
+            placed
+                .or_else(|| self.own_index())
+                .unwrap_or_else(|| self.next_home.fetch_add(1, Ordering::Relaxed) % workers),
+        )
+    }
+
+    /// Queues a task for the worker that owns it.
+    fn push_owned(&self, owner: usize, runnable: Runnable) {
+        match self.locals[owner].push(runnable) {
+            Ok(()) => {
+                // The owner looks at its queue before it sleeps, so what it queues itself needs no wake-up.
+                if self.own_index() != Some(owner) {
+                    self.idle.wake_worker(owner);
+                }
+                if self.policy == Policy::Lending && self.locals[owner].len() >= LENDABLE {
+                    self.wake_a_worker();
+                }
+            }
+            Err(PushError::Closed(runnable) | PushError::Full(runnable)) => self.discard(runnable),
+        }
     }
 
     /// Queues a task: on the queue of the worker that is running, if there is one and it has a queue, otherwise on the
     /// shared queue. A task that cannot be queued because the executor has shut down is dropped.
     fn push(&self, runnable: Runnable) {
-        let local = match WORKER.with(Cell::get) {
-            Some((id, index)) if id == self.id && index < self.locals.len() => Some(index),
-            _ => None,
-        };
-        match local {
+        match self.own_index() {
             Some(index) => match self.push_local(index, runnable) {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
@@ -172,6 +234,9 @@ impl Core {
     fn find(&self, index: Option<usize>, tick: u32) -> Found {
         let mut closed = true;
         let own = index.filter(|index| *index < self.locals.len());
+        if let (Policy::Owned | Policy::Lending, Some(own)) = (self.policy, own) {
+            return self.find_owned(own);
+        }
         let found = match own {
             Some(own) if tick.is_multiple_of(SHARED_QUEUE_INTERVAL) => {
                 take(&self.queue, &mut closed).or_else(|| self.take_own(own, tick, &mut closed))
@@ -194,10 +259,44 @@ impl Core {
                     })
                 })
         });
-        match found {
-            Some(runnable) => Found::Task(runnable),
-            None if closed => Found::Closed,
-            None => Found::Empty,
+        Found::from(found, closed)
+    }
+
+    /// The next task for worker `own` when tasks belong to workers: one of its own, or when queues lend, one of a worker
+    /// that has [`LENDABLE`] waiting.
+    fn find_owned(&self, own: usize) -> Found {
+        let mut closed = true;
+        let mut found = take(&self.locals[own], &mut closed);
+        if found.is_none() && self.policy == Policy::Lending {
+            let workers = self.locals.len();
+            found = (1..workers)
+                .map(|offset| (own + offset) % workers)
+                .filter(|victim| self.locals[*victim].len() >= LENDABLE)
+                .find_map(|victim| take(&self.locals[victim], &mut closed));
+        }
+        Found::from(found, closed)
+    }
+
+    /// Records that worker `index` has a task to run, and wakes another worker if the policy calls for one.
+    fn took_a_task(&self, sleeping: &mut usize, index: usize) {
+        match self.policy {
+            Policy::Free => {
+                self.idle.wake_up(sleeping, index);
+                // Another worker takes over the queue while this one runs a task that may be long.
+                self.wake_a_worker();
+            }
+            Policy::QueuedHandoff => self.idle.wake_up_and_hand_on(sleeping, index, || {
+                !self.queue.is_empty()
+                    || self
+                        .locals
+                        .iter()
+                        .chain(&self.slots)
+                        .any(|queue| !queue.is_empty())
+            }),
+            Policy::Owned => self.idle.wake_up(sleeping, index),
+            Policy::Lending => self.idle.wake_up_and_hand_on(sleeping, index, || {
+                self.locals.iter().any(|queue| queue.len() >= LENDABLE)
+            }),
         }
     }
 
@@ -273,6 +372,17 @@ enum Found {
     Closed,
 }
 
+impl Found {
+    /// What a search gave: a task, or else whether every queue it looked at was closed.
+    fn from(task: Option<Runnable>, closed: bool) -> Self {
+        match task {
+            Some(runnable) => Self::Task(runnable),
+            None if closed => Self::Closed,
+            None => Self::Empty,
+        }
+    }
+}
+
 /// Per-thread state, in loom's form under `--cfg loom`, where the threads of a model share one operating-system thread.
 macro_rules! thread_state {
     ($($(#[$meta:meta])* static $name:ident: $ty:ty = $init:expr;)*) => {
@@ -288,6 +398,22 @@ thread_state! {
     static WORKER: Cell<Option<(usize, usize)>> = Cell::new(None);
     /// The shard that tasks first polled on this thread are listed in, set while a worker or a tick runs tasks.
     static HOME: RefCell<Option<Arc<Shard>>> = RefCell::new(None);
+    /// The worker that tasks spawned on this thread are to belong to, set by [`placed_on`].
+    static PLACE: Cell<Option<usize>> = Cell::new(None);
+}
+
+/// Runs `spawn` so that every task it spawns on an executor with owned queues belongs to worker `worker`, counted modulo
+/// the number of workers. Other executors take no notice.
+#[doc(hidden)]
+pub fn placed_on<R>(worker: usize, spawn: impl FnOnce() -> R) -> R {
+    struct Restore(Option<usize>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            PLACE.with(|place| place.set(self.0));
+        }
+    }
+    let _restore = Restore(PLACE.with(|place| place.replace(Some(worker))));
+    spawn()
 }
 
 /// Makes `home` the shard of the current thread, and the thread worker `index` of executor `id`, until dropped.
@@ -384,7 +510,7 @@ impl Executor {
     /// If `shards` is zero.
     #[must_use]
     pub fn new(shards: usize) -> Self {
-        Self::build(shards, false, false)
+        Self::build(shards, false, false, Policy::Free)
     }
 
     /// An executor with `workers` registry shards and a queue for each worker; see the crate documentation.
@@ -394,7 +520,7 @@ impl Executor {
     /// If `workers` is zero.
     #[must_use]
     pub fn with_local_queues(workers: usize) -> Self {
-        Self::build(workers, true, false)
+        Self::build(workers, true, false, Policy::Free)
     }
 
     /// An executor like [`Executor::with_local_queues`] in which each worker also has a slot for one task. The slot takes
@@ -407,14 +533,51 @@ impl Executor {
     #[doc(hidden)]
     #[must_use]
     pub fn with_stealable_slots(workers: usize) -> Self {
-        Self::build(workers, true, true)
+        Self::build(workers, true, true, Policy::Free)
     }
 
-    fn build(shards: usize, local_queues: bool, slots: bool) -> Self {
+    /// An executor like [`Executor::with_local_queues`] in which a worker that takes a task wakes another only if it had
+    /// been sleeping and a task still waits. This is a scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If `workers` is zero.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_queued_handoff(workers: usize) -> Self {
+        Self::build(workers, true, false, Policy::QueuedHandoff)
+    }
+
+    /// An executor in which each task belongs to one of `workers` workers; see the crate documentation. Each worker must
+    /// drive exactly one [`Executor::run`], or the tasks of a missing one wait until shutdown. This is a scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If `workers` is zero.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_owned_queues(workers: usize) -> Self {
+        Self::build(workers, true, false, Policy::Owned)
+    }
+
+    /// An executor like [`Executor::with_owned_queues`] in which idle workers borrow from a worker with a backlog. This is
+    /// a scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If `workers` is zero.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_lending_queues(workers: usize) -> Self {
+        Self::build(workers, true, false, Policy::Lending)
+    }
+
+    fn build(shards: usize, local_queues: bool, slots: bool, policy: Policy) -> Self {
         assert!(shards > 0, "an executor has at least one registry shard");
         Self {
             core: Arc::new(Core {
                 id: NEXT_EXECUTOR.fetch_add(1, Ordering::Relaxed),
+                policy,
                 queue: ConcurrentQueue::unbounded(),
                 locals: if local_queues {
                     (0..shards).map(|_| ConcurrentQueue::unbounded()).collect()
@@ -426,9 +589,13 @@ impl Executor {
                 } else {
                     Vec::new()
                 },
-                idle: Idle::default(),
+                idle: Idle::new(match policy {
+                    Policy::Owned | Policy::Lending => shards,
+                    Policy::Free | Policy::QueuedHandoff => 0,
+                }),
                 shards: (0..shards).map(|_| Arc::new(Shard::default())).collect(),
                 next_home: AtomicUsize::new(0),
+                next_runner: AtomicUsize::new(0),
                 discard: OnceLock::new(),
             }),
         }
@@ -440,16 +607,20 @@ impl Executor {
         future: impl Future<Output = T> + Send + 'static,
     ) -> Task<T> {
         let core = Arc::clone(&self.core);
-        let schedule = move |runnable: Runnable| core.push(runnable);
-        let (runnable, task) = Builder::new().propagate_panic(true).spawn(
-            |()| Registered {
-                inner: future,
-                entry: None,
-            },
-            schedule,
-        );
+        // Two schedule functions, so that a task carries its owner only where tasks have one.
+        let (runnable, task) = match self.core.owner_of_a_new_task() {
+            None => allocate(future, move |runnable| core.push(runnable)),
+            Some(owner) => allocate(future, move |runnable| core.push_owned(owner, runnable)),
+        };
         runnable.schedule();
         task
+    }
+
+    /// How many wake-ups the executor has issued to have queued work run.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn wake_ups(&self) -> usize {
+        self.core.idle.wakes()
     }
 
     /// Sets what destroys a task that the executor discards instead of running, once. It runs on whichever thread found
@@ -463,7 +634,7 @@ impl Executor {
     /// Runs one queued task, if there is one, on the current thread. The caller is not a worker: what the task spawns or
     /// wakes goes to the shared queue.
     pub fn try_tick(&self) -> bool {
-        let (_, home) = self.core.home();
+        let home = self.core.a_shard();
         let _home = HomeGuard::enter_unbound(&home);
         match self.core.find(None, 1) {
             Found::Task(runnable) => {
@@ -483,11 +654,11 @@ impl Executor {
     /// `async_io::block_on`, which also lets the worker wait in the I/O reactor while it has nothing to run.
     #[must_use]
     pub fn run(&self) -> Run {
-        let (index, home) = self.core.home();
+        let index = self.core.next_runner.fetch_add(1, Ordering::Relaxed) % self.core.shards.len();
         Run {
             core: Arc::clone(&self.core),
             index,
-            home,
+            home: Arc::clone(&self.core.shards[index]),
             ticks: 0,
             sleeping: 0,
         }
@@ -531,6 +702,20 @@ impl Drop for Executor {
     }
 }
 
+/// Allocates a task around `future` that `schedule` queues each time it is woken.
+fn allocate<T: Send + 'static>(
+    future: impl Future<Output = T> + Send + 'static,
+    schedule: impl Fn(Runnable) + Send + Sync + 'static,
+) -> (Runnable, Task<T>) {
+    Builder::new().propagate_panic(true).spawn(
+        |()| Registered {
+            inner: future,
+            entry: None,
+        },
+        schedule,
+    )
+}
+
 /// The future that [`Executor::run`] returns.
 pub struct Run {
     core: Arc<Core>,
@@ -543,7 +728,7 @@ pub struct Run {
 
 impl Drop for Run {
     fn drop(&mut self) {
-        self.core.idle.leave(&mut self.sleeping);
+        self.core.idle.leave(&mut self.sleeping, self.index);
     }
 }
 
@@ -558,9 +743,7 @@ impl Future for Run {
             this.ticks = this.ticks.wrapping_add(1);
             match this.core.find(Some(this.index), this.ticks) {
                 Found::Task(runnable) => {
-                    this.core.idle.wake_up(&mut this.sleeping);
-                    // Another worker takes over the queue while this one runs a task that may be long.
-                    this.core.wake_a_worker();
+                    this.core.took_a_task(&mut this.sleeping, this.index);
                     // A task taken after shutdown began is dropped, not run.
                     if this.core.is_closed() {
                         this.core.discard(runnable);
@@ -574,12 +757,16 @@ impl Future for Run {
                     }
                 }
                 Found::Closed => {
-                    this.core.idle.wake_up(&mut this.sleeping);
+                    this.core.idle.wake_up(&mut this.sleeping, this.index);
                     return Poll::Ready(());
                 }
                 Found::Empty => {
                     // Sleep, then look at the queues again, so that a task queued in between is not missed.
-                    if !this.core.idle.sleep(&mut this.sleeping, cx.waker()) {
+                    if !this
+                        .core
+                        .idle
+                        .sleep(&mut this.sleeping, this.index, cx.waker())
+                    {
                         return Poll::Pending;
                     }
                 }
@@ -657,8 +844,8 @@ mod tests {
             .detach();
         let runnable = executor.core.queue.pop().expect("the task is queued");
         executor.shutdown();
-        let (index, home) = executor.core.home();
-        let _home = HomeGuard::enter(executor.core.id, index, &home);
+        let home = executor.core.a_shard();
+        let _home = HomeGuard::enter(executor.core.id, 0, &home);
         runnable.run();
         assert!(dropped.load(Ordering::SeqCst));
         assert_eq!(executor.registered(), 0);
@@ -692,8 +879,8 @@ mod tests {
             .wake();
         let runnable = executor.core.queue.pop().expect("the wake queued the task");
         executor.shutdown();
-        let (index, home) = executor.core.home();
-        let _home = HomeGuard::enter(executor.core.id, index, &home);
+        let home = executor.core.a_shard();
+        let _home = HomeGuard::enter(executor.core.id, 0, &home);
         runnable.run();
         assert!(
             dropped.load(Ordering::SeqCst),

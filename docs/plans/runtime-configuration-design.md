@@ -11,7 +11,7 @@ Status: design for the maintainer, with the proposed ADR amendments. Nothing her
 | Tests | `#[turul_rt::test(runtime = Type, start_paused, worker_threads = n)]`, where `Type: TestRuntime`. The native backend has no paused clock and says so. |
 | Applications | There is no `#[turul_rt::main]` and no builder. A binary builds a `Runtime` and calls `block_on`. |
 | Executor features of `turul-rt` | `executor` lends a first-party executor (`Backend::executor`, returning `Lent`); `reference-executor` lends an `async-executor` (`Backend::reference_executor`). Neither is on by default, neither builds on wasm32 or under loom, and a tokio user builds neither. |
-| Candidate schedulers | `turul-rt-native` runs on `async-executor` unless its `candidates` feature is on, which adds the first-party executor in four forms. `Candidate` names them and `Runtime::multi_thread_with` or the variable `TURUL_RT_NATIVE_CANDIDATE` chooses one when a runtime starts. The feature is off by default and the reference is the default candidate. |
+| Candidate schedulers | `turul-rt-native` runs on `async-executor` unless its `candidates` feature is on, which adds the first-party executor in seven forms. `Candidate` names them and `Runtime::multi_thread_with` or the variable `TURUL_RT_NATIVE_CANDIDATE` chooses one when a runtime starts; `TURUL_RT_NATIVE_DRIVER` chooses how its workers wait. The feature is off by default and the reference is the default candidate. |
 
 ## Several backends in one application
 

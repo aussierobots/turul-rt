@@ -1,7 +1,7 @@
 //! TCP sockets on `async-io`, as `futures-io` streams.
 
 use std::io;
-use std::net::{SocketAddr, ToSocketAddrs};
+use std::net::{Shutdown, SocketAddr, ToSocketAddrs};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -101,7 +101,17 @@ impl futures_io::AsyncWrite for TcpStream {
         Pin::new(&mut self.0).poll_flush(cx)
     }
 
+    /// Flushes, then shuts down the sending half, so that the peer reads to the end. The receiving half stays open.
     fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.0).poll_close(cx)
+        match Pin::new(&mut self.0).poll_flush(cx) {
+            Poll::Ready(Ok(())) => {}
+            other => return other,
+        }
+        // `async-io` only flushes on close, so the half is shut down here.
+        Poll::Ready(match self.0.get_ref().shutdown(Shutdown::Write) {
+            // The connection is already down, so there is nothing left to close.
+            Err(error) if error.kind() == io::ErrorKind::NotConnected => Ok(()),
+            result => result,
+        })
     }
 }

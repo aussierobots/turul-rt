@@ -429,11 +429,14 @@ macro_rules! suite {
                 if cfg!(miri) {
                     return;
                 }
+                // A worker for each queue, so that an owned one is served whichever the task falls to.
                 let executor = make(2);
-                let worker = {
-                    let run = executor.run();
-                    std::thread::spawn(move || block_on(run))
-                };
+                let workers: Vec<_> = (0..2)
+                    .map(|_| {
+                        let run = executor.run();
+                        std::thread::spawn(move || block_on(run))
+                    })
+                    .collect();
                 let slot = Arc::new(Mutex::new(None));
                 let done = Arc::new(AtomicBool::new(false));
                 let (kept, flag) = (Arc::clone(&slot), Arc::clone(&done));
@@ -461,7 +464,9 @@ macro_rules! suite {
                 block_on(task);
                 assert!(done.load(Ordering::SeqCst));
                 drop(executor);
-                worker.join().expect("the worker stops");
+                for worker in workers {
+                    worker.join().expect("the worker stops");
+                }
             }
 
             /// The function that destroys discarded tasks runs for what shutdown drops and for what is spawned after it, once
@@ -517,3 +522,6 @@ macro_rules! suite {
 suite!(shared_queue, Executor::new);
 suite!(local_queues, Executor::with_local_queues);
 suite!(stealable_slots, Executor::with_stealable_slots);
+suite!(queued_handoff, Executor::with_queued_handoff);
+suite!(owned_queues, Executor::with_owned_queues);
+suite!(lending_queues, Executor::with_lending_queues);

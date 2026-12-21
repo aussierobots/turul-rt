@@ -14,8 +14,14 @@ use turul_rt::testing::{TestOptions, TestRuntime};
 use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
 
 /// A tokio runtime with the I/O and timer drivers enabled (`enable_all`).
+///
+/// It may be dropped anywhere. Dropped where a tokio runtime is current (in a task, a `block_on`, a blocking-pool
+/// thread or a thread that has entered a handle, of this runtime or another), it is told to stop and is not waited for:
+/// the tasks still pending are cancelled shortly after. Dropped anywhere else, the drop returns once they are, which in
+/// a task of another backend holds that task's thread until then.
 pub struct Runtime {
-    inner: tokio::runtime::Runtime,
+    /// Present until `drop` takes it.
+    inner: Option<tokio::runtime::Runtime>,
     handle: RuntimeHandle,
 }
 
@@ -38,7 +44,10 @@ impl Runtime {
         let handle = RuntimeHandle::new(TokioBackend {
             handle: inner.handle().clone(),
         });
-        Self { inner, handle }
+        Self {
+            inner: Some(inner),
+            handle,
+        }
     }
 
     /// The turul-rt handle for this runtime. Every call returns a clone of the same handle. Tasks spawned through it
@@ -51,7 +60,23 @@ impl Runtime {
     /// inside it, as it does inside spawned tasks.
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
         let _entered = self.handle.enter();
-        self.inner.block_on(future)
+        self.inner
+            .as_ref()
+            .expect("only `drop` takes the runtime")
+            .block_on(future)
+    }
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        // tokio panics when a runtime is dropped where the thread must not block, which is inside any of its tasks or
+        // `block_on`, and gives no way to ask. So the drop does not wait wherever a tokio runtime is current; elsewhere
+        // the field drops as tokio's runtime does, which waits.
+        if tokio::runtime::Handle::try_current().is_ok()
+            && let Some(inner) = self.inner.take()
+        {
+            inner.shutdown_background();
+        }
     }
 }
 

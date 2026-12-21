@@ -80,6 +80,7 @@ Rules for a backend that returns an executor:
 
    Their handles report `Cancelled`, after each future has dropped with its runtime current (D2).
 3. It supplies time (`now`, `wall_now`, `sleep_until`) as every backend does.
+4. Its runtime object may be dropped anywhere, including by one of its own tasks, as happens when a task holds the last owner. That drop neither panics nor waits for its own thread: it starts the shutdown and returns, and the workers end after it. The tasks still pending are cancelled with the runtime current. `crates/turul-rt/tests/common/destruction.rs` holds both backends to this, and the reference scheduler's gap in it is in ADR-006 D6.
 
 ### D2. What running a task means: `Body`
 
@@ -219,6 +220,7 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass: scope of G stated against the scheduler milestone, D4 and D1 text corrected, D10 made an open question, `is_finished` fix for aborting a finished task, dependencies moved behind the `executor` feature |
 | 2026-12-20 | `ScopeHandle` (a non-owning spawn and cancellation handle, from `TaskScope::handle`), `RuntimeHandle::timeout` and `Elapsed` added for the HTTP contract (ADR-003 D4). |
 | 2026-12-20 | The executor-form tests moved to `turul-rt-native/tests`, so the contract's second form is proven by a shipped backend; two test-only executor backends remain in `turul-rt/tests` (`executor_form.rs`, which runs under Miri, and `executor_allocations.rs`, which is never driven). A shutdown that dropped the executor under the slot lock deadlocked a current-thread runtime whose task destructor spawned; the lock is now released first, and `turul-rt-native/tests/tasks.rs` covers it. |
+| 2026-12-21 | Rule 4: a runtime dropped by its own task, which panicked on the tokio backend and failed to join its own thread on the native one. |
 | 2026-12-20 | Unsafe policy of ADR-001 applied: driver 3 now reads safe Rust only in every first-party crate, and option C needs an exception under that policy. |
 | 2026-12-21 | The executor form has two hooks for two executors, `Backend::executor` (first-party, returning `Lent` with the `scoped` promise) and `Backend::reference_executor` (`async-executor`), behind two features (D1). A scoped backend's tasks carry no handle and its threads enter the runtime once; the first-party executor destroys discarded tasks with the runtime current through a discard function that `RuntimeHandle::new` registers (D2). The handle state wraps either executor's task (D4). Both executors stay until a comparison selects one (ADR-009).
 | 2026-12-21 | Discard cases corrected: an abort reaches the discard function only during or after shutdown, and a task destroyed after its runtime is gone has no runtime current; the executor is driven by `run` or `try_tick`. |

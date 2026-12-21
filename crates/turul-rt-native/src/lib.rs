@@ -4,8 +4,8 @@
 //! executor to `turul-rt`, so a spawn allocates once. Timers and sockets come from `async-io`. No unsafe code is
 //! needed; the crate forbids it like the others.
 //!
-//! The feature `candidates` adds schedulers to measure against that one, chosen when a runtime starts: see
-//! `Candidate`. Without it there is only the reference.
+//! The feature `candidates` adds schedulers to measure against that one, and a second way for a worker to wait, both
+//! chosen when a runtime starts: see `Candidate` and `Driver`. Without it there is only the reference.
 
 #![forbid(unsafe_code)]
 
@@ -15,9 +15,11 @@ use std::future::poll_fn;
 use std::io;
 #[cfg(feature = "candidates")]
 use std::pin::pin;
+#[cfg(feature = "candidates")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 #[cfg(feature = "candidates")]
-use std::task::Poll;
+use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, JoinHandle};
 
 use async_executor::Executor as ReferenceExecutor;
@@ -49,16 +51,25 @@ pub enum Candidate {
     BorrowedSlots,
     /// `WorkerLocal`, with a slot for each worker that any worker can take from.
     WorkerLocalSlots,
+    /// `WorkerLocal`, waking another worker only from one that had slept and only while a task waits.
+    WorkerLocalHandoff,
+    /// Each task belongs to one worker, which alone runs it.
+    Owned,
+    /// `Owned`, with idle workers borrowing from a worker that has a backlog.
+    OwnedLending,
 }
 
 #[cfg(feature = "candidates")]
 impl Candidate {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 8] = [
         Self::Reference,
         Self::Borrowed,
         Self::WorkerLocal,
         Self::BorrowedSlots,
         Self::WorkerLocalSlots,
+        Self::WorkerLocalHandoff,
+        Self::Owned,
+        Self::OwnedLending,
     ];
 
     /// The name the environment variable and benchmark reports use.
@@ -70,6 +81,9 @@ impl Candidate {
             Self::WorkerLocal => "worker-local",
             Self::BorrowedSlots => "borrowed-slots",
             Self::WorkerLocalSlots => "worker-local-slots",
+            Self::WorkerLocalHandoff => "worker-local-handoff",
+            Self::Owned => "owned",
+            Self::OwnedLending => "owned-lending",
         }
     }
 
@@ -97,10 +111,99 @@ impl Candidate {
     fn engine(self, workers: usize) -> Engine {
         match self {
             Self::Reference => Engine::reference(),
-            Self::Borrowed => Engine::own(workers, false, false),
-            Self::WorkerLocal => Engine::own(workers, true, false),
-            Self::BorrowedSlots => Engine::own(workers, false, true),
-            Self::WorkerLocalSlots => Engine::own(workers, true, true),
+            Self::Borrowed => Engine::own(workers, false, Executor::with_local_queues),
+            Self::WorkerLocal => Engine::own(workers, true, Executor::with_local_queues),
+            Self::BorrowedSlots => Engine::own(workers, false, Executor::with_stealable_slots),
+            Self::WorkerLocalSlots => Engine::own(workers, true, Executor::with_stealable_slots),
+            Self::WorkerLocalHandoff => Engine::own(workers, true, Executor::with_queued_handoff),
+            Self::Owned => Engine::own(workers, true, Executor::with_owned_queues),
+            Self::OwnedLending => Engine::own(workers, true, Executor::with_lending_queues),
+        }
+    }
+}
+
+/// How a worker thread waits while it has nothing to run. It is chosen apart from the scheduler, through the
+/// environment variable `TURUL_RT_NATIVE_DRIVER`.
+#[cfg(feature = "candidates")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Driver {
+    /// `async_io::block_on`: an idle worker may be the thread that waits in the I/O reactor.
+    Reactor,
+    /// The thread parks, and the reactor is driven by a thread that is not a worker.
+    Park,
+}
+
+#[cfg(feature = "candidates")]
+impl Driver {
+    /// The name the environment variable and benchmark reports use.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Reactor => "reactor",
+            Self::Park => "park",
+        }
+    }
+
+    /// The driver `TURUL_RT_NATIVE_DRIVER` names, or the reactor when it is not set.
+    pub fn from_env() -> io::Result<Self> {
+        match std::env::var("TURUL_RT_NATIVE_DRIVER") {
+            Ok(name) => [Self::Reactor, Self::Park]
+                .into_iter()
+                .find(|driver| driver.name() == name)
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("TURUL_RT_NATIVE_DRIVER names no driver: {name:?}"),
+                    )
+                }),
+            Err(std::env::VarError::NotPresent) => Ok(Self::Reactor),
+            Err(error) => Err(io::Error::new(io::ErrorKind::InvalidInput, error)),
+        }
+    }
+
+    /// Drives `future` to completion on this worker thread.
+    fn run<F: Future>(self, future: F) -> F::Output {
+        match self {
+            Self::Reactor => async_io::block_on(future),
+            Self::Park => park_on(future),
+        }
+    }
+}
+
+/// Wakes a thread that parks in [`park_on`]. The flag keeps a wake-up that a park inside a poll consumed.
+#[cfg(feature = "candidates")]
+struct Unpark {
+    thread: thread::Thread,
+    woken: AtomicBool,
+}
+
+#[cfg(feature = "candidates")]
+impl Wake for Unpark {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.woken.store(true, Ordering::Release);
+        self.thread.unpark();
+    }
+}
+
+#[cfg(feature = "candidates")]
+fn park_on<F: Future>(future: F) -> F::Output {
+    let unpark = Arc::new(Unpark {
+        thread: thread::current(),
+        woken: AtomicBool::new(false),
+    });
+    let waker = Waker::from(Arc::clone(&unpark));
+    let mut cx = Context::from_waker(&waker);
+    let mut future = pin!(future);
+    loop {
+        if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {
+            return value;
+        }
+        while !unpark.woken.swap(false, Ordering::Acquire) {
+            thread::park();
         }
     }
 }
@@ -124,12 +227,13 @@ impl Engine {
         )))))
     }
 
+    /// The first-party executor, as `make` builds it for `workers` workers. With none, there is one shared queue: the
+    /// thread in `block_on` is the only one that runs tasks.
     #[cfg(feature = "candidates")]
-    fn own(workers: usize, scoped: bool, slots: bool) -> Self {
-        let executor = match (workers, slots) {
-            (0, _) => Executor::new(1),
-            (_, false) => Executor::with_local_queues(workers),
-            (_, true) => Executor::with_stealable_slots(workers),
+    fn own(workers: usize, scoped: bool, make: fn(usize) -> Executor) -> Self {
+        let executor = match workers {
+            0 => Executor::new(1),
+            _ => make(workers),
         };
         Self::Own {
             executor: Arc::new(executor),
@@ -188,30 +292,59 @@ impl Backend for NativeBackend {
     }
 }
 
-/// What one worker thread does until `stopped` closes.
+/// The driver of a build that has only the one.
+#[cfg(not(feature = "candidates"))]
+#[derive(Clone, Copy)]
+struct Driver;
+
+#[cfg(not(feature = "candidates"))]
+impl Driver {
+    #[allow(clippy::unnecessary_wraps)]
+    fn from_env() -> io::Result<Self> {
+        Ok(Self)
+    }
+
+    fn run<F: Future>(self, future: F) -> F::Output {
+        async_io::block_on(future)
+    }
+}
+
+/// What one worker thread does until `stopped` closes. What it needs of the engine is taken here, on the thread that
+/// starts it: a task may have shut the runtime down before the worker first runs.
 #[cfg_attr(not(feature = "candidates"), allow(unused_variables))]
-fn work(engine: &Engine, handle: &RuntimeHandle, stopped: async_channel::Receiver<()>) {
+fn worker(
+    engine: &Engine,
+    driver: Driver,
+    handle: &RuntimeHandle,
+    stopped: async_channel::Receiver<()>,
+) -> Box<dyn FnOnce() + Send> {
     match engine {
         Engine::Reference(slot) => {
             let executor = reference_executor(slot).expect("the runtime has not been shut down");
-            async_io::block_on(executor.run(async move {
-                let _ = stopped.recv().await;
-            }));
+            Box::new(move || {
+                driver.run(executor.run(async move {
+                    let _ = stopped.recv().await;
+                }));
+            })
         }
         #[cfg(feature = "candidates")]
         Engine::Own { executor, scoped } => {
-            let _entered = scoped.then(|| handle.enter());
-            async_io::block_on(async {
-                let mut run = pin!(executor.run());
-                let mut stop = pin!(stopped.recv());
-                poll_fn(|cx| {
-                    if stop.as_mut().poll(cx).is_ready() {
-                        return Poll::Ready(());
-                    }
-                    run.as_mut().poll(cx)
-                })
-                .await;
-            });
+            let executor = Arc::clone(executor);
+            let current = scoped.then(|| handle.clone());
+            Box::new(move || {
+                let _entered = current.as_ref().map(RuntimeHandle::enter);
+                driver.run(async {
+                    let mut run = pin!(executor.run());
+                    let mut stop = pin!(stopped.recv());
+                    poll_fn(|cx| {
+                        if stop.as_mut().poll(cx).is_ready() {
+                            return Poll::Ready(());
+                        }
+                        run.as_mut().poll(cx)
+                    })
+                    .await;
+                });
+            })
         }
     }
 }
@@ -229,15 +362,15 @@ impl Runtime {
     /// A runtime with `workers` threads. Zero workers is the current-thread form.
     #[allow(clippy::disallowed_methods)]
     fn start(engine: Engine, workers: usize) -> io::Result<Self> {
+        let driver = Driver::from_env()?;
         let handle = RuntimeHandle::new(NativeBackend(engine.clone()));
         let (stop, stopped) = async_channel::bounded::<()>(1);
         let mut threads = Vec::with_capacity(workers);
         for index in 0..workers {
-            let (engine, handle, stopped) = (engine.clone(), handle.clone(), stopped.clone());
-            let worker = thread::Builder::new()
+            let thread = thread::Builder::new()
                 .name(format!("turul-rt-native-{index}"))
-                .spawn(move || work(&engine, &handle, stopped))?;
-            threads.push(worker);
+                .spawn(worker(&engine, driver, &handle, stopped.clone()))?;
+            threads.push(thread);
         }
         Ok(Self {
             handle,
@@ -286,6 +419,17 @@ impl Runtime {
         self.handle.clone()
     }
 
+    /// How many wake-ups the first-party executor has issued, for a benchmark; none for the reference.
+    #[cfg(feature = "candidates")]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn wake_ups(&self) -> Option<usize> {
+        match &self.engine {
+            Engine::Reference(_) => None,
+            Engine::Own { executor, .. } => Some(executor.wake_ups()),
+        }
+    }
+
     /// Drives `future` to completion on the calling thread. `RuntimeHandle::current()` returns this runtime's handle
     /// inside it.
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
@@ -314,8 +458,20 @@ impl Runtime {
         }
     }
 
-    /// Stops the workers and drops the executor, which cancels every task still pending.
+    /// Stops the workers and drops the executor, which cancels the tasks still pending.
+    ///
+    /// Called on one of the runtime's own workers, as when a task drops the last owner of its runtime, it waits for no
+    /// worker: a thread cannot wait for itself, and a task must not block on the others. A first-party scheduler runs no
+    /// task from then on, and each worker ends once the poll it is in returns. A worker on the reference scheduler may
+    /// run up to 200 more queued tasks first, and the pending tasks are cancelled when the last worker ends.
+    ///
+    /// The reference scheduler has one gap: a task that another thread wakes while the executor is being dropped can be
+    /// left queued for ever, so that its future is not dropped and its handle does not resolve.
     pub fn shutdown(&mut self) {
+        if self.on_own_worker() {
+            // Dropping a join handle detaches its thread.
+            self.workers.clear();
+        }
         match &self.engine {
             Engine::Reference(slot) => {
                 // The executor is dropped after the lock is released: dropping it runs the destructors of the tasks it
@@ -328,12 +484,20 @@ impl Runtime {
             #[cfg(feature = "candidates")]
             Engine::Own { executor, .. } => {
                 let executor = Arc::clone(executor);
-                // Workers stop first, so that no task runs once the executor drops the ones it holds.
+                // Workers stop first, so that no task runs once the executor drops the ones it holds. Workers that are
+                // not waited for may still be polling: the executor runs no task it takes after its queues closed.
                 self.stop.close();
                 self.join_workers();
                 executor.shutdown();
             }
         }
+    }
+
+    fn on_own_worker(&self) -> bool {
+        let current = thread::current().id();
+        self.workers
+            .iter()
+            .any(|worker| worker.thread().id() == current)
     }
 
     fn join_workers(&mut self) {

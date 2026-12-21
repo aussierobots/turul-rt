@@ -138,6 +138,11 @@ fn a_worker_with_a_slot_ends_with_shutdown() {
     a_worker_ends_with_shutdown(|| Executor::with_stealable_slots(1));
 }
 
+#[test]
+fn a_worker_with_an_owned_queue_ends_with_shutdown() {
+    a_worker_ends_with_shutdown(|| Executor::with_owned_queues(1));
+}
+
 /// A task that a worker's own task spawns goes to that worker's local queue or slot, and shutdown racing with it,
 /// whether the worker has run the parent or not, drops the child once if it was made and never otherwise.
 fn a_task_spawned_from_a_worker_is_dropped_once(build: fn() -> Executor) {
@@ -187,4 +192,9 @@ fn a_task_spawned_from_a_worker_with_a_local_queue_is_dropped_once() {
 #[test]
 fn a_task_spawned_from_a_worker_with_a_slot_is_dropped_once() {
     a_task_spawned_from_a_worker_is_dropped_once(|| Executor::with_stealable_slots(1));
+}
+
+#[test]
+fn a_task_spawned_from_a_worker_with_an_owned_queue_is_dropped_once() {
+    a_task_spawned_from_a_worker_is_dropped_once(|| Executor::with_owned_queues(1));
 }

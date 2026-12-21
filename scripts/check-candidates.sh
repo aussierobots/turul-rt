@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # Runs the native backend's suites once for each of its scheduler candidates, chosen through
-# TURUL_RT_NATIVE_CANDIDATE. A candidate is correct only if every suite passes on it; the default build runs the reference only.
+# TURUL_RT_NATIVE_CANDIDATE, and again for some of them with workers that wait by parking (TURUL_RT_NATIVE_DRIVER).
+# A candidate is correct only if every suite passes on it; the default build runs the reference only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots}"
+CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff owned owned-lending}"
+PARKED="${PARKED:-reference worker-local}"
 for candidate in $CANDIDATES; do
     echo "== candidate: $candidate"
-    export TURUL_RT_NATIVE_CANDIDATE="$candidate"
-    cargo test --release -p turul-rt-native --features candidates
+    TURUL_RT_NATIVE_CANDIDATE="$candidate" cargo test --release -p turul-rt-native --features candidates
+done
+for candidate in $PARKED; do
+    echo "== candidate: $candidate, park driver"
+    TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER=park \
+        cargo test --release -p turul-rt-native --features candidates
 done
