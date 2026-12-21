@@ -1,0 +1,175 @@
+workers	link	placement	pairs	series	runs	seconds	ns_per_message	low	high	moves_per_message	wake_ups_per_message	cpu_ns_per_message	voluntary_switches_per_message	involuntary_switches_per_message
+1	slot	spread	1	plain-tokio	7	0.5	83.56	83.38	83.81	0		40.21	0	0.005125
+1	slot	spread	1	turul-tokio	7	0.5	85.77	85.67	86.02	0		43.01	0	0.005125
+1	slot	spread	1	reference	7	0.5	74.44	74.19	74.67	0		75.45	0	0.001008
+1	slot	spread	1	borrowed	7	0.5	74.35	73.81	74.38	0	0.0005	75.77	0	0.001009
+1	slot	spread	1	worker-local	7	0.5	73.33	72.85	73.46	0	0.0005	74.88	0	0.001009
+1	slot	spread	1	borrowed-slots	7	0.5	73.5	73.4	73.58	0	0.0005	75.22	0	0.001009
+1	slot	spread	1	worker-local-slots	7	0.5	71.73	71.4	72.23	0	0.0005	73.53	0	0.001008
+1	slot	spread	1	worker-local-handoff	7	0.5	72.31	69.62	135.1	0	0.0005	81.01	0	0.002752
+1	slot	spread	1	owned	7	0.5	49.9	49.75	106.6	0	0.0005	51.2	0	0.001006
+1	slot	spread	1	owned-lending	7	0.5	50.88	50.75	50.94	0	0.0005	52.16	0	0.001006
+1	slot	spread	1	reference+park	7	0.5	74.52	73.77	75.32	0		76.13	0	0.00105
+1	slot	spread	1	worker-local+park	7	0.5	73.88	73.52	74.98	0	0.0005	75.17	0	0.001009
+1	slot	together	1	owned	7	0.5	49.88	49.77	50.31	0	0.0005	51.27	0	0.001006
+1	slot	together	1	owned-lending	7	0.5	50.98	50.56	51.9	0	0.0005	52.19	0	0.001006
+1	slot	spread	64	plain-tokio	7	0.5	80.78	80.65	81.4	0		36.51	0	0.004315
+1	slot	spread	64	turul-tokio	7	0.5	86.24	84.69	86.71	0		41.49	0	0.004625
+1	slot	spread	64	reference	7	0.5	70.41	67.74	77.22	0		73.66	0	0.001398
+1	slot	spread	64	borrowed	7	0.5	74.42	73.64	77.53	0	7.813e-06	75.2	0	0.0005265
+1	slot	spread	64	worker-local	7	0.5	75.8	70.72	77.16	0	7.813e-06	75.77	0	0.0005271
+1	slot	spread	64	borrowed-slots	7	0.5	74.12	73.74	76.29	0	7.813e-06	74.42	0	0.000111
+1	slot	spread	64	worker-local-slots	7	0.5	77.02	76.32	77.28	0	7.813e-06	74.22	0	9.152e-05
+1	slot	spread	64	worker-local-handoff	7	0.5	69.3	67.81	69.85	0	7.813e-06	70.5	0	0.0005147
+1	slot	spread	64	owned	7	0.5	44.09	43.98	45.25	0	7.813e-06	44.75	0	2.804e-05
+1	slot	spread	64	owned-lending	7	0.5	64.09	63.59	64.92	0	7.813e-06	64.81	0	3.666e-05
+1	slot	spread	64	reference+park	7	0.5	65.02	64.75	67.23	0		67.99	0	5.2e-05
+1	slot	spread	64	worker-local+park	7	0.5	69.96	69.61	74.85	0	7.813e-06	73.07	0	0.0004768
+1	slot	together	64	owned	7	0.5	44.32	43.89	44.54	0	7.813e-06	44.6	0	2.241e-05
+1	slot	together	64	owned-lending	7	0.5	64.34	64.1	64.83	0	7.813e-06	64.85	0	3.711e-05
+1	async-channel	spread	1	plain-tokio	7	0.5	150.9	150.6	152	0		109.3	6.013e-07	0.005127
+1	async-channel	spread	1	turul-tokio	7	0.5	156.7	156.2	159.1	0		115.4	0	0.005127
+1	async-channel	spread	1	reference	7	0.5	138.7	137	141.6	0		142.7	0	0.001562
+1	async-channel	spread	1	borrowed	7	0.5	131.4	129.6	133.1	0	0.0005	133.2	0	0.001016
+1	async-channel	spread	1	worker-local	7	0.5	135.2	134.1	135.6	0	0.0005	137	0	0.001016
+1	async-channel	spread	1	borrowed-slots	7	0.5	128	126.5	129.1	0	0.0005	130.2	0	0.001015
+1	async-channel	spread	1	worker-local-slots	7	0.5	132.1	130.3	133.2	0	0.0005	133.4	0	0.001015
+1	async-channel	spread	1	worker-local-handoff	7	0.5	126	124.4	182.9	0	0.0005	127.6	0	0.001015
+1	async-channel	spread	1	owned	7	0.5	110.4	110	111.2	0	0.0005	112	0	0.001013
+1	async-channel	spread	1	owned-lending	7	0.5	111.1	109.9	111.4	0	0.0005	112.4	0	0.001013
+1	async-channel	spread	1	reference+park	7	0.5	139.1	138.1	140.7	0		140.4	0	0.001016
+1	async-channel	spread	1	worker-local+park	7	0.5	134.5	133	135.3	0	0.0005	135.7	0	0.001016
+1	async-channel	together	1	owned	7	0.5	111.9	110.4	177.2	0	0.0005	114.3	0	0.001084
+1	async-channel	together	1	owned-lending	7	0.5	111.3	110.5	111.4	0	0.0005	112.9	0	0.001013
+1	async-channel	spread	64	plain-tokio	7	0.5	141.7	141.3	145.6	0		104.9	0	0.004657
+1	async-channel	spread	64	turul-tokio	7	0.5	152.2	150.8	154.3	0		116	0	0.004827
+1	async-channel	spread	64	reference	7	0.5	125.7	125	128.3	0		128.1	0	0.0004176
+1	async-channel	spread	64	borrowed	7	0.5	130.4	129.1	131.6	0	7.813e-06	132.3	0	0.0007483
+1	async-channel	spread	64	worker-local	7	0.5	127.1	126.4	129.6	0	7.813e-06	129.7	0	0.0007502
+1	async-channel	spread	64	borrowed-slots	7	0.5	124.1	123.6	125.6	0	7.813e-06	125.5	0	9.085e-05
+1	async-channel	spread	64	worker-local-slots	7	0.5	125.4	124.9	125.8	0	7.813e-06	126.2	0	8.502e-05
+1	async-channel	spread	64	worker-local-handoff	7	0.5	128.6	127.4	130.1	0	7.813e-06	131.3	0	0.0007502
+1	async-channel	spread	64	owned	7	0.5	113.6	113.3	116.1	0	7.813e-06	114.5	0	0.0001092
+1	async-channel	spread	64	owned-lending	7	0.5	123	122.1	123.5	0	7.813e-06	124.7	0	0.0001156
+1	async-channel	spread	64	reference+park	7	0.5	125.4	125.2	126.3	0		126.6	0	0.0001131
+1	async-channel	spread	64	worker-local+park	7	0.5	128.4	127.4	129.2	0	7.813e-06	131.1	0	0.0007433
+1	async-channel	together	64	owned	7	0.5	113.9	112.8	115.6	0	7.813e-06	115.9	0	0.0001083
+1	async-channel	together	64	owned-lending	7	0.5	124.2	124.1	125.7	0	7.813e-06	125.4	0	0.00011
+1	tokio	spread	1	plain-tokio	7	0.5	101.3	101	101.6	0		56.99	0	0.005126
+1	tokio	spread	64	plain-tokio	7	0.5	93.79	93.13	94.92	0		53.67	0	0.004622
+4	slot	spread	1	plain-tokio	7	0.5	55.83	52.94	56.69	0.005		92.46	0	0.01688
+4	slot	spread	1	turul-tokio	7	0.5	71.98	69.27	72.19	0.0055		119.5	0	0.02572
+4	slot	spread	1	reference	7	0.5	238.4	236.2	293.7	0.052		383.4	0	0.05875
+4	slot	spread	1	borrowed	7	0.5	229.8	228.4	235.4	0.034	0.0415	342	0	0.04971
+4	slot	spread	1	worker-local	7	0.5	228.9	212.2	255	0.0285	0.0395	336.2	4.513e-07	0.04969
+4	slot	spread	1	borrowed-slots	7	0.5	211.3	209.3	250.2	0.036	0.038	318.7	8.264e-07	0.04713
+4	slot	spread	1	worker-local-slots	7	0.5	204.8	202.9	206	0.034	0.037	307.5	5.23e-07	0.04479
+4	slot	spread	1	worker-local-handoff	7	0.5	168.4	147.7	182.6	0.027	0.0505	279	1.405e-06	0.03752
+4	slot	spread	1	owned	7	0.5	2041	1880	2051	0	1.001	2119	0	1.002
+4	slot	spread	1	owned-lending	7	0.5	2213	2121	2283	0	1.001	2289	0	1.002
+4	slot	spread	1	reference+park	7	0.5	286.8	282.3	289.1	0.072		469.8	0	0.0831
+4	slot	spread	1	worker-local+park	7	0.5	253	237.1	260.9	0.0425	0.053	382	0	0.06456
+4	slot	together	1	owned	7	0.5	50.04	50.02	50.25	0	0.0005	51.66	0	0.001004
+4	slot	together	1	owned-lending	7	0.5	51.29	51.08	52.08	0	0.0005	52.6	0	0.001007
+4	slot	spread	64	plain-tokio	7	0.5	14.64	14.62	14.94	0.0009531		48.23	0	0.001039
+4	slot	spread	64	turul-tokio	7	0.5	15.14	15.08	15.17	0.0009453		49.93	0	0.001127
+4	slot	spread	64	reference	7	0.5	118.1	118	119.2	0.7471		472.1	0	0.0001182
+4	slot	spread	64	borrowed	7	0.5	26.6	26.52	26.77	0.001422	0.0001016	105.7	5.208e-08	0.0007573
+4	slot	spread	64	worker-local	7	0.5	26.04	25.88	26.2	0.001391	8.594e-05	103.5	5.388e-08	0.0007783
+4	slot	spread	64	borrowed-slots	7	0.5	23.92	23.77	24.22	0.001219	0.0002852	93.01	1.456e-07	0.0009271
+4	slot	spread	64	worker-local-slots	7	0.5	23.68	23.54	23.85	0.001195	0.0002734	92.04	4.883e-08	0.0009302
+4	slot	spread	64	worker-local-handoff	7	0.5	23.55	23.52	23.57	0.001391	7.813e-05	93.08	4.883e-08	0.0007325
+4	slot	spread	64	owned	7	0.5	82.92	82.25	85.16	0	0.003687	324.3	1.532e-07	0.002621
+4	slot	spread	64	owned-lending	7	0.5	94.93	94.05	95.72	0.008695	3.125e-05	378.1	0	0.0001309
+4	slot	spread	64	reference+park	7	0.5	119.2	117.9	119.6	0.7475		477.3	0	0.0001094
+4	slot	spread	64	worker-local+park	7	0.5	25.8	25.6	25.85	0.001465	0.0001172	103.6	0	0.0002411
+4	slot	together	64	owned	7	0.5	17.61	17.55	17.79	0	3.125e-05	69.83	0	8.903e-05
+4	slot	together	64	owned-lending	7	0.5	23.59	23.54	23.65	0.002312	3.125e-05	94.73	0	0.0001237
+4	async-channel	spread	1	plain-tokio	7	0.5	179.7	171.7	181.1	0.0175		283.2	3.448e-07	0.05683
+4	async-channel	spread	1	turul-tokio	7	0.5	196.9	183.5	201.7	0.0105		310.7	4.068e-07	0.07203
+4	async-channel	spread	1	reference	7	0.5	488.6	450.6	497.3	0.1255		828	0	0.1226
+4	async-channel	spread	1	borrowed	7	0.5	442.1	438.2	452.8	0.091	0.086	714.7	0	0.1036
+4	async-channel	spread	1	worker-local	7	0.5	451.5	440.4	531.5	0.089	0.0865	706.8	0	0.1029
+4	async-channel	spread	1	borrowed-slots	7	0.5	373.3	369.5	391.9	0.0675	0.066	574.9	0	0.08271
+4	async-channel	spread	1	worker-local-slots	7	0.5	403.4	364.8	485.5	0.07725	0.074	622.3	8.292e-07	0.09029
+4	async-channel	spread	1	worker-local-handoff	7	0.5	392.1	390.8	397.9	0.1	0.1015	633.2	3.155e-06	0.1072
+4	async-channel	spread	1	owned	7	0.5	2985	2951	3015	0	1.001	3195	0	1.002
+4	async-channel	spread	1	owned-lending	7	0.5	3065	3035	3078	0	1.001	3313	0	1.002
+4	async-channel	spread	1	reference+park	7	0.5	582.3	562.3	596.5	0.174		970.1	0	0.1638
+4	async-channel	spread	1	worker-local+park	7	0.5	521	515.6	530.2	0.1215	0.1185	843.6	0	0.1411
+4	async-channel	together	1	owned	7	0.5	110	109.8	111.1	0	0.0005	111.5	0	0.001006
+4	async-channel	together	1	owned-lending	7	0.5	110.5	110.1	111.8	0	0.0005	112	0	0.001016
+4	async-channel	spread	64	plain-tokio	7	0.5	37.39	37.11	38.51	0.0009727		131.7	0	0.002021
+4	async-channel	spread	64	turul-tokio	7	0.5	40.11	40.02	40.44	0.0009922		140.7	0	0.002163
+4	async-channel	spread	64	reference	7	0.5	188.3	188	188.8	0.7483		753.2	0	0.0001657
+4	async-channel	spread	64	borrowed	7	0.5	57.52	56.29	58.23	0.001402	0.000125	231.3	0	0.0002269
+4	async-channel	spread	64	worker-local	7	0.5	57.83	57.47	60.57	0.001391	0.0001016	227.9	0	0.0007388
+4	async-channel	spread	64	borrowed-slots	7	0.5	44.76	44.29	45.06	0.002117	0.0006328	175.4	8.98e-08	0.0008303
+4	async-channel	spread	64	worker-local-slots	7	0.5	44.24	43.57	44.64	0.002113	0.0006953	173	0	0.000882
+4	async-channel	spread	64	worker-local-handoff	7	0.5	55.73	54.16	56.19	0.001406	9.375e-05	217	0	0.0008788
+4	async-channel	spread	64	owned	7	0.5	137.6	136.2	138	0	0.00325	534	0	0.003178
+4	async-channel	spread	64	owned-lending	7	0.5	147.3	145.8	148.2	0.01789	3.125e-05	588.5	0	0.0001594
+4	async-channel	spread	64	reference+park	7	0.5	188.5	188	189.4	0.7481		754.2	0	0.000151
+4	async-channel	spread	64	worker-local+park	7	0.5	58.77	58.35	60.18	0.001437	0.000125	236.3	0	0.0002457
+4	async-channel	together	64	owned	7	0.5	35.32	34.95	35.61	0	3.125e-05	154.4	0	8.006e-05
+4	async-channel	together	64	owned-lending	7	0.5	39.61	39.12	40.08	0.005641	3.125e-05	179.1	0	0.0001069
+4	tokio	spread	1	plain-tokio	7	0.5	86.42	86.38	87.15	0.0085		145	0	0.03233
+4	tokio	spread	64	plain-tokio	7	0.5	19.74	19.68	19.75	0.0009609		65.75	0	0.001317
+12	slot	spread	1	plain-tokio	7	0.5	61.46	58.26	63.76	0.0075		104.5	0	0.0198
+12	slot	spread	1	turul-tokio	7	0.5	73.6	72.5	80.29	0.0065		124.1	0	0.02559
+12	slot	spread	1	reference	7	0.5	295	286.6	299.8	0.0815		517.1	0	0.07608
+12	slot	spread	1	borrowed	7	0.5	258.8	251.6	262.2	0.0385	0.0495	408.9	0	0.06098
+12	slot	spread	1	worker-local	7	0.5	241.9	231.5	257.8	0.035	0.0465	366.7	0	0.05183
+12	slot	spread	1	borrowed-slots	7	0.5	240.2	238.7	241.4	0.0725	0.08	419.9	0	0.0607
+12	slot	spread	1	worker-local-slots	7	0.5	238.6	235.9	239.7	0.0725	0.0805	416.8	4.798e-07	0.06032
+12	slot	spread	1	worker-local-handoff	7	0.5	228.9	226.2	233.5	0.051	0.0725	386.5	1.379e-06	0.05645
+12	slot	spread	1	owned	7	0.5	2039	1938	2360	0	1.001	2151	0	1.002
+12	slot	spread	1	owned-lending	7	0.5	2664	2634	2696	0	1.001	2799	0	1.002
+12	slot	spread	1	reference+park	7	0.5	283.3	282.5	286.7	0.0815		491.8	0	0.07875
+12	slot	spread	1	worker-local+park	7	0.5	224.4	222.6	227.8	0.0355	0.0485	345.2	0	0.05681
+12	slot	together	1	owned	7	0.5	50.23	50.1	50.4	0	0.0005	51.52	0	0.001007
+12	slot	together	1	owned-lending	7	0.5	50.96	50.73	51.17	0	0.0005	52.38	0	0.001007
+12	slot	spread	64	plain-tokio	7	0.5	15.47	14.77	17.3	0.002242		154.5	0	0.001278
+12	slot	spread	64	turul-tokio	7	0.5	16	13.64	17.41	0.001969		164.8	0	0.00124
+12	slot	spread	64	reference	7	0.5	178.9	178.5	179.7	0.9098		2135	0	0.001739
+12	slot	spread	64	borrowed	7	0.5	25.71	22.87	27.08	0.006305	0.0004062	269.7	0	0.001779
+12	slot	spread	64	worker-local	7	0.5	23.75	23.21	27.12	0.006	0.0004297	272.5	0	0.001918
+12	slot	spread	64	borrowed-slots	7	0.5	17.88	17.22	18.27	0.008512	0.0006016	182.5	0	0.001585
+12	slot	spread	64	worker-local-slots	7	0.5	17.69	17.64	17.8	0.008688	0.0006094	180.2	0	0.001551
+12	slot	spread	64	worker-local-handoff	7	0.5	22.26	19.9	24.79	0.006027	0.000375	247.2	0	0.00157
+12	slot	spread	64	owned	7	0.5	198.5	197.7	200	0	0.04649	1481	0	0.08084
+12	slot	spread	64	owned-lending	7	0.5	75.26	73.85	76.35	0.06207	0.0005039	873.5	0	0.001342
+12	slot	spread	64	reference+park	7	0.5	179	178.7	179.9	0.9106		2138	0	0.001153
+12	slot	spread	64	worker-local+park	7	0.5	27.05	23.71	27.7	0.005734	0.0003984	309.8	0	0.0007336
+12	slot	together	64	owned	7	0.5	19.33	16.65	23.44	0	9.375e-05	198.4	0	0.001089
+12	slot	together	64	owned-lending	7	0.5	29.34	27.39	31.3	0.06402	0.0004375	326.5	0	0.002527
+12	async-channel	spread	1	plain-tokio	7	0.5	187.4	182.8	188.2	0.018		294.1	3.757e-07	0.05854
+12	async-channel	spread	1	turul-tokio	7	0.5	206.3	200.1	210.1	0.014		336.5	1.203e-06	0.07313
+12	async-channel	spread	1	reference	7	0.5	572.5	551.8	578.3	0.1805		1000	0	0.1457
+12	async-channel	spread	1	borrowed	7	0.5	523	511.1	533.5	0.1115	0.11	860	0	0.129
+12	async-channel	spread	1	worker-local	7	0.5	508.6	505.2	522.3	0.1025	0.103	832.2	0	0.1255
+12	async-channel	spread	1	borrowed-slots	7	0.5	485.9	482.7	496.6	0.141	0.141	845.4	0	0.1237
+12	async-channel	spread	1	worker-local-slots	7	0.5	487.5	483.3	497.6	0.136	0.1395	847.6	0	0.1253
+12	async-channel	spread	1	worker-local-handoff	7	0.5	390.4	365.1	397.9	0.106	0.0975	630.8	4.093e-06	0.1062
+12	async-channel	spread	1	owned	7	0.5	3060	3035	3102	0	1.001	3247	0	1.002
+12	async-channel	spread	1	owned-lending	7	0.5	3255	3249	3262	0	1.001	3465	0	1.002
+12	async-channel	spread	1	reference+park	7	0.5	572.6	560.1	586.6	0.192		1012	0	0.1592
+12	async-channel	spread	1	worker-local+park	7	0.5	481.1	450	498.6	0.099	0.1025	782.6	0	0.1267
+12	async-channel	together	1	owned	7	0.5	109	108.4	110.2	0	0.0005	110.5	0	0.001015
+12	async-channel	together	1	owned-lending	7	0.5	111.1	109.5	113	0	0.0005	115.5	0	0.001016
+12	async-channel	spread	64	plain-tokio	7	0.5	24.22	23.03	24.56	0.002258		259.4	0	0.001865
+12	async-channel	spread	64	turul-tokio	7	0.5	24.87	24.26	26.28	0.001977		264.6	0	0.001944
+12	async-channel	spread	64	reference	7	0.5	178.9	178.4	179.4	0.9142		2141	0	0.001191
+12	async-channel	spread	64	borrowed	7	0.5	32.97	32.38	34.09	0.006781	0.0005234	384.9	0	0.001048
+12	async-channel	spread	64	worker-local	7	0.5	33.17	32.85	33.68	0.006785	0.0005234	393.4	0	0.00105
+12	async-channel	spread	64	borrowed-slots	7	0.5	27.87	27.7	27.96	0.01427	0.00107	302.8	0	0.001931
+12	async-channel	spread	64	worker-local-slots	7	0.5	27.9	27.76	27.94	0.01384	0.001031	305.3	0	0.001918
+12	async-channel	spread	64	worker-local-handoff	7	0.5	32.51	31.96	34.13	0.006148	0.0004531	392.1	0	0.001027
+12	async-channel	spread	64	owned	7	0.5	146.5	134.7	158.3	0	0.01799	1448	0	0.02685
+12	async-channel	spread	64	owned-lending	7	0.5	136	113.5	154	0.1168	0.0007422	1732	0	0.003037
+12	async-channel	spread	64	reference+park	7	0.5	178.5	177.6	179.8	0.9141		2128	0	0.0009631
+12	async-channel	spread	64	worker-local+park	7	0.5	33.71	32.84	34.04	0.006742	0.0005313	387.1	0	0.001084
+12	async-channel	together	64	owned	7	0.5	22.62	21.34	22.76	0	9.375e-05	207	0	0.0004059
+12	async-channel	together	64	owned-lending	7	0.5	38.37	37.28	46.8	0.09657	0.0007344	436.1	0	0.003252
+12	tokio	spread	1	plain-tokio	7	0.5	88.77	88.58	89.85	0.006		149.7	0	0.03221
+12	tokio	spread	64	plain-tokio	7	0.5	14.74	14.59	14.77	0.002188		152.9	0	0.001119
