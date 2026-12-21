@@ -547,7 +547,7 @@ Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel
 
 ## Implementation milestones
 
-The portable architecture comes first; the own scheduler is last, and failing its gate does not undo M1 to M6. No framework is ported until `turul-rt-native` works: M1 and M2 change no framework, and M3 changes one only after the native backend passes conformance, the HTTP suites and the no-tokio checks on fig. Both frameworks' suites must then pass on native and on tokio. The public API changes and migration size are in `docs/plans/adr-001-impact.md`. Separately and now, the MCP task-authorisation gap is fixed in the current framework release line.
+The portable architecture comes first; the own scheduler is last, and failing its gate does not undo M1 to M6. No framework is ported until `turul-rt-native` works and has passed the Linux ARM64 validation, which runs once this repository and `turul-http` are parked ([roadmap](../plans/roadmap.md)): M1 and M2 change no framework, and M3 changes one only after the native backend passes conformance, the HTTP suites and the no-tokio checks on fig. Both frameworks' suites must then pass on native and on tokio. The public API changes and migration size are in `docs/plans/adr-001-impact.md`. Separately and now, the MCP task-authorisation gap is fixed in the current framework release line.
 
 | Milestone | Delivers | Exit criterion |
 | --- | --- | --- |
@@ -555,6 +555,7 @@ The portable architecture comes first; the own scheduler is last, and failing it
 | M1 Runtime contract | `turul-rt`, `turul-rt-tokio`, the conformance suite, test macros with manual virtual time, and examples (prereleases). No framework changes | Unit, conformance and loom suites pass on both tokio flavours; every public item has a test or example |
 | M2 HTTP contract | `turul-http`, `turul-sse` with the hyper adapter on the `turul-rt` I/O traits, tested on the tokio backend. No framework changes | HTTP and streaming suites pass on the tokio backend |
 | M3 Native reference backend | First `turul-rt-native` on async-executor and async-io, with the native `turul-http` server and client. Then A2A 0.3, then MCP 0.5, on runtime handles: tokio types out of public APIs, `MaybeSend` on user traits, tests converted, tokio still the default backend; MCP’s 2025-11-25 lane gated behind a feature implying `rt-tokio`; turul-jwt-validator 0.4. A framework changes only after native passes conformance, the HTTP suites and the no-tokio checks on fig | No framework is ported until turul-rt-native passes conformance, the HTTP suites and the runtime-free and dependency-restricted criteria on fig. Then both framework suites pass on native and tokio, with API changes exactly as in `docs/plans/adr-001-impact.md` |
+| Linux ARM64 validation (after parking `turul-rt` and `turul-http`, before the framework part of M3) | Every gate, the conformance, stress, soak and comparative performance suites and the scheduler candidates on an Ubuntu ARM64 virtual machine; configuration, results and limits recorded | Linux correctness faults resolved; platform behaviour told apart from faults of the architecture |
 | M4 Stateless portability | `turul-rt-wasm`; Workers, wasi:http and browser-bridge adapters; MCP stateless and A2A request-only profiles on each host | Host e2e checks pass for the stateless profiles |
 | M5 Durable-execution contract | `turul-task` with in-process dispatcher; A2A tasks and MCP tasks extension on it; authorisation policy | Durable-execution conformance passes on the in-process dispatcher and each `TaskStore` |
 | M6 Distributed workers | `turul-lambda-runtime`, `turul-aws`, SQS and Lambda self-invocation dispatchers, Workers Queues dispatcher | Durable conformance, Lambda contract tests and AWS provider matrix pass; cancellation and recovery tested across processes |
@@ -614,6 +615,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-22 | Linux ARM64 validation added as a milestone between parking and framework migration; recorded and deferred. |
 | 2026-12-22 | Runtime defaults: Turul Native is the intended default of the application-facing A2A and MCP crates, subject to the gate; shared and protocol libraries enable no backend; nothing switches before the gate passes. |
 | 2026-12-22 | Native runtime: backend, scheduler candidate and retained policy are set apart, and what a selected default deletes follows ADR-009 D10. |
 | 2026-12-21 | The transport foundation (`turul-http`, `turul-sse`, the hyper adapter and ADR-003) is owned by the `turul-http` repository, which depends on this repository's runtime crates. The dependency directions and rules stated here for HTTP and SSE are unchanged and are gated there. |

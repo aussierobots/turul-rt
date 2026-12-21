@@ -1,0 +1,27 @@
+# Development roadmap
+
+The milestones and their exit criteria are in [ADR-001](../adr/ADR-001-shared-runtime-transport-durable-execution.md), Implementation milestones. This file holds the order of what is ahead.
+
+| Order | Stage | State |
+| --- | --- | --- |
+| 1 | Current research and development: the native backend and its candidate schedulers, HTTP and SSE | in progress |
+| 2 | Park Turul RT and Turul HTTP | not started |
+| 3 | Linux ARM64 validation (below) | recorded, deferred |
+| 4 | Turul A2A, then Turul MCP Framework migration | not started; waits for 3 |
+
+## Linux ARM64 validation
+
+Runs after both repositories are parked and before either framework is migrated. Until then the VM is not provisioned and no Linux experiment is run. Hosted CI on Linux continues as it is.
+
+**Machine.** A persistent Ubuntu 26.04 ARM64 virtual machine under Lima on the macOS host, with Apple's Virtualization framework (the `vz` driver), 8 CPUs, 16 GB of memory and a 100 GB disk. Both repositories are cloned onto the machine's own Linux filesystem, not a shared mount.
+
+**Work.**
+
+1. Every gate of both repositories, with the conformance, stress, soak and comparative performance suites.
+2. The native scheduler candidates against Tokio, with attention to the `epoll` reactor, worker wake-ups, messaging, HTTP, SSE and cancellation.
+3. A comparison with the macOS findings that separates behaviour of the platform from faults of the architecture.
+4. A record of the configuration (VM definition, kernel, toolchain, commits), the results and their limits, enough to repeat the run.
+
+**Reading the figures.** A virtual machine's timings are comparative evidence: they compare runtimes on the same machine and are not figures for Linux hardware.
+
+**Exit.** Linux correctness faults are resolved. No framework is migrated while one is open.
