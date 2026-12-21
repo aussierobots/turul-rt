@@ -37,7 +37,7 @@ use std::task::{Context, Poll, Waker};
 use async_task::{Builder, Runnable, Task};
 
 use idle::Idle;
-use sync::{Mutex, lock};
+use sync::{AtomicBool, Mutex, fence, lock};
 
 mod idle;
 #[cfg(all(test, loom))]
@@ -56,40 +56,48 @@ const SLOT_INTERVAL: u32 = 4;
 
 static NEXT_EXECUTOR: AtomicUsize = AtomicUsize::new(1);
 
-/// The wakers of the tasks listed in one shard, and whether the shard still takes entries.
+/// The wakers of the tasks listed in one shard.
 #[derive(Default)]
 struct Entries {
     wakers: Vec<Option<Waker>>,
     free: Vec<usize>,
-    closed: bool,
 }
 
-impl Entries {
-    fn insert(&mut self, waker: &Waker) -> Option<usize> {
-        if self.closed {
+/// One part of the registry: the wakers of the tasks that polled on a worker, and whether shutdown has begun.
+#[derive(Default)]
+struct Shard {
+    entries: Mutex<Entries>,
+    /// Set before shutdown wakes the listed tasks; a shard that is closing takes no entries.
+    closing: AtomicBool,
+}
+
+impl Shard {
+    fn insert(&self, waker: &Waker) -> Option<usize> {
+        let mut entries = lock(&self.entries);
+        if self.closing.load(Ordering::Acquire) {
             return None;
         }
         let waker = Some(waker.clone());
-        Some(if let Some(index) = self.free.pop() {
-            self.wakers[index] = waker;
+        Some(if let Some(index) = entries.free.pop() {
+            entries.wakers[index] = waker;
             index
         } else {
-            self.wakers.push(waker);
-            self.wakers.len() - 1
+            entries.wakers.push(waker);
+            entries.wakers.len() - 1
         })
     }
 
-    fn remove(&mut self, index: usize) {
-        self.wakers[index] = None;
-        self.free.push(index);
+    fn remove(&self, index: usize) {
+        let mut entries = lock(&self.entries);
+        entries.wakers[index] = None;
+        entries.free.push(index);
     }
 
     fn live(&self) -> usize {
-        self.wakers.len() - self.free.len()
+        let entries = lock(&self.entries);
+        entries.wakers.len() - entries.free.len()
     }
 }
-
-type Shard = Mutex<Entries>;
 
 struct Core {
     id: usize,
@@ -221,9 +229,14 @@ impl Core {
         }
         self.idle.wake_all();
         for shard in &self.shards {
+            shard.closing.store(true, Ordering::Release);
+        }
+        // Pairs with the fence in `Registered::poll`: a task that was already scheduled ignores the wake below, so
+        // either its poll sees `closing` or this wake sees that the task has started to run.
+        fence(Ordering::SeqCst);
+        for shard in &self.shards {
             let waiting: Vec<Waker> = {
-                let mut entries = lock(shard);
-                entries.closed = true;
+                let mut entries = lock(&shard.entries);
                 entries.wakers.iter_mut().filter_map(Option::take).collect()
             };
             // No lock is held: a woken task is dropped here, and dropping it takes its shard's lock to leave the list.
@@ -319,7 +332,7 @@ pin_project_lite::pin_project! {
     impl<F> PinnedDrop for Registered<F> {
         fn drop(this: Pin<&mut Self>) {
             if let Some((shard, index)) = this.project().entry.take() {
-                lock(&shard).remove(index);
+                shard.remove(index);
             }
         }
     }
@@ -330,15 +343,25 @@ impl<F: Future> Future for Registered<F> {
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<F::Output> {
         let this = self.project();
-        if this.entry.is_none() {
-            let shard = HOME
-                .with(|slot| slot.borrow().clone())
-                .expect("a task is polled by a worker or a tick, which set the shard");
-            let index = lock(&shard).insert(cx.waker());
-            match index {
-                Some(index) => *this.entry = Some((shard, index)),
-                None => {
-                    // The executor has shut down: waking the task on its closed queue drops it.
+        match this.entry {
+            None => {
+                let shard = HOME
+                    .with(|slot| slot.borrow().clone())
+                    .expect("a task is polled by a worker or a tick, which set the shard");
+                match shard.insert(cx.waker()) {
+                    Some(index) => *this.entry = Some((shard, index)),
+                    None => {
+                        // The executor has shut down: waking the task on its closed queue drops it.
+                        cx.waker().wake_by_ref();
+                        return Poll::Pending;
+                    }
+                }
+            }
+            Some((shard, _)) => {
+                // A worker may have taken this task before shutdown woke the listed tasks, and that wake does nothing
+                // to a task that is already scheduled: the task must not wait for a wake that never comes.
+                fence(Ordering::SeqCst);
+                if shard.closing.load(Ordering::Relaxed) {
                     cx.waker().wake_by_ref();
                     return Poll::Pending;
                 }
@@ -485,11 +508,7 @@ impl Executor {
     /// How many tasks are listed in the registry: the ones that have been polled and not yet dropped.
     #[must_use]
     pub fn registered(&self) -> usize {
-        self.core
-            .shards
-            .iter()
-            .map(|shard| lock(shard).live())
-            .sum()
+        self.core.shards.iter().map(|shard| shard.live()).sum()
     }
 
     /// How many handles to the executor's state exist: the executor, its workers, and the schedule function of every
@@ -571,7 +590,7 @@ impl Future for Run {
 
 #[cfg(test)]
 mod tests {
-    use std::future::pending;
+    use std::future::{pending, poll_fn};
     use std::sync::atomic::AtomicBool;
 
     use super::*;
@@ -642,6 +661,44 @@ mod tests {
         let _home = HomeGuard::enter(executor.core.id, index, &home);
         runnable.run();
         assert!(dropped.load(Ordering::SeqCst));
+        assert_eq!(executor.registered(), 0);
+    }
+
+    /// A listed task that was woken and taken by a worker before shutdown, then polled after it, is dropped by that
+    /// poll: shutdown's wake of a task that is already scheduled does nothing, and the future keeps its waker elsewhere.
+    #[test]
+    fn a_listed_task_taken_before_shutdown_and_polled_after_it_is_dropped() {
+        let executor = Executor::new(2);
+        let dropped = Arc::new(AtomicBool::new(false));
+        let flag = Flag(Arc::clone(&dropped));
+        let kept: Arc<std::sync::Mutex<Option<Waker>>> = Arc::default();
+        let keeper = Arc::clone(&kept);
+        executor
+            .spawn(async move {
+                let _flag = flag;
+                poll_fn(|cx| {
+                    *keeper.lock().unwrap() = Some(cx.waker().clone());
+                    Poll::<()>::Pending
+                })
+                .await;
+            })
+            .detach();
+        assert!(executor.try_tick(), "the first poll lists the task");
+        assert_eq!(executor.registered(), 1);
+        kept.lock()
+            .unwrap()
+            .take()
+            .expect("the task kept its waker")
+            .wake();
+        let runnable = executor.core.queue.pop().expect("the wake queued the task");
+        executor.shutdown();
+        let (index, home) = executor.core.home();
+        let _home = HomeGuard::enter(executor.core.id, index, &home);
+        runnable.run();
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "the task outlived its executor"
+        );
         assert_eq!(executor.registered(), 0);
     }
 }

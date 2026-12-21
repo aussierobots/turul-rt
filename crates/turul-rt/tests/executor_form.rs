@@ -234,3 +234,34 @@ macro_rules! suite {
 
 suite!(scoped, true);
 suite!(per_task, false);
+
+/// A task destroyed after its runtime is gone sees no runtime, not the runtime of the thread that destroys it.
+#[test]
+fn a_task_destroyed_after_its_runtime_is_gone_does_not_see_another_runtime() {
+    struct Probe(Arc<AtomicBool>);
+
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            self.0
+                .store(RuntimeHandle::try_current().is_some(), Ordering::SeqCst);
+        }
+    }
+
+    let (handle, executor) = runtime(true);
+    let saw_a_runtime = Arc::new(AtomicBool::new(false));
+    let probe = Probe(Arc::clone(&saw_a_runtime));
+    // Dropping a join handle detaches the task.
+    drop(handle.spawn(async move {
+        let _probe = probe;
+        pending::<()>().await;
+    }));
+    // The queued task carries no handle, so dropping the last one drops the backend; the executor outlives it here.
+    drop(handle);
+    let (other, _other_executor) = runtime(true);
+    let _entered = other.enter();
+    executor.shutdown();
+    assert!(
+        !saw_a_runtime.load(Ordering::SeqCst),
+        "the task saw the runtime of the thread that destroyed it"
+    );
+}

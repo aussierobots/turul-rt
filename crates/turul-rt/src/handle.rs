@@ -38,11 +38,12 @@ pub trait Backend: MaybeSend + MaybeSync + 'static {
     /// call [`Backend::spawn`]. A backend that returns `None`, the default, receives every task through
     /// [`Backend::spawn`], wrapped by `turul-rt`.
     ///
-    /// The backend owns the executor and lends it, and [`RuntimeHandle::new`] asks for it once. Every thread that
+    /// The backend owns the executor and lends it, to one [`RuntimeHandle::new`] only, which asks for it once. Every thread that
     /// polls the executor's tasks has the runtime current, which a backend arranges with [`RuntimeHandle::enter`]
     /// around its workers and around anything that ticks the executor; a task carries no handle of its own. A task
     /// that the executor discards is destroyed with the runtime current whichever thread does it, so a destructor that
-    /// calls [`RuntimeHandle::current`] sees its own runtime. Shutdown drops every task the executor holds, which
+    /// calls [`RuntimeHandle::current`] sees its own runtime; once the last handle is gone there is no runtime to see,
+    /// and none but the process default is current. Shutdown drops every task the executor holds, which
     /// their handles report as cancelled, and a spawn after shutdown drops its task at once. The executor must run
     /// what is spawned on it.
     #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
@@ -78,14 +79,24 @@ impl RuntimeHandle {
             // A task that the executor discards is destroyed with its runtime current, on whichever thread finds the
             // executor closed. The executor holds the backend weakly: the backend owns the executor.
             let weak = Arc::downgrade(&backend);
-            lent.executor
+            let first = lent
+                .executor
                 .on_discard(move |runnable| match weak.upgrade() {
                     Some(backend) => {
                         let _entered = Self { backend }.enter();
                         drop(runnable);
                     }
-                    None => drop(runnable),
+                    None => {
+                        // The runtime is gone. No handle is current while the future drops, so that it does not see
+                        // the runtime of whatever thread found the executor closed.
+                        let _none = EnterGuard {
+                            previous: context::install(None),
+                            _not_send: std::marker::PhantomData,
+                        };
+                        drop(runnable);
+                    }
                 });
+            assert!(first, "an executor is lent by one backend");
         }
         Self { backend }
     }

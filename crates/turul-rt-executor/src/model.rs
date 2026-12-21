@@ -137,3 +137,54 @@ fn a_worker_with_a_local_queue_ends_with_shutdown() {
 fn a_worker_with_a_slot_ends_with_shutdown() {
     a_worker_ends_with_shutdown(|| Executor::with_stealable_slots(1));
 }
+
+/// A task that a worker's own task spawns goes to that worker's local queue or slot, and shutdown racing with it,
+/// whether the worker has run the parent or not, drops the child once if it was made and never otherwise.
+fn a_task_spawned_from_a_worker_is_dropped_once(build: fn() -> Executor) {
+    loom::model(move || {
+        let executor = Arc::new(build());
+        let drops = Arc::new(AtomicUsize::new(0));
+        let spawned = Arc::new(AtomicUsize::new(0));
+        let worker = {
+            let executor = Arc::clone(&executor);
+            thread::spawn(move || {
+                let waker = Waker::from(StdArc::new(Unpark(thread::current())));
+                let mut cx = Context::from_waker(&waker);
+                let mut run = pin!(executor.run());
+                while run.as_mut().poll(&mut cx).is_pending() {
+                    thread::park();
+                }
+            })
+        };
+        let (inner, child_drops, made) = (
+            Arc::clone(&executor),
+            Arc::clone(&drops),
+            Arc::clone(&spawned),
+        );
+        executor
+            .spawn(async move {
+                made.fetch_add(1, Ordering::SeqCst);
+                inner.spawn(Probe::new(&child_drops)).detach();
+            })
+            .detach();
+        executor.shutdown();
+        worker.join().expect("the worker panicked");
+        assert_eq!(drops.load(Ordering::SeqCst), spawned.load(Ordering::SeqCst));
+        assert_eq!(executor.registered(), 0);
+    });
+}
+
+#[test]
+fn a_task_spawned_from_a_worker_on_the_shared_queue_is_dropped_once() {
+    a_task_spawned_from_a_worker_is_dropped_once(|| Executor::new(1));
+}
+
+#[test]
+fn a_task_spawned_from_a_worker_with_a_local_queue_is_dropped_once() {
+    a_task_spawned_from_a_worker_is_dropped_once(|| Executor::with_local_queues(1));
+}
+
+#[test]
+fn a_task_spawned_from_a_worker_with_a_slot_is_dropped_once() {
+    a_task_spawned_from_a_worker_is_dropped_once(|| Executor::with_stealable_slots(1));
+}
