@@ -4,7 +4,7 @@
 Usage: producer_scaling.py OUTPUT.tsv LABEL=BINARY:SERIES ... (the same arguments as `integration_check.py`; see it for how
 to build the binaries). The sites are one task on a worker (`inside`, one producer) and that many tasks on workers spawning at
 once (`producers2`, `producers4`, `producers8`), at six workers, for a trivial task. Each cell is `RUNS` independent processes
-of 1.5 seconds for every series, one process of each series in turn, so a drift in the machine reaches every series alike. A
+of 1.5 seconds for every series, one process of each series in turn with the order rotating each round, so a drift in the machine reaches every series alike. A
 process is reduced to the median of its batches, then the file records the median of those, a 95% bootstrap interval of it and
 the smallest and largest process median.
 
@@ -41,8 +41,9 @@ def main():
         for per in PER_PRODUCER:
             tasks = per * producers if per else None
             medians = {label: [] for label, _, _ in series}
-            for _ in range(RUNS):
-                for label, binary, name in series:
+            for run in range(RUNS):
+                # The order rotates each round, so a series is not always first or last.
+                for label, binary, name in series[run % len(series):] + series[: run % len(series)]:
                     medians[label].append(process_median(binary, name, site, "trivial", 6, tasks))
             for label, _, _ in series:
                 ms = medians[label]

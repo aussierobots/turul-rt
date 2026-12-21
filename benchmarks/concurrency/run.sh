@@ -120,12 +120,12 @@ case "$STUDY" in
       done
     done ;;
   candidates)
-    set -- ${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots}
+    set -- tokio ${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots}
     [ -z "${NATIVE_EXPERIMENT:-}" ] || cp "$NATIVE_EXPERIMENT" "$SCRATCH/native-experiment"
     for run in $(seq "$RUNS"); do
       for workload in ${WORKLOADS:-immediate events}; do
         for level in ${LEVELS:-500 1000}; do
-          for server in tokio "$@"; do
+          for server in "$@"; do
             if [ "$server" = tokio ]; then unset TURUL_RT_NATIVE_CANDIDATE; binary=tokio
             else export TURUL_RT_NATIVE_CANDIDATE=$server; binary=native; fi
             one "$server" "$CLIENT" "$workload" "$level" 3000 "$binary"
@@ -136,7 +136,7 @@ case "$STUDY" in
           done
         done
       done
-      # The next run starts with the next candidate.
+      # The next run starts with the next server, so none is always first.
       first=$1; shift; set -- "$@" "$first"
     done ;;
   timers)

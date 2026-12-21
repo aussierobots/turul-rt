@@ -9,7 +9,7 @@ direct-first-party=$NATIVE:reclaimable-local turul-tokio=$HARNESS:turul plain-to
 TURUL_RT_NATIVE_CANDIDATE for that series, which only a native harness reads.
 
 Each cell is `RUNS` independent processes (`PROCESS_SECONDS`, 1.5 by default) for every series, run in turn (one process of each series, then the
-next round), so a drift in the machine reaches every series alike. A process is reduced to the median of its batches first; the
+next round, and the order rotates each round), so a drift in the machine reaches every series alike. A process is reduced to the median of its batches first; the
 file records the median of those process medians, a 95% bootstrap interval of it (10,000 resamples, fixed seed) and the
 smallest and largest process median.
 """
@@ -56,8 +56,9 @@ def main():
     rows = []
     for workers, site, shape in CELLS:
         medians = {label: [] for label, _, _ in series}
-        for _ in range(RUNS):
-            for label, binary, name in series:
+        for run in range(RUNS):
+            # The order rotates each round, so a series is not always first or last.
+            for label, binary, name in series[run % len(series):] + series[: run % len(series)]:
                 medians[label].append(process_median(binary, name, site, shape, workers))
         for label, _, _ in series:
             ms = medians[label]

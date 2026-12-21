@@ -3,7 +3,7 @@
 #
 # Usage: profile_events.sh BINARY_DIR OUT.tsv, where BINARY_DIR holds the `tokio` and `native` builds of turul-rt-concurrency
 # (run.sh builds them). Environment: SERVERS (default `tokio reference borrowed worker-local borrowed-slots worker-local-slots`:
-# `tokio`, or the native candidate of that name), RUNS (3; the order of the servers rotates each run), SECONDS_SAMPLED (8).
+# `tokio`, or the native candidate of that name), RUNS (3; the order of the servers rotates each run), SECONDS_SAMPLED (8), CLIENT (`tokio`: the build whose `load` drives every server).
 #
 # Each server runs alone with the load in another process. After the load's ramp the threads' user and system times are read
 # (thread_cpu.py), SECONDS_SAMPLED later they are read again, and the difference is one line of OUT.tsv:
@@ -13,10 +13,13 @@ set -eu
 bin=$1 out=$2
 here=$(cd "$(dirname "$0")" && pwd)
 seconds=${SECONDS_SAMPLED:-8}
+# One client for every server, so that the load costs the server the same whatever its runtime.
+client=${CLIENT:-tokio}
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 set -- ${SERVERS:-tokio reference borrowed worker-local borrowed-slots worker-local-slots}
 : > "$out"
+"$here/../baseline/env.sh" > "${out%.tsv}.env"
 for run in $(seq "${RUNS:-3}"); do
   for server in "$@"; do
     if [ "$server" = tokio ]; then unset TURUL_RT_NATIVE_CANDIDATE; binary=tokio
@@ -29,7 +32,7 @@ for run in $(seq "${RUNS:-3}"); do
     exec 3> "$dir/stop"
     for _ in $(seq 100); do grep -q '^listening' "$dir/serve.out" 2>/dev/null && break; sleep 0.1; done
     addr=$(sed -n 's/^listening //p' "$dir/serve.out")
-    "$bin/$binary" load "$addr" events $((seconds + 8)) 1000 3000 8 > "$dir/load.out" 2>&1 &
+    "$bin/$client" load "$addr" events $((seconds + 8)) 1000 3000 8 > "$dir/load.out" 2>&1 &
     load=$!
     sleep 5
     python3 "$here/thread_cpu.py" "$spid" "$seconds" > "$dir/threads.tsv"
