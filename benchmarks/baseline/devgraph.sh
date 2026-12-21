@@ -7,10 +7,17 @@
 #   devgraph-packages.tsv  every package only the dev graph reaches (set, package, version)
 # With --check the tables are written to a temporary directory and compared with the committed ones; the script exits
 # non-zero when they differ, which is how CI enforces the dev-dependency graph.
+#
+# The graph depends on the host: platform-specific dependencies follow the target, and whatever sits under a procedural
+# macro follows the build host. Each host therefore has its own tables, resolved for itself: the two files above on
+# aarch64 macOS, and the same names with the host triple before `.tsv` elsewhere.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-# The graph is resolved for one target, so that the tables do not depend on the host that writes or checks them.
-target=aarch64-apple-darwin
+target=$(rustc -vV | sed -n 's/^host: //p')
+suffix=
+[ "$target" = aarch64-apple-darwin ] || suffix=".$target"
+sets_table="devgraph-sets$suffix.tsv"
+packages_table="devgraph-packages$suffix.tsv"
 inputs="$here/.inputs"
 out="$here"
 check=no
@@ -30,8 +37,8 @@ mcp-aws-lambda|turul-mcp-framework|-p turul-mcp-aws-lambda
 turul-a2a-workspace|turul-a2a|--workspace
 turul-mcp-workspace|turul-mcp-framework|--workspace'
 
-printf 'set\trepo\tnormal_packages\tdev_only_packages\ttokio_features_normal\ttokio_features_added_by_dev\ttokio_dependents_added_by_dev\tpublished_server_0_3_in_dev_graph\n' > "$out/devgraph-sets.tsv"
-printf 'set\tpackage\tversion\n' > "$out/devgraph-packages.tsv"
+printf 'set\trepo\tnormal_packages\tdev_only_packages\ttokio_features_normal\ttokio_features_added_by_dev\ttokio_dependents_added_by_dev\tpublished_server_0_3_in_dev_graph\n' > "$out/$sets_table"
+printf 'set\tpackage\tversion\n' > "$out/$packages_table"
 
 # Packages as "name version", one per line, sorted.
 packages() { awk '{print $1 " " $2}' | sort -u; }
@@ -59,7 +66,7 @@ while IFS='|' read -r set repo args; do
   # shellcheck disable=SC2086
   with_dev=$(cd "$root" && cargo tree --locked --target "$target" $args -e normal,dev --prefix none -f '{p}' | packages)
   dev_only=$(comm -13 <(printf '%s\n' "$normal") <(printf '%s\n' "$with_dev"))
-  printf '%s\n' "$dev_only" | awk -v s="$set" 'NF {print s "\t" $1 "\t" $2}' >> "$out/devgraph-packages.tsv"
+  printf '%s\n' "$dev_only" | awk -v s="$set" 'NF {print s "\t" $1 "\t" $2}' >> "$out/$packages_table"
 
   normal_features=none; added_features=none; added_dependents=none
   if printf '%s\n' "$with_dev" | grep -q '^tokio '; then
@@ -77,15 +84,22 @@ while IFS='|' read -r set repo args; do
 
   normal_count=$(printf '%s\n' "$normal" | grep -c . || true)
   dev_count=$(printf '%s\n' "$dev_only" | grep -c . || true)
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$set" "$repo" "$normal_count" "$dev_count" "$normal_features" "$added_features" "$added_dependents" "$legacy" >> "$out/devgraph-sets.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$set" "$repo" "$normal_count" "$dev_count" "$normal_features" "$added_features" "$added_dependents" "$legacy" >> "$out/$sets_table"
   echo "done $set" >&2
 done <<< "$SETS"
-column -t -s $'\t' "$out/devgraph-sets.tsv" >&2
+column -t -s $'\t' "$out/$sets_table" >&2
 
 if [ "$check" = yes ]; then
   status=0
-  for table in devgraph-sets.tsv devgraph-packages.tsv; do
-    diff -u "$here/$table" "$out/$table" || status=1
+  for table in "$sets_table" "$packages_table"; do
+    if [ -f "$here/$table" ]; then
+      diff -u "$here/$table" "$out/$table" || status=1
+    else
+      # Printed so that the table for a new host can be committed from a log.
+      echo "no committed $table; the graph here is:" >&2
+      cat "$out/$table"
+      status=1
+    fi
   done
   [ "$status" = 0 ] && echo "the dev-dependency graph matches the committed audit" >&2
   exit "$status"

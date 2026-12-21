@@ -24,7 +24,7 @@ generated from the TSV files in this directory by `render.py`; no figure is type
 - **Lambda uses the cargo-lambda local emulator, not RIE.** Docker is not used (maintainer's instruction). All Lambda figures are labelled "emulated on fig" and are not Lambda's; cold start, init time and x86_64 are **not measured**, and ADR-001's Lambda gate stays open.
 - **Host:** fig (macOS aarch64, M5 Max) is the first host, per ADR-001 Platforms. Every result records the host in `env.tsv`. Linux hosts are not provided; Linux runs stay open until the maintainer approves one.
 - **AWS:** no AWS resources are used. Any real deployment needs the maintainer's explicit go-ahead.
-- **Dev-dependency graph:** audited by `devgraph.sh` (`devgraph-sets.tsv`, `devgraph-packages.tsv`; findings in `docs/plans/baseline-inventory.md`). The check that enforces it in CI is not written. The MCP client's dev graph pulls a published turul-mcp-server 0.3.47.
+- **Dev-dependency graph:** audited by `devgraph.sh` (`devgraph-sets.tsv`, `devgraph-packages.tsv`; findings in `docs/plans/baseline-inventory.md`). A CI job enforces it (`devgraph.sh --check`). The graph depends on the host, so each host has its own tables: the two named here are aarch64 macOS, the others carry the host triple. The MCP client's dev graph pulls a published turul-mcp-server 0.3.47.
 - **A2A task cancel:** not measured (the echo agent has no cancellable task).
 
 ## Reproduce
