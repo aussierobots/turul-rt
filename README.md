@@ -9,23 +9,50 @@ turul-rt holds the shared foundations for [turul-a2a](https://github.com/aussier
 | Durable execution | `turul-task` | Acceptance, dispatch, claims and fenced leases, recovery, distributed cancellation, authorisation |
 | Host integration | `turul-lambda-runtime`, `turul-aws` | Lambda Runtime API, AWS SDK adapter, SQS and Lambda dispatchers |
 
-The governing design is [ADR-001](docs/adr/ADR-001-shared-runtime-transport-durable-execution.md).
+The governing design is [ADR-001](docs/adr/ADR-001-shared-runtime-transport-durable-execution.md); its milestones set the order of work.
 
 ## Status
 
-Pre-release, in development and research. Every ADR is Proposed and the maintainer accepts them; the crates are at 0.0.1 and nothing is published. Milestones follow ADR-001. The repository carries benchmark and study harnesses beside the crates (`benchmarks/`), and the studies' findings are in `docs/plans/`.
+Pre-release research and development. Every ADR is Proposed, the crates are at 0.0.1 and nothing is published. `turul-a2a` and `turul-mcp-framework` do not use it yet.
 
-`turul-http` and `turul-sse` moved to their own repository on 2026-12-21, with their examples, harnesses and ADR-003. It builds against this workspace, and its gates, not these, run the HTTP and SSE suites against the runtime backends. The milestone rows below record what was done here.
+HTTP and SSE live in [`turul-http`](https://github.com/aussierobots/turul-http), which builds against this workspace from a sibling directory. Its gates run the HTTP and SSE suites on both backends, and CI here runs them at the commit `ci/turul-http.rev` names.
 
-| Milestone | State |
+| Area | State |
 | --- | --- |
-| Workspace scaffold | done, merged to `main` |
-| M0 Baseline (`m0/baseline`) | exit criterion met: inventories and numbers recorded; open items in [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md) (Lambda cold start and x86_64, Linux hosts; the dev-dependency graph is audited and a CI job enforces it) |
-| M1 Runtime contract (`m1/runtime-contract`) | `turul-rt` contract with `current()`, `set_default()` and one task wrapper that every backend runs; `turul-rt-tokio` backend; a conformance suite on both tokio flavours; loom models of the cancellation token and the task record; property and differential tests; `#[turul_rt::test]` with a paused clock on the tokio backend; trybuild fixtures on native and wasm32; six examples under `examples/` that run in the gates; coverage per crate with `scripts/coverage.sh`; benchmarked against the tokio baseline on fig. Findings in [`docs/plans/runtime-contract.md`](docs/plans/runtime-contract.md). Two extra allocations per spawn on the tokio backend are accepted. No framework changes in M1 |
-| M2 HTTP contract | built on the tokio backend: `turul-http`, `turul-sse` and the hyper adapter pass 27 transport checks on both backends and both flavours; ADR-003 awaits acceptance |
-| M3 Native reference backend | `turul-rt-native` passes the runtime, executor-form, transport and stream suites and runs the examples; ADR-006 awaits acceptance; the A2A and MCP ports have not started |
-| Proving (2026-12-20) | proving done: stress, 30-minute soaks, Miri, coverage, benchmarks, the safe-Rust policy and an ADR traceability audit; evidence and open decisions in [`docs/plans/status-2026-12.md`](docs/plans/status-2026-12.md) and [`docs/plans/adr-traceability.md`](docs/plans/adr-traceability.md) |
-| Performance investigation (2026-12-20 and 2026-12-21) | causes of the native backend's spawn cost, connection-burst failures and per-event CPU measured on the scheduler, burst, timer and HTTP studies; the first-party executor ([`crates/turul-rt-executor`](crates/turul-rt-executor), safe Rust) is offered beside the reference as selectable candidates of `turul-rt-native` (`candidates` feature; the reference stays the default), and every candidate runs the same conformance and stress suites (`scripts/check-candidates.sh`), and the HTTP and SSE suites in the `turul-http` repository; the comparison with plain Tokio and the Turul tokio backend is [`docs/plans/candidate-matrix.md`](docs/plans/candidate-matrix.md), generated from the measurements; JSON-RPC workloads over `turul-rpc` on every runtime, and compile times, are [`docs/plans/rpc-integration.md`](docs/plans/rpc-integration.md), generated the same way; the cost of a message between tasks by channel and placement, and latency at equal offered loads, are [`docs/plans/message-cost-and-load.md`](docs/plans/message-cost-and-load.md), generated the same way; [ADR-009](docs/adr/ADR-009-executor-scheduling-policy.md) (Proposed) records the proposal and the rule that selects a default; findings in [`docs/plans/performance-investigation.md`](docs/plans/performance-investigation.md), the connection-burst investigation (now in the `turul-http` repository) and [`docs/plans/native-executor-design.md`](docs/plans/native-executor-design.md), the abstraction review in [`docs/plans/runtime-abstraction-review.md`](docs/plans/runtime-abstraction-review.md) and the builder and macro design in [`docs/plans/runtime-configuration-design.md`](docs/plans/runtime-configuration-design.md); open decisions P11 to P13 in [`docs/plans/decisions-for-nick.md`](docs/plans/decisions-for-nick.md) |
+| Runtime contract (`turul-rt`) | `RuntimeHandle::current()`, one task wrapper for every backend, scopes, cancellation, time and channels; a conformance suite, loom models and property tests ([ADR-002](docs/adr/ADR-002-runtime-contract.md)) |
+| Tokio backend (`turul-rt-tokio`) | both flavours; `#[turul_rt::test]` with a paused clock |
+| Native backend (`turul-rt-native`) | on `async-executor` (the default) and `async-io`, with no Tokio in its tree ([ADR-006](docs/adr/ADR-006-native-reference-backend.md)) |
+| Experimental schedulers | a first-party executor in safe Rust beside the default, behind the `candidates` feature; see below ([ADR-009](docs/adr/ADR-009-executor-scheduling-policy.md)) |
+| WebAssembly, durable execution, Lambda, AWS | crates reserved, not built |
+
+Known issue: the default native executor, `async-executor` 1.14.1, can leave a task unfinished for ever when another thread wakes it while the runtime is being dropped ([reproduction and proposed issue](docs/upstream/async-executor-drop-race/ISSUE.md), not filed). Under the proposed rule for selecting a default (ADR-009 D10), that rules this executor out as the long-term one.
+
+### Experimental schedulers
+
+Chosen when a runtime starts, through `TURUL_RT_NATIVE_CANDIDATE`. None is selected. Each runs the same conformance and stress suites (`scripts/check-candidates.sh`).
+
+| Candidate | What it does |
+| --- | --- |
+| `borrowed`, `worker-local` | a queue for each worker, with stealing; a task carries its runtime handle, or each worker makes the runtime current once |
+| `borrowed-slots`, `worker-local-slots` | the same, with a next-task slot that any worker may steal from. Known fault: a task that yields can retake the slot ahead of queued work |
+| `worker-local-handoff` | a worker that takes a task wakes another only if it had slept and a task still waits |
+| `worker-local-watched` | a task queued alone wakes nobody while an idle worker watches on a 1 ms timer; new, not yet measured |
+| `owned`, `owned-lending` | a task belongs to one worker; with lending, an idle worker takes from a backlog |
+
+### Measurements and findings
+
+All on one macOS aarch64 host unless a report says otherwise; no Linux measurements yet.
+
+| Report | Subject |
+| --- | --- |
+| [`candidate-matrix.md`](docs/plans/candidate-matrix.md) | every candidate against plain Tokio and the Tokio backend: throughput, latency, tails, CPU, memory |
+| [`message-cost-and-load.md`](docs/plans/message-cost-and-load.md) | cost of a message by channel and placement; latency at equal offered loads |
+| [`rpc-integration.md`](docs/plans/rpc-integration.md) | JSON-RPC workloads over `turul-rpc`, and compile times |
+| [`performance-investigation.md`](docs/plans/performance-investigation.md), [`runtime-abstraction-review.md`](docs/plans/runtime-abstraction-review.md) | where the native backend's costs come from |
+| [`runtime-contract.md`](docs/plans/runtime-contract.md), [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md) | the contract against the Tokio baseline |
+| [`status-2026-12.md`](docs/plans/status-2026-12.md), [`adr-traceability.md`](docs/plans/adr-traceability.md) | soaks, Miri, coverage; ADR requirements traced to tests |
+
+Open decisions are in [`decisions-for-nick.md`](docs/plans/decisions-for-nick.md). Gates: `scripts/ci-gates.sh`.
 
 ## License
 

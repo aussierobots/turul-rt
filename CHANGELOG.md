@@ -14,7 +14,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Known issues
 
-- The native backend's reference scheduler (`async-executor` 1.14.1) can leave a task unresolved when another thread wakes it while the runtime is being dropped: its future is never dropped and its handle never resolves. `async-executor` empties its queue once on drop and does not close it. An ignored test in `turul-rt-native` reproduces it (10 of 16 parallel debug runs on an 18-core macOS host); the first-party candidates passed the same race in 48 of 48 runs.
+- The slot candidates (`borrowed-slots`, `worker-local-slots`) let a task that yields retake the empty slot and run again ahead of queued work, on three turns in four. The fewer writes per stream that `turul-http` saw on them come from this, not from a better hand-over.
+- The native backend's reference scheduler (`async-executor` 1.14.1) can leave a task unresolved when another thread wakes it while the runtime is being dropped: its future is never dropped and its handle never resolves. `async-executor` empties its queue once on drop and does not close it. An ignored test in `turul-rt-native` reproduces it (10 of 16 parallel debug runs on an 18-core macOS host); the first-party candidates passed the same race in 48 of 48 runs. A standalone reproduction, a proposed fix and an issue that is not filed are in `docs/upstream/async-executor-drop-race/`.
 
 ### Removed
 
@@ -22,6 +23,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Experimental scheduler candidate `worker-local-watched` (`candidates` feature, not a default): a task queued alone on its worker wakes nobody while an idle worker watches on a 1 ms timer, which runs the task if its owner is held in one poll. Unmeasured.
+- A `counters` feature on `turul-rt-native` and `turul-rt-executor`: what each scheduler did (`Runtime::counts`), for measurement. Off by default.
+- A `beside<N>` placement and a `frames` workload in the message harness, and `run_wake_ups.sh`.
 - CI runs the gates of the `turul-http` repository, at the commit `ci/turul-http.rev` names, against this tree (`scripts/check-turul-http.sh`). The job can pass only once both pinned revisions are on GitHub. The gates job installs Miri, and the dev-dependency audit resolves one named target so that its tables do not depend on the host.
 - Message-cost and latency-at-offered-load experiments for every runtime candidate (`benchmarks/runtime-contract/run_placement.sh`).
 - Experimental native scheduler candidates, behind the `candidates` feature and not defaults: `worker-local-handoff` (only a worker that had slept wakes another, and only while a task waits), `owned` (each task belongs to one worker) and `owned-lending` (idle workers borrow from a worker with a backlog), and a second axis, `TURUL_RT_NATIVE_DRIVER=reactor|park`, for how an idle worker waits.

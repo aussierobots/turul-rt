@@ -1,0 +1,47 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -268,10 +268,10 @@
+         // dropped on the origin thread.
+         //
+         // `future` is not `'static`, but we make sure that the `Runnable` does
+-        // not outlive `'a`. When the executor is dropped, the `active` field is
+-        // drained and all of the `Waker`s are woken. Then, the queue inside of
+-        // the `Executor` is drained of all of its runnables. This ensures that
+-        // runnables are dropped and this precondition is satisfied.
++        // not outlive `'a`. When the executor is dropped, all of the `Waker`s in
++        // the `active` field are woken. Then the queues inside of the `Executor`
++        // are drained of their runnables until `active` is empty, which is once
++        // every future has been dropped. This satisfies the precondition.
+         //
+         // `self.schedule()` is `Send`, `Sync` and `'static`, as checked below.
+         // Therefore we do not need to worry about what is done with the
+@@ -420,13 +420,24 @@
+         // via Arc::into_raw in state_ptr.
+         let state = unsafe { Arc::from_raw(ptr) };
+ 
+-        let mut active = state.active();
+-        for w in active.drain() {
+-            w.wake();
++        // The wakers stay registered: each one is removed when its future is dropped.
++        for (_, w) in state.active().iter() {
++            w.wake_by_ref();
+         }
+-        drop(active);
+ 
+-        while state.queue.pop().is_ok() {}
++        // A waker on another thread may have scheduled a task and not yet pushed it, so one pass over the queues can
++        // miss it. Drain until every future is gone. Futures are only ever dropped here, on this thread, which
++        // `LocalExecutor` relies on.
++        loop {
++            while state.queue.pop().is_ok() {}
++            for local in state.local_queues.read().unwrap_or_else(PoisonError::into_inner).iter() {
++                while local.pop().is_ok() {}
++            }
++            if state.active().is_empty() {
++                break;
++            }
++            std::thread::yield_now();
++        }
+     }
+ }
+ 
