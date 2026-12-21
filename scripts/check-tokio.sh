@@ -57,19 +57,19 @@ sys.exit(0 if all(p["features"].get("default") == [] for p in packages if p["nam
   return "$fail"
 }
 
-make_fixture() { # $1 = dir, $2 = turul-http manifest lines after [dependencies]
-  local dir="$1" http="$2"
+make_fixture() { # $1 = dir, $2 = tokio-user manifest lines after [dependencies]
+  local dir="$1" user="$2"
   mk() { # $1 = crate name, $2 = dependency line or empty
     mkdir -p "$dir/$1/src"; : > "$dir/$1/src/lib.rs"
     printf '[package]\nname = "%s"\nversion = "0.0.1"\nedition = "2024"\n\n[dependencies]\n%s\n' "$1" "$2" > "$dir/$1/Cargo.toml"
   }
   mkdir -p "$dir"
-  printf '[workspace]\nresolver = "3"\nmembers = ["turul-rt", "turul-rt-native", "turul-rt-wasm", "turul-rt-tokio", "turul-http"]\n' > "$dir/Cargo.toml"
+  printf '[workspace]\nresolver = "3"\nmembers = ["turul-rt", "turul-rt-native", "turul-rt-wasm", "turul-rt-tokio", "tokio-user"]\n' > "$dir/Cargo.toml"
   mk turul-rt ""
   mk turul-rt-native ""
   mk turul-rt-wasm ""
   mk turul-rt-tokio 'tokio = { version = "1", default-features = false, features = ["rt"] }'
-  mk turul-http "$http"
+  mk tokio-user "$user"
 }
 
 self_test() {

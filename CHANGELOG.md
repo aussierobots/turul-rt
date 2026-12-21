@@ -6,6 +6,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed
+
+- `turul-http`, `turul-sse`, the hyper adapter, their five examples, the soak and concurrency harnesses, the listen control and ADR-003 moved to the `turul-http` repository. This workspace keeps the runtime crates; its gates no longer run HTTP or SSE suites. The result files the generated documents read stay under `benchmarks/`.
+
 ### Added
 
 - JSON-RPC benchmarks over `turul-rpc` 0.2.5 on plain Tokio, the Turul tokio backend and every native candidate, with compile times (`docs/plans/rpc-integration.md`, generated). `turul-rpc` is a dependency of the benchmarks only.

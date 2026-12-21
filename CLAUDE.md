@@ -18,7 +18,7 @@ Four foundations, kept separate:
 | Foundation | Crates | Owns |
 | --- | --- | --- |
 | Runtime | `turul-rt`, `turul-rt-macros`, `turul-rt-native`, `turul-rt-tokio`, `turul-rt-wasm` | Runtime handles, scopes, execution classes, time, sync, cancellation |
-| Transport | `turul-http`, `turul-sse` | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
+| Transport | `turul-http`, `turul-sse`, in the `turul-http` repository (`../turul-http`) | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
 | Durable execution | `turul-task` | Acceptance, dispatch, claims and fenced leases, recovery, distributed cancellation, authorisation |
 | Host integration | `turul-lambda-runtime`, `turul-aws` | Lambda Runtime API, AWS SDK adapter, SQS and Lambda dispatchers |
 
@@ -36,6 +36,7 @@ Kept current as work lands; detail in [`README.md`](README.md#status) and [`benc
 - Proving (2026-12-20): done. 12 runtime checks, 3 stress checks and 27 HTTP checks pass on both backends and flavours; two clean 30-minute soaks (the first failed on host port exhaustion and was rerun with a paced harness); Miri, coverage, benchmarks and 18 gates recorded in `docs/plans/status-2026-12.md`; ADR requirements traced to tests in `docs/plans/adr-traceability.md`; all first-party code is safe Rust by workspace lint. A handler panic is answered 500 before the head, a handler gets a child of the shutdown token, the server has a connection cap (1,024 by default) and the SSE decoder is linear and bounded by default. A producer task that panics fails its body. Open for the maintainer: ADR acceptance, the cooperative budget, TLS, native spawn contention (1.64× the tokio backend on multi-thread), proposals P1 to P10. turul-a2a and turul-mcp-framework remain untouched.
 - Performance investigation (2026-12-20 and 2026-12-21): causes measured where possible, no production change. The native backend's spawn cost with an outside spawner is mostly the executor's task registry (598 ns on `async-executor` directly, 116 ns on its static form, 788 ns on the native backend, 211 ns plain tokio, at six workers); a further cost in the scheduling path and the Turul layer's share are not separated, and a worker or several producers show larger gaps; timers alone are not a cause, yet open event streams cost native 1.3× to 1.9× tokio's CPU per event (one to eight workers); an idle native server fails connection bursts like tokio and like an independent Rust server, a busy one fails more. The first-party executor (`crates/turul-rt-executor`, safe Rust) exists beside the reference as selectable candidates of `turul-rt-native` (below); findings in `docs/plans/performance-investigation.md` and `connection-burst-investigation.md`; ADR-001 amendment proposed in `adr-001-amendment-proposal.md`. Abstraction review (2026-12-21, `docs/plans/runtime-abstraction-review.md`): with the executor borrowed the Turul layer's remaining cost is the runtime handle cloned into each task; eight extra virtual calls cost no measured time, so static dispatch is not worth its type parameter; tokio's 256-task local queue does not explain native's lead.
 - Candidates (2026-12-21, on `main`, nothing pushed): the native backend keeps the reference on `async-executor` as the default and offers the first-party executor as `borrowed`, `worker-local` (the runtime made current once for each worker), and each with stealable slots, behind the `candidates` feature and `TURUL_RT_NATIVE_CANDIDATE`. One conformance, HTTP, SSE and stress run covers every candidate (`scripts/check-candidates.sh`); `runtime_context.rs` and `two_runtimes.rs` cover nesting, migration, panic containment, shutdown and two backends in one process. The comparison against plain Tokio and the Turul tokio backend, with throughput, latency, tail, CPU and memory, is `docs/plans/candidate-matrix.md`, generated from the TSVs by `benchmarks/report/build_candidates.py`; no default is selected before the maintainer approves (ADR-009 D10). The builder, `#[turul_rt::main]` and a public `Scheduling` are designs in `docs/plans/runtime-configuration-design.md`. Adaptive placement (thread-per-core, connections owned by a worker) is not built.
+- Extraction (2026-12-21): `turul-http`, `turul-sse`, their examples, the soak and concurrency harnesses, the listen control and ADR-003 moved to the `turul-http` repository, which depends on this one by path. The entries above that name them are history. Nothing here runs the HTTP or SSE suites: a change to a runtime backend or the executor is also checked there (`scripts/ci-gates.sh` and `scripts/check-candidates.sh` in `../turul-http`).
 
 ## Hard rules
 
@@ -45,7 +46,7 @@ Kept current as work lands; detail in [`README.md`](README.md#status) and [`benc
 - All first-party crates use safe Rust. `unsafe_code = "forbid"` sits in `[workspace.lints.rust]`, every member (crates, examples, benchmarks) has `[lints] workspace = true` and no lints of its own, and every crate root under `crates/` keeps `#![forbid(unsafe_code)]`; `scripts/check-lints.sh` enforces all three. An exception needs its own ADR: necessity, alternatives, safety invariants, verification (Miri, loom) and maintenance cost, with reproducible benchmarks for a performance exception. The M7 scheduler (ADR-009) is the only anticipated candidate. Dependencies may contain unsafe code; `scripts/audit-unsafe.sh` lists them.
 - User-implemented traits use `MaybeSend`/`MaybeSync` (`Send` on native, absent on wasm32).
 - MCP target is the stateless 2026-07-28 spec plus the tasks extension. The 2025-11-25 lane is not ported here.
-- Reuse maintained crates for HTTP parsing, TLS and cryptography. Never write an HTTP parser, TLS or cryptography. SSE framing (the `turul-sse` encoder and decoder) is ours: a line format with specification fixtures and a property test.
+- Reuse maintained crates for HTTP parsing, TLS and cryptography. Never write an HTTP parser, TLS or cryptography.
 
 ## Workspace conventions
 
@@ -90,8 +91,8 @@ cargo build --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
-cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
+cargo check -p turul-rt -p turul-rt-fixtures -p turul-task --target wasm32-unknown-unknown
+cargo check -p turul-rt -p turul-rt-fixtures -p turul-task --target wasm32-wasip2
 cargo +1.94 check --workspace --locked   # minimum supported Rust version (the `rust-version` in Cargo.toml)
 scripts/check-tokio.sh        # tokio rules: absent from the runtime crates, features only through turul-rt-tokio
 scripts/check-loom.sh         # loom models of the cancellation token, the task record and the executor's idle-worker protocol

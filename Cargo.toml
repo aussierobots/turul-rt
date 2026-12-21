@@ -8,8 +8,6 @@ members = [
   "crates/turul-rt-tokio",
   "crates/turul-rt-wasm",
   "crates/turul-rt-fixtures",
-  "crates/turul-http",
-  "crates/turul-sse",
   "crates/turul-task",
   "crates/turul-lambda-runtime",
   "crates/turul-aws",
@@ -19,14 +17,7 @@ members = [
   "examples/timeouts-and-intervals",
   "examples/mpsc-pipeline",
   "examples/paused-clock-test",
-  "examples/http-hello-server",
-  "examples/http-json-echo",
-  "examples/sse-ticker",
-  "examples/http-client",
-  "examples/http-graceful-shutdown",
   "benchmarks/runtime-contract/harness",
-  "benchmarks/concurrency",
-  "benchmarks/soak",
 ]
 
 # One version for every crate until turul-rt 1.0, after which each crate versions separately.
@@ -52,8 +43,6 @@ turul-rt = { path = "crates/turul-rt", version = "0.0.1" }
 turul-rt-macros = { path = "crates/turul-rt-macros", version = "0.0.1" }
 turul-rt-tokio = { path = "crates/turul-rt-tokio", version = "0.0.1" }
 turul-rt-native = { path = "crates/turul-rt-native", version = "0.0.1" }
-turul-http = { path = "crates/turul-http", version = "0.0.1" }
-turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
 turul-rt-executor = { path = "crates/turul-rt-executor", version = "0.0.1" }
 
 # Runtime-neutral crates behind turul-rt's sync and cancellation types. None of them depends on tokio.
@@ -81,16 +70,8 @@ parking_lot = { version = "0.12", default-features = false }
 web-time = { version = "1", default-features = false }
 # The byte-stream traits of sockets, which futures-rustls and the native reactor's sockets also speak.
 futures-io = { version = "0.3", default-features = false, features = ["std"] }
-# Polls a channel receiver as a stream, for streaming bodies.
+# The stream trait, for the streaming RPC benchmark.
 futures-core = { version = "0.3", default-features = false, features = ["std"] }
-# HTTP messages, bodies and the HTTP/1 implementation behind the native adapter. hyper reaches tokio's `sync` feature
-# only with these features; its `http2` feature and hyper-util's helpers reach more and are not used.
-bytes = { version = "1", default-features = false, features = ["std"] }
-http = { version = "1", default-features = false, features = ["std"] }
-http-body = { version = "1", default-features = false }
-hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
-# Makes a boxed sleep `Sync`, which hyper's timer requires.
-sync_wrapper = { version = "1", default-features = false, features = ["futures"] }
 # Only turul-rt-tokio depends on tokio. `net` is what lets its runtimes enable the I/O driver.
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }
 

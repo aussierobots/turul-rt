@@ -2,7 +2,7 @@
 
 Status: **Findings for the maintainer; no production change made.** Date: 2026-12-21. Branch `m1/runtime-contract`, host fig (Apple M5 Max,
 18 cores, macOS aarch64; Linux unmeasured). The connection results are in
-[`connection-burst-investigation.md`](connection-burst-investigation.md); this document covers the whole investigation. The studies' figures are computed by
+`docs/plans/connection-burst-investigation.md` in the `turul-http` repository; this document covers the whole investigation. The studies' figures are computed by
 `benchmarks/report` from the kept `.tsv` files and rewritten whenever the studies are rerun; the first harness's figures and a published thread-per-core runtime's report are quoted and say so.
 
 Why the native backend trails tokio on spawn and join, whether it fails more under connection bursts, and which architecture is worth building. Thirteen hypotheses, the controlled experiments run on each, and a ranked list of options.
@@ -497,7 +497,7 @@ Native costs 1.30× tokio's CPU per event on one worker, 1.49× on two, 1.86× o
 | Gates | Safe-Rust gate now covers the two standalone benchmark crates; harness tests on the native backend and the control's lints are in the gate script. | 25 members and 2 standalone crates pass |
 | Proposal | ADR-001 amendment: a core performance milestone that requires a measured advantage over tokio, soak tiers, evidence retention with checksums. | For decision |
 
-The corrected connection figures are in `docs/plans/connection-burst-investigation.md`.
+The corrected connection figures are in `docs/plans/connection-burst-investigation.md` in the `turul-http` repository.
 
 ## Decisions needed and what is not done
 

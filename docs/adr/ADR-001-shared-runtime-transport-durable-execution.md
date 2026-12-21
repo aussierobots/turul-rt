@@ -590,3 +590,4 @@ Follow-on ADRs, each one decision:
 
 - Public API changes, migration size and dependency audit: [adr-001-impact.md](../plans/adr-001-impact.md)
 - Baseline facts with sources, unverified items and external review disposition: [adr-001-evidence.md](../plans/adr-001-evidence.md)
+| 2026-12-21 | The transport foundation (`turul-http`, `turul-sse`, the hyper adapter and ADR-003) is owned by the `turul-http` repository, which depends on this repository's runtime crates. The dependency directions and rules stated here for HTTP and SSE are unchanged and are gated there. |

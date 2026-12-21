@@ -15,15 +15,11 @@ run "test" cargo test --workspace
 msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
 run "clippy, tokio backend with the test clock" cargo clippy -p turul-rt-tokio --all-targets --features test-util -- -D warnings
 run "test, tokio backend with the test clock" cargo test -p turul-rt-tokio --features test-util
-run "test, HTTP transport checks on both backends" cargo test -p turul-http --features hyper,rt-tokio,rt-native,conformance
-run "test, soak harness checks on the native backend" cargo test -p turul-rt-soak --no-default-features --features native
-run "test, concurrency harness checks on the native backend" cargo test -p turul-rt-concurrency --no-default-features --features native
 run "test, executor lifecycle, fairness and allocation checks" cargo test -p turul-rt-executor
 run "test, every native scheduler candidate" ./scripts/check-candidates.sh
-run "clippy, independent listen control" cargo clippy --manifest-path benchmarks/listen-control/Cargo.toml --all-targets -- -D warnings
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
-run "wasm32-unknown-unknown" cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-unknown-unknown
-run "wasm32-wasip2" cargo check -p turul-rt -p turul-rt-fixtures -p turul-sse -p turul-http -p turul-task --target wasm32-wasip2
+run "wasm32-unknown-unknown" cargo check -p turul-rt -p turul-rt-fixtures -p turul-task --target wasm32-unknown-unknown
+run "wasm32-wasip2" cargo check -p turul-rt -p turul-rt-fixtures -p turul-task --target wasm32-wasip2
 run "cargo-deny" cargo deny check
 run "examples" ./scripts/run-examples.sh
 run "loom models" ./scripts/check-loom.sh
