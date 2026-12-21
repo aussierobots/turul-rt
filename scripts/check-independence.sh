@@ -3,7 +3,7 @@
 # dependency trees (normal edges, the features named). Every line it prints is evidence: the command and its result.
 #   - the runtime contract names no backend, transport or protocol crate, and no tokio;
 #   - the native backend names no tokio and no other backend;
-#   - the executor crate names no tokio, runtime, backend, transport or protocol crate, and no library or backend names async-executor;
+#   - the executor crate names no tokio, runtime, backend, transport or protocol crate;
 #   - HTTP and SSE name no protocol crate, and no backend unless its feature is on;
 #   - with the native feature alone, tokio is present only through hyper and only with `sync`, and the tokio backend
 #     crate is absent: feature unification across the workspace does not reach a build that selects packages itself;
@@ -38,8 +38,6 @@ protocols='^turul-(a2a|mcp)'
 absent "the runtime contract names no backend, transport or task crate" "$backends|^turul-(http|sse|task)$|^tokio$|$protocols" -p turul-rt --all-features
 absent "the native backend names no tokio and no other crate of ours" "^tokio$|^turul-rt-tokio$|^turul-(http|sse|task)$|$protocols" -p turul-rt-native
 absent "the executor names no tokio, runtime contract, backend, transport or protocol crate" "^tokio$|^turul-rt$|^turul-rt-(tokio|native|wasm|macros|fixtures)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-executor
-absent "no library or backend names async-executor" "^async-executor$" -p turul-rt --all-features
-absent "the native backend names no async-executor" "^async-executor$" -p turul-rt-native
 absent "HTTP without features names no hyper, tokio, backend or protocol" "^hyper$|^tokio$|$backends|$protocols" -p turul-http --no-default-features
 absent "SSE without features names no transport, backend or protocol" "^turul-http$|^tokio$|$backends|$protocols" -p turul-sse --no-default-features
 absent "SSE streams name no backend or protocol" "^tokio$|$backends|$protocols" -p turul-sse --no-default-features --features stream

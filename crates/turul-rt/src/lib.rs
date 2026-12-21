@@ -20,6 +20,8 @@ mod task;
 mod time;
 
 pub use cancel::{CancellationToken, CancelledFuture};
+#[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+pub use handle::Lent;
 pub use handle::{Backend, EnterGuard, ErasedTask, RuntimeHandle, Sleep};
 pub use marker::{BoxFuture, MaybeSend, MaybeSync};
 pub use scope::{ScopeHandle, TaskScope};

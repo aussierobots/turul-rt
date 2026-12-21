@@ -8,20 +8,27 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 rust-version.workspace = true
-description = "Native backend for turul-rt on turul-rt-executor and async-io, with no tokio dependency"
+description = "Native backend for turul-rt on async-executor and async-io, with no tokio dependency"
 readme = "README.md"
 documentation = "https://docs.rs/turul-rt-native"
 publish = false
 
+[features]
+# Schedulers to measure against the reference, chosen when a runtime starts (`Candidate`). Off by default.
+candidates = ["dep:turul-rt-executor", "turul-rt/executor"]
+
 [dependencies]
-turul-rt = { workspace = true, features = ["executor"] }
-turul-rt-executor = { workspace = true }
+turul-rt = { workspace = true, features = ["reference-executor"] }
+turul-rt-executor = { workspace = true, optional = true }
+async-executor = { workspace = true }
 async-io = { workspace = true }
 async-channel = { workspace = true }
 futures-io = { workspace = true }
 
 [dev-dependencies]
-turul-rt = { workspace = true, features = ["conformance", "macros", "executor"] }
+# Its own tests run on every candidate.
+turul-rt-native = { workspace = true, features = ["candidates"] }
+turul-rt = { workspace = true, features = ["conformance", "macros", "executor", "reference-executor"] }
 dhat = { workspace = true }
 
 [lints]

@@ -31,14 +31,17 @@ use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Waker};
 
 use async_task::{Builder, Runnable, Task};
 
 use idle::Idle;
+use sync::{Mutex, lock};
 
 mod idle;
+#[cfg(all(test, loom))]
+mod model;
 mod sync;
 use concurrent_queue::{ConcurrentQueue, PopError, PushError};
 
@@ -85,10 +88,6 @@ impl Entries {
 
 type Shard = Mutex<Entries>;
 
-fn lock(shard: &Shard) -> MutexGuard<'_, Entries> {
-    shard.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 struct Core {
     id: usize,
     queue: ConcurrentQueue<Runnable>,
@@ -97,9 +96,21 @@ struct Core {
     idle: Idle,
     shards: Vec<Arc<Shard>>,
     next_home: AtomicUsize,
+    /// What destroys a task that is discarded, where the default is to drop it.
+    discard: OnceLock<Box<dyn Fn(Runnable) + Send + Sync>>,
 }
 
 impl Core {
+    /// Destroys a task that is not going to run, which drops its future. A task is discarded when it is queued, taken
+    /// or woken after shutdown, and when shutdown takes the ones that are queued or waiting. The thread that discards it
+    /// is whichever one found the executor closed, so it need not be a worker.
+    fn discard(&self, runnable: Runnable) {
+        match self.discard.get() {
+            Some(discard) => discard(runnable),
+            None => drop(runnable),
+        }
+    }
+
     /// The next worker slot in turn: its index and its registry shard.
     fn home(&self) -> (usize, Arc<Shard>) {
         let at = self.next_home.fetch_add(1, Ordering::Relaxed) % self.shards.len();
@@ -109,7 +120,7 @@ impl Core {
     /// Queues a task: on the queue of the worker that is running, if there is one and it has a queue, otherwise on the
     /// shared queue. A task that cannot be queued because the executor has shut down is dropped.
     fn push(&self, runnable: Runnable) {
-        let local = match WORKER.get() {
+        let local = match WORKER.with(Cell::get) {
             Some((id, index)) if id == self.id && index < self.locals.len() => Some(index),
             _ => None,
         };
@@ -118,11 +129,15 @@ impl Core {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
                 Ok(()) => self.wake_a_worker(),
-                Err(PushError::Closed(runnable) | PushError::Full(runnable)) => drop(runnable),
+                Err(PushError::Closed(runnable) | PushError::Full(runnable)) => {
+                    self.discard(runnable)
+                }
             },
             None => match self.queue.push(runnable) {
                 Ok(()) => self.wake_a_worker(),
-                Err(PushError::Closed(runnable) | PushError::Full(runnable)) => drop(runnable),
+                Err(PushError::Closed(runnable) | PushError::Full(runnable)) => {
+                    self.discard(runnable)
+                }
             },
         }
     }
@@ -187,11 +202,11 @@ impl Core {
             }
         }
         while let Ok(runnable) = self.queue.pop() {
-            drop(runnable);
+            self.discard(runnable);
         }
         for local in &self.locals {
             while let Ok(runnable) = local.pop() {
-                drop(runnable);
+                self.discard(runnable);
             }
         }
     }
@@ -203,11 +218,21 @@ enum Found {
     Closed,
 }
 
-thread_local! {
+/// Per-thread state, in loom's form under `--cfg loom`, where the threads of a model share one operating-system thread.
+macro_rules! thread_state {
+    ($($(#[$meta:meta])* static $name:ident: $ty:ty = $init:expr;)*) => {
+        #[cfg(not(loom))]
+        thread_local! { $($(#[$meta])* static $name: $ty = const { $init }; )* }
+        #[cfg(loom)]
+        loom::thread_local! { $($(#[$meta])* static $name: $ty = $init; )* }
+    };
+}
+
+thread_state! {
     /// The executor and worker index of the worker running on this thread, while it runs tasks.
-    static WORKER: Cell<Option<(usize, usize)>> = const { Cell::new(None) };
+    static WORKER: Cell<Option<(usize, usize)>> = Cell::new(None);
     /// The shard that tasks first polled on this thread are listed in, set while a worker or a tick runs tasks.
-    static HOME: RefCell<Option<Arc<Shard>>> = const { RefCell::new(None) };
+    static HOME: RefCell<Option<Arc<Shard>>> = RefCell::new(None);
 }
 
 /// Makes `home` the shard of the current thread, and the thread worker `index` of executor `id`, until dropped.
@@ -220,7 +245,7 @@ impl HomeGuard {
     fn enter(id: usize, index: usize, home: &Arc<Shard>) -> Self {
         Self {
             shard: HOME.with(|slot| slot.replace(Some(Arc::clone(home)))),
-            worker: WORKER.replace(Some((id, index))),
+            worker: WORKER.with(|slot| slot.replace(Some((id, index)))),
         }
     }
 
@@ -229,7 +254,7 @@ impl HomeGuard {
     fn enter_unbound(home: &Arc<Shard>) -> Self {
         Self {
             shard: HOME.with(|slot| slot.replace(Some(Arc::clone(home)))),
-            worker: WORKER.replace(None),
+            worker: WORKER.with(|slot| slot.replace(None)),
         }
     }
 }
@@ -237,7 +262,7 @@ impl HomeGuard {
 impl Drop for HomeGuard {
     fn drop(&mut self) {
         HOME.with(|slot| *slot.borrow_mut() = self.shard.take());
-        WORKER.set(self.worker);
+        WORKER.with(|slot| slot.set(self.worker));
     }
 }
 
@@ -321,6 +346,7 @@ impl Executor {
                 idle: Idle::default(),
                 shards: (0..shards).map(|_| Arc::new(Shard::default())).collect(),
                 next_home: AtomicUsize::new(0),
+                discard: OnceLock::new(),
             }),
         }
     }
@@ -343,6 +369,14 @@ impl Executor {
         task
     }
 
+    /// Sets what destroys a task that the executor discards instead of running, once. It runs on whichever thread found
+    /// the executor closed: the one that shuts it down, a worker that takes a task after that, or any thread whose waker
+    /// wakes a task that is still waiting. Dropping the task drops its future, so a user of the executor gives the
+    /// future the context it expects here. Returns whether this call set it; the first one stays.
+    pub fn on_discard(&self, discard: impl Fn(Runnable) + Send + Sync + 'static) -> bool {
+        self.core.discard.set(Box::new(discard)).is_ok()
+    }
+
     /// Runs one queued task, if there is one, on the current thread. The caller is not a worker: what the task spawns or
     /// wakes goes to the shared queue.
     pub fn try_tick(&self) -> bool {
@@ -352,7 +386,7 @@ impl Executor {
             Found::Task(runnable) => {
                 // A task taken after shutdown began is dropped, not run.
                 if self.core.is_closed() {
-                    drop(runnable);
+                    self.core.discard(runnable);
                 } else {
                     runnable.run();
                 }
@@ -450,7 +484,7 @@ impl Future for Run {
                     this.core.wake_a_worker();
                     // A task taken after shutdown began is dropped, not run.
                     if this.core.is_closed() {
-                        drop(runnable);
+                        this.core.discard(runnable);
                     } else {
                         runnable.run();
                     }

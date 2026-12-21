@@ -1,0 +1,134 @@
+//! Loom models of the executor on its real code: a task spawned, woken or waiting while shutdown runs is dropped exactly
+//! once, and a worker that sleeps while it runs is woken. The tasks' own bookkeeping in `async-task` is not modelled:
+//! it uses the standard atomics, so these cover the interleavings of the executor's queues, registry and idle-worker
+//! protocol around it.
+
+use std::future::Future;
+use std::pin::{Pin, pin};
+use std::sync::Arc as StdArc;
+use std::task::{Context, Poll, Wake, Waker};
+
+use loom::sync::atomic::{AtomicUsize, Ordering};
+use loom::sync::{Arc, Mutex};
+use loom::thread::{self, Thread};
+
+use crate::{Executor, lock};
+
+/// A task that never finishes, counting its drops and, when asked, handing out its waker.
+struct Probe {
+    drops: Arc<AtomicUsize>,
+    waker: Option<Arc<Mutex<Option<Waker>>>>,
+}
+
+impl Probe {
+    fn new(drops: &Arc<AtomicUsize>) -> Self {
+        Self {
+            drops: Arc::clone(drops),
+            waker: None,
+        }
+    }
+}
+
+impl Future for Probe {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if let Some(slot) = &self.waker {
+            *lock(slot) = Some(cx.waker().clone());
+        }
+        Poll::Pending
+    }
+}
+
+impl Drop for Probe {
+    fn drop(&mut self) {
+        self.drops.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+struct Unpark(Thread);
+
+impl Wake for Unpark {
+    fn wake(self: StdArc<Self>) {
+        self.0.unpark();
+    }
+}
+
+/// Spawning and then ticking races with shutdown. Whether the task is queued before or after the queue closes, polled
+/// before or after the registry closes, or taken after shutdown began, its future is dropped once.
+#[test]
+fn a_task_spawned_while_shutdown_runs_is_dropped_once() {
+    loom::model(|| {
+        let executor = Arc::new(Executor::new(1));
+        let drops = Arc::new(AtomicUsize::new(0));
+        let stopper = {
+            let executor = Arc::clone(&executor);
+            thread::spawn(move || executor.shutdown())
+        };
+        let task = executor.spawn(Probe::new(&drops));
+        executor.try_tick();
+        stopper.join().expect("shutdown panicked");
+        assert_eq!(drops.load(Ordering::SeqCst), 1);
+        assert_eq!(executor.registered(), 0);
+        drop(task);
+    });
+}
+
+/// A waiting task whose waker is woken on another thread while shutdown runs is dropped once, by whichever finds the
+/// queue closed first.
+#[test]
+fn a_wake_while_shutdown_runs_drops_the_waiting_task_once() {
+    loom::model(|| {
+        let executor = Arc::new(Executor::new(1));
+        let drops = Arc::new(AtomicUsize::new(0));
+        let slot = Arc::new(Mutex::new(None));
+        let task = executor.spawn(Probe {
+            drops: Arc::clone(&drops),
+            waker: Some(Arc::clone(&slot)),
+        });
+        assert!(executor.try_tick());
+        let waker = lock(&slot).take().expect("the task was polled");
+        let waking = thread::spawn(move || waker.wake());
+        executor.shutdown();
+        waking.join().expect("the wake-up panicked");
+        assert_eq!(drops.load(Ordering::SeqCst), 1);
+        assert_eq!(executor.registered(), 0);
+        drop(task);
+    });
+}
+
+/// A worker that runs the executor through `run` ends when shutdown comes, whether it is asleep, taking the task or
+/// running it, and the task it did not finish is dropped once. A worker that slept through shutdown would never return,
+/// which loom reports as a deadlock.
+fn a_worker_ends_with_shutdown(build: fn() -> Executor) {
+    loom::model(move || {
+        let executor = Arc::new(build());
+        let drops = Arc::new(AtomicUsize::new(0));
+        let worker = {
+            let executor = Arc::clone(&executor);
+            thread::spawn(move || {
+                let waker = Waker::from(StdArc::new(Unpark(thread::current())));
+                let mut cx = Context::from_waker(&waker);
+                let mut run = pin!(executor.run());
+                while run.as_mut().poll(&mut cx).is_pending() {
+                    thread::park();
+                }
+            })
+        };
+        let task = executor.spawn(Probe::new(&drops));
+        executor.shutdown();
+        worker.join().expect("the worker panicked");
+        assert_eq!(drops.load(Ordering::SeqCst), 1);
+        drop(task);
+    });
+}
+
+#[test]
+fn a_worker_on_the_shared_queue_ends_with_shutdown() {
+    a_worker_ends_with_shutdown(|| Executor::new(1));
+}
+
+#[test]
+fn a_worker_with_a_local_queue_ends_with_shutdown() {
+    a_worker_ends_with_shutdown(|| Executor::with_local_queues(1));
+}

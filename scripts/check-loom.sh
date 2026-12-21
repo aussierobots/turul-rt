@@ -11,6 +11,7 @@ export LOOM_MAX_PREEMPTIONS="${LOOM_MAX_PREEMPTIONS:-4}"
 RUSTFLAGS="--cfg loom ${RUSTFLAGS:-}" cargo test --release -p turul-rt --test loom_cancellation
 # The two-thread task models are small enough to explore without a pre-emption bound.
 env -u LOOM_MAX_PREEMPTIONS RUSTFLAGS="--cfg loom ${RUSTFLAGS:-}" cargo test --release -p turul-rt --test loom_task
-# The idle-worker protocol of the executor: a task queued while workers go to sleep always reaches a worker. Three pre-emptions
-# take about a minute and a half; two miss the interleavings that need a worker to register, be woken and register again.
+# The executor, on its own code: the idle-worker protocol (a task queued while workers go to sleep always reaches a worker)
+# and shutdown against a spawn, a wake-up and a running worker (a task is dropped once, and a worker ends). Three pre-emptions
+# take about two minutes; two miss the interleavings that need a worker to register, be woken and register again.
 LOOM_MAX_PREEMPTIONS=3 RUSTFLAGS="--cfg loom ${RUSTFLAGS:-}" cargo test --release -p turul-rt-executor --lib model

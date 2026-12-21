@@ -464,6 +464,40 @@ macro_rules! suite {
                 worker.join().expect("the worker stops");
             }
 
+            /// The function that destroys discarded tasks runs for what shutdown drops and for what is spawned after it, once
+            /// for each task, and never for a task that ran to its end.
+            #[test]
+            fn the_discard_function_destroys_every_task_that_does_not_run() {
+                let executor = make(2);
+                let seen = Arc::new(AtomicUsize::new(0));
+                let counted = Arc::clone(&seen);
+                assert!(executor.on_discard(move |runnable| {
+                    counted.fetch_add(1, Ordering::SeqCst);
+                    drop(runnable);
+                }));
+                let drops = Drops::default();
+                executor.spawn(drops.finishing(1)).detach();
+                tick_all(&executor);
+                assert_eq!((seen.load(Ordering::SeqCst), drops.count()), (0, 1));
+                let waiting: Vec<_> = (0..3).map(|_| executor.spawn(drops.waiting())).collect();
+                tick_all(&executor);
+                let queued: Vec<_> = (0..2).map(|_| executor.spawn(drops.waiting())).collect();
+                executor.shutdown();
+                assert_eq!(seen.load(Ordering::SeqCst), 5);
+                assert_eq!(drops.count(), 6);
+                executor.spawn(drops.waiting()).detach();
+                assert_eq!(seen.load(Ordering::SeqCst), 6);
+                assert_eq!(drops.count(), 7);
+                drop((waiting, queued));
+            }
+
+            #[test]
+            fn the_discard_function_is_set_once() {
+                let executor = make(1);
+                assert!(executor.on_discard(drop));
+                assert!(!executor.on_discard(|_| unreachable!("the first function stays")));
+            }
+
             #[test]
             fn run_is_a_future_that_ends_when_the_executor_does() {
                 let executor = make(1);

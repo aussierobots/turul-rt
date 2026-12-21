@@ -237,7 +237,10 @@ pub struct JoinHandle<T> {
 /// Where the handle finds the task's result: in the record it shares with a wrapped task, or in the executor's task.
 enum Repr<T> {
     Shared(Arc<Shared<T>>),
-    #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+    #[cfg(all(
+        any(feature = "executor", feature = "reference-executor"),
+        not(any(loom, target_arch = "wasm32"))
+    ))]
     Executor(executor::Handle<T>),
 }
 
@@ -248,7 +251,10 @@ impl<T> Drop for JoinHandle<T> {
             Repr::Shared(shared) => {
                 shared.joiner.take_waker();
             }
-            #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+            #[cfg(all(
+                any(feature = "executor", feature = "reference-executor"),
+                not(any(loom, target_arch = "wasm32"))
+            ))]
             Repr::Executor(handle) => handle.detach(),
         }
     }
@@ -264,7 +270,10 @@ impl<T> JoinHandle<T> {
                 shared.aborted.store(true, Ordering::SeqCst);
                 shared.runner.wake();
             }
-            #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+            #[cfg(all(
+                any(feature = "executor", feature = "reference-executor"),
+                not(any(loom, target_arch = "wasm32"))
+            ))]
             Repr::Executor(handle) => handle.abort(),
         }
     }
@@ -274,7 +283,10 @@ impl<T> JoinHandle<T> {
     pub fn is_finished(&self) -> bool {
         match &self.repr {
             Repr::Shared(shared) => shared.delivered.load(Ordering::SeqCst),
-            #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+            #[cfg(all(
+                any(feature = "executor", feature = "reference-executor"),
+                not(any(loom, target_arch = "wasm32"))
+            ))]
             Repr::Executor(handle) => handle.is_finished(),
         }
     }
@@ -300,7 +312,10 @@ impl<T> Future for JoinHandle<T> {
                     None => Poll::Pending,
                 }
             }
-            #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+            #[cfg(all(
+                any(feature = "executor", feature = "reference-executor"),
+                not(any(loom, target_arch = "wasm32"))
+            ))]
             Repr::Executor(handle) => handle.poll(cx),
         };
         if polled.is_ready() {
@@ -322,7 +337,11 @@ impl<T> Drop for DropGuard<T> {
 /// Drops the future with the task's handle current, as it is during a poll, and without letting a panic in a
 /// destructor reach the backend: the task has already ended.
 fn drop_future<Fut>(mut future: Pin<&mut Option<Fut>>, handle: &mut Option<RuntimeHandle>) {
-    let previous = context::install(handle.take());
+    let Some(own) = handle.take() else {
+        let _ = catch_unwind(AssertUnwindSafe(|| future.set(None)));
+        return;
+    };
+    let previous = context::install(Some(own));
     let _ = catch_unwind(AssertUnwindSafe(|| future.set(None)));
     *handle = context::install(previous);
 }
@@ -334,7 +353,8 @@ pin_project! {
         #[pin]
         future: Option<Fut>,
         // The handle is moved into the thread's slot for a poll and moved back after, so polling touches no
-        // reference count.
+        // reference count. A task on an executor that its backend's threads have entered holds none: the thread
+        // already has the runtime current.
         handle: Option<RuntimeHandle>,
     }
 
@@ -352,6 +372,14 @@ impl<Fut> Body<Fut> {
         Self {
             future: Some(future),
             handle: Some(handle.clone()),
+        }
+    }
+
+    /// A body for a task that runs on threads which already have its runtime current.
+    fn scoped(future: Fut) -> Self {
+        Self {
+            future: Some(future),
+            handle: None,
         }
     }
 
@@ -373,9 +401,15 @@ where
         let Some(future) = this.future.as_mut().as_pin_mut() else {
             return Poll::Ready(Err(JoinError::Cancelled));
         };
-        let previous = context::install(this.handle.take());
-        let polled = catch_unwind(AssertUnwindSafe(|| future.poll(cx)));
-        *this.handle = context::install(previous);
+        let polled = match this.handle.take() {
+            Some(own) => {
+                let previous = context::install(Some(own));
+                let polled = catch_unwind(AssertUnwindSafe(|| future.poll(cx)));
+                *this.handle = context::install(previous);
+                polled
+            }
+            None => catch_unwind(AssertUnwindSafe(|| future.poll(cx))),
+        };
         match polled {
             Ok(Poll::Pending) => Poll::Pending,
             Ok(Poll::Ready(result)) => {
@@ -447,10 +481,35 @@ where
     )
 }
 
-/// Spawns `future` as a task on `executor`, which allocates the task record, and returns the handle that reads it.
+/// Spawns `future` as a task on `executor`, which allocates the task record, and returns the handle that reads it. The
+/// task carries `handle` unless the threads that run the executor already have the runtime current (`scoped`).
 #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
 pub(crate) fn spawn_on<T, Fut>(
     executor: &turul_rt_executor::Executor,
+    handle: &RuntimeHandle,
+    scoped: bool,
+    future: Fut,
+) -> JoinHandle<T>
+where
+    T: Send + 'static,
+    Fut: Future<Output = Result<T, JoinError>> + Send + 'static,
+{
+    let body = if scoped {
+        Body::scoped(future)
+    } else {
+        Body::new(handle, future)
+    };
+    let task = executor::Task::Own(executor.spawn(body).fallible());
+    JoinHandle {
+        repr: Repr::Executor(executor::Handle::new(task, executor::Task::cancel)),
+        returned: false,
+    }
+}
+
+/// The same on an `async-executor`, which the task always carries its handle for.
+#[cfg(all(feature = "reference-executor", not(any(loom, target_arch = "wasm32"))))]
+pub(crate) fn spawn_on_reference<T, Fut>(
+    executor: &async_executor::Executor<'static>,
     handle: &RuntimeHandle,
     future: Fut,
 ) -> JoinHandle<T>
@@ -458,21 +517,23 @@ where
     T: Send + 'static,
     Fut: Future<Output = Result<T, JoinError>> + Send + 'static,
 {
-    let task = executor.spawn(Body::new(handle, future)).fallible();
+    let task = executor::Task::Reference(executor.spawn(Body::new(handle, future)).fallible());
     JoinHandle {
-        repr: Repr::Executor(executor::Handle::new(task, |task| Box::pin(task.cancel()))),
+        repr: Repr::Executor(executor::Handle::new(task, executor::Task::cancel)),
         returned: false,
     }
 }
 
 /// The handle's side of a task whose record the executor allocated.
-#[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+#[cfg(all(
+    any(feature = "executor", feature = "reference-executor"),
+    not(any(loom, target_arch = "wasm32"))
+))]
 mod executor {
     use std::future::Future;
     use std::pin::Pin;
     use std::task::{Context, Poll, Waker};
 
-    use async_task::FallibleTask;
     use parking_lot::Mutex;
 
     use super::JoinError;
@@ -480,9 +541,62 @@ mod executor {
     pub(super) type Outcome<T> = Result<T, JoinError>;
     pub(super) type Cancel<T> = Pin<Box<dyn Future<Output = Option<Outcome<T>>> + Send>>;
 
+    /// A task as the executor that allocated it gives it, which only differs in the type.
+    pub(super) enum Task<T> {
+        #[cfg(feature = "executor")]
+        Own(async_task::FallibleTask<Outcome<T>>),
+        #[cfg(feature = "reference-executor")]
+        Reference(async_executor::FallibleTask<Outcome<T>>),
+    }
+
+    impl<T> Task<T> {
+        fn is_finished(&self) -> bool {
+            match self {
+                #[cfg(feature = "executor")]
+                Self::Own(task) => task.is_finished(),
+                #[cfg(feature = "reference-executor")]
+                Self::Reference(task) => task.is_finished(),
+            }
+        }
+
+        fn detach(self) {
+            match self {
+                #[cfg(feature = "executor")]
+                Self::Own(task) => task.detach(),
+                #[cfg(feature = "reference-executor")]
+                Self::Reference(task) => task.detach(),
+            }
+        }
+    }
+
+    impl<T: Send + 'static> Task<T> {
+        /// Starts the cancellation: polling the returned future is what requests it.
+        pub(super) fn cancel(self) -> Cancel<T> {
+            match self {
+                #[cfg(feature = "executor")]
+                Self::Own(task) => Box::pin(task.cancel()),
+                #[cfg(feature = "reference-executor")]
+                Self::Reference(task) => Box::pin(task.cancel()),
+            }
+        }
+    }
+
+    impl<T> Future for Task<T> {
+        type Output = Option<Outcome<T>>;
+
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+            match self.get_mut() {
+                #[cfg(feature = "executor")]
+                Self::Own(task) => Pin::new(task).poll(cx),
+                #[cfg(feature = "reference-executor")]
+                Self::Reference(task) => Pin::new(task).poll(cx),
+            }
+        }
+    }
+
     enum State<T> {
         /// The task may still be running.
-        Running(FallibleTask<Outcome<T>>),
+        Running(Task<T>),
         /// Cancellation was requested and the future is not yet dropped. `waker` is the one the handle was last
         /// polled with since then: polling the cancellation registers its waker as the one to wake, so a poll with
         /// another waker (from `is_finished`) would unregister the awaiting task.
@@ -505,14 +619,11 @@ mod executor {
         state: Mutex<State<T>>,
         /// Starts the cancellation of a task. It is made where the output is known to be `Send`, so that the handle
         /// itself needs no bound.
-        cancel: fn(FallibleTask<Outcome<T>>) -> Cancel<T>,
+        cancel: fn(Task<T>) -> Cancel<T>,
     }
 
     impl<T> Handle<T> {
-        pub(super) fn new(
-            task: FallibleTask<Outcome<T>>,
-            cancel: fn(FallibleTask<Outcome<T>>) -> Cancel<T>,
-        ) -> Self {
+        pub(super) fn new(task: Task<T>, cancel: fn(Task<T>) -> Cancel<T>) -> Self {
             Self {
                 state: Mutex::new(State::Running(task)),
                 cancel,

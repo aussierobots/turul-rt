@@ -17,6 +17,16 @@ use crate::time::{Duration, Elapsed, Instant, SystemTime};
 /// A spawned task as a backend receives it: a future that carries its own handle, output, abort and panic handling.
 pub type ErasedTask = BoxFuture<'static, ()>;
 
+/// A first-party executor that a backend lends, and what its threads do for the tasks on it.
+#[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+pub struct Lent<'a> {
+    pub executor: &'a Executor,
+    /// Whether every thread that polls the executor's tasks has the runtime current already (see [`Backend::executor`]),
+    /// so that a task carries no handle of its own. A backend that cannot promise that leaves it false, and each task
+    /// then holds a handle and makes it current around each poll.
+    pub scoped: bool,
+}
+
 /// Implemented by backend crates. Object-safe: no generics and no `async fn`.
 pub trait Backend: MaybeSend + MaybeSync + 'static {
     /// Runs `task` until it completes. A backend that stops before then drops the task, which its handle reports as
@@ -28,12 +38,23 @@ pub trait Backend: MaybeSend + MaybeSync + 'static {
     /// call [`Backend::spawn`]. A backend that returns `None`, the default, receives every task through
     /// [`Backend::spawn`], wrapped by `turul-rt`.
     ///
-    /// The backend owns the executor and lends it. Tasks hold their handle and the handle holds the backend, so a
-    /// pending task keeps the executor alive; the executor's shutdown drops every task it holds, which their handles
-    /// report as cancelled, and so breaks that cycle. A spawn after shutdown drops its task at once. The executor must
-    /// run what is spawned on it.
+    /// The backend owns the executor and lends it, and [`RuntimeHandle::new`] asks for it once. Every thread that
+    /// polls the executor's tasks has the runtime current, which a backend arranges with [`RuntimeHandle::enter`]
+    /// around its workers and around anything that ticks the executor; a task carries no handle of its own. A task
+    /// that the executor discards is destroyed with the runtime current whichever thread does it, so a destructor that
+    /// calls [`RuntimeHandle::current`] sees its own runtime. Shutdown drops every task the executor holds, which
+    /// their handles report as cancelled, and a spawn after shutdown drops its task at once. The executor must run
+    /// what is spawned on it.
     #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
-    fn executor(&self) -> Option<&Executor> {
+    fn executor(&self) -> Option<Lent<'_>> {
+        None
+    }
+
+    /// The `async-executor` that runs this backend's tasks, for the backend that is the reference the first-party
+    /// executor is measured against. It is used like [`Backend::executor`], with the task carrying its handle. A
+    /// backend that lends both gets the first-party one.
+    #[cfg(all(feature = "reference-executor", not(any(loom, target_arch = "wasm32"))))]
+    fn reference_executor(&self) -> Option<std::sync::Arc<async_executor::Executor<'static>>> {
         None
     }
 
@@ -51,9 +72,22 @@ pub struct RuntimeHandle {
 impl RuntimeHandle {
     /// Wraps a backend. Backend crates call this; application code receives handles from them.
     pub fn new<B: Backend>(backend: B) -> Self {
-        Self {
-            backend: Arc::new(backend),
+        let backend: Arc<dyn Backend> = Arc::new(backend);
+        #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+        if let Some(lent) = backend.executor() {
+            // A task that the executor discards is destroyed with its runtime current, on whichever thread finds the
+            // executor closed. The executor holds the backend weakly: the backend owns the executor.
+            let weak = Arc::downgrade(&backend);
+            lent.executor
+                .on_discard(move |runnable| match weak.upgrade() {
+                    Some(backend) => {
+                        let _entered = Self { backend }.enter();
+                        drop(runnable);
+                    }
+                    None => drop(runnable),
+                });
         }
+        Self { backend }
     }
 
     /// The handle of the task being polled on this thread, else the process default. Panics if there is neither;
@@ -140,8 +174,12 @@ impl RuntimeHandle {
         Fut: Future<Output = Result<T, JoinError>> + MaybeSend + 'static,
     {
         #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
-        if let Some(executor) = self.backend.executor() {
-            return task::spawn_on(executor, self, future);
+        if let Some(lent) = self.backend.executor() {
+            return task::spawn_on(lent.executor, self, lent.scoped, future);
+        }
+        #[cfg(all(feature = "reference-executor", not(any(loom, target_arch = "wasm32"))))]
+        if let Some(executor) = self.backend.reference_executor() {
+            return task::spawn_on_reference(&executor, self, future);
         }
         let (task, join) = task::new(self, future);
         self.backend.spawn(task);
