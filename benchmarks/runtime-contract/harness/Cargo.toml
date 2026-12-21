@@ -15,8 +15,17 @@ default = ["tokio"]
 tokio = ["dep:turul-rt-tokio"]
 native = ["dep:turul-rt-native", "turul-rt-native/candidates", "dep:turul-rt-executor", "dep:async-executor", "dep:async-io", "dep:pin-project-lite"]
 
+# Counts heap blocks in place of timing, for the allocation runs.
+count-allocations = ["dep:dhat"]
+
 [dependencies]
 turul-rt = { workspace = true, features = ["conformance"] }
+turul-rpc = { workspace = true }
+async-trait = { workspace = true }
+serde_json = { workspace = true }
+futures-core = { workspace = true }
+thiserror = { workspace = true }
+dhat = { workspace = true, optional = true }
 turul-rt-tokio = { workspace = true, optional = true }
 turul-rt-native = { workspace = true, optional = true }
 turul-rt-executor = { workspace = true, optional = true }

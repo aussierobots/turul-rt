@@ -10,6 +10,7 @@
 // This crate measures the runtime from outside and is not runtime code, so it reads the wall clock directly.
 #![allow(clippy::disallowed_methods)]
 
+mod rpc;
 mod sched;
 mod sites;
 mod skew;
@@ -32,6 +33,23 @@ fn runtime(flavour: &str, workers: usize) -> Runtime {
 
 fn emit(workload: &str, flavour: &str, unit: &str, value: f64) {
     println!("{workload}\t{flavour}\t{unit}\t{value}");
+}
+
+/// Counts every heap block, for the runs that report allocations and no times.
+#[cfg(feature = "count-allocations")]
+#[global_allocator]
+static ALLOCATOR: dhat::Alloc = dhat::Alloc;
+
+#[cfg(feature = "count-allocations")]
+fn block_counter() -> Option<fn() -> u64> {
+    // Kept for the life of the process: the counts are read while it is alive.
+    std::mem::forget(dhat::Profiler::builder().testing().build());
+    Some(|| dhat::HeapStats::get().total_blocks)
+}
+
+#[cfg(not(feature = "count-allocations"))]
+fn block_counter() -> Option<fn() -> u64> {
+    None
 }
 
 fn resident_kib() -> u64 {
@@ -76,6 +94,14 @@ fn main() {
         assert!(
             sched::skew(rest, flavour, workers),
             "unknown skew workload {workload}"
+        );
+        return;
+    }
+
+    if let Some(rest) = workload.strip_prefix("rpc/") {
+        assert!(
+            sched::rpc(rest, flavour, workers, block_counter()),
+            "unknown RPC workload {workload}"
         );
         return;
     }

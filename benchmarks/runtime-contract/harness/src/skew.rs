@@ -90,7 +90,7 @@ struct Latencies {
     control: Mutex<Vec<u32>>,
 }
 
-fn work(seed: u64, rounds: u64) -> u64 {
+pub fn work(seed: u64, rounds: u64) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325 ^ seed;
     for index in 0..rounds {
         hash ^= index & 0xff;
@@ -220,16 +220,23 @@ fn pick<S>(policy: Policy, class: Class, workers: &[Worker<S>], seed: &mut u64) 
     }
 }
 
-/// Offers load for `SECONDS` and emits the latency of the short and control requests, `emit(unit, value)`.
+/// The body of a request that only computes.
+pub async fn compute(seed: u64, rounds: u64) {
+    work(seed, rounds);
+}
+
+/// Offers load for `SECONDS` and emits the latency of the short and control requests, `emit(unit, value)`. `request`
+/// makes the body of one request from its number and the rounds of computing it asks for.
 ///
 /// `shared` is the one executor of the `shared` policy; `locals` are the one-worker executors of the others.
-pub fn run<S: Spawn>(
+pub fn run<S: Spawn, F: Future<Output = ()> + Send + 'static>(
     policy: Policy,
     load: f64,
     shared: Option<S>,
     locals: Vec<S>,
     workers: usize,
     emit: fn(&str, f64),
+    request: impl Fn(u64, u64) -> F,
 ) {
     let overflow = shared.clone();
     let rate_per_micro = rounds_per_micro();
@@ -309,8 +316,9 @@ pub fn run<S: Spawn>(
         );
         let spilled_for_task = Arc::clone(&spilled);
         let spawned = began + due;
+        let body = request(sent, rounds);
         spawner.spawn(async move {
-            work(sent, rounds);
+            body.await;
             let latency = Instant::now()
                 .saturating_duration_since(spawned)
                 .as_micros()

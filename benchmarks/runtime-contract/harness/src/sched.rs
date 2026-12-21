@@ -25,6 +25,7 @@
 use std::future::Future;
 use std::sync::OnceLock;
 
+use crate::rpc;
 use crate::sites::{self, Joined, Rt, Spec};
 use crate::skew::{self, Policy};
 
@@ -49,6 +50,48 @@ impl Rt for Turul {
     }
 }
 
+impl rpc::Cancel for Turul {
+    type Task = turul_rt::JoinHandle<usize>;
+
+    fn start(&self, future: impl Future<Output = usize> + Send + 'static) -> Self::Task {
+        self.0.spawn(future)
+    }
+
+    async fn cancel(tasks: Vec<Self::Task>) {
+        for task in &tasks {
+            task.abort();
+        }
+        for task in tasks {
+            assert!(task.await.is_err(), "a waiting task was cancelled");
+        }
+    }
+}
+
+/// Runs `rpc/<workload>` (the part after `rpc/`) on this build's backend. Returns false if the name is not understood.
+pub fn rpc(workload: &str, flavour: &str, workers: usize, blocks: Option<fn() -> u64>) -> bool {
+    LABEL
+        .set((format!("rpc/{workload}"), flavour.to_owned()))
+        .expect("one run a process");
+    let runtime = crate::runtime(flavour, workers);
+    let handle = runtime.handle();
+    if let Some(load) = workload.strip_prefix("mixed/") {
+        let Ok(load) = load.parse::<f64>() else {
+            return false;
+        };
+        skew::run(
+            Policy::Shared,
+            load,
+            Some(Turul(handle)),
+            Vec::new(),
+            workers,
+            emit,
+            rpc::mixed(),
+        );
+        return true;
+    }
+    runtime.block_on(rpc::run(Turul(handle), workload, blocks, emit))
+}
+
 impl skew::Spawn for Turul {
     fn spawn(&self, future: impl Future<Output = ()> + Send + 'static) {
         drop(self.0.spawn(future));
@@ -71,7 +114,15 @@ pub fn skew(workload: &str, flavour: &str, workers: usize) -> bool {
     if *series == "turul" && policy == Policy::Shared {
         let runtime = crate::runtime("mt", workers);
         let handle = runtime.handle();
-        skew::run(policy, load, Some(Turul(handle)), Vec::new(), workers, emit);
+        skew::run(
+            policy,
+            load,
+            Some(Turul(handle)),
+            Vec::new(),
+            workers,
+            emit,
+            skew::compute,
+        );
         return true;
     }
     #[cfg(feature = "native")]
@@ -668,7 +719,15 @@ mod direct {
                 workers(executor, 1);
             }
         }
-        crate::skew::run(policy, load, Some(shared), locals, count, emit);
+        crate::skew::run(
+            policy,
+            load,
+            Some(shared),
+            locals,
+            count,
+            emit,
+            crate::skew::compute,
+        );
     }
 
     const CYCLES: usize = 400;

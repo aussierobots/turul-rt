@@ -94,8 +94,12 @@ sync_wrapper = { version = "1", default-features = false, features = ["futures"]
 # Only turul-rt-tokio depends on tokio. `net` is what lets its runtimes enable the I/O driver.
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }
 
-# JSON for the examples.
+# JSON for the examples and the RPC benchmark.
 serde_json = { version = "1", default-features = false, features = ["std"] }
+# The JSON-RPC framework the RPC benchmark measures on each backend; no library depends on it.
+turul-rpc = { version = "0.2.5", default-features = false, features = ["async", "streams"] }
+# turul-rpc's handler traits are declared with it.
+async-trait = "0.1"
 
 # Tests and benchmarks only.
 # Timers of the test backend that owns an executor.
