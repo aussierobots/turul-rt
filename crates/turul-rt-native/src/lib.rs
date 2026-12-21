@@ -419,6 +419,17 @@ impl Runtime {
         self.handle.clone()
     }
 
+    /// What a candidate's scheduler has done since the runtime started; empty on the reference.
+    #[cfg(feature = "counters")]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn counts(&self) -> Vec<(&'static str, u64)> {
+        match &self.engine {
+            Engine::Reference(_) => Vec::new(),
+            Engine::Own { executor, .. } => executor.counts(),
+        }
+    }
+
     /// How many wake-ups the first-party executor has issued, for a benchmark; none for the reference.
     #[cfg(feature = "candidates")]
     #[doc(hidden)]

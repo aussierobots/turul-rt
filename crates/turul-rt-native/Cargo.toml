@@ -16,6 +16,8 @@ publish = false
 [features]
 # Schedulers to measure against the reference, chosen when a runtime starts (`Candidate`). Off by default.
 candidates = ["dep:turul-rt-executor", "turul-rt/executor"]
+# The candidates' schedulers count what they do (`Runtime::counts`). Off by default.
+counters = ["candidates", "turul-rt-executor/counters"]
 
 [dependencies]
 turul-rt = { workspace = true, features = ["reference-executor"] }

@@ -16,3 +16,6 @@ for candidate in $PARKED; do
     TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER=park \
         cargo test --release -p turul-rt-native --features candidates
 done
+# The schedulers' counters are off in every other build; this keeps them compiling and lint-free.
+cargo clippy -p turul-rt-executor -p turul-rt-native --all-targets \
+    --features turul-rt-executor/counters,turul-rt-native/counters -- -D warnings

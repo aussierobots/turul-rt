@@ -44,9 +44,11 @@ use std::task::{Context, Poll, Waker};
 
 use async_task::{Builder, Runnable, Task};
 
+use counts::{Counts, Event};
 use idle::Idle;
 use sync::{AtomicBool, Mutex, fence, lock};
 
+mod counts;
 mod idle;
 #[cfg(all(test, loom))]
 mod model;
@@ -140,6 +142,7 @@ struct Core {
     next_runner: AtomicUsize,
     /// What destroys a task that is discarded, where the default is to drop it.
     discard: OnceLock<Box<dyn Fn(Runnable) + Send + Sync>>,
+    counts: Counts,
 }
 
 impl Core {
@@ -185,8 +188,10 @@ impl Core {
     fn push_owned(&self, owner: usize, runnable: Runnable) {
         match self.locals[owner].push(runnable) {
             Ok(()) => {
+                self.note(Event::QueuedLocally);
                 // The owner looks at its queue before it sleeps, so what it queues itself needs no wake-up.
                 if self.own_index() != Some(owner) {
+                    self.note(Event::AskedToWake);
                     self.idle.wake_worker(owner);
                 }
                 if self.policy == Policy::Lending && self.locals[owner].len() >= LENDABLE {
@@ -210,7 +215,10 @@ impl Core {
                 }
             },
             None => match self.queue.push(runnable) {
-                Ok(()) => self.wake_a_worker(),
+                Ok(()) => {
+                    self.note(Event::QueuedShared);
+                    self.wake_a_worker();
+                }
                 Err(PushError::Closed(runnable) | PushError::Full(runnable)) => {
                     self.discard(runnable)
                 }
@@ -220,13 +228,16 @@ impl Core {
 
     /// Queues a task on worker `index`: in its slot when it has one and the slot is empty, else on its queue.
     fn push_local(&self, index: usize, runnable: Runnable) -> Result<(), PushError<Runnable>> {
-        match self.slots.get(index) {
+        let runnable = match self.slots.get(index) {
             Some(slot) => match slot.push(runnable) {
-                Err(PushError::Full(runnable)) => self.locals[index].push(runnable),
-                other => other,
+                Err(PushError::Full(runnable)) => runnable,
+                other => return other.inspect(|()| self.note(Event::QueuedInSlot)),
             },
-            None => self.locals[index].push(runnable),
-        }
+            None => runnable,
+        };
+        self.locals[index]
+            .push(runnable)
+            .inspect(|()| self.note(Event::QueuedLocally))
     }
 
     /// The next task for worker `index` (or for a caller of a tick, with `None`), looking at the worker's own slot and
@@ -258,6 +269,7 @@ impl Core {
                             .and_then(|slot| take(slot, &mut closed))
                     })
                 })
+                .inspect(|_| self.counts.note(own, Event::Stole))
         });
         Found::from(found, closed)
     }
@@ -272,7 +284,8 @@ impl Core {
             found = (1..workers)
                 .map(|offset| (own + offset) % workers)
                 .filter(|victim| self.locals[*victim].len() >= LENDABLE)
-                .find_map(|victim| take(&self.locals[victim], &mut closed));
+                .find_map(|victim| take(&self.locals[victim], &mut closed))
+                .inspect(|_| self.counts.note(Some(own), Event::Stole));
         }
         Found::from(found, closed)
     }
@@ -286,16 +299,18 @@ impl Core {
                 self.wake_a_worker();
             }
             Policy::QueuedHandoff => self.idle.wake_up_and_hand_on(sleeping, index, || {
-                !self.queue.is_empty()
-                    || self
-                        .locals
-                        .iter()
-                        .chain(&self.slots)
-                        .any(|queue| !queue.is_empty())
+                self.asks_to_hand_on(
+                    !self.queue.is_empty()
+                        || self
+                            .locals
+                            .iter()
+                            .chain(&self.slots)
+                            .any(|queue| !queue.is_empty()),
+                )
             }),
             Policy::Owned => self.idle.wake_up(sleeping, index),
             Policy::Lending => self.idle.wake_up_and_hand_on(sleeping, index, || {
-                self.locals.iter().any(|queue| queue.len() >= LENDABLE)
+                self.asks_to_hand_on(self.locals.iter().any(|queue| queue.len() >= LENDABLE))
             }),
         }
     }
@@ -318,7 +333,24 @@ impl Core {
 
     /// Wakes one sleeping worker to take a task that was queued, if none has been woken already.
     fn wake_a_worker(&self) {
+        self.note(Event::AskedToWake);
         self.idle.wake_one();
+    }
+
+    /// Counts the request to wake that follows when `waiting` says that work still waits, and returns `waiting`.
+    fn asks_to_hand_on(&self, waiting: bool) -> bool {
+        if waiting {
+            self.note(Event::AskedToWake);
+        }
+        waiting
+    }
+
+    /// Counts `event` against the worker running on this thread.
+    #[inline]
+    fn note(&self, event: Event) {
+        if cfg!(feature = "counters") {
+            self.counts.note(self.own_index(), event);
+        }
     }
 
     fn shutdown(&self) {
@@ -597,6 +629,7 @@ impl Executor {
                 next_home: AtomicUsize::new(0),
                 next_runner: AtomicUsize::new(0),
                 discard: OnceLock::new(),
+                counts: Counts::new(shards),
             }),
         }
     }
@@ -614,6 +647,15 @@ impl Executor {
         };
         runnable.schedule();
         task
+    }
+
+    /// What the executor has done since it was made, as a name and a total for each thing counted.
+    #[cfg(feature = "counters")]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn counts(&self) -> Vec<(&'static str, u64)> {
+        let wakes = ("wake_ups", self.core.idle.wakes() as u64);
+        self.core.counts.totals().chain([wakes]).collect()
     }
 
     /// How many wake-ups the executor has issued to have queued work run.
@@ -642,6 +684,7 @@ impl Executor {
                 if self.core.is_closed() {
                     self.core.discard(runnable);
                 } else {
+                    self.core.counts.note(None, Event::Ran);
                     runnable.run();
                 }
                 true
@@ -748,6 +791,7 @@ impl Future for Run {
                     if this.core.is_closed() {
                         this.core.discard(runnable);
                     } else {
+                        this.core.note(Event::Ran);
                         runnable.run();
                     }
                     ran += 1;
@@ -761,13 +805,19 @@ impl Future for Run {
                     return Poll::Ready(());
                 }
                 Found::Empty => {
+                    let was_sleeping = this.sleeping != 0;
                     // Sleep, then look at the queues again, so that a task queued in between is not missed.
                     if !this
                         .core
                         .idle
                         .sleep(&mut this.sleeping, this.index, cx.waker())
                     {
+                        this.core.note(Event::Slept);
                         return Poll::Pending;
+                    }
+                    // A worker that was already listed looks again only because its waker was taken.
+                    if was_sleeping {
+                        this.core.note(Event::WokenForNothing);
                     }
                 }
             }

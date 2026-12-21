@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "A work-sharing executor on async-task with a task registry sharded by worker and emptied when the executor shuts down"
 publish = false
 
+[features]
+# Counts what each worker did (`Executor::counts`), for measuring a policy. Off by default.
+counters = []
+
 [dependencies]
 async-task = { workspace = true }
 concurrent-queue = { workspace = true }
