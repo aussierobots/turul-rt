@@ -1,7 +1,7 @@
 # A reclaimable executor for the native backend
 
-Status: a prototype in `benchmarks/executor` (crate `turul-rt-executor`). No production crate uses it, and none changes until the
-maintainer decides (see "What needs a decision"). The measurements are in [`performance-investigation.md`](performance-investigation.md).
+Status: the crate `crates/turul-rt-executor`, which the native backend offers as candidates behind its `candidates` feature (ADR-006 D8). The
+reference on `async-executor` stays the default until a comparison selects another (ADR-009; see "What needs a decision"). The measurements are in [`performance-investigation.md`](performance-investigation.md).
 
 ## Why
 
@@ -62,7 +62,7 @@ waiting task's future each time a runtime is dropped.
 
 ## How each requirement is checked
 
-`benchmarks/executor/tests/lifecycle.rs` runs every test on the shared queue and with local queues (14 tests each).
+`crates/turul-rt-executor/tests/lifecycle.rs` runs every test on the shared queue, with local queues and with stealable slots (16 tests each).
 `tests/fairness.rs` checks that work queued behind a long poll reaches an idle worker, and the unit tests check what a tick spawns and
 that nothing runs once the queue has closed. Each property below was also broken on purpose in the source, and a test failed each
 time:
@@ -80,21 +80,23 @@ time:
 | R8 | `the_state_is_freed_when_the_executor_and_every_task_are_gone`, and the weak reference checks in the thread tests | |
 | Races | `shutdown_races_with_spawning_cancelling_and_waking`: three spawners, three workers, wakers handed out and woken after shutdown, 30 rounds; every future dropped exactly once and the state freed | |
 
-## Connected to the native backend (a working-tree experiment, not kept)
+## Connected to the native backend (candidates)
 
-`native-backend.patch` in this directory replaces `async_executor::Executor` with this executor in `turul-rt` and
-`turul-rt-native`: `Backend::executor` lends `Option<&Executor>` (a borrow: no mutex and no shared count on a spawn), workers drive
-`Executor::run`, the current-thread form joins it with the future, and shutdown stops and joins the workers and then calls
-`Executor::shutdown`. With it applied, the `turul-rt-native` conformance, stress, allocation and task suites pass, and so do the
-`turul-http` transport checks (both backends), the soak-harness and the concurrency-harness tests. The `turul-rt` tests that name
-the lent type (`executor_form`, `executor_allocations`) are not migrated, and the other gates did not run.
+The native backend's `candidates` feature runs this executor in four forms beside the reference (`turul-rt-native`, `Candidate`): `borrowed`
+(`Backend::executor` lends `Lent { executor, scoped: false }`, a borrow: no mutex and no shared count on a spawn, and each task holds a
+handle), `worker-local` (`scoped: true`: each worker makes the runtime current once and a task holds nothing), and each of those with a slot
+for one task per worker that any worker may take (`Executor::with_stealable_slots`). Workers drive `Executor::run`, the current-thread form
+joins it with the future, and shutdown stops and joins the workers and then calls `Executor::shutdown`. `RuntimeHandle::new` registers the
+executor's discard function, so a future dropped on a foreign thread during shutdown sees its own runtime. The native, HTTP, SSE and stress
+suites pass on every candidate (`scripts/check-candidates.sh`).
 
-`benchmarks/runtime-contract/integration_check.py` measures it (`integration-check.tsv`) and `producer_scaling.py` measures one to
-eight producers (`producer-scaling.tsv`), including the first connection, where every spawn took a mutex to reach the executor, and
-variants that remove the mutex, the shared count, the handle clone, the per-poll install and the panic catch one at a time. The
+`benchmarks/runtime-contract/run_candidates.sh` measures every candidate in one session (`candidate-*.tsv`, [`candidate-matrix.md`](candidate-matrix.md)).
+An earlier study of the borrowed design from a patched tree is `integration-check.tsv`, and `producer-scaling.tsv` measures one to
+eight producers, including the first connection, where every spawn took a mutex to reach the executor, and variants that remove the
+mutex, the shared count, the handle clone, the per-poll install and the panic catch one at a time. The
 tables, the burst-size sweep, the padding, batched-stealing and last-in-first-out variants and the event-stream study are in
 `performance-investigation.md` ("The Turul layer on the first-party executor, and what else was tried") and the conclusions for the
-abstraction in `runtime-abstraction-review.md`. Nothing in production uses the executor.
+abstraction in `runtime-abstraction-review.md`. The reference is still the default.
 
 ## What is not verified
 

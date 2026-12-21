@@ -57,7 +57,7 @@ Each is one sentence for the maintainer to answer. Nothing below is built in pro
 3. **Add `#[turul_rt::main]`**, an attribute that builds the runtime for the backend the application's Cargo feature selects (`worker_threads` an argument), so application code names no backend. Nothing breaks without it: applications build the runtime in `main` by hand, as the examples do, and name the backend there.
 4. **ADR-009 as already proposed**: the first-party executor, the builder in each backend crate and the executor lent by reference.
 
-Not proposed, with the reason: a generic runtime type (no measured gain), cache-line padding (6% faster with four producers, 20% slower for a task spawned on a worker) and batched stealing (3% faster on message pairs, 21% slower on yields), bounded queues (a contract change nothing asks for), sharded timer wheels (timers were measured and are not a cause), and worker-owned placement of connections in the style of Gióng, which stays a separate experiment.
+Not proposed, with the reason: a generic runtime type (no measured gain), cache-line padding (6% faster with four producers, 20% slower for a task spawned on a worker) and batched stealing (3% faster on message pairs, 21% slower on yields), bounded queues (a contract change nothing asks for), sharded timer wheels (timers were measured and are not a cause), and worker-owned placement of connections (thread-per-core), which stays a separate experiment.
 
 ## ADR amendments this implies
 

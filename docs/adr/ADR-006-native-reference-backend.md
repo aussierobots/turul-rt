@@ -23,7 +23,7 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 
 **D1. Composition.** `turul-rt-native` is `async-executor` (tasks), `async-io` (timers and sockets) and `async-channel` (worker shutdown), over the `executor` feature of `turul-rt`. Its public surface is `Runtime` (`multi_thread(n)`, `current_thread()`, `handle()`, `block_on`, `shutdown`, and `TestRuntime`) and `net::{TcpListener, TcpStream}`. `#![forbid(unsafe_code)]` holds here too; ADR-001 allowed unsafe in this crate and none is used.
 
-**D2. Executor form.** `Backend::executor` returns the runtime's executor, so `RuntimeHandle::spawn` is one allocation (D6). `Backend::spawn`, the wrapped form, drops what it receives: it is reached only after shutdown has emptied the slot, and a stopped runtime drops its tasks, which handles report as cancelled.
+**D2. Executor form.** `Backend::reference_executor` returns the runtime's executor, so `RuntimeHandle::spawn` is one allocation (D6). `Backend::spawn`, the wrapped form, drops what it receives: it is reached only after shutdown has emptied the slot, and a stopped runtime drops its tasks, which handles report as cancelled.
 
 **D3. Flavours.** `multi_thread(n)` starts `n` threads (at least one), each running `executor.run` under `async_io::block_on` until the stop channel closes. `current_thread()` starts none; tasks run only while a thread is inside `Runtime::block_on`, which runs the executor and the root future together. `block_on` installs the runtime's handle for the root future, as the tokio backend does.
 
@@ -35,11 +35,13 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 
 **D7. One suite per contract.** The conformance checks in `turul_rt::conformance::CHECKS`, the transport checks in `turul_http::conformance::CHECKS` and the stream tests in `turul-sse` run on `turul-rt-native` and on the tokio backend from one definition of each; the stream tests run on a multi-thread runtime only. The executor-form task tests, which were written against a test-only backend in `turul-rt`, now run against this one, and the test-only backend is deleted. Every example that uses a backend runs on it (`--no-default-features --features native`), except the paused-clock example.
 
+**D8. Candidates.** The feature `candidates` adds the first-party executor of `turul-rt-executor` in four forms beside the reference, chosen when a runtime starts: `borrowed` (a handle in each task) and `worker-local` (each worker makes the runtime current once, ADR-002 D2), each with and without a slot for one task per worker that any worker may take (`borrowed-slots`, `worker-local-slots`). `Candidate::ALL` lists them, `Runtime::multi_thread_with` and `Runtime::current_thread_with` start one, and `TURUL_RT_NATIVE_CANDIDATE` names the one that `multi_thread` and `current_thread` start. The reference is the default: no default changes before the comparison of ADR-009. The feature is off by default, so a build without it contains the reference alone, and nothing in the public surface of D1 changes. When the comparison selects a default, the other candidates and this selector are deleted in the same slice.
+
 ### Not built
 
 - Execution classes, `spawn_blocking`, `spawn_local`, the cooperative budget (ADR-002 D9, D10) and `shutdown(grace)`.
 - TLS, and the connection cap.
-- The scheduler of ADR-009: this backend is the reference the scheduler must beat, not the scheduler.
+- The scheduler of ADR-009 as this backend's default: the reference stays the default until the comparison selects another, and the candidates are measured against it.
 
 ## Consequences
 
@@ -59,6 +61,9 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 | No tokio in the tree | `cargo tree -p turul-rt-native -e normal` lists no `tokio`; `scripts/check-tokio.sh` fails the gate otherwise |
 | Contract conformance on both flavours | `crates/turul-rt-native/tests/conformance.rs` runs `CHECKS` on `multi_thread(6)` and `current_thread()` |
 | Executor-form task semantics, shutdown on both flavours, a destructor that spawns during shutdown | `crates/turul-rt-native/tests/tasks.rs`, 24 tests |
+| Which runtime is current while a task polls and while its future drops, on every candidate: every worker, migration, nested runtimes, a panic, a panic in a destructor, shutdown that waits for a running poll, a wake from a thread with another runtime current | `crates/turul-rt-native/tests/runtime_context.rs`, 9 tests |
+| Every suite passes on every candidate | `scripts/check-candidates.sh` runs the native, HTTP, SSE and stress suites once per candidate; `cargo test -p turul-rt-native` runs the native suites on the candidate `TURUL_RT_NATIVE_CANDIDATE` names |
+| Two runtimes of different backends in one process | `crates/turul-http/tests/two_runtimes.rs` |
 | One allocation per spawn, measured on a current-thread runtime that is not driven, so the spawn alone; spawns under running workers are not measured | `crates/turul-rt-native/tests/allocations.rs`: 1.0334 blocks per spawn over 10,000 spawns, asserted in [1.0, 1.1) |
 | Transport checks | `crates/turul-http/tests/native_conformance.rs`: every check of `conformance::CHECKS` on both flavours |
 | Streams | `crates/turul-sse/tests/stream.rs`, module `native` |
@@ -73,4 +78,5 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 | 2026-12-20 | Unsafe policy of ADR-001 applied. The consequence about HTTP and tokio no longer calls the criterion open: hyper's `sync` use is allowlisted by ADR-001. The transport row no longer carries a count. |
 | 2026-12-20 | The slot mutex was measured and is about 4% of a spawn; the gap to tokio is the executor's own cost (Consequences). |
 | 2026-12-20 | The executor's own cost was attributed: its task registry, one lock on every spawn and completion, held across the push to the run queue and the wake-up of a sleeping worker (598 ns directly and 116 ns on its static form, which has no registry and no shared reference count, six workers, outside spawner), and a further cost in its scheduling path that is not separated. `performance-investigation.md`. |
-| 2026-12-21 | Refined: with only the ordinary executor's structure (one lock held across the spawn and taken again at the end, two shared reference counts) the static executor costs 576 ns against 591 for `async-executor`, so the lock is the cost and the counts add 13 to 24 ns. A registry sharded by the first-polling worker costs 151 ns; the first model's spawner-chosen shard had inflated the sites where one worker spawns. A reclaimable executor of our own is prototyped in `benchmarks/executor` (123 ns outside at six workers) and is not used by this backend; using it changes the executor type that `Backend::executor` lends (`native-executor-design.md`). The decision is the maintainer's. |
+| 2026-12-21 | Refined: with only the ordinary executor's structure (one lock held across the spawn and taken again at the end, two shared reference counts) the static executor costs 576 ns against 591 for `async-executor`, so the lock is the cost and the counts add 13 to 24 ns. A registry sharded by the first-polling worker costs 151 ns; the first model's spawner-chosen shard had inflated the sites where one worker spawns. A reclaimable executor of our own was prototyped (now `crates/turul-rt-executor`; 123 ns outside at six workers) and is not used by this backend; using it changes the executor type that `Backend::executor` lends (`native-executor-design.md`). The decision is the maintainer's. |
+| 2026-12-21 | The backend is the reference on `async-executor` again and the first-party executor is a set of candidates behind the feature `candidates` (D8); an earlier edit that consolidated the backend onto the first-party executor was reverted before any default was selected. `Backend::executor` of D2 is now `Backend::reference_executor` (ADR-002 D1). |

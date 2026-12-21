@@ -17,14 +17,16 @@ Backend columns: ✓ the test runs on that backend; `test backend` the test is b
 
 | Suite | Tests | Backends |
 | --- | --- | --- |
-| `turul-rt/tests` (handle 8, scope 9, mpsc 9, default handle 1, token 9 + 2 + 1, markers 3, test macro 9, task record 25, executor form 7, executor allocations 1, compile-fail 1) | 85 | test backends (`Manual`, `Ticked`, `Idle`) |
-| loom models (`loom_task`, `loom_cancellation`) | 9 + 4 | model checker, wrapped form and token |
+| `turul-rt/tests` (handle 8, scope 9, mpsc 9, default handle 1, token 9 + 2 + 1, markers 3, test macro 9, task record 25, executor form 18, executor allocations 1, compile-fail 1) | 96 | test backends (`Manual`, `Ticked`, `Idle`) |
+| loom models (`loom_task`, `loom_cancellation`; the executor's `idle::model` 2 and `model` 5) | 9 + 4; 2 + 5 | model checker: wrapped form and token; the executor's own code (`async-task`'s atomics are opaque to loom) |
 | property tests (`token_properties`, `token_differential`, one in `format.rs`) | 1 + 1 + 1 | token: tokio differential; SSE: io-free |
 | `turul_rt::conformance::CHECKS` (12) and `STRESS` (3) | run by `turul-rt-tokio/tests/{conformance,stress}.rs` and `turul-rt-native/tests/{conformance,stress}.rs` | tokio and native, each on both flavours |
-| `turul-rt-native/tests/tasks.rs`, `allocations.rs` | 24, 1 | native |
+| `turul-rt-native/tests/tasks.rs`, `allocations.rs`, `runtime_context.rs` | 24, 1, 9 | native, on every candidate (`scripts/check-candidates.sh`) |
+| `turul-rt-executor` (lib 3, `lifecycle.rs` 48 in three modes, `fairness.rs` 4, `allocations.rs` 1) | 56 | the executor alone: shared queue, local queues, stealable slots |
 | `turul-rt-tokio/tests` (runtime API 9, join handle 1, virtual time 10, workloads 5, differential 1, allocations 1, spawn phases 1) | 28 | tokio |
 | `turul_http::conformance::CHECKS` | 27 | tokio and native, each on both flavours (`tokio_conformance.rs`, `native_conformance.rs`) |
 | `turul-http/tests/{body,client}.rs`, `hyper/server.rs` | 16, 8, 1 | io-free; client pool on tokio only |
+| `turul-http/tests/two_runtimes.rs` | 2 | a tokio and a native runtime in one process |
 | `turul-sse/tests` (`format.rs`, `stream.rs`) | 23, 7 × 2 backends | format io-free; stream on tokio and native |
 | Miri over the socket-free `turul-rt` tests | 70 | single-threaded |
 | `benchmarks/soak` | 30 minutes, each backend | tokio and native |
@@ -67,7 +69,8 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 | Sync: `oneshot`, locks, `Notify`, `watch`, `broadcast`, `local::*` | As the table | none | – | – | **Deferred** | ADR-007; not built |
 | `CancellationToken` | Parent reaches children, never the reverse; eager; surviving descendants | four loom models, `token_properties`, `token_differential` (tokio token as oracle), `token_wakeups`, `token_api`, `check_token` | ✓ | ✓ | **Verified** | The differential test runs on tokio by construction |
 | Own-primitive testing rule | Invariants, loom, property, cancellation, Miri, differential | token: all; `mpsc`: tests and conformance only | – | – | **Partial** | `mpsc` is a newtype over `async-channel`; no loom for it by design |
-| Native: reference backend | `async-executor`, `async-io` timers and reactor | `turul-rt-native/tests` (conformance 3, tasks 24, allocations 1, stress 1) | ✓ | – | **Verified** | |
+| Native: reference backend | `async-executor`, `async-io` timers and reactor | `turul-rt-native/tests` (conformance 3, tasks 24, allocations 1, stress 1, runtime context 9) | ✓ | – | **Verified** | |
+| Native: first-party candidates | `borrowed`, `worker-local`, each with stealable slots, behind `candidates` (ADR-006 D8, ADR-009) | the same suites, the HTTP, SSE and concurrency-harness tests, run once for each candidate by `scripts/check-candidates.sh`; `runtime_context.rs`; executor `lifecycle`, `fairness`, `allocations`; loom models | ✓ | – | **Verified** | The default is the reference; no candidate is selected (ADR-009 D10); soaks of a candidate are in `status-2026-12.md` |
 | Native: blocking pool | `blocking` crate | none | – | – | **Discrepancy** | Native resolves names on a thread per lookup (ADR-006); ADR-001 still says `blocking` and "on the blocking pool" (P2) |
 | Native: default backend gate | Beats tokio by the stated margins | `benchmarks/runtime-contract` | measured | measured | **Partial** | The gate's p99, throughput, memory, 2× overload (10 min) and 24 h soak rows are not met by any measurement here: 30 minutes ran, overload never |
 | Scheduler requirements 1–7 | M7 | none | – | – | **Deferred** | |
@@ -99,12 +102,12 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 
 | Ref | Expected behaviour | Tests | Native | Tokio | Status | Gap |
 | --- | --- | --- | --- | --- | --- | --- |
-| D1 | Two forms; the executor form spawns the `Body` on the lent executor; a backend that stopped returns `None`, so wrapped tasks are dropped | native `tasks.rs`, `a_task_spawned_after_shutdown_is_cancelled`; `executor_form.rs`; wrapped form by conformance on tokio and `task_record` | ✓ | wrapped form ✓ | **Verified** | |
-| D1 allocations | Executor form in [1.0, 1.1) blocks per spawn; wrapped form in [2.0, 2.1) | `turul-rt/tests/executor_allocations.rs`; `turul-rt-native/tests/allocations.rs` (1.0334); tokio `allocations.rs` | ✓ | ✓ (three per spawn, accepted) | **Verified** | Measured on an undriven current-thread runtime, so spawns under running workers are unmeasured |
-| D1 rule 2 | A backend must be able to drop its executor with tasks pending | `executor_form::dropping_the_executor_cancels_pending_tasks_and_drops_their_futures`; native deadlock test | ✓ | – | **Verified** | The rule now covers any backend that stores tasks (P6), not only the executor form |
-| D1 features | `executor` is off for tokio users and absent on wasm32 | wasm32 gates build without it; `check-independence.sh` tree of `turul-rt` | ✓ | ✓ | **Partial** | No gate builds `turul-rt` alone with and without the feature on the host |
+| D1 | Two hooks (`executor`, `reference_executor`) and the wrapped form; the executor form spawns the `Body` on the lent executor; a first-party backend that stopped drops a new task through the discard function | native `tasks.rs`, `a_task_spawned_after_shutdown_is_cancelled`; `executor_form.rs` (scoped and per-task); `a_task_spawned_after_shutdown_drops_its_future_with_its_runtime_current`; wrapped form by conformance on tokio and `task_record` | ✓ | wrapped form ✓ | **Verified** | |
+| D1 allocations | Executor form in [1.0, 1.1) blocks per spawn for both `scoped` values; wrapped form in [2.0, 2.1) | `turul-rt/tests/executor_allocations.rs`; `turul-rt-native/tests/allocations.rs` on every candidate; tokio `allocations.rs` | ✓ | ✓ (three per spawn, accepted) | **Verified** | Measured on an undriven current-thread runtime, so spawns under running workers are unmeasured |
+| D1 rule 2 | A backend must be able to drop its executor with tasks pending, each future dropped with its runtime current, on whichever thread drops it | `executor_form::dropping_the_executor_cancels_pending_tasks_and_drops_their_futures`, `shutdown_drops_a_waiting_and_a_queued_future_with_their_runtime_current`; native `runtime_context.rs` (foreign-thread wake during shutdown, shutdown during a poll); native deadlock test | ✓ | – | **Verified** | The rule covers any backend that stores tasks (P6). The tests failed first with the discard function removed |
+| D1 features | `executor` and `reference-executor` are off for tokio users and absent on wasm32 | wasm32 gates build without them; `check-independence.sh` trees of `turul-rt` and of the executor; clippy on each feature combination of `turul-rt` | ✓ | ✓ | **Verified** | |
 | D2 | `Body`: handle installed on every poll, panic caught, future dropped with the handle installed, panic in a destructor discarded | `a_future_dropped_by_an_abort_sees_its_runtime_handle`, `shutdown_cancels_…`, `an_aborted_task_is_dropped_with_its_handle_current`, `a_task_dropped_by_its_backend_is_dropped_with_its_handle_current`, `a_destructor_that_panics_on_abort_does_not_escape_the_backend` | ✓ | ✓ | **Verified** | |
-| D3 | `JoinHandle` table: await, abort, finished, racing, twice, drop, `is_finished`, panic, waker, auto traits | `task_record` (25), `tasks.rs` (24), `executor_form` (7), nine loom models (wrapped form), `markers.rs` | ✓ | ✓ (wrapped form) | **Verified** | The executor form has no loom model: loom cannot model `async-task` |
+| D3 | `JoinHandle` table: await, abort, finished, racing, twice, drop, `is_finished`, panic, waker, auto traits | `task_record` (25), `tasks.rs` (24), `executor_form` (18), nine loom models (wrapped form), `markers.rs` | ✓ | ✓ (wrapped form) | **Verified** | The executor form has no loom model of `async-task`; the executor's own models cover its shutdown and wake races |
 | D4 | The five states and their invariants | `tasks.rs`, `executor_form`; Miri on the single-threaded part | ✓ | – | **Partial** | The seven mutants are hand edits, not kept; concurrency of the states is checked by native tests only, not by Miri or loom |
 | D5 | `JoinError`, `PanicPayload` | `task_record` (display, panic message, resume, `Send + Sync`) | test backend | test backend | **Verified** | |
 | D6 | Token semantics | as ADR-001 | ✓ | ✓ | **Verified** | Deep nesting recurses; `child_token` prunes on every push, O(live children) (recorded in the review) |
@@ -112,7 +115,7 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 | D8 | One conformance table, every backend runs all of it | `CHECKS` (12) | ✓ | ✓ | **Verified** | |
 | D9 | Classes, `spawn_local`, `spawn_blocking`, `capabilities`, `shutdown(grace)` staged | none (not built) | – | – | **Deferred** | Stated as deferred in the ADR |
 | D10 | Cooperative budget: open | none | – | – | **Deferred** | A task that never yields starves its worker on both backends; no test shows it. Open for Nick |
-| Dependencies | `async-executor`, `parking_lot` gated by target and feature | `cargo deny`, gates | ✓ | ✓ | **Verified** | |
+| Dependencies | `async-executor`, `async-task`, `concurrent-queue`, `parking_lot` gated by target and feature | `cargo deny`, gates | ✓ | ✓ | **Verified** | |
 | Exit | All gates pass | `scripts/ci-gates.sh` | | | see status document | |
 
 ### ADR-003

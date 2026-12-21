@@ -686,7 +686,7 @@ LIMITS = """## Limits
 - Five to seven fresh processes for each cell of the micro and scheduler studies, three runs for each HTTP cell, and five for the skew cells. An interval that overlaps another's does not show a difference, and the ordering of candidates the intervals do not separate is not established.
 - Plain Tokio's channel is Tokio's own, so channel throughput is not a scheduler comparison. The Turul tokio backend and the native candidates share one channel.
 - The HTTP load is closed-loop with one client process of eight workers on the same host; the skew study is open-loop with dispatch from one thread.
-- Adaptive (Gióng-inspired) placement is not built, so it is not in this matrix; class-aware scheduling and worker affinity are not built either (ADR-009 D3).
+- Adaptive placement (thread-per-core, connections owned by a worker) is not built, so it is not in this matrix; class-aware scheduling and worker affinity are not built either (ADR-009 D3).
 - The worker-identity experiment for reactor wake-ups (ADR-009 D7) is not run. The one reactor experiment here changes `async-io`, a dependency that the workspace does not patch.
 - The tail and fairness data are the skew study's and the HTTP latency percentiles; the executor's own fairness tests (`crates/turul-rt-executor/tests/fairness.rs`) pass on every mode but are correctness tests, not measurements.
 - No candidate is selected as the default by this document. The rule that would select one is ADR-009 D10, and the maintainer approves it.

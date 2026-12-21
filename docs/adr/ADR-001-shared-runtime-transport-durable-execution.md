@@ -257,6 +257,8 @@ Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
 6. Responsiveness target: cancellation and status latency under saturating CPU-heavy user load is a benchmark gate, not a hope.
 7. Lambda mode: one worker plus the reserved `Control` lane, no extra threads, no work stealing.
 
+ADR-009 and ADR-006 D8 amend this section. A backend is chosen by dependency and never by default, and the native backend's schedulers are candidates that run side by side: the reference on `async-executor` is the default, and the first-party executor (`turul-rt-executor`, a crate under `crates/`) is selectable behind the `candidates` feature of `turul-rt-native` until a comparison on the same workloads selects a default (`docs/plans/candidate-matrix.md`). The slice that selects a default deletes the other candidates and the selector, and with them `async-executor` if the reference loses. Requirements 2, 4 and 5 below still stand before the default can flip to the first-party scheduler; the first-party candidates meet none of them, nor the cooperative budget of requirement 3.
+
 All first-party turul crates use safe Rust. An exception needs its own ADR documenting necessity, alternatives, safety invariants, verification (Miri, loom) and maintenance cost; performance exceptions need reproducible benchmarks. The M7 scheduler is the only anticipated candidate (ADR-009). The workspace sets `unsafe_code = "forbid"` in `[workspace.lints.rust]`, every member inherits it, and a gate fails a member that does not.
 
 ## HTTP and streaming contract

@@ -941,7 +941,7 @@ def numbers():
                             f"Lending idle workers brings it to {ms(got('borrow', '0.7', 'heavy_p50_us')[0])} ms while short p99 stays {ms(got('borrow', '0.7', 'short_p99_us')[0])} ms and control p99 {ms(got('borrow', '0.7', 'control_p99_us')[0])} ms, "
                             f"against {ms(got('shared', '0.7', 'short_p99_us')[0])} and {ms(got('shared', '0.7', 'control_p99_us')[0])} ms for one shared executor. "
                             f"At 0.4 the shared executor's short p99 ranged from {ms(got('shared', '0.4', 'short_p99_us')[1])} to {ms(got('shared', '0.4', 'short_p99_us')[2])} ms across its {got('shared', '0.4', 'short_p99_us')[3]} runs, so its median is not stable. "
-                            "The dispatcher knows each request's class in advance, the kept worker is one of four, and the policy was not tuned; this tests placement and is not a model of Gióng.")
+                            "The dispatcher knows each request's class in advance, the kept worker is one of four, and the policy was not tuned; this tests placement and is not a model of a thread-per-core runtime.")
     else:
         n["borrow_note"] = ""
     n["tokio_yield_pair_12"] = f"{n['yields_tokio_12']} and {n['pingpong_tokio_12']} ns"

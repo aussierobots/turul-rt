@@ -1,6 +1,6 @@
 # Investigation report
 
-Builds the performance investigation's document and page from the studies' result files, so that the studies' figures in either are not typed by hand (the first harness's figures and Gióng's own report are quoted in the text and say so).
+Builds the performance investigation's document and page from the studies' result files, so that the studies' figures in either are not typed by hand (the first harness's figures and a published thread-per-core runtime's report are quoted in the text and say so).
 
 ```
 benchmarks/report/render.sh [PAGE_HTML]   # writes docs/plans/performance-investigation.md, and the page if a path is given
