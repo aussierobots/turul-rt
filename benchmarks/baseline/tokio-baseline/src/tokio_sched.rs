@@ -69,25 +69,26 @@ pub fn messages(workload: &str, flavour: &str, runtime: &tokio::runtime::Runtime
     let rt = Tokio(runtime.handle().clone());
     let place: messages::Place = |_, spawn| spawn();
     match link {
+        "frames" => runtime.block_on(messages::frames(rt, spec, Vec::new, emit)),
         "slot" => runtime.block_on(messages::run::<_, messages::Slot>(
             rt,
             spec,
             place,
-            || None,
+            Vec::new,
             emit,
         )),
         "async-channel" => runtime.block_on(messages::run::<_, messages::AsyncChannel>(
             rt,
             spec,
             place,
-            || None,
+            Vec::new,
             emit,
         )),
         "tokio" => runtime.block_on(messages::run::<_, TokioChannel>(
             rt,
             spec,
             place,
-            || None,
+            Vec::new,
             emit,
         )),
         _ => return false,

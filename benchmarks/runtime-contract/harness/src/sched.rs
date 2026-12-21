@@ -116,18 +116,25 @@ pub fn messages(workload: &str, flavour: &str, workers: usize) -> bool {
     let runtime = crate::runtime(flavour, workers);
     let turul = Turul(runtime.handle());
     #[cfg(feature = "native")]
-    let (place, wake_ups): (messages::Place, _) = (
-        |worker, spawn| turul_rt_executor::placed_on(worker, spawn),
-        || runtime.wake_ups(),
-    );
+    let place: messages::Place = |worker, spawn| turul_rt_executor::placed_on(worker, spawn);
     #[cfg(not(feature = "native"))]
-    let (place, wake_ups): (messages::Place, _) = (|_, spawn| spawn(), || None);
+    let place: messages::Place = |_, spawn| spawn();
+    #[cfg(feature = "counters")]
+    let counted = || runtime.counts();
+    #[cfg(all(feature = "native", not(feature = "counters")))]
+    let counted = || {
+        let woken = runtime.wake_ups().map(|woken| ("wake_ups", woken as u64));
+        woken.into_iter().collect::<Vec<_>>()
+    };
+    #[cfg(not(feature = "native"))]
+    let counted = Vec::new;
     match link {
+        "frames" => runtime.block_on(messages::frames(turul, spec, counted, emit)),
         "slot" => runtime.block_on(messages::run::<_, messages::Slot>(
-            turul, spec, place, wake_ups, emit,
+            turul, spec, place, counted, emit,
         )),
         "async-channel" => runtime.block_on(messages::run::<_, messages::AsyncChannel>(
-            turul, spec, place, wake_ups, emit,
+            turul, spec, place, counted, emit,
         )),
         _ => return false,
     }

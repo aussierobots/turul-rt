@@ -17,6 +17,8 @@ native = ["dep:turul-rt-native", "turul-rt-native/candidates", "dep:turul-rt-exe
 
 # Counts heap blocks in place of timing, for the allocation runs.
 count-allocations = ["dep:dhat"]
+# The native candidates count what their schedulers do, and the message workload reports it.
+counters = ["native", "turul-rt-native/counters"]
 
 [dependencies]
 turul-rt = { workspace = true, features = ["conformance"] }

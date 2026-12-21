@@ -4,16 +4,16 @@
 //! `msg/<series>/<link>/<placement>/<pairs>`:
 //! - link `slot` is a mailbox of one place, a lock and a waker, so that what is measured is the scheduler's own part;
 //!   `async-channel` is what `turul_rt::sync::mpsc` is built on; `tokio`, which the plain-tokio harness adds, is tokio's
-//!   `mpsc`;
+//!   `mpsc`; `frames` is in place of a link for streams of frames, see [`frames`];
 //! - placement `spread` leaves each task where the runtime puts it; `together` puts the two of a pair on one worker, for
-//!   a runtime whose tasks belong to workers, which the others take no notice of.
+//!   a runtime whose tasks belong to workers, which the others take no notice of; `beside<N>` is `spread` while `N`
+//!   other tasks each hold a worker.
 //!
-//! Each sample emits the nanoseconds a message, the moves of a task between threads a message and, where the runtime
-//! counts them, the wake-ups a message. The last row is the number of messages of the whole process, so that its
-//! processor time can be shared out.
+//! Each sample emits the nanoseconds a message and, where the runtime counts them, what its scheduler did for each
+//! message. The last row is the number of messages of the whole process, so that its processor time can be shared out.
 
 use std::future::{Future, poll_fn};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Poll, Waker};
 use std::thread;
@@ -29,6 +29,8 @@ const WARM_UP: usize = 3;
 enum Placement {
     Spread,
     Together,
+    /// Placed as `Spread`, while this many other tasks each hold a worker and never yield.
+    Beside(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -44,7 +46,7 @@ pub fn parse(spec: &str) -> Option<(&str, Spec)> {
     let placement = match parts.next()? {
         "spread" => Placement::Spread,
         "together" => Placement::Together,
-        _ => return None,
+        other => Placement::Beside(other.strip_prefix("beside")?.parse().ok()?),
     };
     let pairs = parts.next()?.parse().ok()?;
     parts
@@ -205,7 +207,7 @@ async fn sample<R: Rt, L: Link>(rt: &R, spec: Spec, place: Place) -> u64 {
             tasks.push(rt.spawn(caller.take().expect("spawned once")));
         };
         match spec.placement {
-            Placement::Spread => spawn(),
+            Placement::Spread | Placement::Beside(_) => spawn(),
             Placement::Together => place(pair, &mut spawn),
         }
     }
@@ -220,7 +222,8 @@ pub async fn run<R: Rt, L: Link>(
     rt: R,
     spec: Spec,
     place: Place,
-    wake_ups: impl Fn() -> Option<usize>,
+    // What the scheduler has counted so far, by name; empty where it counts nothing.
+    counted: impl Fn() -> Vec<(&'static str, u64)>,
     emit: fn(&str, f64),
 ) {
     let seconds = std::env::var("MSG_SECONDS")
@@ -228,10 +231,11 @@ pub async fn run<R: Rt, L: Link>(
         .and_then(|seconds| seconds.parse().ok())
         .unwrap_or(0.5);
     let in_a_sample = 2 * EXCHANGES * spec.pairs as u64;
+    let held = hold(&rt, spec);
     let mut samples = 0;
     let mut began = Instant::now();
     loop {
-        let woken_before = wake_ups();
+        let before = counted();
         let started = Instant::now();
         let moves = sample::<R, L>(&rt, spec, place).await;
         let elapsed = started.elapsed();
@@ -243,12 +247,152 @@ pub async fn run<R: Rt, L: Link>(
         let messages = in_a_sample as f64;
         emit("ns_per_message", elapsed.as_secs_f64() * 1e9 / messages);
         emit("moves_per_message", moves as f64 / messages);
-        if let (Some(before), Some(after)) = (woken_before, wake_ups()) {
-            emit("wake_ups_per_message", (after - before) as f64 / messages);
-        }
+        per_message(before, counted(), messages, emit);
         if began.elapsed() >= Duration::from_secs_f64(seconds) {
             break;
         }
     }
     emit("messages", (samples as u64 * in_a_sample) as f64);
+    held.release().await;
+}
+
+/// Tasks that each hold a worker in one poll until released.
+struct Held<R: Rt> {
+    release: Arc<AtomicBool>,
+    tasks: Vec<R::Join<()>>,
+}
+
+impl<R: Rt> Held<R> {
+    async fn release(self) {
+        self.release.store(true, Ordering::Relaxed);
+        for task in self.tasks {
+            task.await;
+        }
+    }
+}
+
+/// Starts the tasks the placement asks for and returns once each is running.
+fn hold<R: Rt>(rt: &R, spec: Spec) -> Held<R> {
+    let count = match spec.placement {
+        Placement::Beside(count) => count,
+        Placement::Spread | Placement::Together => 0,
+    };
+    let release = Arc::new(AtomicBool::new(false));
+    let running = Arc::new(AtomicUsize::new(0));
+    let tasks = (0..count)
+        .map(|_| {
+            let (release, running) = (Arc::clone(&release), Arc::clone(&running));
+            rt.spawn(async move {
+                running.fetch_add(1, Ordering::Relaxed);
+                while !release.load(Ordering::Relaxed) {
+                    std::hint::spin_loop();
+                }
+            })
+        })
+        .collect();
+    let began = Instant::now();
+    while running.load(Ordering::Relaxed) < count {
+        assert!(
+            began.elapsed() < Duration::from_secs(5),
+            "beside<N> needs more than N workers"
+        );
+        std::thread::yield_now();
+    }
+    Held { release, tasks }
+}
+
+/// Frames in one response of the `frames` workload.
+const FRAMES: u64 = 16;
+/// Responses each stream makes in a sample.
+const RESPONSES: u64 = 200;
+
+/// Reports what the scheduler counted between two readings, for each of `messages`.
+fn per_message(
+    before: Vec<(&'static str, u64)>,
+    after: Vec<(&'static str, u64)>,
+    messages: f64,
+    emit: fn(&str, f64),
+) {
+    for ((name, before), (_, after)) in before.into_iter().zip(after) {
+        emit(
+            &format!("{name}_per_message"),
+            (after - before) as f64 / messages,
+        );
+    }
+}
+
+/// Returns `Pending` once, having asked to be polled again.
+async fn yield_once() {
+    let mut yielded = false;
+    poll_fn(|cx| {
+        if std::mem::replace(&mut yielded, true) {
+            return Poll::Ready(());
+        }
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await;
+}
+
+/// One stream: for each response a producer task, which yields before each frame, and this task, which takes every
+/// frame there is each time it wakes, as a connection does before it writes. Returns how many times it took frames.
+async fn stream<R: Rt>(rt: R) -> u64 {
+    let mut takes = 0;
+    for _ in 0..RESPONSES {
+        let (sender, frames) = async_channel::bounded::<u64>(FRAMES as usize);
+        let producer = rt.spawn(async move {
+            for frame in 0..FRAMES {
+                yield_once().await;
+                sender.send(frame).await.expect("the stream is read");
+            }
+        });
+        while frames.recv().await.is_ok() {
+            while frames.try_recv().is_ok() {}
+            takes += 1;
+        }
+        producer.await;
+    }
+    takes
+}
+
+/// `frames/<placement>/<streams>`: how many frames a consumer finds each time it wakes, and what a frame costs.
+pub async fn frames<R: Rt>(
+    rt: R,
+    spec: Spec,
+    counted: impl Fn() -> Vec<(&'static str, u64)>,
+    emit: fn(&str, f64),
+) {
+    let seconds = std::env::var("MSG_SECONDS")
+        .ok()
+        .and_then(|seconds| seconds.parse().ok())
+        .unwrap_or(0.5);
+    let held = hold(&rt, spec);
+    let sent = spec.pairs as u64 * RESPONSES * FRAMES;
+    let mut samples = 0;
+    let mut began = Instant::now();
+    loop {
+        let before = counted();
+        let started = Instant::now();
+        let streams: Vec<_> = (0..spec.pairs)
+            .map(|_| rt.spawn(stream(rt.clone())))
+            .collect();
+        let mut takes = 0;
+        for stream in streams {
+            takes += stream.await;
+        }
+        let elapsed = started.elapsed();
+        samples += 1;
+        if samples <= WARM_UP {
+            began = Instant::now();
+            continue;
+        }
+        emit("ns_per_message", elapsed.as_secs_f64() * 1e9 / sent as f64);
+        emit("frames_per_take", sent as f64 / takes as f64);
+        per_message(before, counted(), sent as f64, emit);
+        if began.elapsed() >= Duration::from_secs_f64(seconds) {
+            break;
+        }
+    }
+    emit("messages", (samples as u64 * sent) as f64);
+    held.release().await;
 }
