@@ -450,7 +450,7 @@ where
 /// Spawns `future` as a task on `executor`, which allocates the task record, and returns the handle that reads it.
 #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
 pub(crate) fn spawn_on<T, Fut>(
-    executor: &async_executor::Executor<'static>,
+    executor: &turul_rt_executor::Executor,
     handle: &RuntimeHandle,
     future: Fut,
 ) -> JoinHandle<T>
@@ -472,7 +472,7 @@ mod executor {
     use std::pin::Pin;
     use std::task::{Context, Poll, Waker};
 
-    use async_executor::FallibleTask;
+    use async_task::FallibleTask;
     use parking_lot::Mutex;
 
     use super::JoinError;

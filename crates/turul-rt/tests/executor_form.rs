@@ -3,26 +3,26 @@
 
 use std::future::{Future, pending};
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
-use async_executor::Executor;
 use turul_rt::{
     Backend, BoxFuture, ErasedTask, Instant, JoinError, JoinHandle, RuntimeHandle, SystemTime,
 };
+use turul_rt_executor::Executor;
 
-/// Lends its executor from a slot that can be emptied, as a backend must (tasks hold the handle, which holds the
-/// backend, so a backend that kept the executor for good could never be dropped while a task is pending).
-struct Ticked(Arc<Mutex<Option<Arc<Executor<'static>>>>>);
+/// Lends its executor by reference. A pending task holds the handle, which holds the backend, which owns the executor;
+/// the executor's shutdown drops every task and so breaks that cycle.
+struct Ticked(Arc<Executor>);
 
 impl Backend for Ticked {
     fn spawn(&self, _task: ErasedTask) {
         unreachable!("an executor backend receives no wrapped task");
     }
 
-    fn executor(&self) -> Option<Arc<Executor<'static>>> {
-        self.0.lock().unwrap().clone()
+    fn executor(&self) -> Option<&Executor> {
+        Some(&self.0)
     }
 
     fn sleep_until(&self, _deadline: Instant) -> BoxFuture<'static, ()> {
@@ -40,14 +40,13 @@ impl Backend for Ticked {
     }
 }
 
-fn runtime() -> (RuntimeHandle, Arc<Executor<'static>>) {
-    let executor = Arc::new(Executor::new());
-    let slot = Arc::new(Mutex::new(Some(Arc::clone(&executor))));
-    (RuntimeHandle::new(Ticked(slot)), executor)
+fn runtime() -> (RuntimeHandle, Arc<Executor>) {
+    let executor = Arc::new(Executor::new(1));
+    (RuntimeHandle::new(Ticked(Arc::clone(&executor))), executor)
 }
 
 /// Runs every task that is ready.
-fn tick_all(executor: &Executor<'static>) {
+fn tick_all(executor: &Executor) {
     while executor.try_tick() {}
 }
 
@@ -123,10 +122,8 @@ fn a_dropped_handle_detaches_and_the_task_still_runs() {
 }
 
 #[test]
-fn dropping_the_executor_cancels_pending_tasks_and_drops_their_futures() {
-    let executor = Arc::new(Executor::new());
-    let slot = Arc::new(Mutex::new(Some(Arc::clone(&executor))));
-    let handle = RuntimeHandle::new(Ticked(Arc::clone(&slot)));
+fn shutdown_cancels_pending_tasks_and_drops_their_futures() {
+    let (handle, executor) = runtime();
     let dropped = Arc::new(AtomicUsize::new(0));
     let guard = Counted(Arc::clone(&dropped));
     let mut join = handle.spawn(async move {
@@ -134,10 +131,7 @@ fn dropping_the_executor_cancels_pending_tasks_and_drops_their_futures() {
         pending::<()>().await;
     });
     tick_all(&executor);
-    // A runtime's shutdown empties the slot; dropping the last reference then cancels what the executor holds.
-    let taken = slot.lock().unwrap().take();
-    drop(taken);
-    drop(executor);
+    executor.shutdown();
     assert_eq!(dropped.load(Ordering::SeqCst), 1);
     assert!(matches!(poll(&mut join), Poll::Ready(Err(error)) if error.is_cancelled()));
 }

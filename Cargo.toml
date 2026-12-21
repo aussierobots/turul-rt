@@ -4,6 +4,7 @@ members = [
   "crates/turul-rt",
   "crates/turul-rt-macros",
   "crates/turul-rt-native",
+  "crates/turul-rt-executor",
   "crates/turul-rt-tokio",
   "crates/turul-rt-wasm",
   "crates/turul-rt-fixtures",
@@ -23,7 +24,6 @@ members = [
   "examples/sse-ticker",
   "examples/http-client",
   "examples/http-graceful-shutdown",
-  "benchmarks/executor",
   "benchmarks/runtime-contract/harness",
   "benchmarks/concurrency",
   "benchmarks/soak",
@@ -54,7 +54,7 @@ turul-rt-tokio = { path = "crates/turul-rt-tokio", version = "0.0.1" }
 turul-rt-native = { path = "crates/turul-rt-native", version = "0.0.1" }
 turul-http = { path = "crates/turul-http", version = "0.0.1" }
 turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
-turul-rt-executor = { path = "benchmarks/executor", version = "0.0.1" }
+turul-rt-executor = { path = "crates/turul-rt-executor", version = "0.0.1" }
 
 # Runtime-neutral crates behind turul-rt's sync and cancellation types. None of them depends on tokio.
 async-channel = { version = "2", default-features = false, features = ["std"] }
@@ -72,10 +72,9 @@ thiserror = { version = "2.0", default-features = false }
 atomic-waker = { version = "1", default-features = false }
 # Pin projection without unsafe code, for the future that wraps every spawned task.
 pin-project-lite = { version = "0.2", default-features = false }
-# A backend whose executor allocates the task record lends it to turul-rt (feature `executor`); its handle's state sits
-# behind a lock that allocates nothing, where a std `Mutex` allocates on its first lock.
+# The executor the benchmarks measure turul-rt-executor against; no library or backend depends on it.
 async-executor = { version = "1", default-features = false }
-# The task allocation that async-executor and the executor under benchmarks/executor are both built on.
+# The task allocation that turul-rt-executor and async-executor are both built on.
 async-task = { version = "4", default-features = false, features = ["std"] }
 parking_lot = { version = "0.12", default-features = false }
 # Clocks for wasm32-unknown-unknown, where std's clocks panic. turul-rt depends on it for that target only.

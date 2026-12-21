@@ -14,7 +14,9 @@ turul-aws	0.0.1	first-party	0	0
 turul-http	0.0.1	first-party	0	0
 turul-lambda-runtime	0.0.1	first-party	0	0
 turul-rt	0.0.1	first-party	0	0
+turul-rt-concurrency	0.0.1	first-party	0	0
 turul-rt-contract-harness	0.0.1	first-party	0	0
+turul-rt-executor	0.0.1	first-party	0	0
 turul-rt-fixtures	0.0.1	first-party	0	0
 turul-rt-macros	0.0.1	first-party	0	0
 turul-rt-native	0.0.1	first-party	0	0

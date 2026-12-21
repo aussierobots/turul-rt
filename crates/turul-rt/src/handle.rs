@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 
 #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
-use async_executor::Executor;
+use turul_rt_executor::Executor;
 
 use crate::context;
 use crate::marker::{BoxFuture, MaybeSend, MaybeSync};
@@ -28,12 +28,12 @@ pub trait Backend: MaybeSend + MaybeSync + 'static {
     /// call [`Backend::spawn`]. A backend that returns `None`, the default, receives every task through
     /// [`Backend::spawn`], wrapped by `turul-rt`.
     ///
-    /// Tasks hold their handle and the handle holds the backend, so a backend that stores the executor for good
-    /// could never be dropped while a task is pending. It hands out a clone of a reference it can empty instead:
-    /// on shutdown it returns `None` from then on, and dropping the last reference to the executor cancels the
-    /// tasks it holds, which their handles report as cancelled. The executor must run what is spawned on it.
+    /// The backend owns the executor and lends it. Tasks hold their handle and the handle holds the backend, so a
+    /// pending task keeps the executor alive; the executor's shutdown drops every task it holds, which their handles
+    /// report as cancelled, and so breaks that cycle. A spawn after shutdown drops its task at once. The executor must
+    /// run what is spawned on it.
     #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
-    fn executor(&self) -> Option<Arc<Executor<'static>>> {
+    fn executor(&self) -> Option<&Executor> {
         None
     }
 
@@ -141,7 +141,7 @@ impl RuntimeHandle {
     {
         #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
         if let Some(executor) = self.backend.executor() {
-            return task::spawn_on(&executor, self, future);
+            return task::spawn_on(executor, self, future);
         }
         let (task, join) = task::new(self, future);
         self.backend.spawn(task);

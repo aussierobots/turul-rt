@@ -5,23 +5,23 @@ mod common;
 
 use std::sync::Arc;
 
-use async_executor::Executor;
 use common::Manual;
 use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
+use turul_rt_executor::Executor;
 
 #[global_allocator]
 static ALLOCATOR: dhat::Alloc = dhat::Alloc;
 
 /// Owns an executor that nothing runs, so a spawn is only the spawn.
-struct Idle(Arc<Executor<'static>>);
+struct Idle(Arc<Executor>);
 
 impl Backend for Idle {
     fn spawn(&self, _task: ErasedTask) {
         unreachable!("an executor backend receives no wrapped task");
     }
 
-    fn executor(&self) -> Option<Arc<Executor<'static>>> {
-        Some(Arc::clone(&self.0))
+    fn executor(&self) -> Option<&Executor> {
+        Some(&self.0)
     }
 
     fn sleep_until(&self, _deadline: Instant) -> BoxFuture<'static, ()> {
@@ -59,8 +59,9 @@ fn blocks_for_spawns(handle: &RuntimeHandle) -> u64 {
 fn a_spawn_allocates_once_on_an_executor_backend_and_twice_when_wrapped() {
     let _profiler = dhat::Profiler::builder().testing().build();
 
-    let executor = Arc::new(Executor::new());
+    let executor = Arc::new(Executor::new(1));
     let owned = blocks_for_spawns(&RuntimeHandle::new(Idle(Arc::clone(&executor))));
+    executor.shutdown();
     drop(executor);
 
     let manual = Manual::default();

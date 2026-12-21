@@ -1,4 +1,4 @@
-//! The reference native backend for turul-rt, on `async-executor` and `async-io`, with no tokio dependency.
+//! The native backend for turul-rt, on `turul-rt-executor` and `async-io`, with no tokio dependency.
 //!
 //! [`Runtime`] runs tasks on worker threads (or on the thread that calls [`Runtime::block_on`]) and lends its
 //! executor to `turul-rt`, so a spawn allocates once. Timers and sockets come from `async-io`. No unsafe code is
@@ -6,21 +6,21 @@
 
 #![forbid(unsafe_code)]
 
-use std::future::Future;
+use std::future::{Future, poll_fn};
 use std::io;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::pin::pin;
+use std::sync::Arc;
+use std::task::Poll;
 use std::thread::{self, JoinHandle};
 
-use async_executor::Executor;
 use turul_rt::testing::{TestOptions, TestRuntime};
 use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
+use turul_rt_executor::Executor;
 
 pub mod net;
 
-/// The executor behind the backend. Shutdown takes it away, which cancels every task still pending.
-type Slot = Mutex<Option<Arc<Executor<'static>>>>;
-
-struct NativeBackend(Arc<Slot>);
+/// The executor behind the backend. Shutdown drops every task it holds, which breaks the cycle through the handles they own.
+struct NativeBackend(Arc<Executor>);
 
 impl Backend for NativeBackend {
     // The wrapped form reaches a backend only once its executor has gone, and a stopped backend drops what it is
@@ -29,11 +29,8 @@ impl Backend for NativeBackend {
         drop(task);
     }
 
-    fn executor(&self) -> Option<Arc<Executor<'static>>> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+    fn executor(&self) -> Option<&Executor> {
+        Some(&self.0)
     }
 
     fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()> {
@@ -58,7 +55,7 @@ impl Backend for NativeBackend {
 /// [`Runtime::block_on`].
 pub struct Runtime {
     handle: RuntimeHandle,
-    slot: Arc<Slot>,
+    executor: Arc<Executor>,
     stop: async_channel::Sender<()>,
     workers: Vec<JoinHandle<()>>,
 }
@@ -67,8 +64,11 @@ impl Runtime {
     /// A runtime with `workers` threads. Zero workers is the current-thread form.
     #[allow(clippy::disallowed_methods)]
     fn start(workers: usize) -> io::Result<Self> {
-        let executor = Arc::new(Executor::new());
-        let slot: Arc<Slot> = Arc::new(Mutex::new(Some(Arc::clone(&executor))));
+        let executor = Arc::new(if workers == 0 {
+            Executor::new(1)
+        } else {
+            Executor::with_local_queues(workers)
+        });
         let (stop, stopped) = async_channel::bounded::<()>(1);
         let mut threads = Vec::with_capacity(workers);
         for index in 0..workers {
@@ -77,15 +77,23 @@ impl Runtime {
             let worker = thread::Builder::new()
                 .name(format!("turul-rt-native-{index}"))
                 .spawn(move || {
-                    async_io::block_on(executor.run(async move {
-                        let _ = stopped.recv().await;
-                    }));
+                    async_io::block_on(async move {
+                        let mut run = pin!(executor.run());
+                        let mut stop = pin!(stopped.recv());
+                        poll_fn(|cx| {
+                            if stop.as_mut().poll(cx).is_ready() {
+                                return Poll::Ready(());
+                            }
+                            run.as_mut().poll(cx)
+                        })
+                        .await;
+                    });
                 })?;
             threads.push(worker);
         }
         Ok(Self {
-            handle: RuntimeHandle::new(NativeBackend(Arc::clone(&slot))),
-            slot,
+            handle: RuntimeHandle::new(NativeBackend(Arc::clone(&executor))),
+            executor,
             stop,
             workers: threads,
         })
@@ -110,13 +118,15 @@ impl Runtime {
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
         let _entered = self.handle.enter();
         if self.workers.is_empty() {
-            let executor = self
-                .slot
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone()
-                .expect("the runtime has not been shut down");
-            async_io::block_on(executor.run(future))
+            let mut run = pin!(self.executor.run());
+            let mut future = pin!(future);
+            async_io::block_on(poll_fn(|cx| {
+                if let Poll::Ready(value) = future.as_mut().poll(cx) {
+                    return Poll::Ready(value);
+                }
+                let _ = run.as_mut().poll(cx);
+                Poll::Pending
+            }))
         } else {
             async_io::block_on(future)
         }
@@ -124,19 +134,13 @@ impl Runtime {
 
     /// Stops the workers and drops the executor, which cancels every task still pending.
     pub fn shutdown(&mut self) {
-        // The executor is dropped after the lock is released: dropping it runs the destructors of the tasks it holds,
-        // and a destructor may spawn, which takes the lock.
-        let executor = self
-            .slot
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        drop(executor);
+        // Workers stop first, so that no task runs once the executor drops the ones it holds.
         self.stop.close();
         for worker in self.workers.drain(..) {
             // A worker that panicked has already reported it; shutdown must still finish.
             let _ = worker.join();
         }
+        self.executor.shutdown();
     }
 }
 

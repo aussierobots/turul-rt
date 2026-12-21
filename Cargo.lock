@@ -1161,7 +1161,7 @@ name = "turul-rt"
 version = "0.0.1"
 dependencies = [
  "async-channel",
- "async-executor",
+ "async-task",
  "atomic-waker",
  "concurrent-queue",
  "crossbeam-utils",
@@ -1174,6 +1174,7 @@ dependencies = [
  "thiserror",
  "trybuild",
  "turul-rt",
+ "turul-rt-executor",
  "turul-rt-macros",
  "web-time",
 ]
@@ -1237,11 +1238,11 @@ name = "turul-rt-native"
 version = "0.0.1"
 dependencies = [
  "async-channel",
- "async-executor",
  "async-io",
  "dhat",
  "futures-io",
  "turul-rt",
+ "turul-rt-executor",
 ]
 
 [[package]]

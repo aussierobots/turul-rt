@@ -8,14 +8,14 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 rust-version.workspace = true
-description = "Reference native backend for turul-rt on async-executor and async-io, with no tokio dependency"
+description = "Native backend for turul-rt on turul-rt-executor and async-io, with no tokio dependency"
 readme = "README.md"
 documentation = "https://docs.rs/turul-rt-native"
 publish = false
 
 [dependencies]
 turul-rt = { workspace = true, features = ["executor"] }
-async-executor = { workspace = true }
+turul-rt-executor = { workspace = true }
 async-io = { workspace = true }
 async-channel = { workspace = true }
 futures-io = { workspace = true }

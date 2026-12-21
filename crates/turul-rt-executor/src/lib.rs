@@ -25,6 +25,8 @@
 //! - The executor is not leaked. Its state is shared by the tasks and workers that hold it and is freed with the last
 //!   of them. Shutdown breaks the cycle between the state, the registry and the tasks' schedule functions.
 
+#![forbid(unsafe_code)]
+
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::pin::Pin;
