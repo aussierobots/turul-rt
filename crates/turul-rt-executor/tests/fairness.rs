@@ -103,6 +103,11 @@ fn local_queues() {
     a_task_queued_behind_a_long_task_runs_on_an_idle_worker(Executor::with_local_queues(2));
 }
 
+#[test]
+fn stealable_slots() {
+    a_task_queued_behind_a_long_task_runs_on_an_idle_worker(Executor::with_stealable_slots(2));
+}
+
 /// A task that a caller of `try_tick` runs spawns another. A sleeping worker must run it, as it would if the caller were
 /// not a worker of the executor at all.
 #[test]

@@ -51,6 +51,9 @@ const TASKS_PER_TURN: usize = 200;
 /// How often a worker looks at the shared queue before its own, so that tasks queued from outside are not starved.
 const SHARED_QUEUE_INTERVAL: u32 = 61;
 
+/// How often a worker looks at its queue before its slot, so that a task parked in the slot does not hold up the queue.
+const SLOT_INTERVAL: u32 = 4;
+
 static NEXT_EXECUTOR: AtomicUsize = AtomicUsize::new(1);
 
 /// The wakers of the tasks listed in one shard, and whether the shard still takes entries.
@@ -93,6 +96,9 @@ struct Core {
     queue: ConcurrentQueue<Runnable>,
     /// One queue for each worker, or none when every task goes through the shared queue.
     locals: Vec<ConcurrentQueue<Runnable>>,
+    /// One slot for each worker, or none: the task a running task spawned or woke while the slot was empty, which the
+    /// worker runs before its queue and any worker may take.
+    slots: Vec<ConcurrentQueue<Runnable>>,
     idle: Idle,
     shards: Vec<Arc<Shard>>,
     next_home: AtomicUsize,
@@ -125,7 +131,7 @@ impl Core {
             _ => None,
         };
         match local {
-            Some(index) => match self.locals[index].push(runnable) {
+            Some(index) => match self.push_local(index, runnable) {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
                 Ok(()) => self.wake_a_worker(),
@@ -142,36 +148,60 @@ impl Core {
         }
     }
 
-    /// The next task for worker `index` (or for a caller of a tick, with `None`), looking at the worker's own queue,
-    /// then the shared queue, then the queues of the other workers.
+    /// Queues a task on worker `index`: in its slot when it has one and the slot is empty, else on its queue.
+    fn push_local(&self, index: usize, runnable: Runnable) -> Result<(), PushError<Runnable>> {
+        match self.slots.get(index) {
+            Some(slot) => match slot.push(runnable) {
+                Err(PushError::Full(runnable)) => self.locals[index].push(runnable),
+                other => other,
+            },
+            None => self.locals[index].push(runnable),
+        }
+    }
+
+    /// The next task for worker `index` (or for a caller of a tick, with `None`), looking at the worker's own slot and
+    /// queue, then the shared queue, then the slots and queues of the other workers.
     fn find(&self, index: Option<usize>, tick: u32) -> Found {
         let mut closed = true;
-        let mut take = |queue: &ConcurrentQueue<Runnable>| match queue.pop() {
-            Ok(runnable) => Some(runnable),
-            Err(PopError::Empty) => {
-                closed = false;
-                None
-            }
-            Err(PopError::Closed) => None,
-        };
         let own = index.filter(|index| *index < self.locals.len());
-        let found = if own.is_some() && tick.is_multiple_of(SHARED_QUEUE_INTERVAL) {
-            take(&self.queue).or_else(|| take(&self.locals[own.unwrap_or(0)]))
-        } else {
-            own.and_then(|own| take(&self.locals[own]))
-                .or_else(|| take(&self.queue))
+        let found = match own {
+            Some(own) if tick.is_multiple_of(SHARED_QUEUE_INTERVAL) => {
+                take(&self.queue, &mut closed).or_else(|| self.take_own(own, tick, &mut closed))
+            }
+            Some(own) => self
+                .take_own(own, tick, &mut closed)
+                .or_else(|| take(&self.queue, &mut closed)),
+            None => take(&self.queue, &mut closed),
         };
         let found = found.or_else(|| {
             let start = own.map_or(0, |own| own + 1);
             (0..self.locals.len())
                 .map(|offset| (start + offset) % self.locals.len())
                 .filter(|victim| Some(*victim) != own)
-                .find_map(|victim| take(&self.locals[victim]))
+                .find_map(|victim| {
+                    take(&self.locals[victim], &mut closed).or_else(|| {
+                        self.slots
+                            .get(victim)
+                            .and_then(|slot| take(slot, &mut closed))
+                    })
+                })
         });
         match found {
             Some(runnable) => Found::Task(runnable),
             None if closed => Found::Closed,
             None => Found::Empty,
+        }
+    }
+
+    /// A task from worker `own`'s slot and queue. The slot comes first on three turns in four, so that a task parked in
+    /// it runs soon and the queue behind it is not held up for long.
+    fn take_own(&self, own: usize, tick: u32, closed: &mut bool) -> Option<Runnable> {
+        match self.slots.get(own) {
+            Some(slot) if !tick.is_multiple_of(SLOT_INTERVAL) => {
+                take(slot, closed).or_else(|| take(&self.locals[own], closed))
+            }
+            Some(slot) => take(&self.locals[own], closed).or_else(|| take(slot, closed)),
+            None => take(&self.locals[own], closed),
         }
     }
 
@@ -186,7 +216,7 @@ impl Core {
 
     fn shutdown(&self) {
         self.queue.close();
-        for local in &self.locals {
+        for local in self.locals.iter().chain(&self.slots) {
             local.close();
         }
         self.idle.wake_all();
@@ -204,11 +234,23 @@ impl Core {
         while let Ok(runnable) = self.queue.pop() {
             self.discard(runnable);
         }
-        for local in &self.locals {
+        for local in self.locals.iter().chain(&self.slots) {
             while let Ok(runnable) = local.pop() {
                 self.discard(runnable);
             }
         }
+    }
+}
+
+/// Pops a task, noting in `closed` whether the queue is open.
+fn take(queue: &ConcurrentQueue<Runnable>, closed: &mut bool) -> Option<Runnable> {
+    match queue.pop() {
+        Ok(runnable) => Some(runnable),
+        Err(PopError::Empty) => {
+            *closed = false;
+            None
+        }
+        Err(PopError::Closed) => None,
     }
 }
 
@@ -319,7 +361,7 @@ impl Executor {
     /// If `shards` is zero.
     #[must_use]
     pub fn new(shards: usize) -> Self {
-        Self::build(shards, false)
+        Self::build(shards, false, false)
     }
 
     /// An executor with `workers` registry shards and a queue for each worker; see the crate documentation.
@@ -329,10 +371,23 @@ impl Executor {
     /// If `workers` is zero.
     #[must_use]
     pub fn with_local_queues(workers: usize) -> Self {
-        Self::build(workers, true)
+        Self::build(workers, true, false)
     }
 
-    fn build(shards: usize, local_queues: bool) -> Self {
+    /// An executor like [`Executor::with_local_queues`] in which each worker also has a slot for one task. The slot takes
+    /// the task a running task spawns or wakes while it is empty, the worker runs it before its queue, and an idle worker
+    /// may take it as it may take a queued one. This is a scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If `workers` is zero.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_stealable_slots(workers: usize) -> Self {
+        Self::build(workers, true, true)
+    }
+
+    fn build(shards: usize, local_queues: bool, slots: bool) -> Self {
         assert!(shards > 0, "an executor has at least one registry shard");
         Self {
             core: Arc::new(Core {
@@ -340,6 +395,11 @@ impl Executor {
                 queue: ConcurrentQueue::unbounded(),
                 locals: if local_queues {
                     (0..shards).map(|_| ConcurrentQueue::unbounded()).collect()
+                } else {
+                    Vec::new()
+                },
+                slots: if slots {
+                    (0..shards).map(|_| ConcurrentQueue::bounded(1)).collect()
                 } else {
                     Vec::new()
                 },

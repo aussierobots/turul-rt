@@ -36,6 +36,7 @@ fn a_spawn_allocates_once_and_running_it_allocates_nothing() {
     for (name, executor) in [
         ("shared queue", Executor::new(4)),
         ("local queues", Executor::with_local_queues(4)),
+        ("stealable slots", Executor::with_stealable_slots(4)),
     ] {
         let (spawned, finished) = blocks(&executor);
         println!(

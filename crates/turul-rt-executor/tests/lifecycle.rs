@@ -516,3 +516,4 @@ macro_rules! suite {
 
 suite!(shared_queue, Executor::new);
 suite!(local_queues, Executor::with_local_queues);
+suite!(stealable_slots, Executor::with_stealable_slots);

@@ -132,3 +132,8 @@ fn a_worker_on_the_shared_queue_ends_with_shutdown() {
 fn a_worker_with_a_local_queue_ends_with_shutdown() {
     a_worker_ends_with_shutdown(|| Executor::with_local_queues(1));
 }
+
+#[test]
+fn a_worker_with_a_slot_ends_with_shutdown() {
+    a_worker_ends_with_shutdown(|| Executor::with_stealable_slots(1));
+}

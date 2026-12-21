@@ -8,9 +8,13 @@ cd "$(dirname "$0")/.."
 
 out=docs/plans/coverage.tsv
 json="$(mktemp)"
-cargo llvm-cov --no-report -p turul-rt -p turul-rt-macros -p turul-rt-tokio -p turul-rt-native -p turul-rt-fixtures \
-  -p turul-http -p turul-sse \
-  --features turul-rt-tokio/test-util,turul-http/hyper,turul-http/rt-tokio,turul-http/rt-native,turul-http/conformance,turul-sse/stream >&2
+features=turul-rt-tokio/test-util,turul-http/hyper,turul-http/rt-tokio,turul-http/rt-native,turul-http/conformance,turul-sse/stream
+cargo llvm-cov --no-report -p turul-rt -p turul-rt-macros -p turul-rt-executor -p turul-rt-tokio -p turul-rt-native -p turul-rt-fixtures \
+  -p turul-http -p turul-sse --features "$features" >&2
+# A native scheduler candidate runs its code only when it is selected, so each runs the suites that start a native runtime.
+for candidate in borrowed worker-local borrowed-slots worker-local-slots; do
+  TURUL_RT_NATIVE_CANDIDATE="$candidate" cargo llvm-cov --no-report -p turul-rt-native -p turul-http -p turul-sse --features "$features" >&2
+done
 cargo llvm-cov report --json --output-path "$json" >&2
 python3 - "$json" "$out" <<'PY'
 import json, os, sys

@@ -376,6 +376,7 @@ impl<Fut> Body<Fut> {
     }
 
     /// A body for a task that runs on threads which already have its runtime current.
+    #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
     fn scoped(future: Fut) -> Self {
         Self {
             future: Some(future),

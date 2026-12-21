@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CANDIDATES="${CANDIDATES:-reference borrowed worker-local}"
+CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots}"
 for candidate in $CANDIDATES; do
     echo "== candidate: $candidate"
     TURUL_RT_NATIVE_CANDIDATE="$candidate" cargo test --release \

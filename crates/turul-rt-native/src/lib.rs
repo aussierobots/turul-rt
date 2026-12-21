@@ -45,11 +45,21 @@ pub enum Candidate {
     Borrowed,
     /// The first-party executor, with each worker making the runtime current once and tasks carrying nothing.
     WorkerLocal,
+    /// `Borrowed`, with a slot for each worker that any worker can take from.
+    BorrowedSlots,
+    /// `WorkerLocal`, with a slot for each worker that any worker can take from.
+    WorkerLocalSlots,
 }
 
 #[cfg(feature = "candidates")]
 impl Candidate {
-    pub const ALL: [Self; 3] = [Self::Reference, Self::Borrowed, Self::WorkerLocal];
+    pub const ALL: [Self; 5] = [
+        Self::Reference,
+        Self::Borrowed,
+        Self::WorkerLocal,
+        Self::BorrowedSlots,
+        Self::WorkerLocalSlots,
+    ];
 
     /// The name the environment variable and benchmark reports use.
     #[must_use]
@@ -58,6 +68,8 @@ impl Candidate {
             Self::Reference => "reference",
             Self::Borrowed => "borrowed",
             Self::WorkerLocal => "worker-local",
+            Self::BorrowedSlots => "borrowed-slots",
+            Self::WorkerLocalSlots => "worker-local-slots",
         }
     }
 
@@ -85,8 +97,10 @@ impl Candidate {
     fn engine(self, workers: usize) -> Engine {
         match self {
             Self::Reference => Engine::reference(),
-            Self::Borrowed => Engine::own(workers, false),
-            Self::WorkerLocal => Engine::own(workers, true),
+            Self::Borrowed => Engine::own(workers, false, false),
+            Self::WorkerLocal => Engine::own(workers, true, false),
+            Self::BorrowedSlots => Engine::own(workers, false, true),
+            Self::WorkerLocalSlots => Engine::own(workers, true, true),
         }
     }
 }
@@ -111,11 +125,11 @@ impl Engine {
     }
 
     #[cfg(feature = "candidates")]
-    fn own(workers: usize, scoped: bool) -> Self {
-        let executor = if workers == 0 {
-            Executor::new(1)
-        } else {
-            Executor::with_local_queues(workers)
+    fn own(workers: usize, scoped: bool, slots: bool) -> Self {
+        let executor = match (workers, slots) {
+            (0, _) => Executor::new(1),
+            (_, false) => Executor::with_local_queues(workers),
+            (_, true) => Executor::with_stealable_slots(workers),
         };
         Self::Own {
             executor: Arc::new(executor),
