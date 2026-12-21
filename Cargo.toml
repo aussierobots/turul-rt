@@ -80,7 +80,7 @@ serde_json = { version = "1", default-features = false, features = ["std"] }
 # The JSON-RPC framework the RPC benchmark measures on each backend; no library depends on it.
 turul-rpc = { version = "0.2.5", default-features = false, features = ["async", "streams"] }
 # turul-rpc's handler traits are declared with it.
-async-trait = "0.1"
+async-trait = { version = "0.1", default-features = false }
 
 # Tests and benchmarks only.
 # Timers of the test backend that owns an executor.

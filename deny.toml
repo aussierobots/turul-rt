@@ -13,7 +13,6 @@ multiple-versions = "warn"
 wildcards = "deny"
 deny = [
   { crate = "tokio", wrappers = [
-    "hyper",
     "aws-config",
     "aws-smithy-async",
     "aws-smithy-runtime-api",

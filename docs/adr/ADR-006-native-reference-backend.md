@@ -67,6 +67,8 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 | Examples | `scripts/run-examples.sh` runs the examples that have a `native` feature a second time on native |
 | Safe Rust only | `unsafe_code = "forbid"` through the workspace lints, `#![forbid(unsafe_code)]` in the crate, and `scripts/check-lints.sh` |
 
+Not checked here: reading and writing on the sockets of `net`. The native conformance suite connects and accepts, `turul-rt-tokio`'s `net` has no test in this workspace, and the transport checks that exercise both run in the `turul-http` repository.
+
 ## Revision log
 
 | Date | Change |

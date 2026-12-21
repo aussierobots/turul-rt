@@ -327,8 +327,7 @@ def findings(sched, micro, http, skew, threads, experiment):
     out = ["## What the measurements say\n"]
     out.append(
         "No candidate is best at everything. Which one wins depends on the workload class. The reference is behind the first-party candidates "
-        "on spawn, yield and message-pair cost and on HTTP request tail latency, and level with them on HTTP throughput, cross-thread wake-ups and channel "
-        "throughput. Medians of process medians with 95% intervals; the tables below have them.\n"
+        "on spawn, yield and message-pair cost and on HTTP request tail latency. Medians of process medians with 95% intervals; the tables below have them.\n"
     )
 
     # Spawn-dominated workloads.
@@ -362,7 +361,8 @@ def findings(sched, micro, http, skew, threads, experiment):
         f"({c[('borrowed-slots', 'producers4/trivial (6)')].median:.0f} against {c[('worker-local-slots', 'producers4/trivial (6)')].median:.0f} ns). "
         "It does not change yields or message pairs (the intervals overlap). *(high)*"
     )
-    assert c[("borrowed", "12/inside/yields (12)")].overlaps(c[("worker-local", "12/inside/yields (12)")]) if ("borrowed", "12/inside/yields (12)") in c else True
+    for col in ("inside/yields (12)", "inside/pingpong (12)"):
+        assert c[("borrowed", col)].overlaps(c[("worker-local", col)]), col
 
     # Message passing.
     y, pr = "inside/yields (12)", "inside/pingpong (12)"
@@ -388,6 +388,8 @@ def findings(sched, micro, http, skew, threads, experiment):
     slot_cost = {n: p[("worker-local-slots", n)].median / p[("worker-local", n)].median for n in (4, 8)}
     assert apart_higher(p[("worker-local-slots", 4)], p[("worker-local", 4)])
     assert apart_higher(p[("worker-local-slots", 8)], p[("worker-local", 8)])
+    for n in (1, 2):
+        assert p[("worker-local-slots", n)].overlaps(p[("worker-local", n)]), n
     out.append(
         f"- **The slot costs spawning.** At four and eight producers `worker-local-slots` is {slot_cost[4]:.2f}× and {slot_cost[8]:.2f}× `worker-local`, "
         "the intervals apart; at one and two producers the cost is within noise. So a slot trades spawn cost for message passing, "
@@ -403,7 +405,7 @@ def findings(sched, micro, http, skew, threads, experiment):
     assert ref[-1] > 2 * ref[0], ref
     assert all(apart_lower(w[("worker-local", k)], w[("plain-tokio", k)]) for k in cols)
     out.append(
-        "- **The reference gets slower as workers are added; the first-party candidates do not.** Four producers spawning, from "
+        "- **The reference gets slower as workers are added; `worker-local` does not.** Four producers spawning, from "
         f"{cols[0].split('(')[1].rstrip(')')} to {cols[-1].split('(')[1].rstrip(')')} workers: the reference goes from {ref[0]:.0f} to {ref[-1]:.0f} ns, plain Tokio from {pt[0]:.0f} to {pt[-1]:.0f}, "
         f"`worker-local` from {wl[0]:.0f} to {wl[-1]:.0f}. `worker-local` is below plain Tokio at every worker count measured. *(high)*"
     )
@@ -416,17 +418,18 @@ def findings(sched, micro, http, skew, threads, experiment):
     assert apart_higher(mem("worker-local"), mem("plain-tokio")) and apart_lower(mem("worker-local"), mem("turul-tokio"))
     pp = lambda s: micro[(s, "wake_pingpong [ns_per_roundtrip]")]
     out.append(
-        f"- **Timers are {t('plain-tokio').median / t('worker-local').median:.0f}× more precise on native, and memory and cross-thread wake-ups are not better.** A 1 ms timer fires "
+        f"- **Timers are {t('plain-tokio').median / t('worker-local').median:.0f}× more precise on native; an idle task is not cheaper.** A 1 ms timer fires "
         f"{t('worker-local').median:.2f} ms late on `worker-local` and {t('plain-tokio').median:.2f} ms on plain Tokio (Tokio's timer wheel ticks at 1 ms). A cancelled task is seen to stop in "
         f"{cl('worker-local').median:.1f} µs against {cl('plain-tokio').median:.1f}. An idle task costs {mem('worker-local').median:.0f} bytes on `worker-local`, {mem('reference').median:.0f} on the reference, "
-        f"{mem('plain-tokio').median:.0f} on plain Tokio and {mem('turul-tokio').median:.0f} on the Turul Tokio backend. A wake-up across threads, the ping-pong workload, is close on all of them "
-        f"({min(pp(s).median for s in SERIES):.0f} to {max(pp(s).median for s in SERIES):.0f} ns). *(high for timers, medium for the rest)*"
+        f"{mem('plain-tokio').median:.0f} on plain Tokio and {mem('turul-tokio').median:.0f} on the Turul Tokio backend. A wake-up across threads, the ping-pong workload, costs "
+        f"{min(pp(s).median for s in SERIES):.0f} to {max(pp(s).median for s in SERIES):.0f} ns over all series. *(high for timers, medium for the rest)*"
     )
 
     # Bursts.
     cols = sorted(k[1] for k in b if k[0] == "worker-local")
     big = [k for k in cols if k >= 256]
     assert all(apart_lower(b[("worker-local", k)], b[("plain-tokio", k)]) for k in cols)
+    assert all(apart_higher(b[("reference", k)], b[("plain-tokio", k)]) for k in cols)
     out.append(
         "- **Burst size does not change the order.** Four producers spawning 64 to 1,024 tasks each: `worker-local` is below plain Tokio at every size "
         f"({spread([b[('worker-local', k)].median / b[('plain-tokio', k)].median for k in cols])} of its time), and the reference above it. *(medium: seven processes)*"
@@ -437,6 +440,17 @@ def findings(sched, micro, http, skew, threads, experiment):
     out += experiment_findings(experiment)
     out += http_findings(http, c[("reference", "outside/trivial (6)")].median / c[("worker-local", "outside/trivial (6)")].median)
     return out
+
+
+def measured_at():
+    """The revision each set of results records, with the files that had changed and were not committed."""
+    env = dict(line.split("\t", 1) for line in (CONTRACT / "candidate-env.tsv").read_text().splitlines()[1:])
+    http = dict(line.split("=", 1) for line in (CONCURRENCY / "candidates.env").read_text().splitlines() if "=" in line)
+    assert env["revision"] == http["revision"]
+    return (
+        f"Revision measured: `{env['revision'][:12]}`; files changed and not committed at the time: {env['dirty_files']} for the "
+        f"scheduler results and {http['dirty']} for the HTTP results (result files, documents and scripts, no crate source)."
+    )
 
 
 def skew_findings(skew):
@@ -709,7 +723,7 @@ def main():
     parts = [
         "# Runtime candidate matrix\n",
         "Generated by `benchmarks/report/build_candidates.py` from the TSVs under `benchmarks/runtime-contract/` "
-        "(`candidate-*.tsv`, produced by `run_candidates.sh`) and `benchmarks/concurrency/candidates.tsv`, measured with the HTTP harness at revision `2f7c2f6`, before it moved to the `turul-http` repository. Do not edit by hand.\n",
+        f"(`candidate-*.tsv`, produced by `run_candidates.sh`) and `benchmarks/concurrency/candidates.tsv`, measured with the HTTP harness before it moved to the `turul-http` repository. {measured_at()} Do not edit by hand.\n",
     ]
     sched, sched_cells = sections()
     micro, micro_cells = micro_section()
