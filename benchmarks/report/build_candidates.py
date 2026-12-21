@@ -327,7 +327,7 @@ def findings(sched, micro, http, skew, threads, experiment):
     out = ["## What the measurements say\n"]
     out.append(
         "No candidate is best at everything. Which one wins depends on the workload class. The reference is behind the first-party candidates "
-        "on spawn, yield and message-pair cost and on tail latency, and level with them on HTTP throughput, cross-thread wake-ups and channel "
+        "on spawn, yield and message-pair cost and on HTTP request tail latency, and level with them on HTTP throughput, cross-thread wake-ups and channel "
         "throughput. Medians of process medians with 95% intervals; the tables below have them.\n"
     )
 
@@ -378,7 +378,7 @@ def findings(sched, micro, http, skew, threads, experiment):
         f"and {c[('reference', y)].median:.0f} on the reference; a message pair costs {c[('plain-tokio', pr)].median:.0f}, {c[('worker-local', pr)].median:.0f}, "
         f"{c[('worker-local-slots', pr)].median:.0f} and {c[('reference', pr)].median:.0f} ns. The first-party candidates are "
         f"{spread([c[(s, pr)].median / c[('plain-tokio', pr)].median for s in ['borrowed', 'worker-local', 'borrowed-slots', 'worker-local-slots']])} plain Tokio on pairs "
-        "and ahead of the reference by a factor of two; a slot takes "
+        f"and the reference takes {spread([c[('reference', pr)].median / c[(s, pr)].median for s in ['borrowed', 'worker-local', 'borrowed-slots', 'worker-local-slots']])} their time; a slot takes "
         f"{(1 - c[('worker-local-slots', y)].median / c[('worker-local', y)].median) * 100:.0f}% off yields and "
         f"{(1 - c[('worker-local-slots', pr)].median / c[('worker-local', pr)].median) * 100:.0f}% off pairs. A slot only one worker can see cut pairs by a third "
         "and failed the fairness test (`performance-investigation.md`), so it is not a candidate. *(high)*"
@@ -419,8 +419,8 @@ def findings(sched, micro, http, skew, threads, experiment):
         f"- **Timers are {t('plain-tokio').median / t('worker-local').median:.0f}× more precise on native, and memory and cross-thread wake-ups are not better.** A 1 ms timer fires "
         f"{t('worker-local').median:.2f} ms late on `worker-local` and {t('plain-tokio').median:.2f} ms on plain Tokio (Tokio's timer wheel ticks at 1 ms). A cancelled task is seen to stop in "
         f"{cl('worker-local').median:.1f} µs against {cl('plain-tokio').median:.1f}. An idle task costs {mem('worker-local').median:.0f} bytes on `worker-local`, {mem('reference').median:.0f} on the reference, "
-        f"{mem('plain-tokio').median:.0f} on plain Tokio and {mem('turul-tokio').median:.0f} on the Turul Tokio backend. A wake-up across threads, the ping-pong workload, is the same on all of them "
-        f"({pp('plain-tokio').median:.0f} to {max(pp(s).median for s in SERIES):.0f} ns): the operating system dominates it. *(high for timers, medium for the rest)*"
+        f"{mem('plain-tokio').median:.0f} on plain Tokio and {mem('turul-tokio').median:.0f} on the Turul Tokio backend. A wake-up across threads, the ping-pong workload, is close on all of them "
+        f"({min(pp(s).median for s in SERIES):.0f} to {max(pp(s).median for s in SERIES):.0f} ns). *(high for timers, medium for the rest)*"
     )
 
     # Bursts.
@@ -446,21 +446,25 @@ def skew_findings(skew):
     first_party = ["borrowed", "worker-local", "borrowed-slots", "worker-local-slots"]
     loads = sorted({k[1].split(" at ")[1] for k in skew})
     low, high = loads[0], loads[-1]
-    for unit in ("short_p99_us", "short_p999_us", "control_p99_us", "control_p999_us"):
-        for other in ("reference", "plain-tokio"):
-            assert all(skew[(s, f"{unit} at {high}")].most < skew[(other, f"{unit} at {high}")].least for s in first_party), (unit, other)
+    units = ("short_p99_us", "short_p999_us", "control_p99_us")
+    others = ("reference", "plain-tokio")
+    cell = lambda s, unit: skew[(s, f"{unit} at {high}")]
+    assert all(cell(s, unit).median < cell(other, unit).median for s in first_party for unit in units for other in others)
+    apart = [s for s in first_party if all(cell(s, unit).hi < cell(other, unit).lo for unit in units for other in others)]
+    assert len(apart) < len(first_party), apart
     heavy = [skew[(s, f"heavy_p50_us at {high}")].median / skew[("reference", f"heavy_p50_us at {high}")].median for s in first_party]
     assert max(abs(h - 1) for h in heavy) < 0.05, heavy
-    ratio = lambda unit, other: [skew[(s, f"{unit} at {high}")].median / skew[(other, f"{unit} at {high}")].median for s in first_party]
+    ratio = lambda unit, other: [cell(s, unit).median / cell(other, unit).median for s in first_party]
     low_spread = [skew[(s, f"short_p99_us at {low}")].median for s in SERIES]
-    assert max(low_spread) / min(low_spread) < 1.1, low_spread
+    separated = ", ".join(f"`{s}`" for s in apart) if apart else "none of them"
     out.append(
-        f"- **Under a skewed load at {high} of capacity every first-party candidate cuts the tail; at {low} nothing differs.** Short requests' 99th percentile is "
+        f"- **Under a skewed load at {high} of capacity the first-party candidates have lower tail medians, not all of them separably.** Short requests' 99th percentile is "
         f"{spread(ratio('short_p99_us', 'reference'))} of the reference's and {spread(ratio('short_p99_us', 'plain-tokio'))} of plain Tokio's; the 99.9th is "
         f"{spread(ratio('short_p999_us', 'reference'))} and {spread(ratio('short_p999_us', 'plain-tokio'))}; the control requests' (status and cancel, almost no work) "
-        f"99th is {spread(ratio('control_p99_us', 'reference'))} and {spread(ratio('control_p99_us', 'plain-tokio'))}. Every run of every first-party candidate is below every run of the reference "
-        f"and of plain Tokio on all four. The median of the heavy requests (1 ms of work) is within {max(abs(h - 1) for h in heavy) * 100:.0f}% of the reference's, so the tail is not bought by making them wait longer. "
-        f"At {low} the 99th percentiles are within {(max(low_spread) / min(low_spread) - 1) * 100:.0f}% of one another. Nothing was lost in any run. *(medium: five processes a cell)*"
+        f"99th is {spread(ratio('control_p99_us', 'reference'))} and {spread(ratio('control_p99_us', 'plain-tokio'))}. Intervals are apart from both the reference and plain Tokio "
+        f"on all three for {separated}. The median of the heavy requests (1 ms of work) is within {max(abs(h - 1) for h in heavy) * 100:.0f}% of the reference's. "
+        f"At {low} the medians of the short requests' 99th percentile lie within {(max(low_spread) / min(low_spread) - 1) * 100:.0f}% of one another over all series. "
+        "Nothing was lost in any run. *(low to medium: five processes a cell, and the size of the effect differs between sessions)*"
     )
     return out
 
@@ -478,17 +482,19 @@ def event_cost_findings(http, threads):
     assert max(ratios.values()) / min(ratios.values()) < 1.05 and min(ratios.values()) > 1.5, ratios
     user = lambda s: statistics.median(r[0] for r in threads[(s, "workers")])
     system = lambda s: statistics.median(r[1] for r in threads[(s, "workers")])
-    assert all(abs(user(s) / user("tokio") - 1) < 0.1 for s in candidates), [user(s) for s in ["tokio"] + candidates]
-    assert all(system(s) > 1.3 * system("tokio") for s in candidates)
+    assert all(user(s) > 1.2 * user("tokio") and system(s) > 1.3 * system("tokio") for s in candidates), [
+        (user(s), system(s)) for s in ["tokio"] + candidates
+    ]
     reactor = [statistics.median(r[0] + r[1] for r in threads[(s, "reactor thread")]) for s in candidates]
     assert max(reactor) < 2.0, reactor
     return [
-        "- **The extra cost of an event on native is system time on the workers.** "
+        "- **The extra cost of an event on native is on the workers, in both user and system time.** "
         f"A server running any native candidate executes {spread(list(ratios.values()))} Tokio's instructions for each event (the candidates within "
         f"{(max(ratios.values()) / min(ratios.values()) - 1) * 100:.0f}% of one another). By the kernel's per-thread counters the workers' user time for an event is "
         f"{min(user(s) for s in candidates):.1f} to {max(user(s) for s in candidates):.1f} µs on the candidates and {user('tokio'):.1f} on Tokio, while their system time is "
         f"{min(system(s) for s in candidates):.1f} to {max(system(s) for s in candidates):.1f} µs against {system('tokio'):.1f}; the reactor thread adds {min(reactor):.1f} to {max(reactor):.1f} µs. "
-        "That points at system calls on the event path (the next paragraph tests one), not at scheduling. *(medium)*"
+        "Which code and which calls take it is not measured here (the next paragraph tests one source). An earlier session, in which each server "
+        "was loaded by a client of its own backend, showed no difference in user time, so the split is sensitive to how the load arrives. *(low to medium)*"
     ]
 
 
@@ -514,7 +520,7 @@ def experiment_findings(data):
         "- **Waking the reactor only for an earlier timer removes about a tenth of an event's instructions and none of a request's, and leaves most of the gap to Tokio.** "
         "On a patched copy of `async-io` (an experiment, not kept; the last section), the processor's instructions for an event fall by "
         f"{min(gains) * 100:.0f}% to {max(gains) * 100:.0f}% on the reference and `worker-local`, which is {min(shares) * 100:.0f}% to {max(shares) * 100:.0f}% of the difference between each and Tokio. "
-        "A request's instructions do not change (within 1%), timers stay as punctual, and the CPU of an event falls by a smaller and noisier amount. "
+        "A request's instructions do not change (within 1%); timer lateness is compared in the last section. "
         "Most of what native spends on an event beyond Tokio is therefore not explained: it does not change with the choice among these candidates, and this wake-up is a fifth of it. *(medium)*"
     )
     return out
@@ -552,7 +558,7 @@ def http_findings(http, c_spawn_ratio):
         "- **No candidate changes HTTP throughput.** With 1,000 clients on four workers every native candidate serves "
         f"{min(rps):.0f} to {max(rps):.0f} requests a second, {spread(served)} of Tokio's {median('Immediate', 'tokio', 'per_second'):.0f}, with no run's range reaching Tokio's, and costs "
         f"{spread(cost)} of Tokio's CPU for each request. The candidates are within {(max(rps) - min(rps)) / min(rps) * 100:.1f}% of one another while their spawn costs differ "
-        f"by a factor of {c_spawn_ratio:.0f}, so the cost of a spawn is not what limits HTTP throughput here. No failed request in any run. *(medium: three runs a cell)*"
+        f"by a factor of {c_spawn_ratio:.0f}: that difference in spawn cost does not show in HTTP throughput here. No failed request in any run. *(medium: five runs a cell)*"
     )
 
     # p99 of closed-loop requests.
@@ -574,14 +580,18 @@ def http_findings(http, c_spawn_ratio):
         lo, hi = cpu_span[s]
         rlo, rhi = cpu_span["reference"]
         assert lo <= rhi and rlo <= hi, s
-    assert all(
-        span("Events", s, "late_p99")[1] < span("Events", "tokio", "late_p99")[0] for s in CANDIDATES
+    assert all(median("Events", s, "late_p99") < median("Events", "tokio", "late_p99") for s in CANDIDATES)
+    overlapping = [s for s in CANDIDATES if span("Events", s, "late_p99")[1] >= span("Events", "tokio", "late_p99")[0]]
+    ranges = (
+        "every run of every candidate is below every run of Tokio"
+        if not overlapping
+        else "the runs overlap Tokio's for " + ", ".join(f"`{s}`" for s in overlapping)
     )
     out.append(
         "- **Open event streams cost native more CPU than Tokio, and no candidate is shown to change that.** With 1,000 open streams every native candidate costs "
         f"{spread(list(ev.values()))} of Tokio's CPU for each event (`{min(ev, key=ev.get)}` the lowest at {min(ev.values()):.2f}×, `{max(ev, key=ev.get)}` the highest at {max(ev.values()):.2f}×); "
-        "the three runs of each first-party candidate overlap the reference's, so the order among them is not established. Events arrive late less often on every native candidate "
-        f"(99th percentile {min(median('Events', s, 'late_p99') for s in CANDIDATES) / 1000:.2f} to {max(median('Events', s, 'late_p99') for s in CANDIDATES) / 1000:.2f} ms against Tokio's {median('Events', 'tokio', 'late_p99') / 1000:.2f}), "
+        "the runs of each first-party candidate overlap the reference's, so the order among them is not established. The median 99th percentile of event lateness is lower on every native candidate "
+        f"({min(median('Events', s, 'late_p99') for s in CANDIDATES) / 1000:.2f} to {max(median('Events', s, 'late_p99') for s in CANDIDATES) / 1000:.2f} ms against Tokio's {median('Events', 'tokio', 'late_p99') / 1000:.2f}); {ranges}, "
         "and no run failed. *(medium)*"
     )
     return out
@@ -682,8 +692,9 @@ def experiment_section():
 
 LIMITS = """## Limits
 
-- One host (macOS, Apple M5 Max, 18 cores); no Linux, no Lambda, and a 4 to 18 worker range. The kernel's wake-up, timer and socket paths differ on Linux.
-- Five to seven fresh processes for each cell of the micro and scheduler studies, three runs for each HTTP cell, and five for the skew cells. An interval that overlaps another's does not show a difference, and the ordering of candidates the intervals do not separate is not established.
+- One host (macOS, Apple M5 Max, 18 cores); no Linux, no Lambda, and a 2 to 18 worker range. The kernel's wake-up, timer and socket paths differ on Linux.
+- Every cell runs on the multi-thread flavour. There is no current-thread data here.
+- Five to seven fresh processes for each cell of the micro and scheduler studies, five runs for each HTTP cell, and five for the skew cells. An interval that overlaps another's does not show a difference, and the ordering of candidates the intervals do not separate is not established.
 - Plain Tokio's channel is Tokio's own, so channel throughput is not a scheduler comparison. The Turul tokio backend and the native candidates share one channel.
 - The HTTP load is closed-loop with one client process of eight workers on the same host; the skew study is open-loop with dispatch from one thread.
 - Adaptive placement (thread-per-core, connections owned by a worker) is not built, so it is not in this matrix; class-aware scheduling and worker affinity are not built either (ADR-009 D3).

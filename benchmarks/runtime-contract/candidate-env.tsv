@@ -1,4 +1,6 @@
 key	value
+revision	2f7c2f637ff167501a34293c18f86167fd1178fd40b0628043f49db73ef6ffe9
+dirty_files	1
 os	macOS 27.3
 kernel	Darwin 27.3.0 arm64
 hostname	fig.local

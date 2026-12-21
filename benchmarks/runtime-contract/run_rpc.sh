@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the JSON-RPC workloads on plain tokio, the turul-rt tokio backend and every native candidate, in one session, and
-# writes rpc-micro.tsv, rpc-mixed.tsv and rpc-allocations.tsv here (rpc-env.tsv records the machine and revision).
+# writes rpc-micro.tsv (multi-thread), rpc-micro-ct.tsv (current-thread), rpc-mixed.tsv, rpc-allocations.tsv and
+# rpc-usage.tsv (CPU time and peak memory of each process) here; rpc-env.tsv records the machine and revision.
 # A run is a fresh process of every series in turn, in rotating order. Assumes a quiet machine and builds nothing while it
 # measures.
 #
@@ -36,3 +37,5 @@ cd "$here"
 RUNS="${MICRO_RUNS:-7}" WORKLOADS="$workloads" python3 candidate_matrix.py rpc-micro.tsv "${timed[@]}"
 RUNS="${SKEW_RUNS:-5}" WORKERS=4 WORKLOADS=rpc/mixed/0.4,rpc/mixed/0.7 python3 candidate_matrix.py rpc-mixed.tsv "${timed[@]}"
 RUNS="${ALLOC_RUNS:-3}" WORKLOADS="$workloads" python3 candidate_matrix.py rpc-allocations.tsv "${counted[@]}"
+RUNS="${USAGE_RUNS:-5}" WORKLOADS="$workloads" python3 process_usage.py rpc-usage.tsv "${timed[@]}"
+FLAVOUR=ct RUNS="${MICRO_RUNS:-7}" WORKLOADS="$workloads" python3 candidate_matrix.py rpc-micro-ct.tsv "${timed[@]}"
