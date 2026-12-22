@@ -753,3 +753,82 @@ fn the_lone_tasks_of_two_held_workers_both_run() {
         "a task waited for its held worker while another slept"
     );
 }
+
+/// Yields `times` times, counting each time it is polled again.
+async fn yields(times: usize, ran: Arc<AtomicUsize>) {
+    let mut left = times;
+    poll_fn(|cx| {
+        ran.fetch_add(1, Ordering::SeqCst);
+        if left == 0 {
+            return Poll::Ready(());
+        }
+        left -= 1;
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await;
+}
+
+/// A task with nothing else to share the executor with goes round its own queue without waking the other workers.
+#[test]
+fn a_lone_task_that_yields_wakes_no_one() {
+    let executor = Arc::new(Executor::with_selective_wakes(4));
+    let threads = workers(&executor, 4);
+    let inner = Arc::clone(&executor);
+    let woke = block_on(executor.spawn(async move {
+        let before = inner.wake_ups();
+        yields(1_000, Arc::default()).await;
+        inner.wake_ups() - before
+    }));
+    stop(&executor, threads);
+    // A worker that was still settling may account for one or two.
+    assert!(woke <= 4, "{woke} wake-ups for a task that only yields");
+}
+
+/// A task that yields keeps running when the worker it is queued on takes a long task instead.
+#[test]
+fn a_yielding_task_is_taken_over_when_its_worker_is_held() {
+    let executor = Arc::new(Executor::with_selective_wakes(2));
+    let threads = workers(&executor, 2);
+    let stop_yielding = Arc::new(AtomicBool::new(false));
+    let ran = Arc::new(AtomicUsize::new(0));
+    let yielder = {
+        let (stop_yielding, ran) = (Arc::clone(&stop_yielding), Arc::clone(&ran));
+        executor.spawn(poll_fn(move |cx| {
+            ran.fetch_add(1, Ordering::SeqCst);
+            if stop_yielding.load(Ordering::Acquire) {
+                return Poll::Ready(());
+            }
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }))
+    };
+    for _ in 0..20 {
+        thread::sleep(Duration::from_millis(5));
+        let started = Arc::new(AtomicUsize::new(0));
+        let release = Arc::new(AtomicBool::new(false));
+        let holder = executor.spawn(holding(&started, &release));
+        assert!(wait_for_count(&started, 1), "the holder did not start");
+        let before = ran.load(Ordering::SeqCst);
+        let moved_on = wait_for_count(&ran, before + 100);
+        release.store(true, Ordering::Release);
+        block_on(holder);
+        assert!(
+            moved_on,
+            "the yielding task stopped while another worker slept"
+        );
+    }
+    stop_yielding.store(true, Ordering::Release);
+    block_on(yielder);
+    stop(&executor, threads);
+}
+
+#[test]
+fn selective_wakes_do_not_starve_an_outside_task() {
+    an_outside_task_runs_while_workers_stay_busy(Executor::with_selective_wakes(2));
+}
+
+#[test]
+fn selective_wakes_run_a_task_queued_behind_a_long_task() {
+    a_task_queued_behind_a_long_task_runs_on_an_idle_worker(Executor::with_selective_wakes(2));
+}

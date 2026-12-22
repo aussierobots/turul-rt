@@ -87,6 +87,8 @@ enum Policy {
     /// A lone task waits for the worker that queued it while another worker watches; an idle worker may run a task of a
     /// worker that has [`LENDABLE`] waiting, and the watcher one of a worker that is held.
     Watched,
+    /// As `Free`, but a worker is asked for only when work would otherwise wait.
+    Selective,
 }
 
 /// The wakers of the tasks listed in one shard.
@@ -238,7 +240,7 @@ impl Core {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
                 Ok(()) => {
-                    if self.needs_a_wake(index) {
+                    if self.needs_a_wake(index, yielded) {
                         self.wake_a_worker();
                     }
                 }
@@ -350,6 +352,13 @@ impl Core {
                             .any(|queue| !queue.is_empty()),
                 )
             }),
+            Policy::Selective => {
+                self.idle.wake_up(sleeping, index);
+                let waiting = !self.queue.is_empty() || self.has_queued_locally();
+                if waiting {
+                    self.wake_a_worker();
+                }
+            }
             Policy::Owned => self.idle.wake_up(sleeping, index),
             Policy::Lending => self.idle.wake_up_and_hand_on(sleeping, index, || {
                 self.asks_to_hand_on(self.has_a_backlog())
@@ -378,7 +387,11 @@ impl Core {
     }
 
     /// Whether a task that worker `own` has just queued for itself needs a sleeping worker woken.
-    fn needs_a_wake(&self, own: usize) -> bool {
+    fn needs_a_wake(&self, own: usize, yielded: bool) -> bool {
+        // The worker itself takes a lone yielded task next, or takes something else and wakes a worker then.
+        if self.policy == Policy::Selective && yielded && self.locals[own].len() < LENDABLE {
+            return false;
+        }
         self.watch.as_ref().is_none_or(|watch| {
             watch.unwatched_after_a_push() || self.locals[own].len() >= LENDABLE
         })
@@ -764,6 +777,19 @@ impl Executor {
         Self::build(workers, true, false, Policy::QueuedHandoff)
     }
 
+    /// An executor like [`Executor::with_local_queues`] that asks to wake a worker only for work that would otherwise
+    /// wait: a worker that takes a task wakes another only while something is still queued, and a task that yields and
+    /// is alone on its worker's queue wakes nobody. This is a scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If `workers` is zero.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_selective_wakes(workers: usize) -> Self {
+        Self::build(workers, true, false, Policy::Selective)
+    }
+
     /// An executor in which each task belongs to one of `workers` workers; see the crate documentation. Each worker must
     /// drive exactly one [`Executor::run`], or the tasks of a missing one wait until shutdown. This is a scheduling policy under measurement.
     ///
@@ -837,7 +863,7 @@ impl Executor {
                 watch: None,
                 idle: Idle::new(match policy {
                     Policy::Owned | Policy::Lending => shards,
-                    Policy::Free | Policy::QueuedHandoff | Policy::Watched => 0,
+                    Policy::Free | Policy::QueuedHandoff | Policy::Watched | Policy::Selective => 0,
                 }),
                 shards: (0..shards).map(|_| Arc::new(Shard::default())).collect(),
                 next_home: AtomicUsize::new(0),

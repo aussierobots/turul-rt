@@ -27,6 +27,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Experimental scheduler candidate `worker-local-selective` (`candidates` feature, not a default): a worker asks to wake another only while work is still queued, and a lone task that yields wakes nobody. Unmeasured.
 - `examples/prelude` (`example-prelude`): the imports every example shares. Examples run on Turul Native; `--features example-prelude/tokio` runs them on Tokio.
 - Experimental scheduler candidate `worker-local-watched` (`candidates` feature, not a default): a task queued alone on its worker wakes nobody while an idle worker watches on a 1 ms timer, which runs the task if its owner is held in one poll. Unmeasured.
 - A `counters` feature on `turul-rt-native` and `turul-rt-executor`: what each scheduler did (`Runtime::counts`), for measurement. Off by default.

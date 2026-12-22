@@ -139,6 +139,16 @@ fn a_worker_with_a_slot_ends_with_shutdown() {
 }
 
 #[test]
+fn a_worker_with_selective_wakes_ends_with_shutdown() {
+    a_worker_ends_with_shutdown(|| Executor::with_selective_wakes(1));
+}
+
+#[test]
+fn a_task_spawned_from_a_worker_with_selective_wakes_is_dropped_once() {
+    a_task_spawned_from_a_worker_is_dropped_once(|| Executor::with_selective_wakes(1));
+}
+
+#[test]
 fn a_worker_with_an_owned_queue_ends_with_shutdown() {
     a_worker_ends_with_shutdown(|| Executor::with_owned_queues(1));
 }

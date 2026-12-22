@@ -37,6 +37,7 @@ Chosen when a runtime starts, through `TURUL_RT_NATIVE_CANDIDATE`. None is selec
 | `borrowed-slots`, `worker-local-slots` | the same, with a next-task slot that any worker may steal from. |
 | `worker-local-handoff` | a worker that takes a task wakes another only if it had slept and a task still waits |
 | `worker-local-watched` | a task queued alone wakes nobody while an idle worker watches on a 1 ms timer; new, not yet measured |
+| `worker-local-selective` | wakes another worker only while work is queued; a lone task that yields wakes nobody. New, not yet measured |
 | `owned`, `owned-lending` | a task belongs to one worker; with lending, an idle worker takes from a backlog |
 
 ### Measurements and findings

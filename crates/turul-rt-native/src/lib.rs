@@ -57,6 +57,8 @@ pub enum Candidate {
     WorkerLocalHandoff,
     /// `WorkerLocal`, waking nobody for a lone task while an idle worker watches for held workers on a timer.
     WorkerLocalWatched,
+    /// `WorkerLocal`, asking to wake a worker only for work that would otherwise wait.
+    WorkerLocalSelective,
     /// Each task belongs to one worker, which alone runs it.
     Owned,
     /// `Owned`, with idle workers borrowing from a worker that has a backlog.
@@ -65,7 +67,7 @@ pub enum Candidate {
 
 #[cfg(feature = "candidates")]
 impl Candidate {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Reference,
         Self::Borrowed,
         Self::WorkerLocal,
@@ -73,6 +75,7 @@ impl Candidate {
         Self::WorkerLocalSlots,
         Self::WorkerLocalHandoff,
         Self::WorkerLocalWatched,
+        Self::WorkerLocalSelective,
         Self::Owned,
         Self::OwnedLending,
     ];
@@ -88,6 +91,7 @@ impl Candidate {
             Self::WorkerLocalSlots => "worker-local-slots",
             Self::WorkerLocalHandoff => "worker-local-handoff",
             Self::WorkerLocalWatched => "worker-local-watched",
+            Self::WorkerLocalSelective => "worker-local-selective",
             Self::Owned => "owned",
             Self::OwnedLending => "owned-lending",
         }
@@ -123,13 +127,17 @@ impl Candidate {
             Self::WorkerLocalSlots => Engine::own(workers, true, Executor::with_stealable_slots),
             Self::WorkerLocalHandoff => Engine::own(workers, true, Executor::with_queued_handoff),
             Self::WorkerLocalWatched => Engine::own(workers, true, watched_executor),
+            Self::WorkerLocalSelective => {
+                Engine::own(workers, true, Executor::with_selective_wakes)
+            }
             Self::Owned => Engine::own(workers, true, Executor::with_owned_queues),
             Self::OwnedLending => Engine::own(workers, true, Executor::with_lending_queues),
         }
     }
 }
 
-/// How long a watching worker sleeps between looks: a held worker delays a task queued behind it by at most twice this.
+/// How long a watching worker sleeps between looks: a held worker delays a task queued behind it by up to twice this and however late the
+/// timer fires.
 #[cfg(feature = "candidates")]
 const WATCH_PERIOD: Duration = Duration::from_millis(1);
 

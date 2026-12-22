@@ -626,7 +626,8 @@ macro_rules! suite {
                             std::thread::spawn(move || {
                                 let mut handles = Vec::new();
                                 let mut index = 0usize;
-                                while !stop.load(Ordering::Relaxed) {
+                                // Capped, so that an executor that stopped keeping up could not take the machine's memory.
+                                while !stop.load(Ordering::Relaxed) && index < 100_000 {
                                     index += 1;
                                     spawned.fetch_add(1, Ordering::SeqCst);
                                     let task = match (index + id) % 4 {
@@ -812,3 +813,4 @@ suite!(queued_handoff, Executor::with_queued_handoff);
 suite!(owned_queues, Executor::with_owned_queues);
 suite!(lending_queues, Executor::with_lending_queues);
 suite!(watched_queues, watched);
+suite!(selective_wakes, Executor::with_selective_wakes);

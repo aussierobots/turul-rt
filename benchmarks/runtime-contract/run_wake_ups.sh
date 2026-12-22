@@ -19,7 +19,7 @@ counted="$bin/target-counters/release/turul-rt-contract-harness"
 plain="$bin/target-baseline/release/tokio-baseline"
 benchmarks/baseline/env.sh > "$here/wake-ups-env.tsv"
 
-candidates=(reference worker-local worker-local-slots worker-local-handoff worker-local-watched)
+candidates=(reference worker-local worker-local-slots worker-local-handoff worker-local-watched worker-local-selective)
 series=()
 served=()
 for c in "${candidates[@]}"; do
