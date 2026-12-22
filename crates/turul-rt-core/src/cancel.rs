@@ -58,7 +58,7 @@ fn push_child(children: &mut Vec<ChildLink>, child: ChildLink) {
     if children.len() == children.capacity() {
         children.retain(is_alive);
         let live = children.len();
-        children.reserve(live.max(4));
+        children.reserve_exact(live.max(4));
     }
     children.push(child);
 }

@@ -1,4 +1,4 @@
-//! A work-sharing executor on `async-task`, written in safe Rust.
+//! An executor on `async-task`, written in safe Rust, with a choice of scheduling policies.
 //!
 //! Tasks are queued on one shared queue and run by any worker that calls [`Executor::run`], or by a caller of
 //! [`Executor::try_tick`]. Every task is listed in a registry while it lives, so that [`Executor::shutdown`] can reach

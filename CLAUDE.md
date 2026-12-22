@@ -17,7 +17,7 @@ Four foundations, kept separate; durable execution and host integration have no 
 
 | Foundation | Crates | Owns |
 | --- | --- | --- |
-| Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio` | Runtime handles, scopes, execution classes, time, sync, cancellation |
+| Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio` | Runtime handles, scopes, time, sync, cancellation |
 | Transport | `turul-http`, `turul-sse`, in the `turul-http` repository (`../turul-http`) | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
 
 ## Status

@@ -6,9 +6,11 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+keywords = ["async", "runtime"]
+categories = ["asynchronous", "network-programming"]
 readme = "README.md"
 documentation = "https://docs.rs/turul-rt-executor"
-description = "A work-sharing executor on async-task with a task registry sharded by worker and emptied when the executor shuts down"
+description = "An executor on async-task with a choice of scheduling policies, and a task registry emptied at shutdown"
 publish = false
 
 [features]

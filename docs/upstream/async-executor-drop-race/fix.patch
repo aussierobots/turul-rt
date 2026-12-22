@@ -1,6 +1,8 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 3cf078f..973c72d 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -268,10 +268,10 @@
+@@ -268,10 +268,10 @@ impl<'a> Executor<'a> {
          // dropped on the origin thread.
          //
          // `future` is not `'static`, but we make sure that the `Runnable` does
@@ -15,7 +17,7 @@
          //
          // `self.schedule()` is `Send`, `Sync` and `'static`, as checked below.
          // Therefore we do not need to worry about what is done with the
-@@ -420,13 +420,24 @@
+@@ -420,13 +420,31 @@ impl Drop for Executor<'_> {
          // via Arc::into_raw in state_ptr.
          let state = unsafe { Arc::from_raw(ptr) };
  
@@ -34,7 +36,14 @@
 +        // `LocalExecutor` relies on.
 +        loop {
 +            while state.queue.pop().is_ok() {}
-+            for local in state.local_queues.read().unwrap_or_else(PoisonError::into_inner).iter() {
++            // Only a `run` future that was leaked still has a local queue here. The list is copied so that no lock is
++            // held while a future is dropped.
++            let locals = state
++                .local_queues
++                .read()
++                .unwrap_or_else(PoisonError::into_inner)
++                .clone();
++            for local in locals {
 +                while local.pop().is_ok() {}
 +            }
 +            if state.active().is_empty() {

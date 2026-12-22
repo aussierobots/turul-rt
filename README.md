@@ -16,7 +16,7 @@ turul-rt holds the shared foundations for [turul-a2a](https://github.com/aussier
 
 | Foundation | Crates | Owns |
 | --- | --- | --- |
-| Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio` | Runtime handles, scopes, execution classes, time, sync, cancellation |
+| Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio` | Runtime handles, scopes, time, sync, cancellation |
 | Transport | `turul-http`, `turul-sse`, in the `turul-http` repository | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
 
 The governing design is [ADR-001](docs/adr/ADR-001-shared-runtime-transport-durable-execution.md); its milestones set the order of work.
@@ -34,7 +34,7 @@ HTTP and SSE live in [`turul-http`](https://github.com/aussierobots/turul-http),
 | Tokio backend (`turul-rt-tokio`) | both flavours; `#[turul_rt::test]` with a paused clock |
 | Native backend (`turul-rt-native`) | on `async-executor` (the default) and `async-io`, with no Tokio in its tree ([ADR-006](docs/adr/ADR-006-native-reference-backend.md)) |
 | Experimental schedulers | a first-party executor in safe Rust beside the default, behind the `candidates` feature; see below ([ADR-009](docs/adr/ADR-009-executor-scheduling-policy.md)) |
-| WebAssembly, durable execution, Lambda, AWS | crates reserved, not built |
+| WebAssembly, durable execution, Lambda, AWS | planned, no crate yet |
 
 Known issue: the default native executor, `async-executor` 1.14.1, can leave a task unfinished for ever when another thread wakes it while the runtime is being dropped ([reproduction and proposed issue](docs/upstream/async-executor-drop-race/ISSUE.md), not filed). Under the proposed rule for selecting a default (ADR-009 D10), that rules this executor out as the long-term one.
 

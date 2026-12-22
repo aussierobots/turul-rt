@@ -8,9 +8,9 @@ Each item has the recommendation of the work so far. Every ADR is Proposed until
 | --- | --- | --- |
 | ADR-001 (master) | Accept | P1, P2, P3, P4, P9 and P10 below |
 | ADR-002 (runtime contract) | Accept | the cooperative budget (D10) decision below |
-| ADR-003 (HTTP and streaming) | Accept | none; D1a keeps HTTP/2 as future work, TLS stays staged |
+| ADR-013 (facade, core, bootstrap, publication) | Accept | none |
 | ADR-006 (native backend) | Accept | none; the spawn-cost attribution (the executor's task registry) is recorded in it |
-| ADR-009 (first-party executor, scheduling) | Your call: seven decisions in the ADR (the last two: a prototype of the runtime handle installed once for each worker, recommended; a stealable last-in-first-out slot, not recommended); `#[turul_rt::main]` is a proposal in `runtime-abstraction-review.md` | the amendments to ADR-001, ADR-002 and ADR-006 it names are applied in the code slice |
+| ADR-009 (first-party executor, scheduling) | Your call: the decisions listed in the ADR | the amendments to ADR-001, ADR-002 and ADR-006 it names are applied in the code slice |
 
 ## Proposals
 
@@ -24,7 +24,7 @@ Each item has the recommendation of the work so far. Every ADR is Proposed until
 | P6 | ADR-002 D1 rule 2 generalised | Applied |
 | P7 | A child shutdown token per request | Applied |
 | P8 | A handler panic answers 500 | Applied |
-| P9 | Backend defaults of examples, soak and harnesses | Accept: libraries stay backend-free; each example and harness states its backend |
+| P9 | Backend defaults of examples, soak and harnesses | Closed by ADR-013 D8: examples name no backend |
 | P10 | Duplicated normative text | Accept: one owner each (ADR-001 for the tokio rule, ADR-002 D3 for the task table, `CHECKS` for the check list), the rest link |
 | P11 | ADR-001 amendment: a core performance milestone before the framework ports that requires a measured advantage over tokio on representative workloads (not parity alone), soak tiers instead of one 24-hour soak, an evidence-retention rule with checksummed manifests | Accept; the thresholds in `adr-001-amendment-proposal.md` are yours to set, and so is the durable home for raw archives |
 | P12 | A first-party executor for the native backend (ADR-009, Proposed), offered beside the reference on `async-executor` as selectable candidates (`borrowed`, `worker-local`, and each with stealable slots) until a comparison selects the defaults (ADR-009 D10); safe Rust | Built as candidates behind the `candidates` feature of `turul-rt-native` (`crates/turul-rt-executor`); the reference stays the default. One conformance, HTTP, SSE and stress run covers every candidate, with loom models of the idle-worker protocol and of shutdown and spawning races, a discard function so a future dropped on a foreign thread sees its own runtime, and tests that failed first (`runtime_context.rs`, `executor_form.rs`, the lifecycle suite). The comparison with plain Tokio and the Turul tokio backend (spawn, yield and message-pair cost, producers, workers, burst size, timers, cancellation, memory, HTTP, open event streams, tail latency under skew) is [`candidate-matrix.md`](candidate-matrix.md), generated from the TSVs. **Yours to decide:** the six decisions in ADR-009, first the selection rule (D10) that picks a default for each flavour and says which other policy, if any, is kept beside it, then whether the builder and `#[turul_rt::main]` are built (`runtime-configuration-design.md`), whether `Scheduling` is public now or with the second qualified policy, whether worker affinity or adaptive placement and class-aware scheduling are built (neither exists), and whether the reactor wake-up experiment goes ahead. Before a default flips: ADR-001 requirements 2, 4 and 5, soaks of the candidate, a Linux host |
@@ -32,6 +32,7 @@ Each item has the recommendation of the work so far. Every ADR is Proposed until
 
 ## Open
 
+- **File the `async-executor` issue.** The text is ready in [`docs/upstream/async-executor-drop-race/`](../upstream/async-executor-drop-race/ISSUE.md), with no pull request. Recommendation: file it. It waits for your explicit yes, because it posts publicly under your account. The patched crate is an experiment only, made on a throwaway copy by `with-fix.sh`; nothing of it is carried, and a published crate could not use it.
 - **Cooperative budget (ADR-002 D10).** A task that never yields starves its worker on both backends. Recommendation: no budget in the first contract; document that a caller keeps long CPU work off the runtime, and decide with execution classes (ADR-002 D9) once a workload shows starvation.
 - **TLS.** Staged until the A2A port needs direct TLS (decided).
 - **Native default.** Keep ADR-001's qualification criteria, and add the advantage requirement of P11. Not met on spawn and join today (native against the Turul tokio backend at six workers: 829 against 448 ns with an outside spawner, 814 against 315 on a worker, 898 against 189 with four producers; one session, nine processes each). With P12 connected in the experiment above it is 194, 142 and 125 ns: ahead of the Turul tokio backend and of plain tokio at all three sites, level with the Turul tokio backend on yields at twelve workers (381 against 386) and behind it on message pairs (868 against 490). No HTTP workload yet shows native ahead of tokio except timers; the HTTP and soak gate workloads are not run on the connected backend.

@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A token no longer scans all its children for each new child; dropped ones are cleared when the list is full.
 - **Breaking:** the runtime contract crate is renamed `turul-rt-core`. Libraries and backends depend on it; applications depend on `turul-rt`, which re-exports it. `#[turul_rt::main]` and `#[turul_rt::test]` take `crate = <path>` for a renamed dependency.
 - Once a runtime has shut down, every operation on its sockets returns an error on both backends, waiting ones included. Native sockets used to go on working, and a waiting `accept` waited for ever.
 - The tokio backend keeps a socket accepted by another runtime's task on the listener's runtime.
@@ -17,6 +18,16 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The empty `turul-rt-wasm`, `turul-task`, `turul-aws` and `turul-lambda-runtime` crates are removed until each has an implementation.
 - The six publishable crates package: licences and absolute links in each, no development dependency that needs a later crate, and a gate (`scripts/check-package.sh`) that tests the packages and an application built on them.
 - CI runs Clippy, loom, Miri, the safe-Rust check and coverage each in a workflow of its own, shown as README badges; no check runs twice.
+- `turul_rt::conformance::run_all` is removed; backends iterate `CHECKS`.
+- `JoinHandle::is_finished` on the executor form never goes from true back to false while a finished task is aborted.
+- `scripts/check-tokio.sh` reads which crate enables each tokio feature, instead of excluding `turul-rt-tokio` by name.
+- The M0 benchmarks and plans are named for what they are: `benchmarks/baseline/` and `docs/plans/baseline-*.md`.
+- ADR-001's milestones follow the maintainer's order: no framework is ported until `turul-rt-native` works. M1 is `turul-rt` and `turul-rt-tokio`, M2 is `turul-http`, `turul-sse` and the hyper adapter on tokio, and M3 is the native backend and native HTTP, then A2A, then MCP.
+- `RuntimeHandle::timeout` and `Elapsed`: run a future for at most a duration of the runtime's clock. `ScopeHandle`: a non-owning handle that spawns on a scope and watches its cancellation.
+- `scripts/check-tokio.sh` ignores tokio's empty `default` feature, which hyper keeps on while enabling only `sync`; the read from cargo metadata fails the gate if that default stops being empty.
+- ADR-001 separates Streamable HTTP (the MCP transport) from SSE (response framing); the spec checks are recorded in `docs/plans/adr-001-evidence.md`.
+- `turul-rt-native`: the reference backend on `async-executor` and `async-io`, with multi-thread and current-thread runtimes, `futures-io` sockets in `net`, and no tokio in its tree. A spawn allocates 1.0334 blocks. The conformance checks, the 19 executor-form task tests (moved from `turul-rt`, whose test-only backend is deleted), the 13 transport checks and the stream tests run on it from the same definitions as on tokio. `turul-http` gains the `rt-native` feature, `NativeConnector` and `conformance::NativeTransport`.
+- Ten examples take a `native` feature (`--no-default-features --features native`), which `scripts/run-examples.sh` runs after the tokio run.
 
 ### Fixed
 
@@ -29,7 +40,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Known issues
 
-- The native backend's reference scheduler (`async-executor` 1.14.1) can leave a task unresolved when another thread wakes it while the runtime is being dropped: its future is never dropped and its handle never resolves. `async-executor` empties its queue once on drop and does not close it. An ignored test in `turul-rt-native` reproduces it (10 of 16 parallel debug runs on an 18-core macOS host); the first-party candidates passed the same race in 48 of 48 runs. A standalone reproduction, a proposed fix and an issue that is not filed are in `docs/upstream/async-executor-drop-race/`.
+- The native backend's reference scheduler (`async-executor` 1.14.1) can leave a task unresolved when another thread wakes it while the runtime is being dropped: its future is never dropped and its handle never resolves. `async-executor` empties its queue once on drop and does not close it. An ignored test in `turul-rt-native` reproduces it (10 of 16 parallel debug runs on an 18-core macOS host); the first-party candidates passed the same race in 48 of 48 runs. A standalone reproduction, a proposed fix and an issue that is not filed are in `docs/upstream/async-executor-drop-race/`. A proposed fix, tried on a throwaway copy (`with-fix.sh`) and not carried, passes both.
 
 ### Removed
 
@@ -42,6 +53,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Listener` and `Connect` in `turul_rt_core::net`, for transports that name no backend.
 - Experimental scheduler candidate `worker-local-watched` (`candidates` feature, not a default): a task queued alone on its worker wakes nobody while an idle worker watches on a 1 ms timer, which runs the task if its owner is held in one poll. Unmeasured.
 - A `counters` feature on `turul-rt-native` and `turul-rt-executor`: what each scheduler did (`Runtime::counts`), for measurement. Off by default.
+- Loom models of a wake-up racing shutdown on owned and lending queues, and `idle` and `sparse` workloads with `idle_cost.py`, for what a runtime costs with little to do.
 - A `beside<N>` placement and a `frames` workload in the message harness, and `run_wake_ups.sh`.
 - CI runs the gates of the `turul-http` repository, at the commit `ci/turul-http.rev` names, against this tree (`scripts/check-turul-http.sh`). The job can pass only once both pinned revisions are on GitHub. The gates job installs Miri, and the dev-dependency audit resolves one named target so that its tables do not depend on the host.
 - Message-cost and latency-at-offered-load experiments for every runtime candidate (`benchmarks/runtime-contract/run_placement.sh`).
@@ -49,7 +61,6 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - JSON-RPC benchmarks over `turul-rpc` 0.2.5 on plain Tokio, the Turul tokio backend and every native candidate, with compile times (`docs/plans/rpc-integration.md`, generated). `turul-rpc` is a dependency of the benchmarks only.
 - Performance investigation tooling, benchmark and documentation only (no runtime behaviour changes, so no version bump): the scheduler study (`benchmarks/runtime-contract`: spawn and join across plain tokio, both backends and `async-executor`, skewed open-loop dispatch; `docs/plans/performance-investigation.md`), the burst studies and an independent safe-Rust control (`benchmarks/listen-control`; `docs/plans/connection-burst-investigation.md`), a rebuilt concurrency harness with the server and load in separate processes, a rebuilt soak harness with negative tests, `docs/plans/adr-001-amendment-proposal.md`, the `eventworkers` and stack-sample studies of open event streams, the registry, executor, lifecycle and execution-class studies, the reclaimable executor prototype (now `crates/turul-rt-executor`), `docs/plans/native-executor-design.md`, `integration_check.py` (every series in one session, one process of each in turn) and `producer_scaling.py`, a loom model of the executor's idle-worker protocol in `scripts/check-loom.sh`, fairness tests, ADR-009 (Proposed), the layer ablation, burst-size sweep and executor variants (`build_variants.py`, `producer_scaling.py` with `SITES`, `PER_PRODUCER`, `RUNS` and `PROCESS_SECONDS`), the `eventworkers-executor` study, `docs/plans/runtime-abstraction-review.md`, `*.profraw` ignored and the tracked profile removed, `benchmarks/report` (builds the investigation document and page from the result files), and the safe-Rust gate now covering standalone benchmark crates.
 - Removed as superseded: the `direct_spawn_join` workload and the in-process `requests` benchmark with its results.
-
 - Workspace scaffold for ADR-001: ten crates under `crates/` with no dependencies yet, workspace metadata, `clippy.toml`, `deny.toml`, `scripts/check-tokio.sh`, `scripts/ci-gates.sh` and CI.
 - `turul-rt` runtime contract: `RuntimeHandle` and the `Backend` trait, `TaskScope`, `CancellationToken`, `JoinHandle` and `JoinError`, monotonic and wall clocks, bounded `mpsc`, `MaybeSend` and `MaybeSync`. `turul_rt::conformance`, behind the `conformance` feature, holds the checks every backend must pass and the workloads the benchmark times.
 - Task context: `RuntimeHandle::current()`, `try_current()`, `set_default()` and `enter()`. Every spawned task is run through one wrapper in `turul-rt` that installs its handle for each poll, catches panics and handles abort and shutdown, so these hold on any backend. A task and its `JoinHandle` share one allocation; spawn and join allocate three times against one for plain tokio.
@@ -62,43 +73,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `benchmarks/runtime-contract/`: the contract's microbenchmarks, compared with the plain-tokio baseline, and the allocation count per spawn, with the findings in `docs/plans/runtime-contract.md`.
 - Repository rules in `CLAUDE.md` for comments and names, for gating dependencies and for errors (`thiserror`, no `anyhow`; `deny.toml` bans it).
 - A gate for the minimum supported Rust version, 1.94, and a dev-dependency graph audit of both frameworks (`benchmarks/baseline/devgraph.sh`), enforced by a CI job through `devgraph.sh --check`.
-
 - `Backend::executor` (feature `executor` of `turul-rt`, not on wasm32): a backend lends the first-party executor (`Lent`: a borrow and a `scoped` flag), `RuntimeHandle::spawn` spawns on it, and a spawn allocates once (1.0 to 1.1 blocks measured) where the wrapped form allocates twice beyond the backend's own task. `Backend::reference_executor` (feature `reference-executor`) lends `async-executor` for the reference backend. One `Body` future defines running a task for every form; a `scoped` body carries no handle because every thread that polls it has its runtime current. `RuntimeHandle::new` registers the executor's discard function, which drops a task the executor cannot run with its runtime current.
 - `turul_rt::conformance::CHECKS` and `Check`: the one list of checks every backend runs, with a new check that an aborted task's future drops, with its handle current, before its handle reports the cancellation.
 - ADR-002 (runtime contract) and ADR-003 (HTTP and streaming contract), Proposed.
-
 - Proving: stress checks (spawn, cancellation, timer storms), HTTP disconnect checks (before dispatch, request and close together, during the handler, during a request body, during a response stream, work outside the request scope), `shutdown_closes_the_listener`, an event stream answered to a POST, a Miri gate over the socket-free tests, a crate-independence gate, `benchmarks/soak`, native backend benchmarks, coverage across all crates, `docs/plans/adr-traceability.md` and `docs/plans/status-2026-12.md`.
-- `Config::max_connections`, 1,024 by default: a connection over the cap is accepted and closed at once, and the place is taken again when a served connection ends. TLS stays unbuilt.
 - Safe-Rust policy: `unsafe_code = "forbid"` in `[workspace.lints.rust]`, inherited by every member; `scripts/check-lints.sh` and `scripts/audit-unsafe.sh`.
-- `turul-rt-executor` (`crates/`, safe Rust, not published): the first-party executor on `async-task`, with a shared queue, optional local queues with stealing, optional stealable slots and a registry whose shutdown drops every task; `Executor::on_discard` and `Executor::with_stealable_slots`. Lifecycle, fairness and allocation suites in three modes and loom models of the idle-worker protocol and of shutdown and spawning races on the real executor (`scripts/check-loom.sh`).
+- `turul-rt-executor` (`crates/`, safe Rust): the first-party executor on `async-task`, with a shared queue, optional local queues with stealing, optional stealable slots and a registry whose shutdown drops every task; `Executor::on_discard` and `Executor::with_stealable_slots`. Lifecycle, fairness and allocation suites in three modes and loom models of the idle-worker protocol and of shutdown and spawning races on the real executor (`scripts/check-loom.sh`).
 - `turul-rt-native` candidates (feature `candidates`; `Candidate`, `TURUL_RT_NATIVE_CANDIDATE`, `Runtime::multi_thread_with`, `Runtime::current_thread_with`): `reference` (the default, on `async-executor`), `borrowed`, `worker-local` (the runtime made current once for each worker), `borrowed-slots` and `worker-local-slots`. `scripts/check-candidates.sh` runs the native, HTTP, SSE and concurrency tests on every candidate. `runtime_context.rs` tests the runtime seen from every worker, nesting, panic containment and the foreign-thread drops during shutdown, and `turul-http`'s `two_runtimes.rs` runs a tokio and a native runtime in one process.
 - The candidate comparison: `benchmarks/runtime-contract/run_candidates.sh` and `candidate_matrix.py` (every candidate, plain Tokio, the Turul tokio backend and the executors alone in one session), the `candidates` study of `benchmarks/concurrency/run.sh`, `benchmarks/report/build_candidates.py` and `docs/plans/candidate-matrix.md`, `docs/plans/runtime-configuration-design.md`.
 
-### Fixed
-
-- `Server::shutdown` returned before the listener was closed.
-- A handler that panics is answered `500 Internal Server Error` while its response head is unsent, and its connection and the server carry on; a panic after the head is isolated to its connection. Both are checks of the transport table.
-- `Server::shutdown` after `Server::failed` returned panicked; a response with `Connection: close` had its body cut when the client closed the connection at the head; a failure racing a poll of a channel body could read as its end; the client pool kept idle connections and keys of authorities it never visited again. Each has a check that failed first.
-- A producer task that panics fails its body (`BodyError::ProducerPanicked`) instead of ending it as a finished one.
-- A handler is given a child of the server's shutdown token, so cancelling `RequestContext::shutdown()` no longer shuts the server down.
-- The SSE decoder rescanned its whole buffer on every push, so a large event in small chunks took quadratic time; each byte is now scanned once. Its limit applies to each line and each event as it completes, so a stream is accepted or refused the same way however it is chunked.
-
-### Changed
-
-- `Decoder::new` is bounded by `Decoder::DEFAULT_LIMIT` (1 MiB); `Decoder::with_limit(usize::MAX)` leaves a decoder unbounded.
-- `turul_rt::conformance::run_all` is removed; backends iterate `CHECKS`.
-- `JoinHandle::is_finished` on the executor form never goes from true back to false while a finished task is aborted.
-
-- `scripts/check-tokio.sh` reads which crate enables each tokio feature, instead of excluding `turul-rt-tokio` by name.
-- The M0 benchmarks and plans are named for what they are: `benchmarks/baseline/` and `docs/plans/baseline-*.md`.
-- ADR-001's milestones follow the maintainer's order: no framework is ported until `turul-rt-native` works. M1 is `turul-rt` and `turul-rt-tokio`, M2 is `turul-http`, `turul-sse` and the hyper adapter on tokio, and M3 is the native backend and native HTTP, then A2A, then MCP.
-
 The workspace stays at 0.0.1. Nothing is published or deployed, so there is no version to bump.
-- `RuntimeHandle::timeout` and `Elapsed`: run a future for at most a duration of the runtime's clock. `ScopeHandle`: a non-owning handle that spawns on a scope and watches its cancellation.
-- `turul-http`: `Handler`, `HttpClient`, `Body` (empty, full, channel with back-pressure, wrap, limited, heartbeat, until), `Listener` and `Connector` over `futures-io`, `Limits`, `RequestContext`. Behind the `hyper` feature, an HTTP/1.1 server (per-request scope, 503 on a missed deadline, graceful shutdown, slow-client cut) and a pooled client on hyper 1 without hyper-util or h2. `rt-tokio` supplies the sockets from `turul_rt_tokio::net`; `conformance` holds the 13 transport checks every backend's sockets must pass.
-- `turul-sse`: `Event` with an encoder, an io-free `Decoder` for any chunking of any response body, and with the `stream` feature `EventStream` with keep-alives, back-pressure and a cut for clients that fall behind.
-- Five HTTP examples: hello server, JSON echo, SSE ticker, HTTP client and graceful shutdown.
-- `scripts/check-tokio.sh` ignores tokio's empty `default` feature, which hyper keeps on while enabling only `sync`; the read from cargo metadata fails the gate if that default stops being empty.
-- ADR-001 separates Streamable HTTP (the MCP transport) from SSE (response framing); the spec checks are recorded in `docs/plans/adr-001-evidence.md`.
-- `turul-rt-native`: the reference backend on `async-executor` and `async-io`, with multi-thread and current-thread runtimes, `futures-io` sockets in `net`, and no tokio in its tree. A spawn allocates 1.0334 blocks. The conformance checks, the 19 executor-form task tests (moved from `turul-rt`, whose test-only backend is deleted), the 13 transport checks and the stream tests run on it from the same definitions as on tokio. `turul-http` gains the `rt-native` feature, `NativeConnector` and `conformance::NativeTransport`.
-- Ten examples take a `native` feature (`--no-default-features --features native`), which `scripts/run-examples.sh` runs after the tokio run.

@@ -75,11 +75,10 @@ fn a_task_spawned_while_shutdown_runs_is_dropped_once() {
 }
 
 /// A waiting task whose waker is woken on another thread while shutdown runs is dropped once, by whichever finds the
-/// queue closed first.
-#[test]
-fn a_wake_while_shutdown_runs_drops_the_waiting_task_once() {
-    loom::model(|| {
-        let executor = Arc::new(Executor::new(1));
+/// queue closed first, and its handle finishes: none is left in a queue that nothing reads.
+fn a_wake_while_shutdown_runs_drops_the_waiting_task_once(build: fn() -> Executor) {
+    loom::model(move || {
+        let executor = Arc::new(build());
         let drops = Arc::new(AtomicUsize::new(0));
         let slot = Arc::new(Mutex::new(None));
         let task = executor.spawn(Probe {
@@ -93,8 +92,24 @@ fn a_wake_while_shutdown_runs_drops_the_waiting_task_once() {
         waking.join().expect("the wake-up panicked");
         assert_eq!(drops.load(Ordering::SeqCst), 1);
         assert_eq!(executor.registered(), 0);
-        drop(task);
+        assert!(task.is_finished());
     });
+}
+
+#[test]
+fn a_wake_onto_the_shared_queue_racing_shutdown_drops_the_task_once() {
+    a_wake_while_shutdown_runs_drops_the_waiting_task_once(|| Executor::new(1));
+}
+
+/// The wake-up goes to the queue of the worker that owns the task, which closes after the shared queue.
+#[test]
+fn a_wake_onto_an_owned_queue_racing_shutdown_drops_the_task_once() {
+    a_wake_while_shutdown_runs_drops_the_waiting_task_once(|| Executor::with_owned_queues(1));
+}
+
+#[test]
+fn a_wake_onto_a_lending_queue_racing_shutdown_drops_the_task_once() {
+    a_wake_while_shutdown_runs_drops_the_waiting_task_once(|| Executor::with_lending_queues(1));
 }
 
 /// A worker that runs the executor through `run` ends when shutdown comes, whether it is asleep, taking the task or

@@ -133,7 +133,7 @@ The handle holds the executor's task (the `FallibleTask` of either executor, wra
 
 A token is a clone-shared flag. Cancelling a token cancels every descendant; cancelling a child never reaches its parent. `child_token` of a cancelled token starts cancelled. `cancelled()` is a future that completes once the token is cancelled, and a cancel between a check and a wait is not lost. `is_cancelled` is one atomic load. The token depends on `event-listener`, which has no runtime dependency, and has no tokio type in its API.
 
-The invariants are written in `cancel.rs`, and checked by four loom models (run with at most four pre-emptions), a property test, a differential test against `tokio-util`'s token on the tokio backend, and wake-up tests. Two limits are recorded in runtime-contract.md and stay: deep nesting recurses in `cancel` and in drop, and `child_token` prunes dead children only when it pushes.
+The invariants are written in `cancel.rs`, and checked by four loom models (run with at most four pre-emptions), a property test, a differential test against `tokio-util`'s token on the tokio backend, and wake-up tests. Two limits are recorded in runtime-contract.md and stay: deep nesting recurses in `cancel` and in drop, and `child_token` clears dropped children only when its list is full.
 
 ### D7. `MaybeSend`, `MaybeSync` and `BoxFuture`
 

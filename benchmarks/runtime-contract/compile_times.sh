@@ -3,6 +3,7 @@
 # from a clean target directory, then again after touching the consumer's source. Each consumer is a generated crate
 # outside the workspace, built offline from the sources already on this machine. Writes compile-times.tsv here
 # (columns: consumer, command, state, run, seconds, crates compiled) and compile-times-env.tsv. Needs a quiet machine.
+# With SET=facade the consumers are of this repository's own crates, and the files are facade-compile-times*.tsv.
 #
 # Usage: compile_times.sh SCRATCH_DIR
 set -euo pipefail
@@ -12,7 +13,6 @@ scratch="${1:?a scratch directory outside the repository}"
 runs="${RUNS:-3}"
 unset RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER
 
-rpc='version = "=0.2.5", default-features = false'
 consumer() { # name, dependency lines, source line
   local dir="$scratch/consumers/$1"
   mkdir -p "$dir/src"
@@ -20,18 +20,34 @@ consumer() { # name, dependency lines, source line
   printf 'fn main() {\n    %s\n}\n' "$3" > "$dir/src/main.rs"
   (cd "$dir" && cargo generate-lockfile --offline --quiet)
 }
-use_id='let _ = turul_rpc::RequestId::Number(1);'
-consumer core 'turul-rpc-core = "=0.2.5"\n' 'let _ = turul_rpc_core::types::RequestId::Number(1);'
-consumer codec 'turul-rpc-jsonrpc = "=0.2.5"\n' 'let _ = turul_rpc_jsonrpc::parse_json_rpc_message("{}");'
-consumer facade "turul-rpc = { $rpc }\n" "$use_id"
-consumer server "turul-rpc = { $rpc, features = [\"async\"] }\n" "$use_id"
-consumer streams "turul-rpc = { $rpc, features = [\"streams\"] }\n" "$use_id"
-consumer streams-tokio "turul-rpc = { $rpc, features = [\"streams\"] }\nturul-rt-tokio = { path = \"$repo/crates/turul-rt-tokio\" }\n" "$use_id let _ = turul_rt_tokio::Runtime::current_thread();"
-consumer streams-native "turul-rpc = { $rpc, features = [\"streams\"] }\nturul-rt-native = { path = \"$repo/crates/turul-rt-native\" }\n" "$use_id let _ = turul_rt_native::Runtime::current_thread();"
-consumer streams-native-candidates "turul-rpc = { $rpc, features = [\"streams\"] }\nturul-rt-native = { path = \"$repo/crates/turul-rt-native\", features = [\"candidates\"] }\n" "$use_id let _ = turul_rt_native::Runtime::current_thread();"
 
-out="$here/compile-times.tsv"
-"$repo/benchmarks/baseline/env.sh" > "$here/compile-times-env.tsv"
+if [[ "${SET:-rpc}" == facade ]]; then
+  contract='let _ = turul_rt_core::CancellationToken::new();'
+  runtime='let _ = turul_rt::Runtime::builder().build();'
+  rt="turul-rt = { path = \"$repo/crates/turul-rt\""
+  consumer contract "turul-rt-core = { path = \"$repo/crates/turul-rt-core\" }\n" "$contract"
+  consumer native "$rt }\n" "$runtime"
+  consumer tokio "$rt, default-features = false, features = [\"tokio\"] }\n" "$runtime"
+  consumer both "$rt, features = [\"tokio\"] }\n" "$runtime"
+  names="contract native tokio both"
+  prefix=facade-compile-times
+else
+  rpc='version = "=0.2.5", default-features = false'
+  use_id='let _ = turul_rpc::RequestId::Number(1);'
+  consumer core 'turul-rpc-core = "=0.2.5"\n' 'let _ = turul_rpc_core::types::RequestId::Number(1);'
+  consumer codec 'turul-rpc-jsonrpc = "=0.2.5"\n' 'let _ = turul_rpc_jsonrpc::parse_json_rpc_message("{}");'
+  consumer facade "turul-rpc = { $rpc }\n" "$use_id"
+  consumer server "turul-rpc = { $rpc, features = [\"async\"] }\n" "$use_id"
+  consumer streams "turul-rpc = { $rpc, features = [\"streams\"] }\n" "$use_id"
+  consumer streams-tokio "turul-rpc = { $rpc, features = [\"streams\"] }\nturul-rt-tokio = { path = \"$repo/crates/turul-rt-tokio\" }\n" "$use_id let _ = turul_rt_tokio::Runtime::current_thread();"
+  consumer streams-native "turul-rpc = { $rpc, features = [\"streams\"] }\nturul-rt-native = { path = \"$repo/crates/turul-rt-native\" }\n" "$use_id let _ = turul_rt_native::Runtime::current_thread();"
+  consumer streams-native-candidates "turul-rpc = { $rpc, features = [\"streams\"] }\nturul-rt-native = { path = \"$repo/crates/turul-rt-native\", features = [\"candidates\"] }\n" "$use_id let _ = turul_rt_native::Runtime::current_thread();"
+  names="core codec facade server streams streams-tokio streams-native streams-native-candidates"
+  prefix=compile-times
+fi
+
+out="$here/$prefix.tsv"
+"$repo/benchmarks/baseline/env.sh" > "$here/$prefix-env.tsv"
 printf 'consumer\tcommand\tstate\trun\tseconds\tcrates\n' > "$out"
 timed() { # consumer, command words, state, run
   local name=$1 command=$2 state=$3 run=$4 log="$scratch/build.log" began ended
@@ -43,7 +59,7 @@ timed() { # consumer, command words, state, run
     "$(python3 -c "print(f'{$ended - $began:.2f}')")" "$(grep -cE '^ +(Compiling|Checking) ' "$log" || true)" >> "$out"
 }
 for run in $(seq "$runs"); do
-  for name in core codec facade server streams streams-tokio streams-native streams-native-candidates; do
+  for name in $names; do
     for command in check build "build --release"; do
       rm -rf "$scratch/target"
       timed "$name" "$command" clean "$run"

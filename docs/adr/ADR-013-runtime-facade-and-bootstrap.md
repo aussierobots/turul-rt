@@ -149,7 +149,7 @@ The facade gives a `Net` that is `Clone + Send + Sync + 'static`, implements `Co
 
 | Row | Claim | Evidence required | State |
 | --- | --- | --- | --- |
-| C1 | No library or backend has a normal dependency on the facade | a gate over `cargo metadata` | met: `check-independence.sh` over core, both backends, the executor, fixtures and tasks |
+| C1 | No library or backend has a normal dependency on the facade | a gate over `cargo metadata` | met: `check-independence.sh` over core, both backends, the executor and fixtures |
 | C2 | Core has no backend; Tokio enters only through its backend | `check-tokio.sh`, `check-independence.sh` | met |
 | C3 | The facade builds, lints and tests with no backend, each one, and all of them | a feature matrix in the gates | met: `run-examples.sh` |
 | C4 | The selection rule holds for any set of backends, including one that does not exist | a unit test of the rule as a pure function | met |
@@ -159,7 +159,7 @@ The facade gives a `Net` that is `Clone + Send + Sync + 'static`, implements `Co
 | C8 | The macro's arguments, that it sets no process default, sockets on the current runtime and only there, return types and rejected forms | tests and `trybuild` cases | met: tests and `trybuild` cases |
 | C9 | Examples and binaries name no backend and select nothing, but for the two cases of D8 | a gate that searches them | met: `check-independence.sh` over `examples/` |
 | C10 | A socket stays on the runtime that made it, with two runtimes of one backend, including one that accepted for the other; listeners and connectors report the maker | tests on each backend, failing first on tokio | met: facade and tokio backend tests, each failing without its mechanism |
-| C11 | `turul-http`'s libraries have only core in their graph | that repository's gates | not met: `turul-http` has not moved |
+| C11 | `turul-http`'s libraries have only core in their graph | that repository's gates | met: `turul-http` `check-independence.sh`, at `82fd78a` |
 | C12 | Safe Rust in every new crate and macro | `check-lints.sh` | met |
 | C13 | The macros work when the dependency is renamed | a fixture crate that renames it | met: `run-examples.sh` builds a crate that renames the dependency |
 | C14 | Adding a backend's feature leaves the selection of an unnamed and of a named runtime unchanged | the feature matrix of C3 | met: the unnamed runtime is checked in every set of the matrix |

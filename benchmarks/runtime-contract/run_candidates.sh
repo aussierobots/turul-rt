@@ -20,7 +20,8 @@ native="$bin/target-native/release/turul-rt-contract-harness"
 plain="$bin/target-baseline/release/tokio-baseline"
 benchmarks/baseline/env.sh > "$here/candidate-env.tsv"
 
-candidates="reference borrowed worker-local borrowed-slots worker-local-slots"
+candidates="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff \
+  worker-local-watched worker-local-selective owned owned-lending}"
 micro=(plain-tokio="$plain" turul-tokio="$tokio")
 sched=(plain-tokio="$plain":tokio turul-tokio="$tokio":turul)
 for c in $candidates; do

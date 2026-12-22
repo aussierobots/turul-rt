@@ -36,29 +36,29 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
 | PASS | Reference executor excluded from default eligibility while it loses tasks | rt | ADR-009 D10(f) and C9 (Proposed) |
-| FAIL | Reference executor drop race fixed | rt | reproduces on `async-executor` 1.14.1, the newest release; it is still the development default; a proposed fix passes the reproduction (`docs/upstream/`), and filing or carrying it waits on the maintainer |
+| FAIL | Reference executor drop race fixed | rt | the released `async-executor` 1.14.1 still loses the task, and it is the development default. A proposed fix, tried on a throwaway copy, passes the reproduction and the native test (not carried). Upstream issue ready, filing waits on the maintainer |
 | PASS | Recursive destruction and cancellation chains | rt | `destruction.rs` and lifecycle tests, `897b9c1` |
-| UNVERIFIED | No lost wake-ups, stranded tasks or unresolved join handles | rt | loom, conformance and stress pass at `897b9c1`; the drop race above strands a task |
+| UNVERIFIED | No lost wake-ups, stranded tasks or unresolved join handles | rt | the first-party schedulers pass the foreign-wake-against-shutdown race in tests on every policy and in loom models of the shared, owned and lending queues; the released reference strands a task (row above) |
 | PASS | Runtime ownership, socket lifecycle and shutdown semantics | rt | ADR-013 D5 and its tests, `897b9c1`, macOS and hosted Linux |
 | PASS | Scheduler fairness and self-wake behaviour | rt | `fairness.rs`, `897b9c1` |
 | PASS | Miri, loom, stress and lifecycle tests | rt | full gates `897b9c1`; no covered source has changed since |
 
 ## HTTP at 1,000 clients and 4 workers (priority)
 
-turul-http's measurement on the facade build (`d689020`), native default scheduler against Turul Tokio; not checked here.
+turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native default scheduler against Turul Tokio; not checked here. Rows in its `benchmarks/rpc/results/`.
 
 | Status | Measure | Result | Target |
 | --- | --- | --- | --- |
-| FAIL | Requests a second | 0.95× at saturation | ≥ 1.00× |
-| FAIL | CPU a request | 1.07× at saturation, 1.17× at 75,000 a second | ≤ 1.00× |
-| UNVERIFIED | p99 | 0.81× and 0.84×, better; 1 run at the offered rate | within 5% |
-| FAIL | Failed requests | resets in three runs, not particular to one server | 0 |
+| FAIL | Requests a second and CPU a request | targets missed over five repetitions (its H1 to H3) | ≥ 1.00× and ≤ 1.00× |
+| PASS | Overload and recovery | no failure and no leaked handler in 18 phases; median p99 recovers (its O1) | recovers |
+| UNVERIFIED | p99 | bimodal between runs at saturation, plain hyper too (6 to 17 ms): no claim | within 5% |
+| UNVERIFIED | Failed requests | resets seen in earlier runs behind a 128-entry accept queue, in hyper and Tokio too | 0 |
 
 | Status | Runtime cause to find | Who | Lead, not yet a cause |
 | --- | --- | --- | --- |
-| UNVERIFIED | Memory at saturation | rt | `reference` 87 to 146 MB, first-party candidates 34 to 67 MB, Tokio 36 MB with one run at 136 MB; `reference` 37 MB at 75,000 a second |
-| UNVERIFIED | Tail latency of Turul on Tokio (16.4 ms against plain hyper's 6.4) | rt | lock waits on the children list of one shared cancellation token; tasks moving between workers |
-| UNVERIFIED | Overload recovery | rt, http | one run showed `worker-local` 31% higher after overload; repeat first |
+| UNVERIFIED | Memory at saturation | rt | peak is bimodal, 35 MB or 120 to 150 MB, for Tokio and native alike; hyper stays under 47 MB; cause unknown |
+| UNVERIFIED | Tail latency of Turul on Tokio | rt | lock waits on one cancellation token's child list are a lead. Splitting the list moved context switches but no throughput, and was not adopted (`benchmarks/rpc/results/token-shards.tsv` in turul-http) |
+| PASS | Overload recovery | http | its O1 |
 | UNVERIFIED | Throughput and CPU deficit, and why scheduler choice barely moves it | rt | one `kevent` change a request from `async-io` |
 
 | Status | Item | Who | Evidence |

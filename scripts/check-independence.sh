@@ -31,7 +31,7 @@ absent "the native backend names no tokio and no other crate of ours" "^tokio$|^
 absent "the fixtures do not depend on the facade or a backend" "^turul-rt$|^turul-rt-(tokio|native)$|$protocols" -p turul-rt-fixtures
 
 # A consumer names no backend: no example selects by one, but the paused clock, which is tokio's own facility.
-if grep -rnE 'cfg.*feature *= *"(native|tokio)"|turul_rt_(native|tokio)' examples --include='*.rs' | grep -v '^examples/paused-clock-test/tests/'; then
+if grep -rnE 'cfg.*feature *= *"(native|tokio)"|turul_rt_(native|tokio)|\.backend\("|backend *= *"' examples --include='*.rs' | grep -v '^examples/paused-clock-test/tests/'; then
   echo "FAIL: an example selects or names a backend"; fail=1
 else
   echo "ok   no example selects or names a backend"

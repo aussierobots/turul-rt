@@ -49,7 +49,7 @@ event-listener = { version = "5", default-features = false, features = ["std"] }
 # An atomic cell carries a task's output to its handle without an allocation. std's Mutex allocates on its first lock
 # on some platforms, which would add an allocation to every spawn.
 crossbeam-utils = { version = "0.8", default-features = false, features = ["std"] }
-# Not a direct dependency of any crate: turul-rt names it under `--cfg loom` only, to switch on its loom support.
+# Named directly only under `--cfg loom`, to switch on its loom support, and by the executor.
 concurrent-queue = { version = "2", default-features = false, features = ["std"] }
 # Models the cancellation token's concurrent paths under thread interleavings up to a bound (`--cfg loom`).
 loom = { version = "0.7", default-features = false, features = ["futures"] }
@@ -59,7 +59,7 @@ thiserror = { version = "2.0", default-features = false }
 atomic-waker = { version = "1", default-features = false }
 # Pin projection without unsafe code, for the future that wraps every spawned task.
 pin-project-lite = { version = "0.2", default-features = false }
-# The executor the benchmarks measure turul-rt-executor against; no library or backend depends on it.
+# The reference scheduler of the native backend, and what the first-party executor is measured against.
 async-executor = { version = "1", default-features = false }
 # The task allocation that turul-rt-executor and async-executor are both built on.
 async-task = { version = "4", default-features = false, features = ["std"] }

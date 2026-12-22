@@ -212,6 +212,16 @@ async fn run(workload: &str, flavour: &str, handle: &RuntimeHandle) {
             }
         }
         "idle_memory" => idle_memory(flavour, handle).await,
+        // The caller reads what the process used over these two: nothing to do, and one small task every 5 ms.
+        "idle" => {
+            conformance::sleep_lateness(handle, Duration::from_secs(5)).await;
+        }
+        "sparse" => {
+            for _ in 0..1_000 {
+                conformance::sleep_lateness(handle, Duration::from_millis(5)).await;
+                handle.spawn(async {}).await.expect("the task runs");
+            }
+        }
         other => panic!("unknown workload {other}"),
     }
 }

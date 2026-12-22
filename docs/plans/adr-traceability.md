@@ -40,8 +40,8 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 | Driver 1b | Without `rt-tokio`, no tokio `rt`, `time`, `net`, `process`, `fs`, `io-util` | `scripts/check-tokio.sh` (with self-test: every target and feature, and a tree that cannot be read fails), `check-independence.sh` | ✓ | ✓ (only `turul-rt-tokio` enables more) | **Verified** | The empty `default` feature is not in the criterion's text (P1) |
 | Driver 1c | tokio only through allowlisted crates, `sync` only; `turul-rt`, `turul-rt-native` have none | `cargo deny`, `check-tokio.sh`, `check-independence.sh` (dependency trees, source scan) | ✓ | ✓ | **Verified** | |
 | Driver 2 | Speed on A2A and MCP workloads; control stays responsive under load | `benchmarks/runtime-contract` (spawn, wake, channel, timer, cancel, idle memory) | measured (see status document) | measured | **Partial** | No A2A/MCP workload, no responsiveness-under-CPU-load gate; frameworks not ported |
-| Driver 3 | wasm32 servers and clients | `cargo check` of `turul-rt`, `-fixtures`, `-task` for both wasm32 targets | – | – | **Partial** | Compiles only; no test runs on wasm; `turul-rt-wasm` is a scaffold. `turul-http` and `turul-sse` are checked in their repository |
-| Drivers 4, 5 | Stateless MCP; durable work survives its host | none | – | – | **Deferred** | `turul-task` is a scaffold (M5) |
+| Driver 3 | wasm32 servers and clients | `cargo check` of `turul-rt-core` and `-fixtures` for both wasm32 targets | – | – | **Partial** | Compiles only; no test runs on wasm, and there is no wasm backend crate. `turul-http` and `turul-sse` are checked in their repository |
+| Drivers 4, 5 | Stateless MCP; durable work survives its host | none | – | – | **Deferred** | durable execution has no crate (M5) |
 | Driver 7 | User work cannot stall control work | `stress_spawn_storm` shows no loss; no latency check | no | no | **Deferred** | Needs classes (ADR-002 D9) and the M7 gate |
 | Driver 8 | Small stable public surface | none | – | – | **Unverified** | No `cargo-semver-checks` (Versioning rule 4) |
 | Driver 9 | Mature components for parsing, TLS, crypto | `deny.toml`; review | – | – | **Verified** | The parsing that has its own code (SSE framing) is in the `turul-http` repository |
@@ -110,6 +110,27 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 ### ADR-003
 
 The HTTP and streaming contract moved with its crates to the `turul-http` repository, and its rows are traced there.
+
+### ADR-013
+
+Added 2026-12-22 with the facade and core split. In the rows above, `turul-rt` before that split is now `turul-rt-core`. Tests are in `crates/turul-rt/src/tests.rs` unless named.
+
+| Row | What it requires | Checked by | Status |
+| --- | --- | --- | --- |
+| C1 | No library or backend depends on the facade | `check-independence.sh` (the macro crate is not checked) | **Partial** |
+| C2 | Tokio only through its backend | `check-tokio.sh`, `check-independence.sh` | **Verified** |
+| C3 | Each feature set builds, lints and tests | `run-examples.sh`, six feature sets | **Verified** |
+| C4 | A backend must be there and none stands in | `a_backend_must_be_there_and_none_stands_in_for_another`; no test that a named backend wins over `TURUL_BACKEND` | **Partial** |
+| C5 | What is absent is refused by name | `what_is_asked_for_and_absent_is_refused_by_name`, `an_unnamed_runtime_is_native_or_nothing` | **Verified** |
+| C6 | Backends together in one process | `runtimes_of_each_backend_run_in_one_process` | **Verified** |
+| C7 | The preludes are the same under every feature set | `check-independence.sh`; `tests/prelude.rs` imports every name, compiled under each set | **Verified** |
+| C8 | The macros, sockets on the current runtime only | three `the_attribute_*` tests, `sockets_are_made_on_the_current_runtime_and_nowhere_else`, `tests/ui/macro` | **Verified** |
+| C9 | Examples name no backend | `check-independence.sh` | **Verified** |
+| C10 | A socket stays on the runtime that made it | `sockets_stay_on_the_runtime_that_made_them` and the tokio backend's tests | **Verified** |
+| C11 | `turul-http`'s libraries depend on core only | that repository's `check-independence.sh`, at `82fd78a` | **Verified** there |
+| C12 | Safe Rust | `check-lints.sh` | **Verified** |
+| C13 | A renamed dependency works | `run-examples.sh` (renamed crate), `the_attribute_follows_the_path_it_is_given` | **Verified** |
+| C14 | An unnamed runtime is native or nothing | `an_unnamed_runtime_is_native_or_nothing` across the C3 sets | **Verified** |
 
 ## Part 2. Discrepancies, and what was investigated
 

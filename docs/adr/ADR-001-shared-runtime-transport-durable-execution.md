@@ -25,7 +25,7 @@ The problem: how should both frameworks execute async work, exchange HTTP messag
 
 1. **Tokio optional**, as three separately tested guarantees:
    - *Public API independence*: no turul public interface exposes a tokio type.
-   - *Runtime independence* (required without `rt-tokio`): no crate in the resolved production graph enables tokio’s `rt`, `time`, `net`, `process`, `fs` or `io-util` features, so no tokio executor or reactor can exist.
+   - *Runtime independence* (required without the facade's `tokio` feature): no crate in the resolved production graph enables tokio’s `rt`, `time`, `net`, `process`, `fs` or `io-util` features, so no tokio executor or reactor can exist.
    - *Dependency restriction*: tokio may appear only through allowlisted crates and only with its `sync` feature. `turul-rt-core` and `turul-rt-native` themselves have no tokio dependency at all.
 2. **Speed on A2A and MCP workloads**: many short JSON-RPC requests, SSE response streams, Lambda cold starts, and long-running agent executors and MCP tasks. Responsiveness of cancellation, status and health requests under heavy user load counts as much as throughput.
 3. **wasm32 servers and clients.** “Server” is defined at three levels: (a) protocol logic compiles and runs; (b) the host delivers requests to a handler; (c) the module listens on a network socket. Workers and wasi:http hosts support (a) and (b); browsers support (a) and (b) only through a host bridge (MessagePort, service worker or relay); none support (c).
@@ -105,20 +105,20 @@ Frameworks depend only on the four foundations. Each host supplies one backend o
 
 The table is the design; a crate is created with its first implementation (`CLAUDE.md`, Crates), so `turul-rt-wasm`, `turul-task`, `turul-aws` and `turul-lambda-runtime` have no crate yet. Which repository holds durable execution and the AWS and Lambda adapters is decided again when their implementation begins. What is published, and in what order, is in ADR-013.
 
-Adapters start as modules of `turul-http` and become crates only when their dependencies or release cadence require it. Framework features are `rt-native`, `rt-tokio` and `rt-wasm`.
+Adapters start as modules of `turul-http` and become crates only when their dependencies or release cadence require it. Framework libraries carry no backend features; an application makes a backend available through the facade (ADR-013 D10).
 
 **Runtime defaults.** Turul Native is meant to be the runtime an application gets without asking. Four different things are called a default, and they are kept apart:
 
 | Default | What it is |
 | --- | --- |
 | Shared infrastructure and protocol libraries (this repository, `turul-http`, the protocol and type crates) | None. They are backend-independent and enable no backend. |
-| Intended default of the application-facing A2A and MCP crates | `rt-native`, on native targets, once the benchmark gate under Verification strategy passes for that framework, correctness included. `rt-tokio` stays optional and fully supported: an application that wants it makes it available and chooses it at bootstrap (ADR-013). |
+| Intended default of the application-facing A2A and MCP crates | Native, through the facade's default, on native targets, once the benchmark gate under Verification strategy passes for that framework, correctness included. Tokio stays optional and fully supported: an application that wants it makes it available and chooses it at bootstrap (ADR-013). |
 | Current development default of those crates | Tokio. No framework is ported, and nothing switches until the gate passes. |
 | Scheduler inside the native backend | The reference on `async-executor`; the other schedulers are internal candidates (ADR-009). Which backend an application uses does not depend on this choice. |
 
 ## Backends and their selection
 
-The design is for any number of backends and, within a backend, any number of scheduling policies; Tokio and native are the backends that exist. Which backend runs is a choice of the application, made for each runtime at bootstrap; a scheduling policy is configuration of its backend; transports are composed by the application. Cargo features make backends available and never choose one, and public preludes name no backend. [ADR-013](ADR-013-runtime-facade-and-bootstrap.md) governs: it makes `turul-rt` the application facade over `turul-rt-core`, and changes the crate table and the dependency directions above when it is implemented.
+The design is for any number of backends and, within a backend, any number of scheduling policies; Tokio and native are the backends that exist. Which backend runs is a choice of the application, made for each runtime at bootstrap; a scheduling policy is configuration of its backend; transports are composed by the application. Cargo features make backends available and never choose one, and public preludes name no backend. [ADR-013](ADR-013-runtime-facade-and-bootstrap.md) governs: it makes `turul-rt` the application facade over `turul-rt-core`, and changes the crate table and the dependency directions above.
 
 ## Runtime contract
 
@@ -279,7 +279,7 @@ Three choices are separate and are made by different people at different times:
 
 | Choice | Made by | When | State |
 | --- | --- | --- | --- |
-| Backend: Tokio, native or wasm | the application, by Cargo dependency and feature, else the framework's default (Runtime defaults) | at compile time | Tokio and native built (ADR-002, ADR-006) |
+| Backend: Tokio, native or wasm | the application, among the backends its Cargo features make available (ADR-013) | at bootstrap, for each runtime | Tokio and native built (ADR-002, ADR-006) |
 | Native scheduler candidate | whoever measures, by `TURUL_RT_NATIVE_CANDIDATE` behind the `candidates` feature; internal and experimental | when a runtime starts | the reference is the default (ADR-006 D8, ADR-009 D3) |
 | Retained scheduling policy | the application, through a `Scheduling` setting | when a runtime is built | none retained; the setting is a design (ADR-009 D4, D10) |
 
@@ -319,7 +319,7 @@ pub struct Body { /* full, streaming, or empty */ }
 | wasi:http | `incoming-handler` export → `Handler` | `outgoing-handler` import (its own adapter, not browser fetch) |
 | Browser, Node | `MessagePort`, service worker or relay bridge → `Handler` | `fetch` via `web-sys` |
 
-ADR-003 amends this section: the I/O seam is `futures-io` plus `Listener` and `Connector` in `turul-http`, and the native server and client are HTTP/1.1 only, because hyper's `http2` feature and `hyper-util` enable tokio features beyond `sync`.
+ADR-003 amends this section: the I/O seam is `futures-io` plus `Listener` and `Connect` in `turul-rt-core`, and the native server and client are HTTP/1.1 only, because hyper's `http2` feature and `hyper-util` enable tokio features beyond `sync`.
 
 Rules:
 
@@ -453,11 +453,11 @@ Replace what pins a tokio runtime, accept what compiles tokio’s `sync` module 
 
 Acceptance criteria, enforced in CI for each framework and each supported feature set:
 
-1. **Public API:** a public-API report (`cargo public-api` or rustdoc JSON) of every framework crate without `rt-tokio` contains no `tokio::` path.
-2. **Runtime-free:** without `rt-tokio`, `cargo tree -e normal,features -i tokio` on production targets shows tokio’s `sync` feature only, enabled only by allowlisted crates.
+1. **Public API:** a public-API report (`cargo public-api` or rustdoc JSON) of every framework crate without the facade's `tokio` feature contains no `tokio::` path.
+2. **Runtime-free:** without the facade's `tokio` feature, `cargo tree -e normal,features -i tokio` on production targets shows tokio’s `sync` feature only, enabled only by allowlisted crates.
 3. **Dependency-restricted:** every production path to tokio passes through an allowlisted crate (`cargo deny` `[bans]` with a wrappers list); `turul-rt-core`, `turul-rt-native` and `turul-rt-wasm` have no path to tokio at all. Dev-dependencies are checked by a separate job.
-4. **Feature isolation:** no stateless-profile build resolves a feature that only the 2025-11-25 lane or `rt-tokio` needs (feature-matrix job).
-5. **Behaviour:** both framework suites pass on the native and wasm backends with no tokio runtime installed, and the AWS provider matrix passes without `rt-tokio`.
+4. **Feature isolation:** no stateless-profile build resolves a feature that only the 2025-11-25 lane or the facade's `tokio` feature needs (feature-matrix job).
+5. **Behaviour:** both framework suites pass on the native and wasm backends with no tokio runtime installed, and the AWS provider matrix passes without the facade's `tokio` feature.
 
 ### Lambda and AWS
 
@@ -493,11 +493,11 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 
 1. Only `turul-rt`, `turul-http` and `turul-task` types appear in framework public APIs, so only they force coordinated framework releases.
 2. `turul-rt` 1.0 only after the contract has been exercised by all of: A2A server and client, MCP server and client, the tokio, native-reference and wasm backends, Lambda, and at least one of Workers or wasi:http. `turul-task` 1.0 only after A2A and MCP both run durable tasks on the in-process and SQS dispatchers. Until then frameworks consume them through prereleases.
-3. `turul-rt` 1.0 surface: `RuntimeHandle`, free functions, `JoinHandle`/`AbortHandle`/`JoinError`, `TaskScope`, `TaskClass`, time types and `Interval`, `CancellationToken`, sync types and their errors, `HostCapabilities`, `MaybeSend`/`MaybeSync`, the `Backend` trait, test macros, and the `conformance` module behind the `conformance` feature. No I/O, no HTTP, no durable execution.
+3. `turul-rt` 1.0 surface: `RuntimeHandle`, free functions, `JoinHandle`/`AbortHandle`/`JoinError`, `TaskScope`, `TaskClass`, time types and `Interval`, `CancellationToken`, sync types and their errors, `HostCapabilities`, `MaybeSend`/`MaybeSync`, the `Backend` trait, test macros, and the `conformance` module behind the `conformance` feature. No I/O beyond the socket traits, no HTTP, no durable execution.
 4. `Backend` gains methods only with default bodies; enums are `#[non_exhaustive]`; `cargo-semver-checks` runs in CI.
 5. Compatibility: each backend crate declares the `turul-rt` minor versions it supports; a backend built against `turul-rt` 1.x works with every later 1.y.
 6. Third-party backends may implement `Backend`, and third-party stores and dispatchers may implement the `turul-task` traits; conformance suites are published for both.
-7. Repository: `aussierobots/turul-rt`, holding the `turul-rt*`, `turul-http`, `turul-sse`, `turul-task`, `turul-lambda-runtime` and `turul-aws` crates, with conformance and benchmark suites. ADRs live in its `docs/adr/` as `ADR-nnn-title.md`, numbered from ADR-001, the same convention as turul-a2a and turul-mcp-framework.
+7. Repository: `aussierobots/turul-rt`, holding the `turul-rt*`, `turul-task`, `turul-lambda-runtime` and `turul-aws` crates, with conformance and benchmark suites; `turul-http` and `turul-sse` are in the `turul-http` repository. ADRs live in its `docs/adr/` as `ADR-nnn-title.md`, numbered from ADR-001, the same convention as turul-a2a and turul-mcp-framework.
 
 ## Consequences
 
@@ -561,7 +561,7 @@ The portable architecture comes first; the own scheduler is last, and failing it
 | M0 Baseline | Tokio benchmarks (multi-thread and current-thread, Lambda and server); migration inventory classified as in `docs/plans/adr-001-impact.md`; dependency and public-API reports | Reproducible inventories and numbers recorded |
 | M1 Runtime contract | `turul-rt`, `turul-rt-tokio`, the conformance suite, test macros with manual virtual time, and examples (prereleases). No framework changes | Unit, conformance and loom suites pass on both tokio flavours; every public item has a test or example |
 | M2 HTTP contract | `turul-http`, `turul-sse` with the hyper adapter on the `turul-rt` I/O traits, tested on the tokio backend. No framework changes | HTTP and streaming suites pass on the tokio backend |
-| M3 Native reference backend | First `turul-rt-native` on async-executor and async-io, with the native `turul-http` server and client. Then A2A 0.3, then MCP 0.5, on runtime handles: tokio types out of public APIs, `MaybeSend` on user traits, tests converted, tokio still the default backend; MCP’s 2025-11-25 lane gated behind a feature implying `rt-tokio`; turul-jwt-validator 0.4. A framework changes only after native passes conformance, the HTTP suites and the no-tokio checks on fig | No framework is ported until turul-rt-native passes conformance, the HTTP suites and the runtime-free and dependency-restricted criteria on fig. Then both framework suites pass on native and tokio, with API changes exactly as in `docs/plans/adr-001-impact.md` |
+| M3 Native reference backend | First `turul-rt-native` on async-executor and async-io, with the native `turul-http` server and client. Then A2A 0.3, then MCP 0.5, on runtime handles: tokio types out of public APIs, `MaybeSend` on user traits, tests converted, tokio still the default backend; MCP’s 2025-11-25 lane gated behind a feature implying the facade's `tokio` feature; turul-jwt-validator 0.4. A framework changes only after native passes conformance, the HTTP suites and the no-tokio checks on fig | No framework is ported until turul-rt-native passes conformance, the HTTP suites and the runtime-free and dependency-restricted criteria on fig. Then both framework suites pass on native and tokio, with API changes exactly as in `docs/plans/adr-001-impact.md` |
 | Linux ARM64 validation (after parking `turul-rt` and `turul-http`, before the framework part of M3) | Every gate, the conformance, stress, soak and comparative performance suites and the scheduler candidates on an Ubuntu ARM64 virtual machine; configuration, results and limits recorded | Linux correctness faults resolved; platform behaviour told apart from faults of the architecture |
 | M4 Stateless portability | `turul-rt-wasm`; Workers, wasi:http and browser-bridge adapters; MCP stateless and A2A request-only profiles on each host | Host e2e checks pass for the stateless profiles |
 | M5 Durable-execution contract | `turul-task` with in-process dispatcher; A2A tasks and MCP tasks extension on it; authorisation policy | Durable-execution conformance passes on the in-process dispatcher and each `TaskStore` |
@@ -623,6 +623,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-22 | Brought into line with ADR-013: no backend features in framework libraries, selection at bootstrap, socket traits in core. |
 | 2026-12-22 | A crate is created with its first implementation; the publishable set is stated in ADR-013. |
 | 2026-12-22 | Backends and their selection: any number of backends and policies, chosen by the application and never by a feature; ADR-013 proposed for the facade and core. |
 | 2026-12-22 | Linux ARM64 validation added as a milestone between parking and framework migration; recorded and deferred. |
