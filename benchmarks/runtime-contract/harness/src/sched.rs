@@ -235,6 +235,9 @@ async fn echo_timed(handle: turul_rt_core::RuntimeHandle, mut stream: TcpStream)
 /// Runs `closed/<port>/<connections>/<seconds>`: each connection sends a frame, waits for it to come back and sends
 /// the next, so the server is kept saturated. Returns false if the name is not understood.
 pub fn closed(spec: &str, flavour: &str, workers: usize) -> bool {
+    // Microseconds of computing each request asks the server for.
+    let work: u32 = std::env::var("FRAME_WORK_US")
+        .map_or(0, |value| value.parse().expect("FRAME_WORK_US is a number"));
     let parts: Vec<u64> = spec
         .split('/')
         .filter_map(|part| part.parse().ok())
@@ -258,6 +261,7 @@ pub fn closed(spec: &str, flavour: &str, workers: usize) -> bool {
             .map(|mut stream| {
                 handle.spawn(async move {
                     let mut frame = [0; serve::FRAME];
+                    frame[..4].copy_from_slice(&work.to_le_bytes());
                     let (mut sent_in_all, mut taken) = (0_u64, Vec::new());
                     loop {
                         let sent = Instant::now();
@@ -296,7 +300,7 @@ pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
     if series == "echo-direct" {
         return echo_direct(flavour, workers);
     }
-    if !["turul", "echo", "echo-timed"].contains(&series) {
+    if !["turul", "echo", "echo-timed", "echo-work"].contains(&series) {
         return false;
     }
     let runtime = crate::runtime(flavour, workers);
@@ -310,6 +314,7 @@ pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
             let (stream, _) = listener.accept().await.expect("accepts");
             match series {
                 "echo" => drop(handle.spawn(serve::echo(stream))),
+                "echo-work" => drop(handle.spawn(serve::echo_work(stream))),
                 "echo-timed" => drop(handle.spawn(echo_timed(handle.clone(), stream))),
                 _ => drop(handle.spawn(serve::connection(Turul(handle.clone()), stream))),
             }

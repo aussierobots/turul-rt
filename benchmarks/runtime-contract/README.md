@@ -111,7 +111,7 @@ alone).
 
 `serve/echo` sends each 16-byte frame straight back and `serve/echo-timed` arms a timer that never fires while it waits, so
 that `serve_load.py` can measure sockets and wake-ups alone. `RATES=closed` keeps one request outstanding on every
-connection; `serve_load.py` also writes each run's figures to `<output>-runs.tsv`. [`echo.tsv`](echo.tsv), with [`echo-env.tsv`](echo-env.tsv), holds 5 runs of each server at 1,000 connections and
+connection, and under `serve/echo-work` `FRAME_WORK_US` makes each request ask the server for that much computing; `serve_load.py` also writes each run's figures to `<output>-runs.tsv`. [`echo.tsv`](echo.tsv), with [`echo-env.tsv`](echo-env.tsv), holds 5 runs of each server at 1,000 connections and
 4 workers: medians, without confidence intervals.
 
 | Server (5 runs) | Saturated: requests/s | CPU µs/request | p99 ms | 75,000/s: CPU µs/request | p99 µs |

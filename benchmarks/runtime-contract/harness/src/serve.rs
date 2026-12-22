@@ -66,6 +66,17 @@ pub async fn echo<S: Stream>(mut stream: S) {
     }
 }
 
+/// `echo`, after computing for as long as each frame asks, so that the server's own workers can be what is saturated.
+pub async fn echo_work<S: Stream>(mut stream: S) {
+    let mut frame = [0; FRAME];
+    while stream.read_frame(&mut frame).await {
+        work(&frame);
+        if !stream.write_frame(&frame).await {
+            break;
+        }
+    }
+}
+
 /// Says where to connect, and ends the process when standard input closes.
 pub fn announce(port: u16) {
     println!("{port}");
