@@ -300,7 +300,7 @@ pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
     if series == "echo-direct" {
         return echo_direct(flavour, workers);
     }
-    if !["turul", "echo", "echo-timed", "echo-work"].contains(&series) {
+    if !["turul", "echo", "echo-counted", "echo-timed", "echo-work"].contains(&series) {
         return false;
     }
     let runtime = crate::runtime(flavour, workers);
@@ -314,6 +314,7 @@ pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
             let (stream, _) = listener.accept().await.expect("accepts");
             match series {
                 "echo" => drop(handle.spawn(serve::echo(stream))),
+                "echo-counted" => drop(handle.spawn(serve::echo_counted(stream))),
                 "echo-work" => drop(handle.spawn(serve::echo_work(stream))),
                 "echo-timed" => drop(handle.spawn(echo_timed(handle.clone(), stream))),
                 _ => drop(handle.spawn(serve::connection(Turul(handle.clone()), stream))),
