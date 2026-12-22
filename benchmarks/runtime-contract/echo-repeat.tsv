@@ -1,0 +1,6 @@
+load	offered_per_s	workers	connections	series	runs	seconds	short_p50_us	short_p99_us	short_p999_us	control_p50_us	control_p99_us	heavy_p50_us	heavy_p99_us	client_late_p50_us	client_late_p99_us	rps	short_p99_low	short_p99_high	server_cpu_us_per_request	server_switches_per_request
+-	closed	4	1000	tokio	6	5	4836	5428	5801	-	-	-	-	-	-	2.063e+05	5410	6014	15.74	0.1052
+-	closed	4	1000	old-plain	6	5	5326	5758	6364	-	-	-	-	-	-	1.882e+05	5686	6356	20.19	0.04271
+-	closed	4	1000	new-plain	6	5	5342	5804	6197	-	-	-	-	-	-	1.871e+05	5730	5941	20.44	0.04508
+-	closed	4	1000	old-home	6	5	4157	5614	6770	-	-	-	-	-	-	2.269e+05	4317	7423	7.476	0.01706
+-	closed	4	1000	new-home	6	5	4190	5615	5879	-	-	-	-	-	-	2.199e+05	4266	1.087e+04	7.719	0.02098

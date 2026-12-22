@@ -114,17 +114,30 @@ that `serve_load.py` can measure sockets and wake-ups alone. `RATES=closed` keep
 connection. [`echo.tsv`](echo.tsv), with [`echo-env.tsv`](echo-env.tsv), holds 5 runs of each server at 1,000 connections and
 4 workers: medians, without confidence intervals.
 
-| Server | Saturated: requests/s | CPU µs/request | p99 ms | 75,000/s: CPU µs/request | p99 µs |
+| Server (5 runs) | Saturated: requests/s | CPU µs/request | p99 ms | 75,000/s: CPU µs/request | p99 µs |
 | --- | --- | --- | --- | --- | --- |
 | Turul on Tokio | 208,100 | 15.2 | 5.41 | 8.08 | 74 |
 | `worker-local-handoff` | 185,200 | 20.6 | 6.10 | 10.97 | 87 |
 | `worker-local-handoff`, `reactor-home` | 211,400 | 12.9 | 5.63 | 7.64 | 66 |
 | the same with edge-triggered `async-io` | 207,500 | 15.1 | 5.47 | 7.74 | 61 |
 
-`worker-local` without the hand-off slot gains nothing saturated from `reactor-home` (185,600 requests/s, p99 10.6 ms).
-These are not HTTP figures, and they do not stand for them: `turul-http` measured `worker-local-handoff` with `reactor-home`
-and stock `async-io` at 0.965 of Turul on Tokio over HTTP. CPU a request also moved several-fold between sessions for one
-server, so compare only within one interleaved run.
+**The `reactor-home` row does not repeat, and nothing should rest on it.** Saturated, the same server read 189,300 requests/s at
+19.9 µs over 10 runs ([`echo-edge.tsv`](echo-edge.tsv)), and 219,900 to 226,900 at 7.5 to 7.7 µs over 6 runs of two builds
+interleaved ([`echo-repeat.tsv`](echo-repeat.tsv)), while Turul on Tokio read 206,000 to 208,000 throughout. The cause is not
+established. One candidate, not tested, is whether a worker or `async-io`'s own thread ends up driving the reactor.
+
+Over 10 runs ([`echo-edge.tsv`](echo-edge.tsv)), with Turul on Tokio at 208,100 requests/s, 15.4 µs saturated and 8.0 µs, p99
+53 µs at 75,000/s:
+
+| `worker-local-handoff` with | Saturated: requests/s | CPU µs/request | 75,000/s: CPU µs/request | p99 µs |
+| --- | --- | --- | --- | --- |
+| edge-triggered reads and writes, `reactor-home` | 208,800 | 15.3 | 7.66 | 50 |
+| [edge-triggered reads](../concurrency/async-io-edge-read.patch) | 207,000 | 16.1 | 9.61 | 74 |
+| edge-triggered reads, `reactor-home` | 206,900 | 15.9 | 6.83 | 49 |
+
+`worker-local` without the hand-off slot gained nothing saturated from `reactor-home` (185,600 requests/s, p99 10.6 ms).
+These are medians without confidence intervals, and they are not HTTP figures: `turul-http` measures HTTP. CPU a request
+moves several-fold between sessions for one server, so compare only within one interleaved run.
 
 `serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
 directly, and through generic and macro forms.
