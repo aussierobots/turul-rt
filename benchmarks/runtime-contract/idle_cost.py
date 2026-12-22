@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """What a runtime costs when it has little to do.
 
-`idle_cost.py OUTPUT.tsv LABEL=BINARY[@CANDIDATE] ...`. Each process runs one of the harness's `idle` and `sparse`
-workloads on four workers, and its CPU time and context switches are read from the operating system when it has ended.
+`idle_cost.py OUTPUT.tsv LABEL=BINARY[@CANDIDATE] ...`. Each process runs one of the harness's `idle`, `sparse` and
+`timers` workloads on four workers, and its CPU time and context switches are read from the operating system when it has ended.
 The median, lowest and highest over `RUNS` processes are recorded, the series taken in turn and the order rotating.
 """
 import os
@@ -12,7 +12,7 @@ import sys
 
 RUNS = int(os.environ.get("RUNS", "5"))
 WORKERS = os.environ.get("WORKERS", "4")
-WORKLOADS = ("idle", "sparse")
+WORKLOADS = ("idle", "sparse", "timers")
 UNITS = ("cpu_ms", "voluntary_switches", "involuntary_switches")
 
 

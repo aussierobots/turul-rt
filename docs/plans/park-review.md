@@ -71,7 +71,7 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | --- | --- | --- | --- |
 | PASS | Spawn and join at 1, 2, 4 and 8 producers; messaging with one and several workers | rt | [scheduler-results.md](scheduler-results.md), `e4c493b`, macOS only. Spawn and the harness messaging cells cover all ten candidates, plain Tokio and the Tokio backend; the one-worker messaging study covers six candidates and plain Tokio |
 | PASS | Selective wake-ups, watched scheduling, LIFO fairness, idle CPU | rt | [scheduler-results.md](scheduler-results.md) (six candidates); `turul-rt-executor/tests/fairness.rs`, which does not test starvation in the owned forms. Watched uses the most CPU on sparse work |
-| UNVERIFIED | Timer overhead | rt | timer lateness is measured for every candidate; the CPU or time a timer costs is not measured on its own |
+| PASS | Timer overhead | rt | lateness for every candidate and CPU for each fired timer for six: [scheduler-results.md](scheduler-results.md). Finding: native costs more CPU a timer than the Tokio backend, whatever the scheduling policy |
 | UNVERIFIED | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation under load | http | its checklist |
 | UNVERIFIED | Retained scheduling policies identified and justified | rt | proposed in [decisions-for-nick.md](decisions-for-nick.md) from [scheduler-results.md](scheduler-results.md); the maintainer decides (ADR-009 D10) |
 

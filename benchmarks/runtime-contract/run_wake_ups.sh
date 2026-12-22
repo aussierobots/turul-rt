@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # What a message and a streamed frame cost under each wake policy, what the scheduler did for each, latency at the same
 # offered load, and what a runtime costs with little to do: writes wake-ups-env.tsv, wake-ups.tsv, wake-ups-load.tsv and
-# wake-ups-idle.tsv here. Assumes a quiet machine and builds
+# wake-ups-idle.tsv (with its own environment file) here. Assumes a quiet machine and builds
 # nothing while it measures.
 #
 # Usage: run_wake_ups.sh BIN_DIR   (BIN_DIR receives the built binaries)
@@ -21,6 +21,7 @@ counted="$bin/target-counters/release/turul-rt-contract-harness"
 plain="$bin/target-baseline/release/tokio-baseline"
 tokio="$bin/target-tokio/release/turul-rt-contract-harness"
 benchmarks/baseline/env.sh > "$here/wake-ups-env.tsv"
+cp "$here/wake-ups-env.tsv" "$here/wake-ups-idle-env.tsv"
 
 candidates=(reference worker-local worker-local-slots worker-local-handoff worker-local-watched worker-local-selective)
 series=()

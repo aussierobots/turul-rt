@@ -212,7 +212,8 @@ async fn run(workload: &str, flavour: &str, handle: &RuntimeHandle) {
             }
         }
         "idle_memory" => idle_memory(flavour, handle).await,
-        // The caller reads what the process used over these two: nothing to do, and one small task every 5 ms.
+        // The caller reads what the process used over these three: nothing to do, one small task every 5 ms, and many
+        // short timers that all fire.
         "idle" => {
             conformance::sleep_lateness(handle, Duration::from_secs(5)).await;
         }
@@ -222,9 +223,28 @@ async fn run(workload: &str, flavour: &str, handle: &RuntimeHandle) {
                 handle.spawn(async {}).await.expect("the task runs");
             }
         }
+        "timers" => {
+            let sleepers: Vec<_> = (0..TIMER_TASKS)
+                .map(|task| {
+                    let own = handle.clone();
+                    handle.spawn(async move {
+                        for round in 0..TIMERS_PER_TASK {
+                            let ms = 1 + (task + round) % 10;
+                            conformance::sleep_lateness(&own, Duration::from_millis(ms)).await;
+                        }
+                    })
+                })
+                .collect();
+            for sleeper in sleepers {
+                sleeper.await.expect("the task sleeps");
+            }
+        }
         other => panic!("unknown workload {other}"),
     }
 }
+
+const TIMER_TASKS: u64 = 200;
+const TIMERS_PER_TASK: u64 = 100;
 
 /// Resident memory added by parked tasks, per task. One measured pass per process: after the first pass the allocator
 /// reuses retained pages, so later passes read close to zero growth. Tasks park on a cancellation token.
