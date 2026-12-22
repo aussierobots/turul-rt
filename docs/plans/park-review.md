@@ -100,10 +100,10 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | All local gates pass on the final revisions, hosted CI green, pins resolve | both | step G |
+| PASS | All local gates pass on the final revisions, hosted CI green, pins resolve | both | all 20 gates fresh at `d2e7305` (crate sources unchanged since); six hosted workflows green at `b068138`, including `turul-http`'s gates against that tree; `turul-http` 24/24 gates and five workflows at `6f36f09`, pinning `d451e1e` |
 | PASS | README badges reflect real verification, including coverage | rt | all render from `main` and hosted results at `4240eef`; coverage 59.0% of lines |
 | PASS | Documents aligned; final architecture and correctness review | both | Opus review of both repositories applied in `3c17549`; no crate source has changed since, and the later report was reviewed. The maintainer's own review is separate |
-| UNVERIFIED | Main pushed and working trees clean | both | step G |
+| PASS | Main pushed and working trees clean | both | both mains pushed and clean on 2026-12-23 |
 | PASS | Outstanding decisions documented with owners | rt | [decisions-for-nick.md](decisions-for-nick.md): every open item there is the maintainer's; unfinished checks carry their owner in this file |
 
 ## After parking, before framework migration
