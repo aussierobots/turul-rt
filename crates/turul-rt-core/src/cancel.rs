@@ -51,6 +51,18 @@ fn is_alive(_: &ChildLink) -> bool {
     true
 }
 
+/// Adds `child`, clearing the links of dropped children only when the list is full, and then leaving room for as many
+/// again: a parent with many children does not scan them all for each new one, and the list stays within about twice
+/// the number that were alive at once.
+fn push_child(children: &mut Vec<ChildLink>, child: ChildLink) {
+    if children.len() == children.capacity() {
+        children.retain(is_alive);
+        let live = children.len();
+        children.reserve(live.max(4));
+    }
+    children.push(child);
+}
+
 /// Cancellation signal. Clones share the same state.
 #[derive(Clone)]
 pub struct CancellationToken {
@@ -105,8 +117,7 @@ impl CancellationToken {
         if self.inner.cancelled.load(Ordering::Acquire) {
             child.cancelled.store(true, Ordering::Release);
         } else {
-            children.retain(is_alive);
-            children.push(link(&child));
+            push_child(&mut children, link(&child));
         }
         Self { inner: child }
     }
@@ -169,5 +180,27 @@ impl Future for CancelledFuture {
                 }
             }
         }
+    }
+}
+
+#[cfg(all(test, not(loom)))]
+mod tests {
+    use super::*;
+
+    fn links(token: &CancellationToken) -> usize {
+        token.inner.children.lock().unwrap().len()
+    }
+
+    /// Short-lived children of a long-lived parent do not accumulate, and the live ones are still cancelled.
+    #[test]
+    fn the_links_of_dropped_children_are_cleared() {
+        let parent = CancellationToken::new();
+        let live: Vec<_> = (0..100).map(|_| parent.child_token()).collect();
+        for _ in 0..10_000 {
+            drop(parent.child_token());
+        }
+        assert!(links(&parent) < 1_000, "{} links", links(&parent));
+        parent.cancel();
+        assert!(live.iter().all(CancellationToken::is_cancelled));
     }
 }

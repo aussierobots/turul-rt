@@ -36,7 +36,7 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
 | PASS | Reference executor excluded from default eligibility while it loses tasks | rt | ADR-009 D10(f) and C9 (Proposed) |
-| FAIL | Reference executor drop race fixed | rt | reproduces on `async-executor` 1.14.1, the newest release; it is still the development default; step A |
+| FAIL | Reference executor drop race fixed | rt | reproduces on `async-executor` 1.14.1, the newest release; it is still the development default; a proposed fix passes the reproduction (`docs/upstream/`), and filing or carrying it waits on the maintainer |
 | PASS | Recursive destruction and cancellation chains | rt | `destruction.rs` and lifecycle tests, `897b9c1` |
 | UNVERIFIED | No lost wake-ups, stranded tasks or unresolved join handles | rt | loom, conformance and stress pass at `897b9c1`; the drop race above strands a task |
 | PASS | Runtime ownership, socket lifecycle and shutdown semantics | rt | ADR-013 D5 and its tests, `897b9c1`, macOS and hosted Linux |
