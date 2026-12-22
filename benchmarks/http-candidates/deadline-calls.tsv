@@ -1,0 +1,56 @@
+server	deadlines	call	count	per_write
+tokio	deadlines	recvfrom ok	207590	1.000
+tokio	deadlines	sendto ok	207590	1.000
+tokio	deadlines	psynch_mutexdrop	45200	0.218
+tokio	deadlines	psynch_mutexwait	45199	0.218
+tokio	deadlines	psynch_cvsignal	8439	0.041
+tokio	deadlines	psynch_cvwait	8438	0.041
+tokio	deadlines	kevent nchanges=0	8163	0.039
+tokio	deadlines	sys_ulock_wait	8044	0.039
+tokio	deadlines	sys_ulock_wake	7582	0.037
+tokio	nodeadlines	sendto ok	218461	1.000
+tokio	nodeadlines	recvfrom ok	218459	1.000
+tokio	nodeadlines	psynch_mutexwait	40077	0.183
+tokio	nodeadlines	psynch_mutexdrop	40071	0.183
+tokio	nodeadlines	sys_ulock_wait	10292	0.047
+tokio	nodeadlines	sys_ulock_wake	9553	0.044
+tokio	nodeadlines	psynch_cvsignal	9492	0.043
+tokio	nodeadlines	psynch_cvwait	9491	0.043
+tokio	nodeadlines	kevent nchanges=0	7766	0.036
+worker-local	deadlines	kevent nchanges=2	207579	1.004
+worker-local	deadlines	recvfrom ok	206670	1.000
+worker-local	deadlines	sendto ok	206669	1.000
+worker-local	deadlines	psynch_mutexwait	33967	0.164
+worker-local	deadlines	psynch_mutexdrop	33965	0.164
+worker-local	deadlines	kevent nchanges=0	13307	0.064
+worker-local	deadlines	psynch_cvwait	9841	0.048
+worker-local	deadlines	psynch_cvsignal	9315	0.045
+worker-local	deadlines	kevent nchanges=1	8751	0.042
+worker-local	nodeadlines	kevent nchanges=2	210220	1.005
+worker-local	nodeadlines	sendto ok	209263	1.000
+worker-local	nodeadlines	recvfrom ok	209261	1.000
+worker-local	nodeadlines	psynch_mutexwait	35901	0.172
+worker-local	nodeadlines	psynch_mutexdrop	35900	0.172
+worker-local	nodeadlines	kevent nchanges=0	13499	0.065
+worker-local	nodeadlines	psynch_cvwait	9989	0.048
+worker-local	nodeadlines	psynch_cvsignal	9071	0.043
+worker-local	nodeadlines	kevent nchanges=1	3311	0.016
+worker-local	nodeadlines	sys_ulock_wait	1076	0.005
+worker-local-watched	deadlines	kevent nchanges=2	207430	1.004
+worker-local-watched	deadlines	recvfrom ok	206645	1.000
+worker-local-watched	deadlines	sendto ok	206643	1.000
+worker-local-watched	deadlines	psynch_mutexwait	35907	0.174
+worker-local-watched	deadlines	psynch_mutexdrop	35905	0.174
+worker-local-watched	deadlines	kevent nchanges=0	13470	0.065
+worker-local-watched	deadlines	psynch_cvwait	9948	0.048
+worker-local-watched	deadlines	psynch_cvsignal	9100	0.044
+worker-local-watched	deadlines	kevent nchanges=1	9000	0.044
+worker-local-watched	nodeadlines	kevent nchanges=2	210848	1.006
+worker-local-watched	nodeadlines	recvfrom ok	209639	1.000
+worker-local-watched	nodeadlines	sendto ok	209638	1.000
+worker-local-watched	nodeadlines	psynch_mutexwait	34089	0.163
+worker-local-watched	nodeadlines	psynch_mutexdrop	34085	0.163
+worker-local-watched	nodeadlines	kevent nchanges=0	13356	0.064
+worker-local-watched	nodeadlines	psynch_cvwait	9993	0.048
+worker-local-watched	nodeadlines	psynch_cvsignal	9489	0.045
+worker-local-watched	nodeadlines	kevent nchanges=1	6610	0.032

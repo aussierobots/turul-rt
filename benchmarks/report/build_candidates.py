@@ -298,7 +298,9 @@ def http_section():
     if not path.exists():
         return [], {}
     data = load_http(path)
-    out = ["## HTTP and open event streams\n"]
+    out = ["## HTTP and open event streams\n",
+           "These HTTP figures are from an earlier harness and earlier code. The current comparison is "
+           "[`http-comparison.md`](http-comparison.md).\n"]
     out.append(
         "Server and load in separate processes (server four workers, load eight on Tokio), medians of the runs with their range. "
         "Server CPU is cores over the load; CPU per request is cores divided by requests a second, and CPU per event is cores "

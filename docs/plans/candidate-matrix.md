@@ -337,6 +337,8 @@ Open-loop arrivals at a fraction of four workers' capacity (the load in the colu
 
 ## HTTP and open event streams
 
+These HTTP figures are from an earlier harness and earlier code. The current comparison is [`http-comparison.md`](http-comparison.md).
+
 Server and load in separate processes (server four workers, load eight on Tokio), medians of the runs with their range. Server CPU is cores over the load; CPU per request is cores divided by requests a second, and CPU per event is cores divided by events a second (every run delivers the same number of events within a small margin). Throughput is closed-loop. Instructions are the processor's count for the server's whole life (`time -l`) over the requests or events of the load, so they include the connections' set-up; the system time is its share of user and system time.
 
 ### Immediate, 1000 clients
