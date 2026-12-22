@@ -7,7 +7,7 @@ rpc-env.tsv and compile-times.tsv.
 import statistics
 import sys
 
-from build_candidates import CONTRACT, SERIES, Cell, grid, number, ratio_table, rows, table
+from candidate_tables import CONTRACT, SERIES, Cell, grid, number, ratio_table, rows, table
 
 # Workload, the unit of its cost, and the items one process serves over its warm and measured rounds.
 WORKLOADS = [

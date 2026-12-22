@@ -86,8 +86,8 @@ The findings are in [`docs/plans/performance-investigation.md`](../../docs/plans
 The native backend runs on `async-executor` by default and, with its `candidates` feature, on the first-party executor (`crates/turul-rt-executor`)
 in four forms; `TURUL_RT_NATIVE_CANDIDATE` names the one a harness runs (ADR-006 D8, ADR-009). `run_candidates.sh BIN_DIR` builds the
 tokio harness, the native harness with `candidates` and the plain-tokio baseline, and runs every candidate through the same
-workloads in one session, writing the `candidate-*.tsv` files; `../report/build_candidates.py` turns them into
-`docs/plans/candidate-matrix.md`. The series of the scheduler harness are `turul` (the Turul layer on the backend the harness was built
+workloads in one session, writing the `candidate-*.tsv` files; `../report/build_schedulers.py` turns them, with the
+wake-up and compile-time files, into `docs/plans/scheduler-results.md`. The series of the scheduler harness are `turul` (the Turul layer on the backend the harness was built
 for; `turul@CANDIDATE` picks the native candidate), `executor` (`async-executor` alone) and `reclaimable-local` (the first-party executor
 alone).
 

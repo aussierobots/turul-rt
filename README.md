@@ -58,6 +58,7 @@ All on one macOS aarch64 host unless a report says otherwise; no Linux measureme
 | Report | Subject |
 | --- | --- |
 | [`http-comparison.md`](docs/plans/http-comparison.md) | the current HTTP comparison with Tokio: throughput, latency at equal load, system calls |
+| [`scheduler-results.md`](docs/plans/scheduler-results.md) | every candidate against plain Tokio and the Tokio backend: spawn, messaging and tails; wake-ups and idle CPU for six of the candidates; compile times |
 | [`candidate-matrix.md`](docs/plans/candidate-matrix.md) | every candidate against plain Tokio and the Tokio backend: throughput, latency, tails, CPU, memory |
 | [`message-cost-and-load.md`](docs/plans/message-cost-and-load.md) | cost of a message by channel and placement; latency at equal offered loads |
 | [`rpc-integration.md`](docs/plans/rpc-integration.md) | JSON-RPC workloads over `turul-rpc`, and compile times |

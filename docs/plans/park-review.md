@@ -69,10 +69,11 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | Spawn and join at 1, 2, 4 and 8 producers; messaging with one and several workers | rt | [candidate-matrix.md](candidate-matrix.md), [message-cost-and-load.md](message-cost-and-load.md), earlier revisions; step D |
-| UNVERIFIED | Selective wake-ups, watched scheduling, LIFO fairness, idle CPU, timer overhead | rt | step D |
+| PASS | Spawn and join at 1, 2, 4 and 8 producers; messaging with one and several workers | rt | [scheduler-results.md](scheduler-results.md), `e4c493b`, macOS only. Spawn and the harness messaging cells cover all ten candidates, plain Tokio and the Tokio backend; the one-worker messaging study covers six candidates and plain Tokio |
+| PASS | Selective wake-ups, watched scheduling, LIFO fairness, idle CPU | rt | [scheduler-results.md](scheduler-results.md) (six candidates); `turul-rt-executor/tests/fairness.rs`, which does not test starvation in the owned forms. Watched uses the most CPU on sparse work |
+| UNVERIFIED | Timer overhead | rt | timer lateness is measured for every candidate; the CPU or time a timer costs is not measured on its own |
 | UNVERIFIED | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation under load | http | its checklist |
-| UNVERIFIED | Retained scheduling policies identified and justified | rt | ADR-009 D10; after step D |
+| UNVERIFIED | Retained scheduling policies identified and justified | rt | proposed in [decisions-for-nick.md](decisions-for-nick.md) from [scheduler-results.md](scheduler-results.md); the maintainer decides (ADR-009 D10) |
 
 ## Evidence and reliability
 
@@ -90,7 +91,7 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | PASS | Four placeholder crates removed | rt | `6706ed0` |
 | PASS | Six runtime packages: offline gate, extracted-package tests, downstream app, native, Tokio and both | rt | `scripts/check-package.sh`, `6706ed0` |
 | UNVERIFIED | Two transport packages and their downstream app | http | step E |
-| UNVERIFIED | Clean and incremental compile costs | rt | clean costs in ADR-013, taken under load |
+| PASS | Clean and incremental compile costs | rt | [scheduler-results.md](scheduler-results.md): clean, and after touching the consumer's own `main.rs`, for no, one and both backends; macOS only, other processes running. A change inside a dependency is not measured |
 | UNVERIFIED | Licences, metadata and README links | both | runtime licences and links `6706ed0`; metadata and transport not reviewed |
 | PASS | Nothing published; versions 0.0.1 | rt | `publish = false` everywhere |
 

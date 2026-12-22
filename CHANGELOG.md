@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The scheduler measurements cover all ten candidates; wake-up, offered-load and idle studies cover six of them; facade compile times are measured (`docs/plans/scheduler-results.md`, written by `benchmarks/report/build_schedulers.py`).
 - A token no longer scans all its children for each new child; dropped ones are cleared when the list is full.
 - **Breaking:** the runtime contract crate is renamed `turul-rt-core`. Libraries and backends depend on it; applications depend on `turul-rt`, which re-exports it. `#[turul_rt::main]` and `#[turul_rt::test]` take `crate = <path>` for a renamed dependency.
 - Once a runtime has shut down, every operation on its sockets returns an error on both backends, waiting ones included. Native sockets used to go on working, and a waiting `accept` waited for ever.
