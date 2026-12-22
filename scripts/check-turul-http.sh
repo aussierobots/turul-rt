@@ -16,4 +16,5 @@ trap 'rm -rf "$work"' EXIT
 git clone --quiet "$repo" "$work/turul-http"
 git -C "$work/turul-http" checkout --quiet --detach "$rev"
 ln -s "$here" "$work/turul-rt"
-"$work/turul-http/scripts/ci-gates.sh"
+# Its packaging gate packages the turul-rt commit that repository pins, not this tree, so it has nothing to check here.
+SKIP="${SKIP:+$SKIP|}packaging" "$work/turul-http/scripts/ci-gates.sh"
