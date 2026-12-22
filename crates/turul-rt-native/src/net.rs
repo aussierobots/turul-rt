@@ -129,7 +129,7 @@ impl Sockets {
         Ok(Self {
             #[cfg(feature = "candidates")]
             reactors: (0..match driver {
-                Driver::Mio => workers.min(1),
+                Driver::Mio | Driver::MioFew => workers.min(1),
                 Driver::MioPerWorker => workers,
                 _ => 0,
             })

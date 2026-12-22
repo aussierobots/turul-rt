@@ -120,7 +120,7 @@ impl Reactor {
     }
 
     /// Waits, as the driver if no other worker drives, until `signal` is notified or there are events.
-    fn idle(&self, signal: &Arc<Signal>, wake: &mut Vec<Waker>) {
+    fn idle(&self, signal: &Arc<Signal>, wake: &mut Vec<Waker>, hand_over_from: usize) {
         // Listed before the look at the driver, so that whoever drives sees this worker when it leaves.
         lock(&self.standby).push(signal.clone());
         let Some(mut polled) = self.try_polled() else {
@@ -139,8 +139,9 @@ impl Reactor {
             signal.change(DRIVING, RUNNING);
         }
         drop(polled);
+        let woken = wake.len();
         wake.drain(..).for_each(Waker::wake);
-        if signal.state.load(Ordering::SeqCst) == NOTIFIED {
+        if woken >= hand_over_from && signal.state.load(Ordering::SeqCst) == NOTIFIED {
             let next = lock(&self.standby).pop();
             if let Some(next) = next {
                 next.wake_by_ref();
@@ -189,7 +190,14 @@ impl Wake for Signal {
 }
 
 /// Drives `future` to completion on this worker thread, serving `reactor`'s sockets while it has nothing to run.
-pub(crate) fn block_on<F: Future>(reactor: &Arc<Reactor>, future: F) -> F::Output {
+/// A driver that leaves with work of its own wakes another worker to drive only when its turn woke `hand_over_from`
+/// tasks or more. Above one, fewer workers are awake under light load, and the sockets wait while the one that is runs
+/// a long task.
+pub(crate) fn block_on<F: Future>(
+    reactor: &Arc<Reactor>,
+    hand_over_from: usize,
+    future: F,
+) -> F::Output {
     let signal = Arc::new(Signal {
         state: AtomicUsize::new(RUNNING),
         thread: thread::current(),
@@ -211,7 +219,7 @@ pub(crate) fn block_on<F: Future>(reactor: &Arc<Reactor>, future: F) -> F::Outpu
             }
             wake.drain(..).for_each(Waker::wake);
         } else {
-            reactor.idle(&signal, &mut wake);
+            reactor.idle(&signal, &mut wake, hand_over_from);
         }
     }
 }

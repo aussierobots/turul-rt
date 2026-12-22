@@ -170,6 +170,9 @@ pub enum Driver {
     /// reactor wakes is queued on its worker, from where an idle worker may take it. A worker that does not return
     /// to its reactor delays the connections there.
     MioPerWorker,
+    /// As `Mio`, and what the driving worker wakes is queued on it. It wakes another worker to drive only when a turn
+    /// woke several tasks, so that light load stays on few workers. A task that runs long delays the sockets.
+    MioFew,
 }
 
 #[cfg(feature = "candidates")]
@@ -183,6 +186,7 @@ impl Driver {
             Self::ReactorHome => "reactor-home",
             Self::Mio => "mio",
             Self::MioPerWorker => "mio-per-worker",
+            Self::MioFew => "mio-few",
         }
     }
 
@@ -195,6 +199,7 @@ impl Driver {
                 Self::ReactorHome,
                 Self::Mio,
                 Self::MioPerWorker,
+                Self::MioFew,
             ]
             .into_iter()
             .find(|driver| driver.name() == name)
@@ -212,7 +217,10 @@ impl Driver {
     /// Drives `future` to completion on this worker thread. `reactor` is the runtime's own, which only `Mio` has.
     fn run<F: Future>(self, reactor: Option<&Arc<reactor::Reactor>>, future: F) -> F::Output {
         match (self, reactor) {
-            (Self::Mio | Self::MioPerWorker, Some(reactor)) => reactor::block_on(reactor, future),
+            (Self::Mio | Self::MioPerWorker, Some(reactor)) => {
+                reactor::block_on(reactor, 1, future)
+            }
+            (Self::MioFew, Some(reactor)) => reactor::block_on(reactor, 2, future),
             (Self::Park, _) => park_on(future),
             _ => async_io::block_on(future),
         }
@@ -402,8 +410,11 @@ fn worker(
             Box::new(move || {
                 let _entered = current.as_ref().map(RuntimeHandle::enter);
                 let run = executor.run();
-                let _identity = matches!(driver, Driver::ReactorHome | Driver::MioPerWorker)
-                    .then(|| run.hold_identity());
+                let _identity = matches!(
+                    driver,
+                    Driver::ReactorHome | Driver::MioPerWorker | Driver::MioFew
+                )
+                .then(|| run.hold_identity());
                 driver.run(reactor.as_ref(), async {
                     let mut run = pin!(run);
                     let mut stop = pin!(stopped.recv());
