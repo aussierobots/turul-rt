@@ -22,10 +22,10 @@ Four foundations, kept separate; durable execution and host integration have no 
 
 ## Status
 
-Research and development: ADRs Proposed, version 0.0.1, nothing published. What is open before parking is in [`park-review.md`](docs/plans/park-review.md); history is in [`status-history.md`](docs/plans/status-history.md). Keep this section to the current state.
+Research and development: ADRs Proposed, version 0.0.1, nothing published. The current work is performance, not parking: HTTP at 1,000 clients and 4 server workers is to reach at least Turul on Tokio's throughput with no more CPU a request and p99 within 5%, without loss of correctness. Alternative reactor and timer designs may be built where measurements justify them, in safe Rust. What is open before a later parking review is in [`park-review.md`](docs/plans/park-review.md); history is in [`status-history.md`](docs/plans/status-history.md). Keep this section to the current state.
 
 - Order (maintainer): no framework work until `turul-rt-native` works; do not touch turul-a2a or turul-mcp-framework until the report on the native backend is approved. A Linux ARM64 validation in a Lima VM follows parking and precedes any framework migration (`docs/plans/roadmap.md`); no VM before then.
-- The native backend's default scheduler is the reference on `async-executor`; the first-party candidates sit behind the `candidates` feature. No default is selected before the maintainer approves (ADR-009 D10, which bars an executor with a known task-losing defect, as the reference has).
+- The native backend's development default is the reference on `async-executor`, which is not eligible as a final default (a known task-losing defect, ADR-009 D10). The first-party candidates sit behind the `candidates` feature; `worker-local-watched` and `worker-local-handoff` lead and `worker-local` is the baseline. No default is selected before the maintainer approves, and no candidate is deleted before the Linux validation.
 - HTTP and SSE live in `../turul-http`, which depends on this repository by path. Nothing here runs their suites: a change to a runtime backend or the executor is also checked there.
 
 ## Hard rules

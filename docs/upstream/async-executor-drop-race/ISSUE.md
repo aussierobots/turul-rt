@@ -1,6 +1,6 @@
-# Proposed issue for smol-rs/async-executor (not filed)
+# Filed as https://github.com/smol-rs/async-executor/issues/167
 
-To file it, use the title below and everything after the rule. No pull request.
+Filed on 2026-12-23, without a pull request. The title and everything after the rule are the text as filed.
 
 **Title:** A task woken while its executor is being dropped is never destroyed, and its `Task` never finishes
 
@@ -123,7 +123,8 @@ $ cargo run --release
 round 16: the future outlived its executor; Task::is_finished() = false
 ```
 
-A release build failed within 20 rounds in each of 8 runs. A debug build failed in each of 3, after 6, 73 and 8,948 rounds.
+A release build failed within 20 rounds in 15 of 16 runs (the other took 5,321). A debug build failed in all 6 runs, after
+2 to 8,948 rounds.
 1.13.3 failed after 45 rounds.
 
 ### Cause
@@ -147,12 +148,14 @@ while state.queue.pop().is_ok() {}
 
 `Waker::wake` marks the task scheduled and then calls `schedule`. If the waking thread is between the two when `Drop`
 runs, `Drop`'s own wake does nothing, because the task is already scheduled, and the drain finds the queue empty. The
-push then succeeds into a queue that nothing will read. The queue owns the runnable, the task owns its schedule closure,
+push then succeeds into a queue that nothing will read. Cancelling or dropping the `Task` on another thread takes the
+same two steps, so from reading the code it should race in the same way. The queue owns the runnable, the task owns its schedule closure,
 and the closure owns the state that owns the queue, so none of it is freed. Sleeping for 1 ms just before the push makes
 it fail the same way.
 
 The safety comment in `spawn_inner` relies on every runnable being dropped with the executor, so that none outlives
-`'a`. Here one is never dropped. I have not observed a memory-safety violation and am not claiming one: as far as I can
+`'a`. Here one is never dropped, so `spawn_unchecked`'s documented precondition, that borrowed variables outlive the
+`Runnable`, is not met for a non-`'static` future. I have not observed a memory-safety violation and am not claiming one: as far as I can
 see, the stranded runnable is never run or dropped afterwards, because it keeps its own queue alive.
 
 ### A possible fix (experimental)
@@ -237,9 +240,10 @@ What it has to get right, and what it costs:
   again, so it ends. A destructor that blocks until another task of the same executor has been destroyed deadlocks, as
   it does today. As today, `Drop` wakes the tasks while holding `active`.
 - **`LocalExecutor` thread affinity.** Its futures are `!Send`, and so is the executor, so it is dropped on the thread
-  that spawned them. Only `Drop` pops runnables; a waking thread only pushes. This is also why the shorter fix, closing
-  the queue and letting `schedule` drop the runnable when the push fails, is not sound: it would drop a `!Send` future on
-  the waking thread.
+  that spawned them. Only `Drop` pops runnables; a waking thread only pushes.
+- **Why not just close the queue?** Letting `schedule` drop the runnable when the push fails is shorter but not sound for
+  either executor. The waking thread would drop the future, possibly after `Drop` has returned and `'a` has ended, so its
+  borrows may dangle. With `LocalExecutor` the future may also be `!Send`.
 
 ### What was checked with the patch
 

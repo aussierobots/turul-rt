@@ -41,7 +41,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Known issues
 
-- The native backend's reference scheduler (`async-executor` 1.14.1) can leave a task unresolved when another thread wakes it while the runtime is being dropped: its future is never dropped and its handle never resolves. `async-executor` empties its queue once on drop and does not close it. An ignored test in `turul-rt-native` reproduces it (10 of 16 parallel debug runs on an 18-core macOS host); the first-party candidates passed the same race in 48 of 48 runs. A standalone reproduction, a proposed fix and an issue that is not filed are in `docs/upstream/async-executor-drop-race/`. A proposed fix, tried on a throwaway copy (`with-fix.sh`) and not carried, passes both.
+- The native backend's reference scheduler (`async-executor` 1.14.1) can leave a task unresolved when another thread wakes it while the runtime is being dropped: its future is never dropped and its handle never resolves. `async-executor` empties its queue once on drop and does not close it. An ignored test in `turul-rt-native` reproduces it (10 of 16 parallel debug runs on an 18-core macOS host); the first-party candidates passed the same race in 48 of 48 runs. A standalone reproduction, a proposed fix and an issue that is not filed are in `docs/upstream/async-executor-drop-race/`. A proposed fix, tried on a throwaway copy (`with-fix.sh`) and not carried, passes both. Filed upstream as [smol-rs/async-executor#167](https://github.com/smol-rs/async-executor/issues/167).
 
 ### Removed
 

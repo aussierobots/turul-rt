@@ -6,6 +6,8 @@ Started 22 December 2026. Parking is not complete until the maintainer's indepen
 
 turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and keeps their statuses in its own `docs/plans/park-review.md`; they are not copied here. turul-rt owns the runtime causes. Neither reruns the other's recorded results; each runs its own gates against a new pin of the other.
 
+**Parking is deferred.** From 2026-12-23 both repositories are in a performance phase: HTTP at 1,000 clients and 4 server workers is to reach at least Turul on Tokio's throughput, with no more CPU a request and p99 within 5%, and no loss of correctness. This checklist is kept for the later parking review; final soaks are deferred with it.
+
 ## Plan
 
 | Step | Work | Owner | Quiet machine |
@@ -36,7 +38,7 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
 | PASS | Reference executor excluded from default eligibility while it loses tasks | rt | ADR-009 D10(f) and C9 (Proposed) |
-| FAIL | Reference executor drop race fixed | rt | the released `async-executor` 1.14.1 still loses the task, and it is the development default. A proposed fix, tried on a throwaway copy, passes the reproduction and the native test (not carried). Upstream issue ready, filing waits on the maintainer |
+| FAIL | Reference executor drop race fixed | rt | the released `async-executor` 1.14.1 still loses the task and is still the development default; it is excluded from final default eligibility (ADR-009 D10). Filed upstream as [smol-rs/async-executor#167](https://github.com/smol-rs/async-executor/issues/167); the fix tried on a throwaway copy is not carried |
 | PASS | Recursive destruction and cancellation chains | rt | `destruction.rs` and lifecycle tests, `897b9c1` |
 | UNVERIFIED | No lost wake-ups, stranded tasks or unresolved join handles | rt | the first-party schedulers pass the foreign-wake-against-shutdown race in tests on every policy and in loom models of the shared, owned and lending queues; the released reference strands a task (row above) |
 | PASS | Runtime ownership, socket lifecycle and shutdown semantics | rt | ADR-013 D5 and its tests, `897b9c1`, macOS and hosted Linux |
@@ -74,7 +76,7 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 | PASS | Timer overhead | rt | lateness for every candidate and CPU for each fired timer for six: [scheduler-results.md](scheduler-results.md). Finding: native costs more CPU a timer than the Tokio backend, whatever the scheduling policy |
 | PASS | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation | http | batch, stream, mixed, cancel and disconnect at 64 clients (`turul-http` C3) and SSE with coalescing and event latency (S1). Cancel and disconnect were each the only load: see the next row |
 | UNVERIFIED | Control and cancellation responsiveness while other load saturates the server | http | not measured; needs a change to the load harness |
-| UNVERIFIED | Retained scheduling policies identified and justified | rt | proposed in [decisions-for-nick.md](decisions-for-nick.md) from [scheduler-results.md](scheduler-results.md); the maintainer decides (ADR-009 D10) |
+| PASS | Retained scheduling policies identified and justified | rt | decided by the maintainer: `worker-local-watched` and `worker-local-handoff` lead, `worker-local` is the baseline, no candidate deleted before Linux validation; figures in [scheduler-results.md](scheduler-results.md) and `turul-http` C2, C4 |
 
 ## Evidence and reliability
 

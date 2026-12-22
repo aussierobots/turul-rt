@@ -1,5 +1,6 @@
 //! What dropping an executor has to hold to, beyond the race in `src/main.rs`. The first two fail on `async-executor`
-//! 1.14.1 because of that race, and so does the last, which also leaves a `run` future leaked.
+//! 1.14.1 because of that race. The last fails on it because its drop does not empty the local queue that a leaked
+//! `run` future leaves behind.
 
 #![forbid(unsafe_code)]
 

@@ -36,7 +36,7 @@ HTTP and SSE live in [`turul-http`](https://github.com/aussierobots/turul-http),
 | Experimental schedulers | a first-party executor in safe Rust beside the default, behind the `candidates` feature; see below ([ADR-009](docs/adr/ADR-009-executor-scheduling-policy.md)) |
 | WebAssembly, durable execution, Lambda, AWS | planned, no crate yet |
 
-Known issue: the default native executor, `async-executor` 1.14.1, can leave a task unfinished for ever when another thread wakes it while the runtime is being dropped ([reproduction and proposed issue](docs/upstream/async-executor-drop-race/ISSUE.md), not filed). Under the proposed rule for selecting a default (ADR-009 D10), that rules this executor out as the long-term one.
+Known issue: the default native executor, `async-executor` 1.14.1, can leave a task unfinished for ever when another thread wakes it while the runtime is being dropped ([smol-rs/async-executor#167](https://github.com/smol-rs/async-executor/issues/167), [reproduction](docs/upstream/async-executor-drop-race/ISSUE.md)). Under the proposed rule for selecting a default (ADR-009 D10), that rules this executor out as the long-term one.
 
 ### Experimental schedulers
 
