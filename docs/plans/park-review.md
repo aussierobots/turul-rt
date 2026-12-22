@@ -25,11 +25,11 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | PASS | ADRs of both repositories consistent with each other | rt | an Opus review of both repositories' ADRs against the code; its findings applied in `3c17549` here and by the `turul-http` session there. ADRs stay Proposed |
 | PASS | Facade and core dependency separation | rt | `check-independence.sh`, `6706ed0` |
 | PASS | Public preludes backend-independent | both | rt `6706ed0`; http `703f5f7` |
-| UNVERIFIED | Builders, macros and selection follow one convention | both | step F |
+| PASS | Builders, macros and selection follow one convention | both | ADR-013 confirmation rows and `check-independence.sh` here; `tests/two_runtimes.rs` in `turul-http` at `345a7cb` |
 | PASS | No backend selection repeated in examples or consumers | both | rt `6706ed0`; http `703f5f7` |
 | PASS | No unnecessary crates, abstractions or dependencies | rt | six publishable crates, each justified in [publication-review.md](publication-review.md); placeholders removed (`6706ed0`); `cargo deny`, `check-independence.sh` and `check-tokio.sh` pass |
 | PASS | First-party safe Rust throughout | both | rt `6706ed0`; http `703f5f7` |
-| UNVERIFIED | Tests derived from ADR requirements | both | step F |
+| PASS | Tests derived from ADR requirements | both | clause by clause in `adr-traceability.md` in both repositories, which lists what is partial or unverified |
 
 ## Runtime correctness
 
@@ -51,15 +51,15 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | --- | --- | --- | --- |
 | FAIL | Requests a second and CPU a request | targets missed over five repetitions (its H1 to H3) | ≥ 1.00× and ≤ 1.00× |
 | PASS | Overload and recovery | no failure and no leaked handler in 18 phases; median p99 recovers (its O1) | recovers |
-| UNVERIFIED | p99 | bimodal between runs at saturation, plain hyper too (6 to 17 ms): no claim | within 5% |
-| UNVERIFIED | Failed requests | resets seen in earlier runs behind a 128-entry accept queue, in hyper and Tokio too | 0 |
+| UNVERIFIED | p99 | at 75,000 a second offered, native 143 µs against Tokio 128 (1.12×, `turul-http` H2); not comparable at saturation (H3) | within 5% |
+| UNVERIFIED | Failed requests | none when connections open first; 15 resets in one of 15 native runs when 1,000 connect at once (`turul-http` H6) | 0 |
 
 | Status | Runtime cause to find | Who | Lead, not yet a cause |
 | --- | --- | --- | --- |
-| UNVERIFIED | Memory at saturation | rt | peak is bimodal, 35 MB or 120 to 150 MB, for Tokio and native alike; hyper stays under 47 MB; cause unknown |
+| PASS | Memory at saturation | rt | live memory is 27.9 MB in every sample; the higher peaks are freed pages the macOS allocator keeps (`turul-http` H5, M2 at `710dd7b`). Why only some runs keep them is unknown; Linux not measured |
 | UNVERIFIED | Tail latency of Turul on Tokio | rt | lock waits on one cancellation token's child list are a lead. Splitting the list moved context switches but no throughput, and was not adopted (`benchmarks/rpc/results/token-shards.tsv` in turul-http) |
 | PASS | Overload recovery | http | its O1 |
-| UNVERIFIED | Throughput and CPU deficit, and why scheduler choice barely moves it | rt | one `kevent` change a request from `async-io` |
+| UNVERIFIED | Throughput and CPU deficit, and why scheduler choice barely moves it | rt | native re-arms its poller once a write (1.0 `kevent`; Tokio 0.03, `turul-http` Y1) and costs about twice the CPU a fired timer under every policy ([scheduler-results.md](scheduler-results.md)). Both lie below the scheduler; that they cause the deficit is not shown by experiment |
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | PASS | Measurements name their code revisions | both | report headers; rt `412a3cf`, http `d689020` |
 | UNVERIFIED | Matching CPU and count intervals, repeats with intervals, raw data kept, honest labels | both | steps B and F |
 | DEFERRED | 30-minute comparative soaks | http | first runs use 2-minute soaks |
-| UNVERIFIED | Overload, recovery and bounded memory | http | its checklist; step B |
+| PASS | Overload, recovery and bounded memory | http | `turul-http` O1 (no failure or leaked handler, p99 recovers, about 105,000 a second served under 250,000 offered) and K1, 2-minute soaks |
 
 ## Packaging and release readiness
 
@@ -90,9 +90,9 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | --- | --- | --- | --- |
 | PASS | Four placeholder crates removed | rt | `6706ed0` |
 | PASS | Six runtime packages: offline gate, extracted-package tests, downstream app, native, Tokio and both | rt | `scripts/check-package.sh`, `6706ed0` |
-| UNVERIFIED | Two transport packages and their downstream app | http | step E |
+| PASS | Two transport packages and their downstream app | http | `turul-http` `check-package.sh` against turul-rt `6706ed0`, at `345a7cb` |
 | PASS | Clean and incremental compile costs | rt | [scheduler-results.md](scheduler-results.md): clean, and after touching the consumer's own `main.rs`, for no, one and both backends; macOS only, other processes running. A change inside a dependency is not measured |
-| UNVERIFIED | Licences, metadata and README links | both | runtime licences and links `6706ed0`; metadata and transport not reviewed |
+| PASS | Licences, metadata and README links | both | `check-package.sh` in both repositories checks licences, metadata and links in the packages |
 | PASS | Nothing published; versions 0.0.1 | rt | `publish = false` everywhere |
 
 ## Repository and CI
@@ -101,7 +101,7 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | --- | --- | --- | --- |
 | UNVERIFIED | All local gates pass on the final revisions, hosted CI green, pins resolve | both | step G |
 | PASS | README badges reflect real verification, including coverage | rt | all render from `main` and hosted results at `4240eef`; coverage 59.0% of lines |
-| UNVERIFIED | Documents aligned; final architecture and correctness review | both | step F |
+| PASS | Documents aligned; final architecture and correctness review | both | Opus review of both repositories applied in `3c17549`; no crate source has changed since, and the later report was reviewed. The maintainer's own review is separate |
 | UNVERIFIED | Main pushed and working trees clean | both | step G |
 | PASS | Outstanding decisions documented with owners | rt | [decisions-for-nick.md](decisions-for-nick.md): every open item there is the maintainer's; unfinished checks carry their owner in this file |
 
