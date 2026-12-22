@@ -36,8 +36,11 @@ def round_of(load_binary, binary, series, rate):
                               stdout=subprocess.PIPE, text=True, env=env)
     try:
         port = int(server.stdout.readline())
-        out = subprocess.run([load_binary, f"load/{port}/{rate:.0f}/{CONNECTIONS}/{SECONDS}", "mt"],
-                             capture_output=True, text=True, check=True, timeout=SECONDS + 60).stdout
+        client = subprocess.run([load_binary, f"load/{port}/{rate:.0f}/{CONNECTIONS}/{SECONDS}", "mt"],
+                                capture_output=True, text=True, timeout=SECONDS + 60)
+        if client.returncode != 0:
+            sys.exit(f"the load on {series} at {rate:.0f} a second ended with {client.returncode}: {client.stderr}")
+        out = client.stdout
     finally:
         server.stdin.close()
         _, status, usage = os.wait4(server.pid, 0)
