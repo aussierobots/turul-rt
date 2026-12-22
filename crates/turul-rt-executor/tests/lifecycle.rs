@@ -5,6 +5,7 @@
 
 use std::future::{Future, pending, poll_fn};
 use std::pin::Pin;
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
@@ -67,6 +68,70 @@ impl Drops {
             value
         }
     }
+}
+
+/// Far more links than a thread's stack could follow one inside another.
+const CHAIN: usize = if cfg!(miri) { 100 } else { 100_000 };
+
+/// Held by a task's future. Dropping it counts and then does `then`, as a destructor that reaches the executor would.
+struct Then<F: FnMut() + Send + 'static>(Drops, F);
+
+impl<F: FnMut() + Send + 'static> Drop for Then<F> {
+    fn drop(&mut self) {
+        self.0.0.fetch_add(1, Ordering::SeqCst);
+        (self.1)();
+    }
+}
+
+/// Spawns a task whose future, when dropped, spawns the next, `left` times.
+fn respawning(executor: Arc<Executor>, drops: Drops, left: usize) {
+    let spawner = Arc::clone(&executor);
+    let next = drops.clone();
+    let then = Then(drops, move || {
+        if left > 0 {
+            respawning(Arc::clone(&spawner), next.clone(), left - 1);
+        }
+    });
+    executor
+        .spawn(async move {
+            let _then = then;
+            pending::<()>().await;
+        })
+        .detach();
+}
+
+/// Runs `body` in a process of its own, so that a stack that overflows fails one test and not the whole run. `test` is
+/// the test's path inside this file.
+fn isolated(test: &str, body: impl FnOnce()) {
+    if cfg!(miri) || std::env::var_os("TURUL_ISOLATED").is_some() {
+        return body();
+    }
+    let output = Command::new(std::env::current_exe().expect("this test binary"))
+        .args([test, "--exact"])
+        .env("TURUL_ISOLATED", "1")
+        .output()
+        .expect("the test runs again");
+    let out = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && out.contains("1 passed"),
+        "{:?}\n{out}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The path of a test of the suite being expanded.
+macro_rules! here {
+    ($test:literal) => {
+        &format!(
+            "{}::{}",
+            module_path!()
+                .split_once("::")
+                .expect("a suite is a module")
+                .1,
+            $test
+        )
+    };
 }
 
 fn tick_all(executor: &Executor) {
@@ -163,6 +228,216 @@ macro_rules! suite {
                 drop(task);
                 tick_all(&executor);
                 assert_eq!(drops.count(), 1);
+                assert_eq!(executor.registered(), 0);
+            }
+
+            /// Each task awaits the one before it, so cancelling one wakes the next.
+            #[test]
+            fn a_long_chain_of_waiting_tasks_is_dropped_without_recursion() {
+                isolated(
+                    here!("a_long_chain_of_waiting_tasks_is_dropped_without_recursion"),
+                    || {
+                        let executor = make(2);
+                        let drops = Drops::default();
+                        let mut last = executor.spawn(drops.waiting());
+                        for _ in 1..CHAIN {
+                            let guard = Guard(drops.clone());
+                            last = executor.spawn(async move {
+                                let _guard = guard;
+                                let _ = last.fallible().await;
+                                pending::<()>().await;
+                            });
+                        }
+                        last.detach();
+                        tick_all(&executor);
+                        executor.shutdown();
+                        assert_eq!(drops.count(), CHAIN);
+                        assert_eq!(executor.registered(), 0);
+                    },
+                );
+            }
+
+            #[test]
+            fn destructors_that_spawn_at_shutdown_are_all_dropped_without_recursion() {
+                isolated(
+                    here!("destructors_that_spawn_at_shutdown_are_all_dropped_without_recursion"),
+                    || {
+                        let executor = Arc::new(make(2));
+                        let drops = Drops::default();
+                        respawning(Arc::clone(&executor), drops.clone(), CHAIN - 1);
+                        tick_all(&executor);
+                        executor.shutdown();
+                        assert_eq!(drops.count(), CHAIN);
+                        assert_eq!(executor.registered(), 0);
+                    },
+                );
+            }
+
+            #[test]
+            fn destructors_that_shut_the_executor_down_again_return() {
+                isolated(
+                    here!("destructors_that_shut_the_executor_down_again_return"),
+                    || {
+                        let executor = Arc::new(make(2));
+                        let drops = Drops::default();
+                        for _ in 0..CHAIN {
+                            let again = Arc::clone(&executor);
+                            let then = Then(drops.clone(), move || again.shutdown());
+                            executor
+                                .spawn(async move {
+                                    let _then = then;
+                                    pending::<()>().await;
+                                })
+                                .detach();
+                        }
+                        executor.shutdown();
+                        assert_eq!(drops.count(), CHAIN);
+                    },
+                );
+            }
+
+            /// A waker is often woken under the waker's own lock, so a wake-up must not run a destructor.
+            #[test]
+            fn a_wake_up_runs_no_destructor() {
+                let executor = make(1);
+                let drops = Drops::default();
+                let held: Arc<Mutex<()>> = Arc::default();
+                let waker: Arc<Mutex<Option<Waker>>> = Arc::default();
+                let inside = Arc::new(AtomicBool::new(false));
+                let (lock, wakes) = (Arc::clone(&held), Arc::clone(&waker));
+                // Listed first, so shutdown reaches it first: it wakes the other under the lock as it drops.
+                let first = Then(drops.clone(), move || {
+                    let _held = lock.lock().unwrap();
+                    if let Some(waker) = wakes.lock().unwrap().take() {
+                        waker.wake();
+                    }
+                });
+                executor
+                    .spawn(async move {
+                        let _first = first;
+                        pending::<()>().await;
+                    })
+                    .detach();
+                let (lock, seen) = (Arc::clone(&held), Arc::clone(&inside));
+                let second = Then(drops.clone(), move || {
+                    seen.fetch_or(lock.try_lock().is_err(), Ordering::SeqCst);
+                });
+                let publish = Arc::clone(&waker);
+                executor
+                    .spawn(async move {
+                        let _second = second;
+                        poll_fn(|cx| {
+                            *publish.lock().unwrap() = Some(cx.waker().clone());
+                            Poll::<()>::Pending
+                        })
+                        .await;
+                    })
+                    .detach();
+                tick_all(&executor);
+                executor.shutdown();
+                assert_eq!(drops.count(), 2);
+                assert!(
+                    !inside.load(Ordering::SeqCst),
+                    "a task was destroyed inside a wake-up"
+                );
+            }
+
+            #[test]
+            fn wake_ups_from_other_threads_during_shutdown_drop_each_task_once() {
+                const TASKS: usize = 64;
+                for _ in 0..if cfg!(miri) { 2 } else { 200 } {
+                    let executor = make(2);
+                    let drops = Drops::default();
+                    let wakers: Arc<Mutex<Vec<Waker>>> = Arc::default();
+                    let tasks: Vec<_> = (0..TASKS)
+                        .map(|_| {
+                            let (guard, wakers) = (Guard(drops.clone()), Arc::clone(&wakers));
+                            executor.spawn(async move {
+                                let _guard = guard;
+                                poll_fn(|cx| {
+                                    wakers.lock().unwrap().push(cx.waker().clone());
+                                    Poll::<()>::Pending
+                                })
+                                .await;
+                            })
+                        })
+                        .collect();
+                    tick_all(&executor);
+                    let mut left = std::mem::take(&mut *wakers.lock().unwrap());
+                    thread::scope(|scope| {
+                        for _ in 0..3 {
+                            let some = left.split_off(left.len() - TASKS / 4);
+                            scope.spawn(|| some.into_iter().for_each(Waker::wake));
+                        }
+                        executor.shutdown();
+                    });
+                    assert_eq!(drops.count(), TASKS);
+                    for task in tasks {
+                        assert_eq!(block_on(task.fallible()), None);
+                    }
+                }
+            }
+
+            #[test]
+            fn a_destructor_may_shut_another_executor_down() {
+                let first = make(2);
+                let second = Arc::new(make(2));
+                let drops = Drops::default();
+                let tasks: Vec<_> = (0..20).map(|_| second.spawn(drops.waiting())).collect();
+                tick_all(&second);
+                let (other, seen) = (Arc::clone(&second), drops.clone());
+                let dropped_by_then = Arc::new(AtomicUsize::new(0));
+                let recorded = Arc::clone(&dropped_by_then);
+                let then = Then(Drops::default(), move || {
+                    other.shutdown();
+                    recorded.store(seen.count(), Ordering::SeqCst);
+                });
+                first
+                    .spawn(async move {
+                        let _then = then;
+                        pending::<()>().await;
+                    })
+                    .detach();
+                tick_all(&first);
+                first.shutdown();
+                assert_eq!(dropped_by_then.load(Ordering::SeqCst), 20);
+                for task in tasks {
+                    assert_eq!(block_on(task.fallible()), None);
+                }
+            }
+
+            /// Threads that keep spawning must not keep shutdown running.
+            #[test]
+            fn shutdown_returns_while_other_threads_keep_spawning() {
+                const EACH: usize = if cfg!(miri) { 20 } else { 200_000 };
+                let executor = make(2);
+                let done = AtomicBool::new(false);
+                let exhausted = AtomicBool::new(false);
+                let spawned = AtomicUsize::new(0);
+                let drops = Drops::default();
+                thread::scope(|scope| {
+                    for _ in 0..4 {
+                        scope.spawn(|| {
+                            for _ in 0..EACH {
+                                if done.load(Ordering::SeqCst) {
+                                    return;
+                                }
+                                spawned.fetch_add(1, Ordering::SeqCst);
+                                executor.spawn(drops.waiting()).detach();
+                            }
+                            exhausted.store(true, Ordering::SeqCst);
+                        });
+                    }
+                    while spawned.load(Ordering::SeqCst) < 8 {
+                        thread::yield_now();
+                    }
+                    executor.shutdown();
+                    // Miri may let a spawner finish before shutdown is scheduled at all.
+                    let starved = exhausted.load(Ordering::SeqCst) && !cfg!(miri);
+                    done.store(true, Ordering::SeqCst);
+                    assert!(!starved, "shutdown ran until the spawning stopped");
+                });
+                assert_eq!(drops.count(), spawned.load(Ordering::SeqCst));
                 assert_eq!(executor.registered(), 0);
             }
 

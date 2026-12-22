@@ -517,7 +517,9 @@ fn an_outside_task_runs_while_workers_stay_busy(executor: Executor) {
     executor
         .spawn(async move { seen.store(true, Ordering::Release) })
         .detach();
-    let reached = wait_for(&ran, Duration::from_secs(2));
+    // A worker looks at the shared queue once in many tasks, and Miri runs a task thousands of times slower.
+    let limit = Duration::from_secs(if cfg!(miri) { 60 } else { 2 });
+    let reached = wait_for(&ran, limit);
     stop_yielding.store(true, Ordering::Release);
     for yielder in yielders {
         block_on(yielder);
@@ -671,5 +673,83 @@ fn a_watch_given_up_is_taken_again_for_a_task_queued_before_the_worker_sleeps() 
     assert!(
         ran,
         "the queued task waited for the held worker while the other slept"
+    );
+}
+
+/// With a slot for the next task, a task that yields still goes behind the work that is queued.
+#[test]
+fn a_task_that_yields_does_not_run_again_ahead_of_queued_work() {
+    let executor = Arc::new(Executor::with_stealable_slots(1));
+    let order: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+    let (spawner, log) = (Arc::clone(&executor), Arc::clone(&order));
+    executor
+        .spawn(async move {
+            // The first takes the slot, the second the queue.
+            let yielding = Arc::clone(&log);
+            spawner
+                .spawn(async move {
+                    yielding.lock().unwrap().push("yielding");
+                    let mut yielded = false;
+                    poll_fn(|cx| {
+                        if yielded {
+                            return Poll::Ready(());
+                        }
+                        yielded = true;
+                        cx.waker().wake_by_ref();
+                        Poll::Pending
+                    })
+                    .await;
+                    yielding.lock().unwrap().push("yielding");
+                })
+                .detach();
+            spawner
+                .spawn(async move { log.lock().unwrap().push("queued") })
+                .detach();
+        })
+        .detach();
+    let mut run = Box::pin(executor.run());
+    let _ = run.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+    assert_eq!(*order.lock().unwrap(), ["yielding", "queued", "yielding"]);
+}
+
+/// Two workers are held, each with a lone task queued behind it. The watcher takes one of those tasks and stops
+/// watching; the watch that follows takes the other.
+#[test]
+#[cfg_attr(miri, ignore = "Miri cannot run the reactor that drives the timer")]
+fn the_lone_tasks_of_two_held_workers_both_run() {
+    let executor = Arc::new(watched(3, Duration::from_millis(50)).0);
+    let threads = workers(&executor, 3);
+    let release = Arc::new(AtomicBool::new(false));
+    let followers = Arc::new(AtomicUsize::new(0));
+    let started = Arc::new(AtomicUsize::new(0));
+    let holders: Vec<_> = (0..2)
+        .map(|holder| {
+            let (spawner, followers) = (Arc::clone(&executor), Arc::clone(&followers));
+            let hold = holding(&started, &release);
+            let task = executor.spawn(async move {
+                spawner
+                    .spawn(async move {
+                        followers.fetch_add(1, Ordering::SeqCst);
+                    })
+                    .detach();
+                hold.await;
+            });
+            // The second holder is queued once the first holds its worker.
+            assert!(
+                wait_for_count(&started, holder + 1),
+                "a holder did not start"
+            );
+            task
+        })
+        .collect();
+    let both = wait_for_count(&followers, 2);
+    release.store(true, Ordering::Release);
+    for task in holders {
+        block_on(task);
+    }
+    stop(&executor, threads);
+    assert!(
+        both,
+        "a task waited for its held worker while another slept"
     );
 }

@@ -27,7 +27,6 @@ struct Watch {
     expected: RuntimeHandle,
     drops: Arc<AtomicUsize>,
     wrong: Arc<AtomicBool>,
-    threads: Arc<Mutex<Vec<ThreadId>>>,
 }
 
 impl Watch {
@@ -36,7 +35,6 @@ impl Watch {
             expected: expected.clone(),
             drops: Arc::default(),
             wrong: Arc::default(),
-            threads: Arc::default(),
         }
     }
 
@@ -60,7 +58,6 @@ impl Drop for Guard {
         if !is_current(&self.0.expected) {
             self.0.wrong.store(true, Ordering::SeqCst);
         }
-        self.0.threads.lock().unwrap().push(thread::current().id());
         self.0.drops.fetch_add(1, Ordering::SeqCst);
     }
 }
@@ -142,8 +139,8 @@ fn every_poll_on_every_worker_sees_the_runtime_and_tasks_migrate() {
         ),
         // A task is lent only while a worker is idle, which this test does not arrange.
         Candidate::OwnedLending => {}
-        // A lone task stays with its worker until the worker is held, so hold one.
-        Candidate::WorkerLocalWatched => assert!(
+        // Whether a task moves by itself depends on a worker running out of work, so hold one.
+        _ => assert!(
             runtime
                 .block_on(
                     runtime
@@ -152,10 +149,6 @@ fn every_poll_on_every_worker_sees_the_runtime_and_tasks_migrate() {
                 )
                 .unwrap(),
             "a task queued behind a held worker was not run by another"
-        ),
-        _ => assert!(
-            migrated.load(Ordering::SeqCst) > 0,
-            "no task was polled by two different workers"
         ),
     }
 }
@@ -365,11 +358,10 @@ fn shutdown_while_a_task_is_polling_waits_for_it_and_drops_the_rest_with_the_run
     }
 }
 
-/// A waker on another thread, which has a different runtime current, finds the queue closed while shutdown has yet to
-/// reach the task. The future is dropped on that thread, and it must see its own runtime and not the one that thread
-/// has.
+/// A waker on another thread, which has a different runtime current, wakes a task while shutdown has yet to reach it.
+/// Whichever thread then destroys the task, its future must see its own runtime and not the one the waking thread has.
 #[test]
-fn a_wake_on_another_thread_during_shutdown_drops_the_future_with_its_runtime() {
+fn a_task_woken_on_another_thread_during_shutdown_is_dropped_with_its_runtime() {
     let mut runtime = Runtime::multi_thread(1).unwrap();
     let other = Runtime::current_thread().unwrap();
     let handle = runtime.handle();
@@ -442,12 +434,6 @@ fn a_wake_on_another_thread_during_shutdown_drops_the_future_with_its_runtime() 
     assert!(
         watch.only_ever_right(),
         "the future dropped with another runtime current"
-    );
-    let on = watch.threads.lock().unwrap()[0];
-    assert_ne!(
-        on,
-        thread::current().id(),
-        "the wake-up did not drop it on the waking thread"
     );
     assert!(first.is_finished() && second.is_finished());
 }

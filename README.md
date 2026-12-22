@@ -34,7 +34,7 @@ Chosen when a runtime starts, through `TURUL_RT_NATIVE_CANDIDATE`. None is selec
 | Candidate | What it does |
 | --- | --- |
 | `borrowed`, `worker-local` | a queue for each worker, with stealing; a task carries its runtime handle, or each worker makes the runtime current once |
-| `borrowed-slots`, `worker-local-slots` | the same, with a next-task slot that any worker may steal from. Known fault: a task that yields can retake the slot ahead of queued work |
+| `borrowed-slots`, `worker-local-slots` | the same, with a next-task slot that any worker may steal from. |
 | `worker-local-handoff` | a worker that takes a task wakes another only if it had slept and a task still waits |
 | `worker-local-watched` | a task queued alone wakes nobody while an idle worker watches on a 1 ms timer; new, not yet measured |
 | `owned`, `owned-lending` | a task belongs to one worker; with lending, an idle worker takes from a backlog |
@@ -53,6 +53,17 @@ All on one macOS aarch64 host unless a report says otherwise; no Linux measureme
 | [`status-2026-12.md`](docs/plans/status-2026-12.md), [`adr-traceability.md`](docs/plans/adr-traceability.md) | soaks, Miri, coverage; ADR requirements traced to tests |
 
 Open decisions are in [`decisions-for-nick.md`](docs/plans/decisions-for-nick.md). Gates: `scripts/ci-gates.sh`.
+
+## Examples
+
+Every example imports `example_prelude::prelude::*` and runs on Turul Native. The same example runs on Tokio with no change to its code:
+
+```bash
+cargo run -p example-spawn-and-join
+cargo run -p example-spawn-and-join --features example-prelude/tokio
+```
+
+`paused-clock-test` is the exception: it shows the Tokio backend's paused test clock.
 
 ## License
 

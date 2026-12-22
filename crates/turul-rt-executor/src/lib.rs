@@ -36,6 +36,7 @@
 #![forbid(unsafe_code)]
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -43,7 +44,7 @@ use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-use async_task::{Builder, Runnable, Task};
+use async_task::{Builder, Runnable, Schedule, ScheduleInfo, Task, WithInfo};
 
 use counts::{Counts, Event};
 use idle::Idle;
@@ -151,13 +152,31 @@ struct Core {
     /// What destroys a task that is discarded, where the default is to drop it.
     discard: OnceLock<Box<dyn Fn(Runnable) + Send + Sync>>,
     counts: Counts,
+    /// Set when shutdown begins: from then on no task is run.
+    stopping: AtomicBool,
 }
 
 impl Core {
-    /// Destroys a task that is not going to run, which drops its future. A task is discarded when it is queued, taken
-    /// or woken after shutdown, and when shutdown takes the ones that are queued or waiting. The thread that discards it
-    /// is whichever one found the executor closed, so it need not be a worker.
+    /// Destroys a task that is not going to run, which drops its future. This is for a task found outside shutdown: one
+    /// taken once shutdown began, one spawned after it, and one whose wake-up raced the closing of the queues. The thread
+    /// that discards it is whichever one found the executor closed, so it need not be a worker.
+    ///
+    /// A future's destructor can bring another such task here from inside this call. It waits for the call already
+    /// destroying, so that a chain of tasks takes no stack.
     fn discard(&self, runnable: Runnable) {
+        let Some(runnable) = Destroying::defer(self.id, runnable) else {
+            return;
+        };
+        let destroying = Destroying::enter(self.id);
+        self.destroy(runnable);
+        if let Some(destroying) = destroying {
+            while let Some(runnable) = destroying.next() {
+                self.destroy(runnable);
+            }
+        }
+    }
+
+    fn destroy(&self, runnable: Runnable) {
         match self.discard.get() {
             Some(discard) => discard(runnable),
             None => drop(runnable),
@@ -212,9 +231,10 @@ impl Core {
 
     /// Queues a task: on the queue of the worker that is running, if there is one and it has a queue, otherwise on the
     /// shared queue. A task that cannot be queued because the executor has shut down is dropped.
-    fn push(&self, runnable: Runnable) {
+    /// `yielded` says that the task was woken while it ran.
+    fn push(&self, runnable: Runnable, yielded: bool) {
         match self.own_index() {
-            Some(index) => match self.push_local(index, runnable) {
+            Some(index) => match self.push_local(index, runnable, yielded) {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
                 Ok(()) => {
@@ -238,9 +258,15 @@ impl Core {
         }
     }
 
-    /// Queues a task on worker `index`: in its slot when it has one and the slot is empty, else on its queue.
-    fn push_local(&self, index: usize, runnable: Runnable) -> Result<(), PushError<Runnable>> {
-        let runnable = match self.slots.get(index) {
+    /// Queues a task on worker `index`: in its slot when it has one and the slot is empty, else on its queue. A task
+    /// woken while it ran goes on the queue, so that one that yields does not run again ahead of what waits there.
+    fn push_local(
+        &self,
+        index: usize,
+        runnable: Runnable,
+        yielded: bool,
+    ) -> Result<(), PushError<Runnable>> {
+        let runnable = match self.slots.get(index).filter(|_| !yielded) {
             Some(slot) => match slot.push(runnable) {
                 Err(PushError::Full(runnable)) => runnable,
                 other => return other.inspect(|()| self.note(Event::QueuedInSlot)),
@@ -409,10 +435,6 @@ impl Core {
         }
     }
 
-    fn is_closed(&self) -> bool {
-        self.queue.is_closed()
-    }
-
     /// Wakes one sleeping worker to take a task that was queued, if none has been woken already.
     fn wake_a_worker(&self) {
         self.note(Event::AskedToWake);
@@ -435,12 +457,16 @@ impl Core {
         }
     }
 
+    /// Destroys every task, then closes the queues. They stay open while it does, so that a task that a destructor wakes
+    /// is queued like any other and destroyed here in its turn: no task is destroyed inside a schedule function, which
+    /// may be running under a lock of whoever woke it. A task is destroyed once, so wake-ups come to an end; spawns
+    /// would not, and [`Executor::spawn`] queues nothing once this has begun.
     fn shutdown(&self) {
-        self.queue.close();
-        for local in self.locals.iter().chain(&self.slots) {
-            local.close();
-        }
-        self.idle.wake_all();
+        // A destructor that shuts the executor down again is inside the call that is doing it.
+        let Some(destroying) = Destroying::enter(self.id) else {
+            return;
+        };
+        self.stopping.store(true, Ordering::Release);
         for shard in &self.shards {
             shard.closing.store(true, Ordering::Release);
         }
@@ -452,19 +478,34 @@ impl Core {
                 let mut entries = lock(&shard.entries);
                 entries.wakers.iter_mut().filter_map(Option::take).collect()
             };
-            // No lock is held: a woken task is dropped here, and dropping it takes its shard's lock to leave the list.
+            // No lock is held: dropping a task takes its shard's lock to leave the list.
             for waker in waiting {
                 waker.wake();
             }
         }
-        while let Ok(runnable) = self.queue.pop() {
-            self.discard(runnable);
-        }
+        self.destroy_all(&destroying);
+        self.queue.close();
         for local in self.locals.iter().chain(&self.slots) {
-            while let Ok(runnable) = local.pop() {
-                self.discard(runnable);
-            }
+            local.close();
         }
+        // What was queued while the queues were closing.
+        self.destroy_all(&destroying);
+        self.idle.wake_all();
+    }
+
+    fn destroy_all(&self, destroying: &Destroying) {
+        while let Some(runnable) = destroying.next().or_else(|| {
+            std::iter::once(&self.queue)
+                .chain(&self.locals)
+                .chain(&self.slots)
+                .find_map(|queue| queue.pop().ok())
+        }) {
+            self.destroy(runnable);
+        }
+    }
+
+    fn is_stopping(&self) -> bool {
+        self.stopping.load(Ordering::Acquire) || self.queue.is_closed()
     }
 }
 
@@ -514,6 +555,67 @@ thread_state! {
     static HOME: RefCell<Option<Arc<Shard>>> = RefCell::new(None);
     /// The worker that tasks spawned on this thread are to belong to, set by [`placed_on`].
     static PLACE: Cell<Option<usize>> = Cell::new(None);
+    /// Each executor whose tasks this thread is destroying, with those left for that call to destroy in turn.
+    static DESTROYING: RefCell<Vec<(usize, VecDeque<Runnable>)>> = RefCell::new(Vec::new());
+}
+
+/// Marks the thread as destroying tasks of one executor until dropped. A thread that is ending has no list left, and
+/// destroys each task where it finds it.
+struct Destroying(usize);
+
+impl Destroying {
+    /// `None` when the thread is already destroying tasks of executor `id`.
+    fn enter(id: usize) -> Option<Self> {
+        let listed = DESTROYING.try_with(|list| {
+            let mut list = list.borrow_mut();
+            let listed = list.iter().any(|(owner, _)| *owner == id);
+            if !listed {
+                list.push((id, VecDeque::new()));
+            }
+            listed
+        });
+        if matches!(listed, Ok(true)) {
+            None
+        } else {
+            Some(Self(id))
+        }
+    }
+
+    /// Leaves `runnable` for the call already destroying tasks of executor `id`, or gives it back if there is none.
+    fn defer(id: usize, runnable: Runnable) -> Option<Runnable> {
+        let mut runnable = Some(runnable);
+        // A failed access leaves the task with the caller.
+        let _ = DESTROYING.try_with(|list| {
+            if let Some((_, waiting)) = list.borrow_mut().iter_mut().find(|(owner, _)| *owner == id)
+            {
+                waiting.extend(runnable.take());
+            }
+        });
+        runnable
+    }
+
+    fn next(&self) -> Option<Runnable> {
+        DESTROYING
+            .try_with(|list| {
+                let mut list = list.borrow_mut();
+                let (_, waiting) = list.iter_mut().find(|(owner, _)| *owner == self.0)?;
+                waiting.pop_front()
+            })
+            .ok()
+            .flatten()
+    }
+}
+
+impl Drop for Destroying {
+    fn drop(&mut self) {
+        let left = DESTROYING.try_with(|list| {
+            let mut list = list.borrow_mut();
+            let at = list.iter().position(|(owner, _)| *owner == self.0)?;
+            Some(list.swap_remove(at))
+        });
+        // Dropped outside the borrow: a task left by a panic is destroyed here.
+        drop(left);
+    }
 }
 
 /// Runs `spawn` so that every task it spawns on an executor with owned queues belongs to worker `worker`, counted modulo
@@ -638,7 +740,7 @@ impl Executor {
     }
 
     /// An executor like [`Executor::with_local_queues`] in which each worker also has a slot for one task. The slot takes
-    /// the task a running task spawns or wakes while it is empty, the worker runs it before its queue, and an idle worker
+    /// the task a running task spawns or wakes while it is empty, other than one woken while it was running, the worker runs it before its queue, and an idle worker
     /// may take it as it may take a queued one. This is a scheduling policy under measurement.
     ///
     /// # Panics
@@ -688,7 +790,8 @@ impl Executor {
 
     /// An executor like [`Executor::with_local_queues`] in which a task queued alone on its worker's queue wakes nobody
     /// while another worker watches. The watcher wakes every `period`, waiting on `timer`, and runs the task of a worker
-    /// that has taken none since it last looked, so a worker held in one poll delays that task by at most two periods.
+    /// that has taken none since it last looked, so one held worker delays that task by up to two periods and however late
+    /// the timer and the watcher run. Workers held at the same time are rescued one watch after another.
     /// The watch stops when nothing is queued and
     /// nothing has been taken since it last looked. This is a scheduling policy under measurement.
     ///
@@ -741,6 +844,7 @@ impl Executor {
                 next_runner: AtomicUsize::new(0),
                 discard: OnceLock::new(),
                 counts: Counts::new(shards),
+                stopping: AtomicBool::new(false),
             }),
         }
     }
@@ -753,10 +857,21 @@ impl Executor {
         let core = Arc::clone(&self.core);
         // Two schedule functions, so that a task carries its owner only where tasks have one.
         let (runnable, task) = match self.core.owner_of_a_new_task() {
-            None => allocate(future, move |runnable| core.push(runnable)),
+            None => allocate(
+                future,
+                WithInfo(move |runnable: Runnable, info: ScheduleInfo| {
+                    core.push(runnable, info.woken_while_running);
+                }),
+            ),
             Some(owner) => allocate(future, move |runnable| core.push_owned(owner, runnable)),
         };
-        runnable.schedule();
+        // Once shutdown has begun the task is destroyed here: queued, spawns from other threads could keep shutdown
+        // running for ever, and after it the schedule function would have to destroy the task itself.
+        if self.core.is_stopping() {
+            self.core.discard(runnable);
+        } else {
+            runnable.schedule();
+        }
         task
     }
 
@@ -792,7 +907,7 @@ impl Executor {
         match self.core.find(None, 1) {
             Found::Task(runnable) => {
                 // A task taken after shutdown began is dropped, not run.
-                if self.core.is_closed() {
+                if self.core.is_stopping() {
                     self.core.discard(runnable);
                 } else {
                     self.core.counts.note(None, Event::Ran);
@@ -828,7 +943,7 @@ impl Executor {
     /// Whether [`Executor::shutdown`] has run.
     #[must_use]
     pub fn is_shut_down(&self) -> bool {
-        self.core.queue.is_closed()
+        self.core.stopping.load(Ordering::Acquire)
     }
 
     /// How many tasks are listed in the registry: the ones that have been polled and not yet dropped.
@@ -860,7 +975,7 @@ impl Drop for Executor {
 /// Allocates a task around `future` that `schedule` queues each time it is woken.
 fn allocate<T: Send + 'static>(
     future: impl Future<Output = T> + Send + 'static,
-    schedule: impl Fn(Runnable) + Send + Sync + 'static,
+    schedule: impl Schedule + Send + Sync + 'static,
 ) -> (Runnable, Task<T>) {
     Builder::new().propagate_panic(true).spawn(
         |()| Registered {
@@ -920,7 +1035,7 @@ impl Future for Run {
                         this.core.end_watch();
                     }
                     // A task taken after shutdown began is dropped, not run.
-                    if this.core.is_closed() {
+                    if this.core.is_stopping() {
                         this.core.discard(runnable);
                     } else {
                         this.core.note(Event::Ran);

@@ -12,9 +12,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The native backend's `TcpStream::poll_close` shuts down the sending half, as the tokio backend's does; it only flushed, so a peer that read to the end waited for ever. A shared socket suite runs on both backends and both flavours.
 - `scripts/check-independence.sh` and `scripts/check-tokio.sh` fail when a dependency tree cannot be read, and read every target and feature.
 
+### Fixed
+
+- The first-party executor overflowed the stack, aborting the process, when shutdown cancelled a long chain of tasks, or when destructors spawned or shut down again. It also destroyed tasks inside their wake-ups. It now destroys them outside the schedule function, one at a time.
+- A task that yields no longer takes the next-task slot and run again ahead of queued work (`borrowed-slots`, `worker-local-slots`).
+
 ### Known issues
 
-- The slot candidates (`borrowed-slots`, `worker-local-slots`) let a task that yields retake the empty slot and run again ahead of queued work, on three turns in four. The fewer writes per stream that `turul-http` saw on them come from this, not from a better hand-over.
 - The native backend's reference scheduler (`async-executor` 1.14.1) can leave a task unresolved when another thread wakes it while the runtime is being dropped: its future is never dropped and its handle never resolves. `async-executor` empties its queue once on drop and does not close it. An ignored test in `turul-rt-native` reproduces it (10 of 16 parallel debug runs on an 18-core macOS host); the first-party candidates passed the same race in 48 of 48 runs. A standalone reproduction, a proposed fix and an issue that is not filed are in `docs/upstream/async-executor-drop-race/`.
 
 ### Removed
@@ -23,6 +27,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `examples/prelude` (`example-prelude`): the imports every example shares. Examples run on Turul Native; `--features example-prelude/tokio` runs them on Tokio.
 - Experimental scheduler candidate `worker-local-watched` (`candidates` feature, not a default): a task queued alone on its worker wakes nobody while an idle worker watches on a 1 ms timer, which runs the task if its owner is held in one poll. Unmeasured.
 - A `counters` feature on `turul-rt-native` and `turul-rt-executor`: what each scheduler did (`Runtime::counts`), for measurement. Off by default.
 - A `beside<N>` placement and a `frames` workload in the message harness, and `run_wake_ups.sh`.
