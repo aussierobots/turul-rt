@@ -22,7 +22,7 @@ impl TcpListener {
         // A peer that has already reset the connection makes this fail on some platforms; the connection is then
         // dead, and one such client must not stop the listener.
         let _ = stream.get_ref().set_nodelay(true);
-        Ok((TcpStream::new(stream), peer))
+        Ok((TcpStream::new(stream, true), peer))
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -33,14 +33,19 @@ impl TcpListener {
 /// A connected TCP socket.
 pub struct TcpStream {
     socket: Async<std::net::TcpStream>,
-    /// The last read emptied the socket, so the next waits to hear of more before it asks the operating system.
+    /// The connection was accepted. One that is waits mostly for its peer's next request, so a read that empties it
+    /// makes the next wait before it asks the operating system. A connection this process opened reads replies and
+    /// streams that have often arrived already, which waiting would delay.
+    accepted: bool,
+    /// The next read waits to hear of more before it asks the operating system.
     drained: bool,
 }
 
 impl TcpStream {
-    fn new(socket: Async<std::net::TcpStream>) -> Self {
+    fn new(socket: Async<std::net::TcpStream>, accepted: bool) -> Self {
         Self {
             socket,
+            accepted,
             drained: false,
         }
     }
@@ -56,7 +61,7 @@ impl TcpStream {
             match Async::<std::net::TcpStream>::connect(address).await {
                 Ok(stream) => {
                     stream.get_ref().set_nodelay(true)?;
-                    return Ok(Self::new(stream));
+                    return Ok(Self::new(stream, false));
                 }
                 Err(error) => last = error,
             }
@@ -104,12 +109,18 @@ impl futures_io::AsyncRead for TcpStream {
             match socket.read(buf) {
                 Ok(read) => {
                     // A read that did not fill the buffer took all there was. Waiting arms the poller, which reports
-                    // what has arrived since, so nothing is missed; a read now would most likely find nothing.
-                    let emptied = read > 0 && read < buf.len();
+                    // what has arrived since, so nothing is missed.
+                    let emptied = self.accepted && read > 0 && read < buf.len();
                     self.drained = emptied;
                     return Poll::Ready(Ok(read));
                 }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => self.drained = true,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    if self.accepted {
+                        self.drained = true;
+                    } else {
+                        ready!(self.socket.poll_readable(cx))?;
+                    }
+                }
                 Err(error) => return Poll::Ready(Err(error)),
             }
         }
