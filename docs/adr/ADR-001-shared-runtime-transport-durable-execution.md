@@ -103,7 +103,7 @@ Frameworks depend only on the four foundations. Each host supplies one backend o
 | `turul-lambda-runtime` | Host adapter | Lambda Runtime API loop, response streaming, invocation scopes |
 | `turul-aws` | Integration | AWS SDK `HttpClient` and `AsyncSleep` on `turul-rt`, or minimal own clients; SQS and Lambda dispatchers for `turul-task` |
 
-The table is the design; a crate is created with its first implementation (`CLAUDE.md`, Crates), and `turul-rt-wasm`, `turul-task`, `turul-aws` and `turul-lambda-runtime` are empty placeholders today, recommended for removal until then. What is published, and in what order, is in ADR-013.
+The table is the design; a crate is created with its first implementation (`CLAUDE.md`, Crates), so `turul-rt-wasm`, `turul-task`, `turul-aws` and `turul-lambda-runtime` have no crate yet. Which repository holds durable execution and the AWS and Lambda adapters is decided again when their implementation begins. What is published, and in what order, is in ADR-013.
 
 Adapters start as modules of `turul-http` and become crates only when their dependencies or release cadence require it. Framework features are `rt-native`, `rt-tokio` and `rt-wasm`.
 

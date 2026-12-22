@@ -49,7 +49,7 @@ concurrent-queue = { workspace = true, features = ["loom"] }
 
 [dev-dependencies]
 # Enables the features its own tests need.
-turul-rt-core = { workspace = true, features = ["conformance", "executor", "reference-executor"] }
+turul-rt-core = { path = ".", features = ["conformance", "executor", "reference-executor"] }
 dhat = { workspace = true }
 proptest = { workspace = true }
 

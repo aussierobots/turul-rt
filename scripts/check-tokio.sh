@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enforces the tokio rules:
-#   - turul-rt-core, turul-rt-native and turul-rt-wasm have no tokio path in the normal graph, on any target and with any
+#   - turul-rt-core and turul-rt-native have no tokio path in the normal graph, on any target and with any
 #     feature.
 #   - Every tokio feature other than `sync` is enabled by turul-rt-tokio alone. Other crates may enable `sync`.
 # The wrapper allowlist for tokio is enforced by cargo-deny (deny.toml), not here.
@@ -19,7 +19,7 @@ check_root() { # $1 = workspace root; returns 0 when every guarantee holds
   local fail=0 p tree bad
   cd "$1" || return 1
 
-  for p in turul-rt-core turul-rt-native turul-rt-wasm; do
+  for p in turul-rt-core turul-rt-native; do
     if ! tree=$(cargo tree -p "$p" --all-features --target all -e normal --prefix none 2>&1); then
       echo "FAIL: cargo tree failed for $p"; echo "$tree"; fail=1; continue
     fi
@@ -73,10 +73,9 @@ make_fixture() { # $1 = dir; manifest lines after [dependencies] for $2 = tokio-
     printf '[package]\nname = "%s"\nversion = "0.0.1"\nedition = "2024"\n\n[dependencies]\n%s\n' "$1" "$2" > "$dir/$1/Cargo.toml"
   }
   mkdir -p "$dir"
-  printf '[workspace]\nresolver = "3"\nmembers = ["turul-rt-core", "turul-rt-native", "turul-rt-wasm", "turul-rt-tokio", "tokio-user"]\n' > "$dir/Cargo.toml"
+  printf '[workspace]\nresolver = "3"\nmembers = ["turul-rt-core", "turul-rt-native", "turul-rt-tokio", "tokio-user"]\n' > "$dir/Cargo.toml"
   mk turul-rt-core "$contract"
   mk turul-rt-native "$native"
-  mk turul-rt-wasm ""
   mk turul-rt-tokio 'tokio = { version = "1", default-features = false, features = ["rt"] }'
   mk tokio-user "$user"
 }

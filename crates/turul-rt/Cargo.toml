@@ -12,6 +12,8 @@ description = "The runtime an application starts and uses: the contract, a build
 readme = "README.md"
 documentation = "https://docs.rs/turul-rt"
 publish = false
+# The compile-fail expectations name paths of this workspace.
+exclude = ["tests/ui", "tests/ui.rs"]
 
 [features]
 # The backends a build contains. Which of them a runtime runs on is chosen when it is built.

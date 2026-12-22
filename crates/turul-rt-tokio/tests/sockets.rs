@@ -8,7 +8,7 @@ use futures_io::AsyncRead;
 use turul_rt_tokio::Runtime;
 use turul_rt_tokio::net::{TcpListener, TcpStream};
 
-#[path = "../../turul-rt-core/tests/common/sockets.rs"]
+#[path = "shared/sockets.rs"]
 mod sockets;
 
 /// Tokio registers an accepted socket with the runtime that polls the accept. The listener's runtime keeps it instead,

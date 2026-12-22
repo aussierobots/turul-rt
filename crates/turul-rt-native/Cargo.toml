@@ -12,6 +12,8 @@ description = "Native backend for turul-rt-core on async-executor and async-io, 
 readme = "README.md"
 documentation = "https://docs.rs/turul-rt-native"
 publish = false
+# Tests of the facade's test attribute, which is published after this crate.
+exclude = ["tests/test_attribute.rs"]
 
 [features]
 # Schedulers to measure against the reference, chosen when a runtime starts (`Candidate`). Off by default.
@@ -30,7 +32,7 @@ futures-io = { workspace = true }
 
 [dev-dependencies]
 # Its own tests run on every candidate.
-turul-rt-native = { workspace = true, features = ["candidates"] }
+turul-rt-native = { path = ".", features = ["candidates"] }
 turul-rt = { workspace = true }
 turul-rt-core = { workspace = true, features = ["conformance", "executor", "reference-executor"] }
 dhat = { workspace = true }

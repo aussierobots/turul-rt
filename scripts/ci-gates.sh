@@ -27,12 +27,13 @@ run "test, tokio backend with the test clock" cargo test -p turul-rt-tokio --fea
 run "test, executor lifecycle, fairness and allocation checks" cargo test -p turul-rt-executor
 run "test, every native scheduler candidate" ./scripts/check-candidates.sh
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
-run "wasm32-unknown-unknown" cargo check -p turul-rt-core -p turul-rt-fixtures -p turul-task --target wasm32-unknown-unknown
-run "wasm32-wasip2" cargo check -p turul-rt-core -p turul-rt-fixtures -p turul-task --target wasm32-wasip2
+run "wasm32-unknown-unknown" cargo check -p turul-rt-core -p turul-rt-fixtures --target wasm32-unknown-unknown
+run "wasm32-wasip2" cargo check -p turul-rt-core -p turul-rt-fixtures --target wasm32-wasip2
 run "cargo-deny" cargo deny check
 run "examples" ./scripts/run-examples.sh
 run "loom models" ./scripts/check-loom.sh
 run "miri" ./scripts/check-miri.sh
+run "packaged crates" scripts/check-package.sh
 run "safe Rust policy" ./scripts/check-lints.sh
 run "crate independence" ./scripts/check-independence.sh
 run "tokio check self-test (both paths)" ./scripts/check-tokio.sh --self-test

@@ -501,28 +501,6 @@ fn shutdown_cancels_pending_tasks_and_refuses_new_ones_on_both_flavours() {
     }
 }
 
-#[turul_rt::test(runtime = turul_rt_native::Runtime)]
-async fn the_test_macro_runs_on_the_current_thread_flavour() {
-    assert_eq!(
-        turul_rt_core::RuntimeHandle::current()
-            .spawn(async { 3 })
-            .await
-            .unwrap(),
-        3
-    );
-}
-
-#[turul_rt::test(runtime = turul_rt_native::Runtime, worker_threads = 2)]
-async fn the_test_macro_runs_on_worker_threads() {
-    assert_eq!(
-        turul_rt_core::RuntimeHandle::current()
-            .spawn(async { 4 })
-            .await
-            .unwrap(),
-        4
-    );
-}
-
 #[test]
 fn a_paused_clock_is_unsupported() {
     use turul_rt_core::testing::{TestOptions, TestRuntime};

@@ -24,11 +24,11 @@ absent() { # $1 = description, $2 = pattern, rest = cargo tree arguments
   fi
 }
 
-backends='^turul-rt-(tokio|native|wasm)$'
+backends='^turul-rt-(tokio|native)$'
 protocols='^turul-(a2a|mcp)'
 absent "the runtime contract names no backend, transport or task crate" "$backends|^turul-(http|sse|task)$|^tokio$|^turul-rt$|$protocols" -p turul-rt-core
 absent "the native backend names no tokio and no other crate of ours" "^tokio$|^turul-rt$|^turul-rt-tokio$|^turul-(http|sse|task)$|$protocols" -p turul-rt-native
-absent "the fixtures and the task crate do not depend on the facade or a backend" "^turul-rt$|^turul-rt-(tokio|native|wasm)$|$protocols" -p turul-rt-fixtures -p turul-task
+absent "the fixtures do not depend on the facade or a backend" "^turul-rt$|^turul-rt-(tokio|native)$|$protocols" -p turul-rt-fixtures
 
 # A consumer names no backend: no example selects by one, but the paused clock, which is tokio's own facility.
 if grep -rnE 'cfg.*feature *= *"(native|tokio)"|turul_rt_(native|tokio)' examples --include='*.rs' | grep -v '^examples/paused-clock-test/tests/'; then

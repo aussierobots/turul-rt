@@ -5,7 +5,7 @@
 
 use turul_rt_tokio::Runtime;
 
-#[path = "../../turul-rt-core/tests/common/destruction.rs"]
+#[path = "shared/destruction.rs"]
 mod destruction;
 
 #[test]

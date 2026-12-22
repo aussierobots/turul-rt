@@ -13,14 +13,12 @@ turul-rt holds the shared foundations for [turul-a2a](https://github.com/aussier
 
 The governing design is [ADR-001](docs/adr/ADR-001-shared-runtime-transport-durable-execution.md). Read it before changing structure. Supporting material: [impact](docs/plans/adr-001-impact.md), [evidence](docs/plans/adr-001-evidence.md).
 
-Four foundations, kept separate:
+Four foundations, kept separate; durable execution and host integration have no crate until their first implementation:
 
 | Foundation | Crates | Owns |
 | --- | --- | --- |
-| Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio`, `turul-rt-wasm` | Runtime handles, scopes, execution classes, time, sync, cancellation |
+| Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio` | Runtime handles, scopes, execution classes, time, sync, cancellation |
 | Transport | `turul-http`, `turul-sse`, in the `turul-http` repository (`../turul-http`) | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
-| Durable execution | `turul-task` | Acceptance, dispatch, claims and fenced leases, recovery, distributed cancellation, authorisation |
-| Host integration | `turul-lambda-runtime`, `turul-aws` | Lambda Runtime API, AWS SDK adapter, SQS and Lambda dispatchers |
 
 ## Status
 
@@ -41,7 +39,7 @@ Kept current as work lands; detail in [`README.md`](README.md#status) and [`benc
 
 ## Hard rules
 
-- `turul-rt-core`, `turul-rt-native` and `turul-rt-wasm` have no tokio dependency, direct or transitive. Only `turul-rt-tokio` may depend on the tokio runtime; the `turul-rt` facade reaches it only through that crate, under its `tokio` feature.
+- `turul-rt-core`, `turul-rt-native` and any wasm backend have no tokio dependency, direct or transitive. Only `turul-rt-tokio` may depend on the tokio runtime; the `turul-rt` facade reaches it only through that crate, under its `tokio` feature.
 - No tokio type in any public API outside `turul-rt-tokio`.
 - Outside backend crates, never call `std::time::Instant::now`, `SystemTime::now`, `chrono::Utc::now`, `tokio::spawn` or `std::thread::spawn` (enforced by `clippy.toml`).
 - All first-party crates use safe Rust. `unsafe_code = "forbid"` sits in `[workspace.lints.rust]`, every member (crates, examples, benchmarks) has `[lints] workspace = true` and no lints of its own, and every crate root under `crates/` keeps `#![forbid(unsafe_code)]`; `scripts/check-lints.sh` enforces all three. An exception needs its own ADR: necessity, alternatives, safety invariants, verification (Miri, loom) and maintenance cost, with reproducible benchmarks for a performance exception. The M7 scheduler (ADR-009) is the only anticipated candidate. Dependencies may contain unsafe code; `scripts/audit-unsafe.sh` lists them.
@@ -115,8 +113,8 @@ cargo build --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo check -p turul-rt-core -p turul-rt-fixtures -p turul-task --target wasm32-unknown-unknown
-cargo check -p turul-rt-core -p turul-rt-fixtures -p turul-task --target wasm32-wasip2
+cargo check -p turul-rt-core -p turul-rt-fixtures --target wasm32-unknown-unknown
+cargo check -p turul-rt-core -p turul-rt-fixtures --target wasm32-wasip2
 cargo +1.94 check --workspace --locked   # minimum supported Rust version (the `rust-version` in Cargo.toml)
 scripts/check-tokio.sh        # tokio rules: absent from the runtime crates, features only through turul-rt-tokio
 scripts/check-loom.sh         # loom models of the cancellation token, the task record and the executor's idle-worker protocol
@@ -125,6 +123,7 @@ scripts/check-lints.sh        # safe-Rust policy: workspace lint, inherited by e
 scripts/audit-unsafe.sh       # unsafe code by package, first-party and dependencies separately (docs/plans/unsafe-audit.tsv)
 scripts/check-independence.sh # crate independence from the resolved dependency trees
 scripts/run-examples.sh       # runs every example under examples/
+scripts/check-package.sh      # packages the publishable crates, tests them outside the workspace and builds an application on them
 ```
 
 ## Verification

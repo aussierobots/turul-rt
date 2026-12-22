@@ -16,7 +16,7 @@ Started 22 December 2026. Parking is not complete until the maintainer's indepen
 | PASS | Public preludes are backend-independent | rt | independence checks: rt `11279b2`, http `703f5f7` |
 | UNVERIFIED | Builders, macros and selection follow one convention | both | http builders and socket ownership pass at `703f5f7` (`two_runtimes.rs`); macro arguments not compared across both |
 | PASS | No repeated backend selection in examples or consumers | rt | rt `11279b2` (paused-clock tests name Tokio); http `703f5f7` |
-| FAIL | No unnecessary crates, abstractions or dependencies | rt | four placeholder crates; removal approved, not done ([publication-review.md](publication-review.md)) |
+| UNVERIFIED | No unnecessary crates, abstractions or dependencies | rt | the four placeholders are removed; no whole review since |
 | PASS | First-party safe Rust throughout | rt | `scripts/check-lints.sh`: rt `11279b2`, http `703f5f7` |
 | UNVERIFIED | Unit, integration and end-to-end tests derived from ADR requirements | both | no clause-by-clause mapping in either since ADR-013 |
 
@@ -85,20 +85,20 @@ The load generator is Tokio with 8 workers. The native server used 3.9 to 4.0 of
 | UNVERIFIED | Repeats with confidence intervals | both | medians and ranges of 5 runs, no intervals in the HTTP report |
 | UNVERIFIED | Raw evidence kept and reports reproducible | both | TSVs and build scripts in `benchmarks/`; not re-run from scratch |
 | UNVERIFIED | No misleading labels or unsupported conclusions | both | needs the final review |
-| UNVERIFIED | Final 30-minute comparative soaks | http | the last soaks predate the facade |
+| DEFERRED | Final 30-minute comparative soaks | http | turul-http reports that its maintainer limits these first runs to about 30 minutes of measuring, with 2-minute soaks |
 | UNVERIFIED | Overload, recovery and bounded memory | http | asked |
 
 ## 6. Packaging and release readiness
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| FAIL | Four placeholder crates removed | rt | approved, after the current push |
-| FAIL | Six runtime and two transport packages verified | both | trial: core cannot be packaged; three crates' tests do not build from the package; turul-http deferred until after the push |
-| FAIL | Offline packaging and extracted-package tests pass | both | no gate yet |
-| FAIL | Independent downstream application builds and runs | both | none yet |
-| UNVERIFIED | Native-only, Tokio-only and multiple-backend configurations | rt | pass in the workspace (`run-examples.sh`, `1e9e77a`); not from packages |
+| PASS | Four placeholder crates removed | rt | the packaging change, not yet through the full gates |
+| UNVERIFIED | Six runtime and two transport packages verified | both | six runtime packages verified, the packaging change, not yet through the full gates; turul-http not reported |
+| UNVERIFIED | Offline packaging and extracted-package tests pass | both | `scripts/check-package.sh` passes for the six runtime crates, the packaging change, not yet through the full gates; turul-http not reported |
+| UNVERIFIED | Independent downstream application builds and runs | both | built by the same script on the runtime crates; none yet on the transport crates |
+| PASS | Native-only, Tokio-only and multiple-backend configurations | rt | from the packages, by `check-package.sh`, the packaging change, not yet through the full gates |
 | UNVERIFIED | Clean and incremental compile costs | rt | clean costs in ADR-013, taken under load; incremental not recorded |
-| FAIL | Licences, metadata and README links | both | no licence file in any package; relative links |
+| UNVERIFIED | Licences, metadata and README links | both | licences in the six packages and absolute links; turul-http not reported; metadata not reviewed |
 | PASS | Nothing published; versions 0.0.1 | rt | `publish = false` in every manifest |
 
 ## 7. Repository and CI
@@ -107,11 +107,11 @@ The load generator is Tokio with 8 workers. The native server used 3.9 to 4.0 of
 | --- | --- | --- | --- |
 | UNVERIFIED | All local gates pass on the final revisions | both | rt `11279b2` 19 of 19; the final revisions follow the packaging and performance work |
 | UNVERIFIED | Hosted CI green | both | not checked since the last push |
-| UNVERIFIED | Cross-repository pins resolve | both | turul-http pins the next hash after the push |
-| UNVERIFIED | README badges reflect real verification | both | added, not pushed |
+| UNVERIFIED | Cross-repository pins resolve | both | turul-http `ba8aba1` pins `897b9c1`; hosted CI running |
+| UNVERIFIED | README badges reflect real verification | both | pushed; hosted runs not all finished |
 | UNVERIFIED | CLAUDE.md, AGENTS.md, CHANGELOG and documents aligned | both | needs the final review |
 | UNVERIFIED | Independent final architecture and correctness review | both | not started |
-| FAIL | Main pushed and working trees clean | both | unpushed commits and uncommitted work |
+| FAIL | Main pushed and working trees clean | both | packaging work uncommitted |
 | UNVERIFIED | Outstanding decisions documented with owners | rt | [decisions-for-nick.md](decisions-for-nick.md) predates the facade |
 
 ## 8. After parking, before framework migration

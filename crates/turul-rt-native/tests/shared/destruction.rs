@@ -1,0 +1,1 @@
+../../../turul-rt-core/tests/common/destruction.rs

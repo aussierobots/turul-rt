@@ -1063,14 +1063,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "turul-aws"
-version = "0.0.1"
-
-[[package]]
-name = "turul-lambda-runtime"
-version = "0.0.1"
-
-[[package]]
 name = "turul-rpc"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1229,14 +1221,6 @@ dependencies = [
  "turul-rt",
  "turul-rt-core",
 ]
-
-[[package]]
-name = "turul-rt-wasm"
-version = "0.0.1"
-
-[[package]]
-name = "turul-task"
-version = "0.0.1"
 
 [[package]]
 name = "unarray"

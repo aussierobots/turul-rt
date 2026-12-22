@@ -19,4 +19,4 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 
 Libraries and backends depend on `turul-rt-core`, not on this crate.
 
-Part of [turul-rt](../../README.md). Design: [ADR-013](../../docs/adr/ADR-013-runtime-facade-and-bootstrap.md). Pre-release; not published (`publish = false`).
+Part of [turul-rt](https://github.com/aussierobots/turul-rt/blob/main/README.md). Design: [ADR-013](https://github.com/aussierobots/turul-rt/blob/main/docs/adr/ADR-013-runtime-facade-and-bootstrap.md). Pre-release; not published (`publish = false`).

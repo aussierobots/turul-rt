@@ -5,7 +5,7 @@
 
 use turul_rt_native::{Candidate, Runtime};
 
-#[path = "../../turul-rt-core/tests/common/destruction.rs"]
+#[path = "shared/destruction.rs"]
 mod destruction;
 
 /// A first-party scheduler closes its queues, so a wake that arrives late drops the task.

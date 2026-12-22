@@ -53,6 +53,10 @@ With 1 and 2 applied to the copy, all six packaged and built. Macros and executo
 - **Guard:** a gate that lists the crates allowed to be publishable, so an example or harness cannot become so by omission.
 - **`turul-http`** publishes after these: its path dependencies become version requirements, and the two `ci/*.rev` pins give way to them, with a CI job that builds both `main` branches together.
 
+## Done since
+
+The maintainer approved decisions 1 to 3 and deferred 4. The placeholders are removed and faults 1 to 7 are fixed; `scripts/check-package.sh` is the gate. Differences from the fixes above: the shared test sources are linked into each backend rather than moved, so core's test files stay the one definition; the tests of the facade's `test` attribute in the two backends are left out of their packages; and the gate packages a copy of the tree with `publish = false` removed, because Cargo will not resolve the crates against each other while they carry it.
+
 ## Decisions for the maintainer
 
 1. Remove the four placeholder crates from the workspace until each has its first implementation. ADR-001 keeps them as planned. Recommended: yes.

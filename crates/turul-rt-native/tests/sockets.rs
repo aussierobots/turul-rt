@@ -3,5 +3,5 @@
 use turul_rt_native::Runtime;
 use turul_rt_native::net::{TcpListener, TcpStream};
 
-#[path = "../../turul-rt-core/tests/common/sockets.rs"]
+#[path = "shared/sockets.rs"]
 mod sockets;
