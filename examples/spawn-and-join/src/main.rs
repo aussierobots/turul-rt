@@ -1,12 +1,8 @@
 //! Spawns tasks on a runtime, awaits their outputs, reads a panic back from a join error and aborts a task.
 
 use std::future::pending;
-#[cfg(feature = "native")]
-use turul_rt_native as backend;
-#[cfg(not(feature = "native"))]
-use turul_rt_tokio as backend;
 
-use backend::Runtime;
+use example_prelude::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = Runtime::multi_thread(2)?;

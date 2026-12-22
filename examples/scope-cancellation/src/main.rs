@@ -4,12 +4,8 @@
 use std::future::pending;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(feature = "native")]
-use turul_rt_native as backend;
-#[cfg(not(feature = "native"))]
-use turul_rt_tokio as backend;
 
-use backend::Runtime;
+use example_prelude::prelude::*;
 
 /// Sets a flag when dropped, to show that a cancelled task's future is dropped.
 struct OnDrop(Arc<AtomicBool>);

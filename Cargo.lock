@@ -247,9 +247,8 @@ dependencies = [
 name = "example-mpsc-pipeline"
 version = "0.0.1"
 dependencies = [
+ "example-prelude",
  "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
 ]
 
 [[package]]
@@ -261,39 +260,44 @@ dependencies = [
 ]
 
 [[package]]
-name = "example-scope-cancellation"
+name = "example-prelude"
 version = "0.0.1"
 dependencies = [
  "turul-rt",
  "turul-rt-native",
  "turul-rt-tokio",
+]
+
+[[package]]
+name = "example-scope-cancellation"
+version = "0.0.1"
+dependencies = [
+ "example-prelude",
+ "turul-rt",
 ]
 
 [[package]]
 name = "example-spawn-and-join"
 version = "0.0.1"
 dependencies = [
+ "example-prelude",
  "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
 ]
 
 [[package]]
 name = "example-timeouts-and-intervals"
 version = "0.0.1"
 dependencies = [
+ "example-prelude",
  "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
 ]
 
 [[package]]
 name = "example-token-trees"
 version = "0.0.1"
 dependencies = [
+ "example-prelude",
  "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
 ]
 
 [[package]]

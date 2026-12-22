@@ -9,16 +9,9 @@ rust-version.workspace = true
 description = "Cancel a tree of cancellation tokens"
 publish = false
 
-[features]
-# The backend the example runs on.
-default = ["tokio"]
-tokio = ["dep:turul-rt-tokio"]
-native = ["dep:turul-rt-native"]
-
 [dependencies]
+example-prelude = { workspace = true }
 turul-rt = { workspace = true }
-turul-rt-tokio = { workspace = true, optional = true }
-turul-rt-native = { workspace = true, optional = true }
 
 [lints]
 workspace = true

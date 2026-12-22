@@ -11,6 +11,7 @@ members = [
   "crates/turul-task",
   "crates/turul-lambda-runtime",
   "crates/turul-aws",
+  "examples/prelude",
   "examples/spawn-and-join",
   "examples/scope-cancellation",
   "examples/token-trees",
@@ -39,6 +40,7 @@ unsafe_code = "forbid"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
 
 [workspace.dependencies]
+example-prelude = { path = "examples/prelude", version = "0.0.1" }
 turul-rt = { path = "crates/turul-rt", version = "0.0.1" }
 turul-rt-macros = { path = "crates/turul-rt-macros", version = "0.0.1" }
 turul-rt-tokio = { path = "crates/turul-rt-tokio", version = "0.0.1" }

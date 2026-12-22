@@ -9,16 +9,9 @@ rust-version.workspace = true
 description = "Time out a future and run work on an interval with the handle's clock"
 publish = false
 
-[features]
-# The backend the example runs on.
-default = ["tokio"]
-tokio = ["dep:turul-rt-tokio"]
-native = ["dep:turul-rt-native"]
-
 [dependencies]
+example-prelude = { workspace = true }
 turul-rt = { workspace = true }
-turul-rt-tokio = { workspace = true, optional = true }
-turul-rt-native = { workspace = true, optional = true }
 
 [lints]
 workspace = true

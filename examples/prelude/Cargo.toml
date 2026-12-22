@@ -1,0 +1,22 @@
+[package]
+name = "example-prelude"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What every example imports: the runtime it runs on and the common items of the contract"
+publish = false
+
+[features]
+# Turul Native unless this is asked for: `--features example-prelude/tokio`.
+tokio = ["dep:turul-rt-tokio"]
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-rt-native = { workspace = true }
+turul-rt-tokio = { workspace = true, optional = true }
+
+[lints]
+workspace = true

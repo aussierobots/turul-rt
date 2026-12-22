@@ -4,13 +4,8 @@
 use std::future::{Future, poll_fn};
 use std::pin::pin;
 use std::task::Poll;
-#[cfg(feature = "native")]
-use turul_rt_native as backend;
-#[cfg(not(feature = "native"))]
-use turul_rt_tokio as backend;
 
-use backend::Runtime;
-use turul_rt::{Duration, RuntimeHandle};
+use example_prelude::prelude::*;
 
 /// The future did not finish before the deadline.
 #[derive(Debug, PartialEq, Eq)]
