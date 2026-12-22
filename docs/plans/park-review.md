@@ -99,7 +99,7 @@ turul-http's measurement on the facade build (`d689020`), native default schedul
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
 | UNVERIFIED | All local gates pass on the final revisions, hosted CI green, pins resolve | both | step G |
-| UNVERIFIED | README badges reflect real verification, including coverage | rt | coverage percentage added; to be checked after a hosted run |
+| PASS | README badges reflect real verification, including coverage | rt | all render from `main` and hosted results at `4240eef`; coverage 59.0% of lines |
 | UNVERIFIED | Documents aligned; final architecture and correctness review | both | step F |
 | UNVERIFIED | Main pushed and working trees clean | both | step G |
 | UNVERIFIED | Outstanding decisions documented with owners | rt | step F |
