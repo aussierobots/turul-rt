@@ -17,7 +17,7 @@ exclude = ["tests/test_attribute.rs"]
 
 [features]
 # Schedulers to measure against the reference, chosen when a runtime starts (`Candidate`). Off by default.
-candidates = ["dep:turul-rt-executor", "turul-rt-core/executor"]
+candidates = ["dep:turul-rt-executor", "dep:mio", "turul-rt-core/executor"]
 # The candidates' schedulers count what they do (`Runtime::counts`). Off by default.
 counters = ["candidates", "turul-rt-executor/counters"]
 
@@ -29,6 +29,12 @@ async-io = { workspace = true }
 atomic-waker = { workspace = true }
 async-channel = { workspace = true }
 futures-io = { workspace = true }
+mio = { workspace = true, optional = true }
+
+# Built only with `--cfg readiness_model`, which puts the socket readiness protocol on loom's synchronisation types. It
+# is not `--cfg loom`, under which `async-io` and `async-executor` do not build.
+[target.'cfg(readiness_model)'.dependencies]
+loom = { workspace = true }
 
 [dev-dependencies]
 # Its own tests run on every candidate.

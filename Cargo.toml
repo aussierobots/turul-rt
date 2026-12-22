@@ -33,7 +33,7 @@ rust-version = "1.94"
 # unused workspace dependencies.
 [workspace.lints.rust]
 unsafe_code = "forbid"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)", "cfg(readiness_model)"] }
 
 [workspace.dependencies]
 turul-rt = { path = "crates/turul-rt", default-features = false, features = ["native"] }
@@ -57,6 +57,8 @@ loom = { version = "0.7", default-features = false, features = ["futures"] }
 thiserror = { version = "2.0", default-features = false }
 # Wakes a task from another thread without a lock: the abort path and the join path of a spawned task.
 atomic-waker = { version = "1", default-features = false }
+# Readiness notification for the native backend's own reactor, through a safe registration interface.
+mio = { version = "1", default-features = false, features = ["os-poll", "net"] }
 # Pin projection without unsafe code, for the future that wraps every spawned task.
 pin-project-lite = { version = "0.2", default-features = false }
 # The reference scheduler of the native backend, and what the first-party executor is measured against.

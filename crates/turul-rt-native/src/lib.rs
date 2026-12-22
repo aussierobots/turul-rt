@@ -33,6 +33,10 @@ use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, Syst
 use turul_rt_executor::Executor;
 
 pub mod net;
+#[cfg(feature = "candidates")]
+mod reactor;
+#[cfg(any(feature = "candidates", readiness_model))]
+mod readiness;
 
 /// The reference executor behind its backend. Shutdown takes it away, which cancels every task still pending.
 type Slot = Mutex<Option<Arc<ReferenceExecutor<'static>>>>;
@@ -159,6 +163,13 @@ pub enum Driver {
     Park,
     /// As `Reactor`, and what the worker's thread wakes while it drives the reactor is queued on that worker.
     ReactorHome,
+    /// Idle workers drive, in turn, an edge-triggered reactor of the runtime's own, which its sockets use. Timers stay
+    /// with `async-io`.
+    Mio,
+    /// As `Mio`, with a reactor for each worker. A connection has a home reactor, given out in turn, and what that
+    /// reactor wakes is queued on its worker, from where an idle worker may take it. A worker that does not return
+    /// to its reactor delays the connections there.
+    MioPerWorker,
 }
 
 #[cfg(feature = "candidates")]
@@ -170,31 +181,40 @@ impl Driver {
             Self::Reactor => "reactor",
             Self::Park => "park",
             Self::ReactorHome => "reactor-home",
+            Self::Mio => "mio",
+            Self::MioPerWorker => "mio-per-worker",
         }
     }
 
     /// The driver `TURUL_RT_NATIVE_DRIVER` names, or the reactor when it is not set.
     pub fn from_env() -> io::Result<Self> {
         match std::env::var("TURUL_RT_NATIVE_DRIVER") {
-            Ok(name) => [Self::Reactor, Self::Park, Self::ReactorHome]
-                .into_iter()
-                .find(|driver| driver.name() == name)
-                .ok_or_else(|| {
-                    io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("TURUL_RT_NATIVE_DRIVER names no driver: {name:?}"),
-                    )
-                }),
+            Ok(name) => [
+                Self::Reactor,
+                Self::Park,
+                Self::ReactorHome,
+                Self::Mio,
+                Self::MioPerWorker,
+            ]
+            .into_iter()
+            .find(|driver| driver.name() == name)
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("TURUL_RT_NATIVE_DRIVER names no driver: {name:?}"),
+                )
+            }),
             Err(std::env::VarError::NotPresent) => Ok(Self::Reactor),
             Err(error) => Err(io::Error::new(io::ErrorKind::InvalidInput, error)),
         }
     }
 
-    /// Drives `future` to completion on this worker thread.
-    fn run<F: Future>(self, future: F) -> F::Output {
-        match self {
-            Self::Reactor | Self::ReactorHome => async_io::block_on(future),
-            Self::Park => park_on(future),
+    /// Drives `future` to completion on this worker thread. `reactor` is the runtime's own, which only `Mio` has.
+    fn run<F: Future>(self, reactor: Option<&Arc<reactor::Reactor>>, future: F) -> F::Output {
+        match (self, reactor) {
+            (Self::Mio | Self::MioPerWorker, Some(reactor)) => reactor::block_on(reactor, future),
+            (Self::Park, _) => park_on(future),
+            _ => async_io::block_on(future),
         }
     }
 }
@@ -346,7 +366,7 @@ impl Driver {
         Ok(Self)
     }
 
-    fn run<F: Future>(self, future: F) -> F::Output {
+    fn run<F: Future>(self, _reactor: Option<&()>, future: F) -> F::Output {
         async_io::block_on(future)
     }
 }
@@ -358,15 +378,21 @@ fn worker(
     engine: &Engine,
     driver: Driver,
     handle: &RuntimeHandle,
+    sockets: &net::Sockets,
+    index: usize,
     stopped: async_channel::Receiver<()>,
 ) -> Box<dyn FnOnce() + Send> {
+    let reactor = sockets.reactor_of(index);
     match engine {
         Engine::Reference(slot) => {
             let executor = reference_executor(slot).expect("the runtime has not been shut down");
             Box::new(move || {
-                driver.run(executor.run(async move {
-                    let _ = stopped.recv().await;
-                }));
+                driver.run(
+                    reactor.as_ref(),
+                    executor.run(async move {
+                        let _ = stopped.recv().await;
+                    }),
+                );
             })
         }
         #[cfg(feature = "candidates")]
@@ -376,8 +402,9 @@ fn worker(
             Box::new(move || {
                 let _entered = current.as_ref().map(RuntimeHandle::enter);
                 let run = executor.run();
-                let _identity = (driver == Driver::ReactorHome).then(|| run.hold_identity());
-                driver.run(async {
+                let _identity = matches!(driver, Driver::ReactorHome | Driver::MioPerWorker)
+                    .then(|| run.hold_identity());
+                driver.run(reactor.as_ref(), async {
                     let mut run = pin!(run);
                     let mut stop = pin!(stopped.recv());
                     poll_fn(|cx| {
@@ -418,14 +445,21 @@ impl Runtime {
     #[allow(clippy::disallowed_methods)]
     fn start(engine: Engine, workers: usize) -> io::Result<Self> {
         let driver = Driver::from_env()?;
-        let sockets = Arc::<net::Sockets>::default();
+        let sockets = Arc::new(net::Sockets::new(driver, workers)?);
         let handle = RuntimeHandle::new(NativeBackend(engine.clone(), sockets.clone()));
         let (stop, stopped) = async_channel::bounded::<()>(1);
         let mut threads = Vec::with_capacity(workers);
         for index in 0..workers {
             let thread = thread::Builder::new()
                 .name(format!("turul-rt-native-{index}"))
-                .spawn(worker(&engine, driver, &handle, stopped.clone()))?;
+                .spawn(worker(
+                    &engine,
+                    driver,
+                    &handle,
+                    &sockets,
+                    index,
+                    stopped.clone(),
+                ))?;
             threads.push(thread);
         }
         Ok(Self {

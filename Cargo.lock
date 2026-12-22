@@ -1203,6 +1203,8 @@ dependencies = [
  "atomic-waker",
  "dhat",
  "futures-io",
+ "loom",
+ "mio",
  "turul-rt",
  "turul-rt-core",
  "turul-rt-executor",

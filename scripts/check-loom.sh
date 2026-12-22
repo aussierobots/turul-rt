@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the loom models of turul-rt-core's own concurrent primitives. Loom replaces the standard synchronisation types, so
 # this builds with `--cfg loom` into its own target directory and leaves the normal build cache alone.
-# Usage: scripts/check-loom.sh [cancellation|task|executor]...   (default: every model)
+# Usage: scripts/check-loom.sh [cancellation|task|executor|reactor]...   (default: every model)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,7 +10,7 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}/loom"
 # interleaving that needs at most four context switches.
 export LOOM_MAX_PREEMPTIONS="${LOOM_MAX_PREEMPTIONS:-4}"
 models=("$@")
-[[ ${#models[@]} -gt 0 ]] || models=(cancellation task executor)
+[[ ${#models[@]} -gt 0 ]] || models=(cancellation task executor reactor)
 for model in "${models[@]}"; do
   case "$model" in
     cancellation)
@@ -26,6 +26,10 @@ for model in "${models[@]}"; do
       # ends). Three pre-emptions take about two minutes; two miss the interleavings that need a worker to register, be
       # woken and register again.
       LOOM_MAX_PREEMPTIONS=3 RUSTFLAGS="--cfg loom ${RUSTFLAGS:-}" cargo test --release -p turul-rt-executor --lib model
+      ;;
+    reactor)
+      # A socket's readiness: an event that races an operation that would block is not lost.
+      RUSTFLAGS="--cfg readiness_model ${RUSTFLAGS:-}" cargo test --release -p turul-rt-native --features candidates --lib model
       ;;
     *)
       echo "unknown model: $model" >&2

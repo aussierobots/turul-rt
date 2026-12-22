@@ -1,9 +1,11 @@
-//! TCP sockets on `async-io`, as `futures-io` streams.
+//! TCP sockets as `futures-io` streams, on `async-io` or on the runtime's own reactor where it has one.
 
 use std::future::{Future, poll_fn};
 use std::io::{self, Read};
 use std::net::{Shutdown, SocketAddr, ToSocketAddrs};
 use std::pin::{Pin, pin};
+#[cfg(feature = "candidates")]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::task::{Context, Poll, ready};
@@ -12,12 +14,94 @@ use async_io::Async;
 use atomic_waker::AtomicWaker;
 use turul_rt_core::RuntimeHandle;
 
+use crate::Driver;
+#[cfg(feature = "candidates")]
+use crate::reactor::{Reactor, Registered};
+
+/// The reactor a runtime has of its own. A build without the candidates has none.
+#[cfg(not(feature = "candidates"))]
+type Reactor = ();
+
+/// What a listener waits on.
+enum Listening {
+    Async(Async<std::net::TcpListener>),
+    #[cfg(feature = "candidates")]
+    Own(Registered<mio::net::TcpListener>),
+}
+
+impl Listening {
+    #[cfg_attr(not(feature = "candidates"), allow(unused_variables))]
+    fn bind(addr: SocketAddr, reactor: Option<Arc<Reactor>>) -> io::Result<Self> {
+        #[cfg(feature = "candidates")]
+        if let Some(reactor) = reactor {
+            // Bound as `async-io` binds it, so that both have the same socket options.
+            let listener = std::net::TcpListener::bind(addr)?;
+            listener.set_nonblocking(true)?;
+            let listener = mio::net::TcpListener::from_std(listener);
+            return reactor
+                .register(listener, mio::Interest::READABLE)
+                .map(Self::Own);
+        }
+        Async::<std::net::TcpListener>::bind(addr).map(Self::Async)
+    }
+}
+
+/// What a connection waits on.
+enum Connected {
+    Async(Async<std::net::TcpStream>),
+    #[cfg(feature = "candidates")]
+    Own(Registered<mio::net::TcpStream>),
+}
+
+impl Connected {
+    #[cfg_attr(not(feature = "candidates"), allow(unused_variables))]
+    async fn connect(address: SocketAddr, reactor: Option<&Arc<Reactor>>) -> io::Result<Self> {
+        #[cfg(feature = "candidates")]
+        if let Some(reactor) = reactor {
+            let socket = mio::net::TcpStream::connect(address)?;
+            let socket = reactor.register(socket, BOTH)?;
+            poll_fn(|cx| socket.poll_connected(cx)).await?;
+            return Ok(Self::Own(socket));
+        }
+        Async::<std::net::TcpStream>::connect(address)
+            .await
+            .map(Self::Async)
+    }
+
+    fn set_nodelay(&self) -> io::Result<()> {
+        match self {
+            Self::Async(socket) => socket.get_ref().set_nodelay(true),
+            #[cfg(feature = "candidates")]
+            Self::Own(socket) => socket.get().set_nodelay(true),
+        }
+    }
+
+    fn peer_addr(&self) -> io::Result<SocketAddr> {
+        match self {
+            Self::Async(socket) => socket.get_ref().peer_addr(),
+            #[cfg(feature = "candidates")]
+            Self::Own(socket) => socket.get().peer_addr(),
+        }
+    }
+
+    fn shutdown_write(&self) -> io::Result<()> {
+        match self {
+            Self::Async(socket) => socket.get_ref().shutdown(Shutdown::Write),
+            #[cfg(feature = "candidates")]
+            Self::Own(socket) => socket.get().shutdown(Shutdown::Write),
+        }
+    }
+}
+
+#[cfg(feature = "candidates")]
+const BOTH: mio::Interest = mio::Interest::READABLE.add(mio::Interest::WRITABLE);
+
 /// A listening TCP socket.
 ///
 /// A socket made while a native runtime is current belongs to that runtime: once it has shut down, accepting,
 /// reading and writing on the socket fail, those already waiting included. One made outside a runtime belongs to none.
 pub struct TcpListener {
-    socket: Async<std::net::TcpListener>,
+    socket: Listening,
     owner: Owner,
 }
 
@@ -26,9 +110,54 @@ pub struct TcpListener {
 pub(crate) struct Sockets {
     closed: AtomicBool,
     waiting: Mutex<Vec<Weak<AtomicWaker>>>,
+    /// The runtime's own reactors: none, one that its workers drive in turn, or one for each worker.
+    #[cfg(feature = "candidates")]
+    reactors: Vec<Arc<Reactor>>,
+    /// The sockets given a reactor so far.
+    #[cfg(feature = "candidates")]
+    placed: AtomicUsize,
 }
 
 impl Sockets {
+    /// The sockets of a runtime with `workers` threads. Its workers serve reactors of its own, so without any there are
+    /// none.
+    #[cfg_attr(
+        not(feature = "candidates"),
+        allow(unused_variables, clippy::unnecessary_wraps)
+    )]
+    pub(crate) fn new(driver: Driver, workers: usize) -> io::Result<Self> {
+        Ok(Self {
+            #[cfg(feature = "candidates")]
+            reactors: (0..match driver {
+                Driver::Mio => workers.min(1),
+                Driver::MioPerWorker => workers,
+                _ => 0,
+            })
+                .map(|_| Reactor::new())
+                .collect::<io::Result<_>>()?,
+            ..Self::default()
+        })
+    }
+
+    /// The reactor that worker `index` serves.
+    #[cfg(feature = "candidates")]
+    pub(crate) fn reactor_of(&self, index: usize) -> Option<Arc<Reactor>> {
+        let count = self.reactors.len();
+        (count > 0).then(|| self.reactors[index % count].clone())
+    }
+
+    #[cfg(not(feature = "candidates"))]
+    #[allow(clippy::unused_self)]
+    pub(crate) fn reactor_of(&self, _index: usize) -> Option<Reactor> {
+        None
+    }
+
+    /// The reactor for the next socket: each in turn.
+    #[cfg(feature = "candidates")]
+    fn place(&self) -> Option<Arc<Reactor>> {
+        self.reactor_of(self.placed.fetch_add(1, Ordering::Relaxed))
+    }
+
     pub(crate) fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
         let waiting =
@@ -47,6 +176,13 @@ impl Owner {
     /// The runtime current on the calling thread, if it is a native one.
     fn current() -> Self {
         Self(RuntimeHandle::try_current().and_then(|handle| crate::sockets_of(&handle)))
+    }
+
+    fn reactor(&self) -> Option<Arc<Reactor>> {
+        #[cfg(feature = "candidates")]
+        return self.0.as_ref().and_then(|sockets| sockets.place());
+        #[cfg(not(feature = "candidates"))]
+        None
     }
 
     /// A place for one waiting operation to be woken from when the runtime shuts down.
@@ -110,33 +246,54 @@ impl TcpListener {
     pub async fn bind(addr: SocketAddr) -> io::Result<Self> {
         let owner = Owner::current();
         owner.open()?;
-        Async::<std::net::TcpListener>::bind(addr).map(|socket| Self { socket, owner })
+        Listening::bind(addr, owner.reactor()).map(|socket| Self { socket, owner })
     }
 
     /// Waits for the next connection.
     pub async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
         // A place of its own for each accept, since several may wait on one listener.
         let waiter = self.owner.waiter();
-        let mut accepting = pin!(self.socket.accept());
-        let (stream, peer) = poll_fn(|cx| {
-            self.owner
-                .poll(&waiter, cx, |cx| accepting.as_mut().poll(cx))
-        })
-        .await?;
+        let (stream, peer) = match &self.socket {
+            Listening::Async(socket) => {
+                let mut accepting = pin!(socket.accept());
+                let (stream, peer) = poll_fn(|cx| {
+                    self.owner
+                        .poll(&waiter, cx, |cx| accepting.as_mut().poll(cx))
+                })
+                .await?;
+                (Connected::Async(stream), peer)
+            }
+            #[cfg(feature = "candidates")]
+            Listening::Own(listener) => {
+                let (stream, peer) =
+                    poll_fn(|cx| self.owner.poll(&waiter, cx, |cx| listener.poll_accept(cx)))
+                        .await?;
+                let home = self.owner.reactor();
+                let stream = home
+                    .as_ref()
+                    .unwrap_or_else(|| listener.reactor())
+                    .register(stream, BOTH)?;
+                (Connected::Own(stream), peer)
+            }
+        };
         // A peer that has already reset the connection makes this fail on some platforms; the connection is then
         // dead, and one such client must not stop the listener.
-        let _ = stream.get_ref().set_nodelay(true);
+        let _ = stream.set_nodelay();
         Ok((TcpStream::new(stream, true, self.owner.clone()), peer))
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
-        self.socket.get_ref().local_addr()
+        match &self.socket {
+            Listening::Async(socket) => socket.get_ref().local_addr(),
+            #[cfg(feature = "candidates")]
+            Listening::Own(socket) => socket.get().local_addr(),
+        }
     }
 }
 
 /// A connected TCP socket.
 pub struct TcpStream {
-    socket: Async<std::net::TcpStream>,
+    socket: Connected,
     /// The connection was accepted. One that is waits mostly for its peer's next request, so a read that empties it
     /// makes the next wait before it asks the operating system. A connection this process opened reads replies and
     /// streams that have often arrived already, which waiting would delay.
@@ -150,7 +307,7 @@ pub struct TcpStream {
 }
 
 impl TcpStream {
-    fn new(socket: Async<std::net::TcpStream>, accepted: bool, owner: Owner) -> Self {
+    fn new(socket: Connected, accepted: bool, owner: Owner) -> Self {
         let (reading, writing) = (owner.waiter(), owner.waiter());
         Self {
             socket,
@@ -167,22 +324,27 @@ impl TcpStream {
         let owner = Owner::current();
         owner.open()?;
         let waiter = owner.waiter();
-        let mut connecting = pin!(Self::connect_socket(host, port));
+        let reactor = owner.reactor();
+        let mut connecting = pin!(Self::connect_socket(host, port, reactor.as_ref()));
         let socket =
             poll_fn(|cx| owner.poll(&waiter, cx, |cx| connecting.as_mut().poll(cx))).await?;
         Ok(Self::new(socket, false, owner))
     }
 
-    async fn connect_socket(host: &str, port: u16) -> io::Result<Async<std::net::TcpStream>> {
+    async fn connect_socket(
+        host: &str,
+        port: u16,
+        reactor: Option<&Arc<Reactor>>,
+    ) -> io::Result<Connected> {
         let addresses = match host.parse::<std::net::IpAddr>() {
             Ok(ip) => vec![SocketAddr::new(ip, port)],
             Err(_) => resolve(host.to_owned(), port).await?,
         };
         let mut last = io::Error::new(io::ErrorKind::NotFound, "the host resolved to no address");
         for address in addresses {
-            match Async::<std::net::TcpStream>::connect(address).await {
+            match Connected::connect(address, reactor).await {
                 Ok(stream) => {
-                    stream.get_ref().set_nodelay(true)?;
+                    stream.set_nodelay()?;
                     return Ok(stream);
                 }
                 Err(error) => last = error,
@@ -192,7 +354,7 @@ impl TcpStream {
     }
 
     pub fn peer_addr(&self) -> io::Result<SocketAddr> {
-        self.socket.get_ref().peer_addr()
+        self.socket.peer_addr()
     }
 }
 
@@ -217,13 +379,23 @@ async fn resolve(host: String, port: u16) -> io::Result<Vec<SocketAddr>> {
 }
 
 impl TcpStream {
+    #[cfg_attr(
+        not(feature = "candidates"),
+        allow(clippy::infallible_destructuring_match)
+    )]
     fn read_socket(&mut self, cx: &mut Context<'_>, buf: &mut [u8]) -> Poll<io::Result<usize>> {
+        let waiting = match &self.socket {
+            // Its reactor keeps track of what is left to read.
+            #[cfg(feature = "candidates")]
+            Connected::Own(socket) => return socket.poll_read(cx, buf),
+            Connected::Async(socket) => socket,
+        };
         loop {
             if self.drained {
-                ready!(self.socket.poll_readable(cx))?;
+                ready!(waiting.poll_readable(cx))?;
                 self.drained = false;
             }
-            let mut socket = self.socket.get_ref();
+            let mut socket = waiting.get_ref();
             match socket.read(buf) {
                 Ok(read) => {
                     // A read that did not fill the buffer took all there was. Waiting arms the poller, which reports
@@ -236,7 +408,7 @@ impl TcpStream {
                     if self.accepted {
                         self.drained = true;
                     } else {
-                        ready!(self.socket.poll_readable(cx))?;
+                        ready!(waiting.poll_readable(cx))?;
                     }
                 }
                 Err(error) => return Poll::Ready(Err(error)),
@@ -266,7 +438,12 @@ impl futures_io::AsyncWrite for TcpStream {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         self.owner.open()?;
-        match Pin::new(&mut self.socket).poll_write(cx, buf) {
+        let written = match &mut self.socket {
+            Connected::Async(socket) => Pin::new(socket).poll_write(cx, buf),
+            #[cfg(feature = "candidates")]
+            Connected::Own(socket) => socket.poll_write(cx, buf),
+        };
+        match written {
             Poll::Pending => self.owner.wait(&self.writing, cx),
             ready => ready,
         }
@@ -274,7 +451,13 @@ impl futures_io::AsyncWrite for TcpStream {
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         self.owner.open()?;
-        match Pin::new(&mut self.socket).poll_flush(cx) {
+        let flushed = match &mut self.socket {
+            Connected::Async(socket) => Pin::new(socket).poll_flush(cx),
+            // Nothing is held back above the socket.
+            #[cfg(feature = "candidates")]
+            Connected::Own(_) => Poll::Ready(Ok(())),
+        };
+        match flushed {
             Poll::Pending => self.owner.wait(&self.writing, cx),
             ready => ready,
         }
@@ -287,7 +470,7 @@ impl futures_io::AsyncWrite for TcpStream {
             other => return other,
         }
         // `async-io` only flushes on close, so the half is shut down here.
-        Poll::Ready(match self.socket.get_ref().shutdown(Shutdown::Write) {
+        Poll::Ready(match self.socket.shutdown_write() {
             // The connection is already down, so there is nothing left to close.
             Err(error) if error.kind() == io::ErrorKind::NotConnected => Ok(()),
             result => result,

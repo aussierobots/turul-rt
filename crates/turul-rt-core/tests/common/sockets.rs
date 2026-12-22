@@ -468,3 +468,59 @@ fn a_read_given_up_while_waiting_can_be_made_again() {
         }
     });
 }
+
+/// The end that arrived with the data is still reported after a read that took only the data.
+#[test]
+fn the_end_is_read_after_a_short_read_took_the_data() {
+    on_each_flavour(|handle| async move {
+        let (mut client, mut server, _) = pair(&handle).await;
+        write_all(&mut client, b"last").await.expect("writes");
+        close(&mut client).await.expect("closes");
+        // Both have arrived before the first look.
+        handle
+            .sleep_until(handle.now() + Duration::from_millis(50))
+            .await;
+        let mut buffer = [0; 64];
+        assert_eq!(read_some(&mut server, &mut buffer).await.expect("reads"), 4);
+        assert_eq!(read_some(&mut server, &mut buffer).await.expect("reads"), 0);
+    });
+}
+
+/// Sockets are served while there is always another task to run.
+#[test]
+fn sockets_are_served_while_every_worker_has_work() {
+    on_each_flavour(|handle| async move {
+        let done = Arc::new(AtomicUsize::new(0));
+        let busy: Vec<_> = (0..16)
+            .map(|_| {
+                let done = done.clone();
+                handle.spawn(async move {
+                    while done.load(Ordering::SeqCst) == 0 {
+                        let mut yielded = false;
+                        poll_fn(|cx| {
+                            if std::mem::replace(&mut yielded, true) {
+                                return std::task::Poll::Ready(());
+                            }
+                            cx.waker().wake_by_ref();
+                            std::task::Poll::Pending
+                        })
+                        .await;
+                    }
+                })
+            })
+            .collect();
+        let (mut client, mut server, _) = pair(&handle).await;
+        let mut buffer = [0; 8];
+        for round in 0..100_u8 {
+            write_all(&mut client, &[round; 8]).await.expect("writes");
+            read_exact(&mut server, &mut buffer).await.expect("reads");
+            write_all(&mut server, &buffer).await.expect("writes");
+            read_exact(&mut client, &mut buffer).await.expect("reads");
+            assert_eq!(buffer, [round; 8]);
+        }
+        done.store(1, Ordering::SeqCst);
+        for task in busy {
+            task.await.expect("a busy task");
+        }
+    });
+}
