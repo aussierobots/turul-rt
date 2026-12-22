@@ -52,7 +52,7 @@ The problem: how does a backend that owns its executor give `turul-rt` one alloc
 | F. Inline small futures in the shared record | Partly | Yes | n/a | Yes | Enlarges every record for the sake of some; needs `unsafe` |
 | **G. `Backend::executor()`: the backend lends its `async_executor::Executor`; `turul-rt` spawns on it and the `JoinHandle` reads the executor's task** | **Yes: 1.03 measured** | **No** | **Yes** | **Yes** | **Chosen** |
 
-Scope of G: it serves the reference backend, whose executor is `async-executor`. ADR-001's own scheduler (ADR-009) has its own executor and cannot return an `async_executor::Executor`; under G alone it would fall back to the wrapped form. `Backend::executor` is an additive default method, so ADR-009 adds its own record hook beside it without a breaking change, and decides it with its measurements. This ADR does not claim that G meets the one-allocation requirement for that scheduler.
+Scope of G: it serves the reference backend, whose executor is `async-executor`. ADR-001's own scheduler (ADR-009) has its own executor and cannot return an `async_executor::Executor`, so it has a hook of its own. `turul-rt-core` therefore has two, both default methods, tried in this order: `Backend::executor`, which lends the first-party executor, then `Backend::reference_executor`, which returns the `async_executor::Executor`; a backend with neither is spawned on through the wrapped form. Both name a concrete scheduler crate in the contract, which is debt to be settled before 1.0.
 
 Why G holds: `async-executor` allocates one record per task, holding the future, the output and the awaiter's waker, and `turul-rt` hands it a `Body` (D2) that already does what `Run` does for the wrapped form. The handle then needs no record of its own. The cost moves from `unsafe` in `turul-rt` (C) to a dependency on a maintained crate that the native backend uses anyway (ADR-001 names `async-executor` and `async-task`).
 
@@ -69,7 +69,7 @@ The executor form lends the task allocation to an executor, so a spawn allocates
 
 Both exist on targets other than wasm32 and outside loom builds, so a backend's own loom builds gate their impl the same way. `RuntimeHandle::spawn` asks for `executor`, then `reference_executor`; when one returns an executor it spawns the task's `Body` on it directly and never calls `Backend::spawn`. When both return `None`, the wrapped form runs through `Backend::spawn`. A backend that returned an executor and later returns `None` (the reference backend after shutdown) therefore receives wrapped tasks, which it drops.
 
-The hooks and their dependencies sit behind two features of `turul-rt`, which the native backend enables; a tokio user builds neither `async-executor` nor `turul-rt-executor` nor `parking_lot`. The two executors exist so that the first-party one is measured against the reference; when a comparison selects one, the other hook, its feature and its dependency are deleted in the same slice (ADR-009).
+The hooks and their dependencies sit behind two features of `turul-rt-core`, which the native backend enables; a tokio user builds neither `async-executor` nor `turul-rt-executor` nor `parking_lot`. The two executors exist so that the first-party one is measured against the reference; when a comparison selects one, the other hook, its feature and its dependency are deleted in the same slice (ADR-009).
 
 Rules for a backend that returns an executor:
 
@@ -87,7 +87,7 @@ Rules for a backend that returns an executor:
 `Body<Fut>` is the one definition. Both forms run it.
 
 - It installs the task's `RuntimeHandle` in a thread-local around every poll, moving it in and out so a poll touches no reference count, and restores the previous handle after. `RuntimeHandle::current()` therefore follows a task across workers on any backend. A task on a scoped backend (`Lent::scoped`) holds no handle and installs nothing: every thread that polls its executor's tasks has entered the runtime (`RuntimeHandle::enter`) for its whole life, and restores the previous handle when it leaves. That includes a thread that ticks the executor by hand. A backend that cannot promise this leaves `scoped` false. `turul-rt-native/tests/runtime_context.rs` pins the observable behaviour on every candidate: every poll on every worker, after migration, in nested runtimes, after a panic, while shutdown waits for a running poll, and for a thread that is not a worker.
-- Where a future is dropped on a thread that is not one of the backend's own (a wake or an abort that raced the closing of the queues; a spawn once shutdown has begun), the first-party executor's discard function destroys the task with the runtime current, or with no runtime current if the runtime is already gone. `RuntimeHandle::new` registers it once and holds the backend weakly, because the backend owns the executor; it costs nothing on the spawn path and the task carries nothing for it. Without it a destructor that calls `RuntimeHandle::current()` would see the wrong runtime, or none, which a test pins (`a_task_woken_on_another_thread_during_shutdown_is_dropped_with_its_runtime`).
+- Where a future is dropped on a thread that is not one of the backend's own (a wake or an abort that raced the closing of the queues; a spawn once shutdown has begun), the first-party executor's discard function destroys the task with the runtime current, or with none installed if the runtime is already gone (`RuntimeHandle::try_current` then answers with the process default, if one is set). `RuntimeHandle::new` registers it once and holds the backend weakly, because the backend owns the executor; it costs nothing on the spawn path and the task carries nothing for it. Without it a destructor that calls `RuntimeHandle::current()` would see the wrong runtime, or none, which a test pins (`a_task_woken_on_another_thread_during_shutdown_is_dropped_with_its_runtime`).
 - It catches a panic with `catch_unwind` and returns it as `JoinError::Panicked`. With `panic = "abort"` the process aborts, as before.
 - It drops the future with the handle installed when the future returns, panics, is cancelled or the task is dropped by its backend or executor (`PinnedDrop`). A panic in a destructor during that drop is caught and discarded: the task has already ended.
 - A task whose future is already gone polls as `Cancelled`.
@@ -99,7 +99,7 @@ Rules for a backend that returns an executor:
 | Operation | Contract |
 | --- | --- |
 | Await | `Ok(output)`, or `Err(JoinError)`. Polling again after `Ready` panics: "`JoinHandle` polled after it returned its result" |
-| `abort()` | Requests cancellation. The future is dropped by the worker that owns it, never by the caller, so the future's destructor runs with the task's handle current |
+| `abort()` | Requests cancellation. While the runtime runs, the future is dropped by the worker that runs it, never by the caller; once shutdown has begun it may be destroyed by the thread shutting down or by whichever finds the queues closed. Either way its destructor runs with the task's handle current, or with none installed if the runtime is gone |
 | Await after `abort()` | `Err(Cancelled)`, and only once the future has been dropped: a future's guards have run before its handle reports the cancellation |
 | `abort()` on a finished task | No effect; awaiting returns the output |
 | `abort()` racing completion | Either result is allowed. If `is_finished()` was already true before the abort, the output is guaranteed |
@@ -133,7 +133,7 @@ The handle holds the executor's task (the `FallibleTask` of either executor, wra
 
 A token is a clone-shared flag. Cancelling a token cancels every descendant; cancelling a child never reaches its parent. `child_token` of a cancelled token starts cancelled. `cancelled()` is a future that completes once the token is cancelled, and a cancel between a check and a wait is not lost. `is_cancelled` is one atomic load. The token depends on `event-listener`, which has no runtime dependency, and has no tokio type in its API.
 
-The invariants are written in `cancel.rs`, and checked by four loom models (run with at most four pre-emptions), a property test, a differential test against `tokio-util`'s token on the tokio backend, and wake-up tests. Two limits are recorded in runtime-contract.md and stay: deep nesting recurses in `cancel` and in drop, and `child_token` clears dropped children only when its list is full.
+The invariants are written in `cancel.rs`, and checked by five loom models (run with at most four pre-emptions), a property test, a differential test against `tokio-util`'s token on the tokio backend, and wake-up tests. Two limits are recorded in runtime-contract.md and stay: deep nesting recurses in `cancel` and in drop, and `child_token` clears dropped children only when its list is full.
 
 ### D7. `MaybeSend`, `MaybeSync` and `BoxFuture`
 
@@ -155,7 +155,7 @@ The semantics ADR-001 gives stand: `Control`, `User`, `Blocking`, `Cpu`, with du
 - None of these is built yet. No consumer calls them, the reference backends do not schedule by class, and an unused class would be a feature without a user. They land with their first consumer (the framework port that assigns classes, or the scheduler ADR-009), each with a test on every backend. Until then every task is `User`, and `spawn` is the whole spawn API.
 - `spawn_local` follows the same rule. `Executor` is `Send`-only, so a local spawn uses `async_executor::LocalExecutor` (a second lent type) or the wrapped form; the first consumer decides. `shutdown(grace)` follows the same rule.
 - `TaskScope` is cancel-only today (no join, no drain) and the lifetimes table in ADR-001 belongs to the frameworks that own those lifetimes; no further decision is taken for them here.
-- Today the tokio backend stops by dropping its runtime, and the executor backend by emptying its executor: each cancels pending tasks and drops their futures, and no backend drains.
+- Today the tokio backend stops by dropping its runtime, and the executor backend by emptying its executor: each cancels pending tasks and drops their futures, and no backend drains. Cancelling every pending task and dropping its future is required of every backend. The released reference does not meet it for a task woken while its executor is dropped (ADR-006 D6, smol-rs/async-executor#167): it is a known non-conforming development implementation, not eligible as a final default (ADR-009 D10).
 
 ### D10. The cooperative budget: open
 
@@ -163,7 +163,7 @@ A task that loops on operations that are always ready never yields and starves i
 
 The proposal for Nick to approve or refuse, in one sentence: `turul-rt` owns a per-poll budget of 128 operations that `Body` resets before each poll, the bounded channel, `JoinHandle` and `CancelledFuture` spend one unit per completion, and an exhausted budget wakes the task and returns `Pending`, so the budget holds on every backend for turul primitives.
 
-What the proposal must still solve: the root future of `block_on` and `enter` never runs through a `Body`, so it would either be unbounded or, once spent, return `Pending` forever; tokio treats that case as unconstrained and so must this. It lands with the native backend, where a single-worker test shows the starvation. No budget is built before approval.
+What the proposal must still solve: the root future of `block_on` and `enter` never runs through a `Body`, so it would either be unbounded or, once spent, return `Pending` forever; tokio treats that case as unconstrained and so must this. The native backend has landed without it: the budget is deferred until a single-worker test shows the starvation and the maintainer approves it. None is built before then.
 
 ## Consequences
 
@@ -175,10 +175,10 @@ Good:
 
 Drawbacks and risks:
 
-- `async_executor::Executor` is part of `turul-rt`'s public API on native targets. A backend that wants a different executor uses the wrapped form and the cost that comes with it. A change of executor crate is a breaking change.
-- Loom cannot model `async-task`. The executor form is covered by its upstream tests, the conformance checks, the executor-form task tests (concurrent aborts, abort racing completion, shutdown), and Miri (`scripts/check-miri.sh`) over the parts of `turul-rt` that use no sockets, threads or timers, which includes the executor-form tests on a hand-ticked executor; Miri is single-threaded there, so the concurrent aborts are checked only by the native backend's tests. Seven mutants of the executor handle were each killed by a test when the handle was written; the mutants were hand edits and are not kept in the repository, so that claim cannot be repeated from the tree.
+- `async_executor::Executor` is part of `turul-rt-core`'s public API on native targets. A backend that wants a different executor uses the wrapped form and the cost that comes with it. A change of executor crate is a breaking change.
+- Loom cannot model `async-task`. The executor form is covered by its upstream tests, the conformance checks, the executor-form task tests (concurrent aborts, abort racing completion, shutdown), and Miri (`scripts/check-miri.sh`) over the parts of `turul-rt-core` that use no sockets, threads or timers, which includes the executor-form tests on a hand-ticked executor; Miri is single-threaded there, so the concurrent aborts are checked only by the native backend's tests. Seven mutants of the executor handle were each killed by a test when the handle was written; the mutants were hand edits and are not kept in the repository, so that claim cannot be repeated from the tree.
 - No loom model covers the executor handle's five states, because loom cannot model `async-task`; the single-threaded Miri run and the native tests of concurrent aborts stand in for it.
-- The executor handle takes a lock for `abort` and `is_finished`. The lock is `parking_lot::Mutex`, a new dependency of `turul-rt` on native targets, and it is the cheapest lock that allocates nothing here.
+- The executor handle takes a lock for `abort` and `is_finished`. The lock is `parking_lot::Mutex`, a dependency of `turul-rt-core` on native targets, and it is the cheapest lock that allocates nothing here.
 - `abort` allocates a box. `is_finished` after an abort polls the cancellation, which can wake the awaiting task.
 - The tokio backend stays at three allocations per spawn. Nick accepted that (option A).
 - The budget (D10) is open, and execution classes (D9) are decided and not yet built.
@@ -217,6 +217,7 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 
 | Date | Change |
 | --- | --- |
+| 2026-12-23 | The two executor hooks and their order; feature and dependency ownership moved to `turul-rt-core`; where cancelled futures are destroyed; the reference named non-conforming at shutdown; budget deferred. |
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass: scope of G stated against the scheduler milestone, D4 and D1 text corrected, D10 made an open question, `is_finished` fix for aborting a finished task, dependencies moved behind the `executor` feature |
 | 2026-12-20 | `ScopeHandle` (a non-owning spawn and cancellation handle, from `TaskScope::handle`), `RuntimeHandle::timeout` and `Elapsed` added for the HTTP contract (ADR-003 D4). |
 | 2026-12-20 | The executor-form tests moved to `turul-rt-native/tests`, so the contract's second form is proven by a shipped backend; two test-only executor backends remain in `turul-rt/tests` (`executor_form.rs`, which runs under Miri, and `executor_allocations.rs`, which is never driven). A shutdown that dropped the executor under the slot lock deadlocked a current-thread runtime whose task destructor spawned; the lock is now released first, and `turul-rt-native/tests/tasks.rs` covers it. |

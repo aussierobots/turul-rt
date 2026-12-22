@@ -33,7 +33,7 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 
 On an accepted connection, a read that does not fill its buffer has emptied the socket, so the next read waits for readiness before it asks the operating system again. A connection the process opened keeps reading first and waiting after: with the rule applied to it too, a consumer of a stream of sixteen frames finished a median 43 µs later, because the next frame had often arrived already (`benchmarks/http-candidates/load-generator.tsv`), although request and reply traffic was served faster. `async-io` otherwise reads first and waits after, and reports the event it has just delivered a second time, so a drained socket was read twice in vain on every run of a connection's task: four failed reads for each HTTP request. Waiting arms the poller afresh, which reports data that has arrived since, so no data is missed. The cost is at least one pass through the reactor, and a second where the event lands in a wait already under way, for data that arrived between a short read and the next; a read would have taken it at once.
 
-**D6. Shutdown.** `Runtime::shutdown` (and `Drop`) empties the executor slot first, so `executor()` returns `None` from then on, then closes the stop channel and joins the workers. Dropping the last reference to the executor cancels the tasks it holds. A task spawned after shutdown is cancelled, and every operation on the runtime's sockets fails from then on (ADR-013 D5). That is the order for the reference. With a first-party candidate (D8), shutdown closes the stop channel, joins the workers and then calls `Executor::shutdown`, which closes the queues and the registry and drops every task it holds (ADR-009 D5).
+**D6. Shutdown.** `Runtime::shutdown` (and `Drop`) empties the executor slot first, so `executor()` returns `None` from then on, then closes the stop channel and joins the workers. Dropping the last reference to the executor cancels the tasks it holds. A task spawned after shutdown is cancelled, and the runtime's sockets fail as ADR-013 D5 states. That is the order for the reference. With a first-party candidate (D8), shutdown closes the stop channel, joins the workers and then calls `Executor::shutdown`, which closes the queues and the registry and drops every task it holds (ADR-009 D5).
 
 Called on one of the runtime's own workers, shutdown joins none of them: it detaches the threads, and a worker takes what it needs of the runtime on the thread that starts it, so one that first runs afterwards finds it. A first-party scheduler runs no task from then on. A worker on the reference may run up to 200 more queued tasks before it looks at the stop channel, and the pending tasks are cancelled when the last worker drops the executor.
 
@@ -81,6 +81,7 @@ A runtime dropped by its own tasks is held to `crates/turul-rt-core/tests/common
 
 | Date | Change |
 | --- | --- |
+| 2026-12-23 | D6: socket failure after shutdown is as ADR-013 D5 states. |
 | 2026-12-22 | Brought into line with the facade, and with sockets failing after shutdown. |
 | 2026-12-22 | D8: `worker-local-selective` added. |
 | 2026-12-22 | D8: `worker-local-watched` added, and what a selected default deletes follows ADR-009 D10. |

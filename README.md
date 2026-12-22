@@ -19,7 +19,7 @@ turul-rt holds the shared foundations for [turul-a2a](https://github.com/aussier
 | Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio` | Runtime handles, scopes, time, sync, cancellation |
 | Transport | `turul-http`, `turul-sse`, in the `turul-http` repository | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
 
-The governing design is [ADR-001](docs/adr/ADR-001-shared-runtime-transport-durable-execution.md); its milestones set the order of work.
+The governing design is [ADR-001](docs/adr/ADR-001-shared-runtime-transport-durable-execution.md); its milestones set the order of work. The crates and the path of a request are drawn in [`docs/architecture.md`](docs/architecture.md).
 
 ## Status
 

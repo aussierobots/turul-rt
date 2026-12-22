@@ -14,8 +14,8 @@ use turul_rt_core::RuntimeHandle;
 
 /// A listening TCP socket.
 ///
-/// A socket made while a native runtime is current belongs to that runtime: once it has shut down, every operation on
-/// the socket fails, those already waiting included. One made outside a runtime belongs to none.
+/// A socket made while a native runtime is current belongs to that runtime: once it has shut down, accepting,
+/// reading and writing on the socket fail, those already waiting included. One made outside a runtime belongs to none.
 pub struct TcpListener {
     socket: Async<std::net::TcpListener>,
     owner: Owner,

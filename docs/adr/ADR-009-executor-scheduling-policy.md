@@ -127,11 +127,13 @@ The slice that selects a default retains another policy only if all of these hol
 4. Whether `Scheduling` is public now or arrives with the second policy that qualifies (recommended; D3).
 5. Whether worker affinity or adaptive placement and class-aware scheduling are built, and in which order (D3); neither exists today.
 6. Decided 2026-12-23: the reactor wake-up experiment and alternative reactor designs go ahead (D7).
+7. Proposed, not decided: whether requirements 2, 4 and 5 gate the native scheduler's default or only the framework default. Proposed wording: the maintainer may select a first-party scheduler as the experimental native default once it passes the correctness, lifecycle, conformance (HTTP and SSE included) and fairness suites, with the reference kept as a comparison baseline; a final selection needs D10 and requirements 2 to 6; native as the A2A or MCP default needs in addition that framework's workload and correctness gates.
 
 ## Revision log
 
 | Date | Change |
 | --- | --- |
+| 2026-12-23 | The gates of an experimental, a final and a framework default are put to the maintainer (decision 7). |
 | 2026-12-23 | D7: alternative reactor, timer and wake-up designs approved for measurement; `reactor-home` driver added as the first. |
 | 2026-12-23 | D10, C9: the drop race is filed upstream ([smol-rs/async-executor#167](https://github.com/smol-rs/async-executor/issues/167)); the released reference is excluded from final default eligibility; `worker-local-watched` and `-handoff` lead, `worker-local` is the baseline, deletion waits for Linux. |
 | 2026-12-22 | Brought into line with ADR-013: the builder exists, and the executor is a published support crate. |

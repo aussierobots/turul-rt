@@ -106,3 +106,20 @@ alone).
   borrowed design, from a copy of the repository with the patch applied. `executor-variants.tsv` and
   `executor-variants-scaling.tsv` compare padding, batched stealing and two last-in-first-out slots with the borrowed design, plain
   tokio and the Turul tokio backend. All eleven variants (`slot-mutex`, `shared-count`, `borrowed`, `no-handle-count`, `no-install`, `no-catch`, `extra-dispatch`, `padded`, `batch-steal`, `lifo`, `lifo-visible`) were rebuilt from the script and are byte for byte the binaries measured. Each series' rows carry the number of processes (`runs`) and their length (`seconds`).
+
+## Echo: the runtime without HTTP
+
+`serve/echo` sends each 16-byte frame straight back and `serve/echo-timed` arms a timer that never fires while it waits, so
+that `serve_load.py` can measure sockets and wake-ups alone. `RATES=closed` keeps one request outstanding on every
+connection. [`echo.tsv`](echo.tsv), with [`echo-env.tsv`](echo-env.tsv), holds 5 runs of each server at 1,000 connections and
+4 workers: medians, without confidence intervals.
+
+| Server | Saturated: requests/s | CPU µs/request | p99 ms | 75,000/s: CPU µs/request | p99 µs |
+| --- | --- | --- | --- | --- | --- |
+| Turul on Tokio | 208,100 | 15.2 | 5.41 | 8.08 | 74 |
+| `worker-local-handoff` | 185,200 | 20.6 | 6.10 | 10.97 | 87 |
+| `worker-local-handoff`, `reactor-home` | 211,400 | 12.9 | 5.63 | 7.64 | 66 |
+| the same with edge-triggered `async-io` | 207,500 | 15.1 | 5.47 | 7.74 | 61 |
+
+`worker-local` without the hand-off slot gains nothing saturated from `reactor-home` (185,600 requests/s, p99 10.6 ms).
+These are not HTTP figures.

@@ -208,8 +208,8 @@ fn a_current_thread_runtime_makes_and_serves_its_sockets() {
     }
 }
 
-/// Once the runtime that made them has shut down, every operation on a socket fails, those already waiting included,
-/// whichever runtime runs them.
+/// Once the runtime that made them has shut down, accepting, reading, writing and making sockets fail, those already
+/// waiting included, whichever runtime runs them.
 #[test]
 fn sockets_of_a_runtime_that_has_shut_down_report_errors() {
     for backend in available() {

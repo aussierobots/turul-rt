@@ -22,8 +22,8 @@ use crate::Kind;
 /// [`Runtime::net`](crate::Runtime::net). A Tokio socket is made by a task of its runtime, which must therefore be
 /// running: a current-thread runtime runs inside its `block_on`.
 ///
-/// Once the runtime has shut down, every operation on its sockets fails, those already waiting included, and it makes
-/// no more.
+/// Once the runtime has shut down, binding, connecting, accepting, reading and writing on its sockets fail, those
+/// already waiting included, and it makes no more.
 #[derive(Clone)]
 pub struct Net {
     kind: Kind,

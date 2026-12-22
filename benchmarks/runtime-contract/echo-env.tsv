@@ -1,0 +1,14 @@
+key	value
+revision	a319f66aefe91c064b2433422d9567908481d8cb5d214eb476ea10d6de8853ec
+dirty_files	0 in measured sources
+rustc_stable	rustc 1.100.1 (20ddd0171 2026-11-25)
+os	macOS 27.3
+kernel	Darwin 27.3.0 arm64
+hw_model	Mac17,14
+cpu	Apple M5 Max
+logical_cpus	18
+performance_cores	6
+memory_bytes	68719476736
+load	shared machine; the turul-http session idle by agreement
+edge_series	benchmarks/concurrency/async-io-edge.patch applied to async-io 2.7.0
+command	RATES=closed,75000 CONNECTIONS=1000 WORKERS=4 RUNS=5 serve_load.py, servers echo@<candidate>[+reactor-home]
