@@ -103,6 +103,8 @@ Frameworks depend only on the four foundations. Each host supplies one backend o
 | `turul-lambda-runtime` | Host adapter | Lambda Runtime API loop, response streaming, invocation scopes |
 | `turul-aws` | Integration | AWS SDK `HttpClient` and `AsyncSleep` on `turul-rt`, or minimal own clients; SQS and Lambda dispatchers for `turul-task` |
 
+The table is the design; a crate is created with its first implementation (`CLAUDE.md`, Crates), and `turul-rt-wasm`, `turul-task`, `turul-aws` and `turul-lambda-runtime` are empty placeholders today, recommended for removal until then. What is published, and in what order, is in ADR-013.
+
 Adapters start as modules of `turul-http` and become crates only when their dependencies or release cadence require it. Framework features are `rt-native`, `rt-tokio` and `rt-wasm`.
 
 **Runtime defaults.** Turul Native is meant to be the runtime an application gets without asking. Four different things are called a default, and they are kept apart:
@@ -621,6 +623,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-22 | A crate is created with its first implementation; the publishable set is stated in ADR-013. |
 | 2026-12-22 | Backends and their selection: any number of backends and policies, chosen by the application and never by a feature; ADR-013 proposed for the facade and core. |
 | 2026-12-22 | Linux ARM64 validation added as a milestone between parking and framework migration; recorded and deferred. |
 | 2026-12-22 | Runtime defaults: Turul Native is the intended default of the application-facing A2A and MCP crates, subject to the gate; shared and protocol libraries enable no backend; nothing switches before the gate passes. |

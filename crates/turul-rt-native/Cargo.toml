@@ -24,6 +24,7 @@ turul-rt-core = { workspace = true, features = ["reference-executor"] }
 turul-rt-executor = { workspace = true, optional = true }
 async-executor = { workspace = true }
 async-io = { workspace = true }
+atomic-waker = { workspace = true }
 async-channel = { workspace = true }
 futures-io = { workspace = true }
 

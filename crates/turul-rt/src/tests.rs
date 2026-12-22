@@ -6,7 +6,7 @@ use futures_io::{AsyncRead, AsyncWrite};
 use std::future::Future;
 use std::io;
 
-use super::{Builder, Runtime, RuntimeHandle, available, choose, net, sync};
+use super::{Builder, Duration, Runtime, RuntimeHandle, available, choose, net, sync};
 use crate::net::{Connect, Listener, Net};
 
 fn on(backend: &str) -> Runtime {
@@ -208,6 +208,81 @@ fn a_current_thread_runtime_makes_and_serves_its_sockets() {
     }
 }
 
+/// Once the runtime that made them has shut down, every operation on a socket fails, those already waiting included,
+/// whichever runtime runs them.
+#[test]
+fn sockets_of_a_runtime_that_has_shut_down_report_errors() {
+    for backend in available() {
+        let (owner, other) = (on(backend), on(backend));
+        let net = owner.net();
+        let listener = std::sync::Arc::new(other.block_on(listen(&net)));
+        let port = listener.local_addr().expect("bound").port();
+        let mut client = other
+            .block_on(net.connect("127.0.0.1", port))
+            .expect("connects");
+        let (mut accepted, _) = other.block_on(listener.accept()).expect("accepts");
+        let reading = other.handle().spawn(async move {
+            let mut byte = [0; 1];
+            poll_fn(|cx| Pin::new(&mut accepted).poll_read(cx, &mut byte))
+                .await
+                .is_err()
+        });
+        // A write to a peer that does not read, which waits once the buffers are full.
+        let (unread, mut full) = other.block_on(async {
+            let client = net.connect("127.0.0.1", port).await.expect("connects");
+            let (server, _) = listener.accept().await.expect("accepts");
+            (server, client)
+        });
+        let writing = other.handle().spawn(async move {
+            let block = [0; 65_536];
+            loop {
+                if poll_fn(|cx| Pin::new(&mut full).poll_write(cx, &block))
+                    .await
+                    .is_err()
+                {
+                    return true;
+                }
+            }
+        });
+        let accepting = other.handle().spawn({
+            let listener = listener.clone();
+            async move { listener.accept().await.is_err() }
+        });
+        let handle = other.handle();
+        other.block_on(handle.sleep_until(handle.now() + Duration::from_millis(200)));
+        assert!(
+            !writing.is_finished(),
+            "{backend}: the write is not waiting"
+        );
+        drop(owner);
+        other.block_on(async {
+            let waiting = async { (accepting.await, reading.await, writing.await) };
+            let (accept, read, write) = handle
+                .timeout(Duration::from_secs(10), waiting)
+                .await
+                .unwrap_or_else(|_| panic!("{backend}: an operation was left waiting"));
+            assert!(accept.expect("the task"), "{backend}: the waiting accept");
+            assert!(read.expect("the task"), "{backend}: the waiting read");
+            assert!(write.expect("the task"), "{backend}: the waiting write");
+            drop(unread);
+            assert!(
+                listener.accept().await.is_err(),
+                "{backend}: a later accept"
+            );
+            let written = poll_fn(|cx| Pin::new(&mut client).poll_write(cx, b"k")).await;
+            assert!(written.is_err(), "{backend}: a later write");
+            assert!(
+                net.bind(([127, 0, 0, 1], 0).into()).await.is_err(),
+                "{backend}: bind"
+            );
+            assert!(
+                net.connect("127.0.0.1", port).await.is_err(),
+                "{backend}: connect"
+            );
+        });
+    }
+}
+
 /// Code holding no runtime takes its sockets from the one it runs on, in the first task and in a spawned one.
 #[test]
 fn sockets_are_made_on_the_current_runtime_and_nowhere_else() {
@@ -262,7 +337,12 @@ fn the_attribute_names_a_backend_and_a_scheduler() {
             .spawn(async {})
             .await
             .map_err(|_| std::fmt::Error)?;
-        Ok(RuntimeHandle::current().backend_name())
+        let net = crate::net::Net::current().map_err(|_| std::fmt::Error)?;
+        Ok(if format!("{net:?}").contains("Native") {
+            "native"
+        } else {
+            "another"
+        })
     }
     assert_eq!(named(), Ok("native"));
 }

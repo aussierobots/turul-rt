@@ -1,0 +1,19 @@
+name: Safe Rust
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  safety:
+    name: Safe Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Every first-party crate forbids unsafe code
+        run: scripts/check-lints.sh

@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
 # Local gate runner for turul-rt; hosted CI runs the same script (.github/workflows/ci.yml).
 # Usage: scripts/ci-gates.sh   (runs every gate; exits non-zero if any fails)
+# SKIP is a pattern of gate names to leave out, for hosted CI, where some gates have workflows of their own so that each
+# runs once and has a badge: GATE selects the ones that such a workflow runs.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 fail=0
-run() { echo "=== $1 ==="; shift; if "$@"; then echo "  PASS"; else echo "  FAIL ($*)"; fail=1; fi; }
+run() {
+  if [[ -n "${SKIP:-}" && "$1" =~ ^($SKIP)$ ]] || [[ -n "${GATE:-}" && ! "$1" =~ ^($GATE)$ ]]; then
+    return
+  fi
+  echo "=== $1 ==="
+  shift
+  if "$@"; then echo "  PASS"; else echo "  FAIL ($*)"; fail=1; fi
+}
 
 run "rustfmt (--check)" cargo fmt --all -- --check
 run "build" cargo build --workspace

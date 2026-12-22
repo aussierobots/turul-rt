@@ -138,17 +138,19 @@ enum Kind {
 }
 
 impl Kind {
-    /// The backend that calls itself `name`, if this build has its sockets.
-    fn named(name: &str) -> io::Result<Self> {
-        match name {
-            #[cfg(feature = "native")]
-            "native" => Ok(Self::Native),
-            #[cfg(feature = "tokio")]
-            "tokio" => Ok(Self::Tokio),
-            _ => Err(unsupported(format!(
-                "there are no sockets in this build for the backend {name:?}"
-            ))),
+    /// The backend `handle` belongs to, if this build has its sockets.
+    fn of(handle: &RuntimeHandle) -> io::Result<Self> {
+        #[cfg(feature = "native")]
+        if turul_rt_native::is_backend_of(handle) {
+            return Ok(Self::Native);
         }
+        #[cfg(feature = "tokio")]
+        if turul_rt_tokio::is_backend_of(handle) {
+            return Ok(Self::Tokio);
+        }
+        Err(unsupported(
+            "there are no sockets in this build for the current runtime's backend".to_owned(),
+        ))
     }
 }
 

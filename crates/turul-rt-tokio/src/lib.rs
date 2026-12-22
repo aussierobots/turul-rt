@@ -145,11 +145,13 @@ struct TokioBackend {
     handle: tokio::runtime::Handle,
 }
 
-impl Backend for TokioBackend {
-    fn name(&self) -> &'static str {
-        "tokio"
-    }
+/// Whether `handle` belongs to a runtime of this backend.
+#[must_use]
+pub fn is_backend_of(handle: &RuntimeHandle) -> bool {
+    handle.backend::<TokioBackend>().is_some()
+}
 
+impl Backend for TokioBackend {
     fn spawn(&self, task: ErasedTask) {
         // The task reports its own result and is aborted through its own handle, so tokio's join handle is not kept.
         drop(self.handle.spawn(task));

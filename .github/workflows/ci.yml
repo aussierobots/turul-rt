@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
 
 env:
@@ -20,13 +20,14 @@ jobs:
           targets: wasm32-unknown-unknown, wasm32-wasip2
       - name: Install the minimum supported Rust version
         run: rustup toolchain install "$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" --profile minimal
-      - name: Install Miri
-        run: rustup toolchain install nightly --profile minimal --component miri
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
+      # The workspace tests run under coverage, and Clippy, loom, Miri and the safe-Rust check each have a workflow.
       - name: Run the gates
         run: scripts/ci-gates.sh
+        env:
+          SKIP: "test|test, tokio.*|test, executor.*|clippy.*|loom models|miri|safe Rust policy"
 
   turul-http:
     name: turul-http gates against this tree

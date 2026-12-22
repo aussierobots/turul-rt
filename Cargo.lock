@@ -1208,6 +1208,7 @@ dependencies = [
  "async-channel",
  "async-executor",
  "async-io",
+ "atomic-waker",
  "dhat",
  "futures-io",
  "turul-rt",

@@ -2,11 +2,15 @@
 //! it. [`Listener`] and [`Connect`] are what a transport is written against.
 
 use std::fmt;
-#[cfg(feature = "tokio")]
+#[cfg(any(feature = "native", feature = "tokio"))]
 use std::future::Future;
+#[cfg(feature = "native")]
+use std::future::poll_fn;
 use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
+#[cfg(feature = "native")]
+use std::pin::pin;
 use std::task::{Context, Poll};
 
 pub use turul_rt_core::net::{Connect, Listener};
@@ -18,8 +22,8 @@ use crate::Kind;
 /// [`Runtime::net`](crate::Runtime::net). A Tokio socket is made by a task of its runtime, which must therefore be
 /// running: a current-thread runtime runs inside its `block_on`.
 ///
-/// Once the runtime has shut down, Tokio's sockets report errors. Native sockets are driven by a reactor of the whole
-/// process and go on working, but no task of that runtime is left to use them.
+/// Once the runtime has shut down, every operation on its sockets fails, those already waiting included, and it makes
+/// no more.
 #[derive(Clone)]
 pub struct Net {
     kind: Kind,
@@ -44,7 +48,7 @@ impl Net {
     pub fn current() -> io::Result<Self> {
         let runtime = RuntimeHandle::try_current()
             .ok_or_else(|| crate::unsupported("no runtime is current".to_owned()))?;
-        let kind = Kind::named(runtime.backend_name())?;
+        let kind = Kind::of(&runtime)?;
         Ok(Self::new(kind, runtime))
     }
 
@@ -63,11 +67,24 @@ impl Net {
             .map_err(|error| io::Error::other(error.to_string()))?
     }
 
+    /// Polls `making` with this runtime current, so that a native socket is noted as this runtime's. It is registered
+    /// with no runtime's reactor, so no task is needed.
+    #[cfg(feature = "native")]
+    async fn entered<T>(&self, making: impl Future<Output = T>) -> T {
+        let mut making = pin!(making);
+        poll_fn(|cx| {
+            let _entered = self.runtime.enter();
+            making.as_mut().poll(cx)
+        })
+        .await
+    }
+
     /// Binds to `addr`. Port 0 picks a free port, which [`TcpListener::local_addr`] reports.
     pub async fn bind(&self, addr: SocketAddr) -> io::Result<TcpListener> {
         let socket = match self.kind {
             #[cfg(feature = "native")]
-            Kind::Native => turul_rt_native::net::TcpListener::bind(addr)
+            Kind::Native => self
+                .entered(turul_rt_native::net::TcpListener::bind(addr))
                 .await
                 .map(Listening::Native)?,
             #[cfg(feature = "tokio")]
@@ -86,7 +103,8 @@ impl Net {
     pub async fn connect(&self, host: &str, port: u16) -> io::Result<TcpStream> {
         let socket = match self.kind {
             #[cfg(feature = "native")]
-            Kind::Native => turul_rt_native::net::TcpStream::connect(host, port)
+            Kind::Native => self
+                .entered(turul_rt_native::net::TcpStream::connect(host, port))
                 .await
                 .map(Connected::Native)?,
             #[cfg(feature = "tokio")]

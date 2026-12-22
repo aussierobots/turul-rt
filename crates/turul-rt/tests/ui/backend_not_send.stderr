@@ -14,8 +14,8 @@ note: required because it appears within the type `NotSend`
 note: required by a bound in `Backend`
  --> $WORKSPACE/crates/turul-rt-core/src/handle.rs
   |
-  | pub trait Backend: MaybeSend + MaybeSync + 'static {
-  |                                ^^^^^^^^^ required by this bound in `Backend`
+  | pub trait Backend: Any + MaybeSend + MaybeSync {
+  |                                      ^^^^^^^^^ required by this bound in `Backend`
 
 error[E0277]: `Rc<u8>` cannot be sent between threads safely
  --> tests/ui/backend_not_send.rs:7:18
@@ -33,5 +33,5 @@ note: required because it appears within the type `NotSend`
 note: required by a bound in `Backend`
  --> $WORKSPACE/crates/turul-rt-core/src/handle.rs
   |
-  | pub trait Backend: MaybeSend + MaybeSync + 'static {
-  |                    ^^^^^^^^^ required by this bound in `Backend`
+  | pub trait Backend: Any + MaybeSend + MaybeSync {
+  |                          ^^^^^^^^^ required by this bound in `Backend`

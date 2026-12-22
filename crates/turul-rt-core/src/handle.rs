@@ -1,5 +1,6 @@
 //! The runtime handle and the backend trait it wraps.
 
+use std::any::Any;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -28,16 +29,10 @@ pub struct Lent<'a> {
 }
 
 /// Implemented by backend crates. Object-safe: no generics and no `async fn`.
-pub trait Backend: MaybeSend + MaybeSync + 'static {
+pub trait Backend: Any + MaybeSend + MaybeSync {
     /// Runs `task` until it completes. A backend that stops before then drops the task, which its handle reports as
     /// cancelled.
     fn spawn(&self, task: ErasedTask);
-
-    /// What the backend calls itself, so that code holding only a handle can tell which it is. Empty, the default, for
-    /// one that does not say.
-    fn name(&self) -> &'static str {
-        ""
-    }
 
     /// The executor that runs this backend's tasks, for a backend whose executor allocates the task record itself.
     /// When it returns one, [`RuntimeHandle::spawn`] spawns on it directly, so a spawn allocates once, and does not
@@ -115,10 +110,11 @@ impl RuntimeHandle {
         )
     }
 
-    /// What the backend of this handle calls itself; see [`Backend::name`].
+    /// The backend behind this handle, if it is a `B`. Code that has a part only for one backend asks for it by type.
     #[must_use]
-    pub fn backend_name(&self) -> &'static str {
-        self.backend.name()
+    pub fn backend<B: Backend>(&self) -> Option<&B> {
+        let backend: &dyn Any = self.backend.as_ref();
+        backend.downcast_ref()
     }
 
     /// The handle of the task being polled on this thread, else the process default, else `None`.

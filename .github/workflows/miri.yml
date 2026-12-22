@@ -1,0 +1,21 @@
+name: Miri
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  miri:
+    name: Miri
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Miri
+        run: rustup toolchain install nightly --profile minimal --component miri
+      - name: Run the tests under Miri
+        run: scripts/check-miri.sh

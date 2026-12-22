@@ -9,9 +9,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **Breaking:** the runtime contract crate is renamed `turul-rt-core`. Libraries and backends depend on it; applications depend on `turul-rt`, which re-exports it. `#[turul_rt::main]` and `#[turul_rt::test]` take `crate = <path>` for a renamed dependency.
+- Once a runtime has shut down, every operation on its sockets returns an error on both backends, waiting ones included. Native sockets used to go on working, and a waiting `accept` waited for ever.
 - The tokio backend keeps a socket accepted by another runtime's task on the listener's runtime.
 - A multi-thread runtime with no worker threads is refused by both backends; the native one gave it a worker and the tokio one panicked.
 - Dependencies updated, among them tokio 1.55.0.
+- CI runs Clippy, loom, Miri, the safe-Rust check and coverage each in a workflow of its own, shown as README badges; no check runs twice.
 
 ### Fixed
 

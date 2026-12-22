@@ -1,5 +1,17 @@
 # turul-rt
 
+[![CI](https://github.com/aussierobots/turul-rt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/ci.yml?query=branch%3Amain)
+[![Clippy](https://github.com/aussierobots/turul-rt/actions/workflows/clippy.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/clippy.yml?query=branch%3Amain)
+[![Miri](https://github.com/aussierobots/turul-rt/actions/workflows/miri.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/miri.yml?query=branch%3Amain)
+[![Loom](https://github.com/aussierobots/turul-rt/actions/workflows/loom.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/loom.yml?query=branch%3Amain)
+[![Safe Rust](https://github.com/aussierobots/turul-rt/actions/workflows/safety.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/safety.yml?query=branch%3Amain)
+[![Coverage](https://github.com/aussierobots/turul-rt/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/coverage.yml?query=branch%3Amain)
+[![MSRV](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.rust-version&label=MSRV)](Cargo.toml)
+[![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#license)
+[![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre--release)](#status)
+
+The badges read `main`: each workflow badge links to its runs, **Safe Rust** is `scripts/check-lints.sh`, the coverage figures are in the summary of each Coverage run, and the last three are read from `Cargo.toml`.
+
 turul-rt holds the shared foundations for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): one runtime contract, one transport contract, durable execution and host integration, kept separate.
 
 | Foundation | Crates | Owns |
@@ -55,7 +67,7 @@ All on one macOS aarch64 host unless a report says otherwise; no Linux measureme
 | [`runtime-contract.md`](docs/plans/runtime-contract.md), [`benchmarks/baseline/README.md`](benchmarks/baseline/README.md) | the contract against the Tokio baseline |
 | [`status-2026-12.md`](docs/plans/status-2026-12.md), [`adr-traceability.md`](docs/plans/adr-traceability.md) | soaks, Miri, coverage; ADR requirements traced to tests |
 
-Open decisions are in [`decisions-for-nick.md`](docs/plans/decisions-for-nick.md). Gates: `scripts/ci-gates.sh`.
+Crates and publication: [`publication-review.md`](docs/plans/publication-review.md). Open decisions are in [`decisions-for-nick.md`](docs/plans/decisions-for-nick.md). Gates: `scripts/ci-gates.sh`.
 
 ## Using it
 

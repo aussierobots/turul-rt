@@ -226,4 +226,4 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-21 | Discard cases corrected: an abort reaches the discard function only during or after shutdown, and a task destroyed after its runtime is gone has no runtime current; the executor is driven by `run` or `try_tick`. |
 | 2026-12-22 | The first-party executor destroys tasks outside its schedule functions and without recursion (ADR-009 D11). |
 | 2026-12-22 | ADR-013 (Proposed) renames the crate this contract lives in to `turul-rt-core`, behind a `turul-rt` facade. The contract itself, `Backend` included, is unchanged. |
-| 2026-12-22 | `Backend::name`, defaulted to the empty string, and `RuntimeHandle::backend_name` (ADR-013 D5). |
+| 2026-12-22 | `Backend` requires `Any`, and `RuntimeHandle::backend::<B>()` gives the backend behind a handle by type (ADR-013 D5). |

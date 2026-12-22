@@ -49,6 +49,18 @@ Kept current as work lands; detail in [`README.md`](README.md#status) and [`benc
 - MCP target is the stateless 2026-07-28 spec plus the tasks extension. The 2025-11-25 lane is not ported here.
 - Reuse maintained crates for HTTP parsing, TLS and cryptography. Never write an HTTP parser, TLS or cryptography.
 
+## Crates
+
+Prefer a module. A new crate needs one of these, stated when it is proposed:
+
+- a dependency direction that cannot exist within one crate (it would be a cycle);
+- a procedural macro;
+- a dependency or platform that builds must be able to leave out entirely, which a feature cannot ensure (the Tokio backend);
+- a consumer that must not depend on the owning crate;
+- examples, fixtures and harnesses, which are `publish = false` for good.
+
+A crate is added with its first implementation: no placeholders, and no crate to reserve a name. A new crate says whether it is published, where it comes in the publishing order and who depends on it. The publishable set and what packaging still needs are in `docs/plans/publication-review.md`.
+
 ## Workspace conventions
 
 Follow the standards of turul-a2a and turul-mcp-framework: `resolver = "3"` workspace with an explicit `members` list, crates under `crates/`, examples under `examples/`, shared metadata in `[workspace.package]`, every dependency declared once in `[workspace.dependencies]` and used as `{ workspace = true }`, crate manifests inheriting `*.workspace = true` fields, `LICENSE-MIT` and `LICENSE-APACHE`, `CHANGELOG.md`, `AGENTS.md` beside this file, gate scripts in `scripts/`, `.claude/agents/` tracked. Where the two frameworks differ, this repo takes:

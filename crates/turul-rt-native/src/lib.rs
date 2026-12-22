@@ -272,13 +272,22 @@ fn reference_executor(slot: &Slot) -> Option<Arc<ReferenceExecutor<'static>>> {
     slot.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-struct NativeBackend(Engine);
+struct NativeBackend(Engine, Arc<net::Sockets>);
+
+/// The socket state of the runtime `handle` belongs to, if it is one of this backend's.
+pub(crate) fn sockets_of(handle: &RuntimeHandle) -> Option<Arc<net::Sockets>> {
+    handle
+        .backend::<NativeBackend>()
+        .map(|backend| Arc::clone(&backend.1))
+}
+
+/// Whether `handle` belongs to a runtime of this backend.
+#[must_use]
+pub fn is_backend_of(handle: &RuntimeHandle) -> bool {
+    handle.backend::<NativeBackend>().is_some()
+}
 
 impl Backend for NativeBackend {
-    fn name(&self) -> &'static str {
-        "native"
-    }
-
     // The wrapped form reaches a backend only once its executor has gone, and a stopped backend drops what it is
     // given.
     fn spawn(&self, task: ErasedTask) {
@@ -393,6 +402,7 @@ fn at_least_one(workers: usize) -> io::Result<usize> {
 /// [`Runtime::block_on`].
 pub struct Runtime {
     handle: RuntimeHandle,
+    sockets: Arc<net::Sockets>,
     engine: Engine,
     stop: async_channel::Sender<()>,
     workers: Vec<JoinHandle<()>>,
@@ -403,7 +413,8 @@ impl Runtime {
     #[allow(clippy::disallowed_methods)]
     fn start(engine: Engine, workers: usize) -> io::Result<Self> {
         let driver = Driver::from_env()?;
-        let handle = RuntimeHandle::new(NativeBackend(engine.clone()));
+        let sockets = Arc::<net::Sockets>::default();
+        let handle = RuntimeHandle::new(NativeBackend(engine.clone(), sockets.clone()));
         let (stop, stopped) = async_channel::bounded::<()>(1);
         let mut threads = Vec::with_capacity(workers);
         for index in 0..workers {
@@ -413,6 +424,7 @@ impl Runtime {
             threads.push(thread);
         }
         Ok(Self {
+            sockets,
             handle,
             engine,
             stop,
@@ -542,6 +554,8 @@ impl Runtime {
                 executor.shutdown();
             }
         }
+        // The tasks have gone; what still waits on a socket of this runtime does so from elsewhere.
+        self.sockets.close();
     }
 
     fn on_own_worker(&self) -> bool {
