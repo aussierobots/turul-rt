@@ -5,12 +5,12 @@
 [![Miri](https://github.com/aussierobots/turul-rt/actions/workflows/miri.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/miri.yml?query=branch%3Amain)
 [![Loom](https://github.com/aussierobots/turul-rt/actions/workflows/loom.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/loom.yml?query=branch%3Amain)
 [![Safe Rust](https://github.com/aussierobots/turul-rt/actions/workflows/safety.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/safety.yml?query=branch%3Amain)
-[![Coverage](https://github.com/aussierobots/turul-rt/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/coverage.yml?query=branch%3Amain)
+[![Coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Faussierobots%2Fturul-rt%2Fcommits%2Fmain%2Fstatus&query=%24.statuses%5B%3F(%40.context%3D%3D%27coverage%27)%5D.description&label=coverage)](https://github.com/aussierobots/turul-rt/actions/workflows/coverage.yml?query=branch%3Amain)
 [![MSRV](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.rust-version&label=MSRV)](Cargo.toml)
 [![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#license)
 [![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre--release)](#status)
 
-The badges read `main`: each workflow badge links to its runs, **Safe Rust** is `scripts/check-lints.sh`, the coverage figures are in the summary of each Coverage run, and the last three are read from `Cargo.toml`.
+The badges read `main`: each workflow badge links to its runs, **Safe Rust** is `scripts/check-lints.sh`, coverage is the line figure that the Coverage run records on the commit, with the detail in that run's summary, and the last three are read from `Cargo.toml`.
 
 turul-rt holds the shared foundations for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): one runtime contract, one transport contract, durable execution and host integration, kept separate.
 

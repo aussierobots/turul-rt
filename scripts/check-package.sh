@@ -5,7 +5,8 @@
 #
 # Usage: scripts/check-package.sh [OUT]
 #   OUT (default: <target>/package-check) receives the unpacked packages in OUT/crates, for another repository to build
-#   against: name each directory in a [patch.crates-io] table. It is removed and rewritten.
+#   against: name each directory in a [patch.crates-io] table. It is removed and rewritten: it has to be new, empty or
+#   one that this script made.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,9 +26,19 @@ if [[ "$listed" != "$present" ]]; then
   exit 1
 fi
 
+# Removed only if this script made it: the marker says so.
+marker=.package-check
+if [[ -e "$out" || -L "$out" ]]; then
+  if [[ -L "$out" || ! -d "$out" || ( ! -f "$out/$marker" && -n "$(ls -A "$out")" ) ]]; then
+    echo "FAIL: $out is not empty and this script did not make it; it is left alone"
+    exit 1
+  fi
+fi
+
 cargo fetch --quiet --locked
-rm -rf "$out"
+rm -rf -- "$out"
 mkdir -p "$out/crates" "$out/app/src" "$out/source"
+: > "$out/$marker"
 # Cargo resolves the packages against each other only when they may be published, which in the repository none may:
 # package a copy of the tree that lets these be.
 git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do

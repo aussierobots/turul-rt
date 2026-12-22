@@ -13,6 +13,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The tokio backend keeps a socket accepted by another runtime's task on the listener's runtime.
 - A multi-thread runtime with no worker threads is refused by both backends; the native one gave it a worker and the tokio one panicked.
 - Dependencies updated, among them tokio 1.55.0.
+- Verification is tiered: `scripts/verify.sh` checks what a change can affect, a gate passed on the same code and tools is not run again, and the README shows the line coverage of `main`.
 - The empty `turul-rt-wasm`, `turul-task`, `turul-aws` and `turul-lambda-runtime` crates are removed until each has an implementation.
 - The six publishable crates package: licences and absolute links in each, no development dependency that needs a later crate, and a gate (`scripts/check-package.sh`) that tests the packages and an application built on them.
 - CI runs Clippy, loom, Miri, the safe-Rust check and coverage each in a workflow of its own, shown as README badges; no check runs twice.
