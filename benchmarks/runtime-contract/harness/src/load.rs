@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use crate::serve::FRAME;
 
-const WARM_UP: Duration = Duration::from_secs(1);
+pub const WARM_UP: Duration = Duration::from_secs(1);
 const SHORT: u32 = 0;
 const HEAVY: u32 = 1;
 const CONTROL: u32 = 2;
@@ -89,6 +89,18 @@ fn receive(mut stream: TcpStream, began: Instant) -> Vec<(u32, u64)> {
     answers
 }
 
+/// Prints a `load` line for each of the percentiles of `nanoseconds`, if there are any.
+pub fn percentiles(name: &str, mut nanoseconds: Vec<u64>) {
+    nanoseconds.sort_unstable();
+    if nanoseconds.is_empty() {
+        return;
+    }
+    for (percentile, label) in [(0.5, "p50"), (0.99, "p99"), (0.999, "p999")] {
+        let at = ((nanoseconds.len() - 1) as f64 * percentile).round() as usize;
+        println!("load\t{name}_{label}_us\t{}", nanoseconds[at] as f64 / 1e3);
+    }
+}
+
 /// Runs the workload named `spec` (the part after `load/`) and prints a `load<TAB>unit<TAB>value` line for each figure.
 pub fn run(spec: &str) -> bool {
     let parts: Vec<&str> = spec.split('/').collect();
@@ -125,18 +137,7 @@ pub fn run(spec: &str) -> bool {
         .flat_map(|reader| reader.join().expect("a connection"))
         .collect();
     assert_eq!(all.len(), late.len(), "every request is answered");
-    let emit = |unit: &str, value: f64| println!("load\t{unit}\t{value}");
-    emit("sent", sent as f64);
-    let percentiles = |name: &str, mut nanoseconds: Vec<u64>| {
-        nanoseconds.sort_unstable();
-        if nanoseconds.is_empty() {
-            return;
-        }
-        for (percentile, label) in [(0.5, "p50"), (0.99, "p99"), (0.999, "p999")] {
-            let at = ((nanoseconds.len() - 1) as f64 * percentile).round() as usize;
-            emit(&format!("{name}_{label}_us"), nanoseconds[at] as f64 / 1e3);
-        }
-    };
+    println!("load\tsent\t{sent}");
     for (kind, name) in [(SHORT, "short"), (CONTROL, "control"), (HEAVY, "heavy")] {
         let kind = all.iter().filter(|answer| answer.0 == kind);
         percentiles(name, kind.map(|answer| answer.1).collect());

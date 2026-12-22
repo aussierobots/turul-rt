@@ -56,6 +56,16 @@ pub async fn connection<R: Rt, S: Stream>(rt: R, mut stream: S) {
     helper.await;
 }
 
+/// Sends each frame straight back, so that what is measured is the runtime's socket and wake-up path alone.
+pub async fn echo<S: Stream>(mut stream: S) {
+    let mut frame = [0; FRAME];
+    while stream.read_frame(&mut frame).await {
+        if !stream.write_frame(&frame).await {
+            break;
+        }
+    }
+}
+
 /// Says where to connect, and ends the process when standard input closes.
 pub fn announce(port: u16) {
     println!("{port}");

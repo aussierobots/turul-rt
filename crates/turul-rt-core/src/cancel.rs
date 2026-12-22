@@ -8,7 +8,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::PoisonError;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, Waker};
 
 use event_listener::{Event, EventListener};
 #[cfg(loom)]
@@ -127,6 +127,7 @@ impl CancellationToken {
         CancelledFuture {
             inner: Arc::clone(&self.inner),
             listener: None,
+            registered: None,
         }
     }
 }
@@ -159,6 +160,10 @@ fn cancel_inner(inner: &Inner) {
 pub struct CancelledFuture {
     inner: Arc<Inner>,
     listener: Option<EventListener>,
+    // The waker the listener holds. Polling the listener takes the event's lock even when the waker has not changed,
+    // and a task that watches a token polls it on every one of its own polls, so tasks sharing a token would all
+    // queue on that lock.
+    registered: Option<Waker>,
 }
 
 impl Future for CancelledFuture {
@@ -169,14 +174,21 @@ impl Future for CancelledFuture {
             if self.inner.cancelled.load(Ordering::Acquire) {
                 return Poll::Ready(());
             }
+            // A cancel sets the flag before it wakes, so one that comes after this check wakes the registered waker.
+            let same = |registered: &Waker| registered.will_wake(cx.waker());
+            if self.registered.as_ref().is_some_and(same) {
+                return Poll::Pending;
+            }
             match self.listener.as_mut() {
                 // Register first, then re-check the flag at the top of the loop.
                 None => self.listener = Some(self.inner.event.listen()),
                 Some(listener) => {
                     if Pin::new(listener).poll(cx).is_pending() {
+                        self.registered = Some(cx.waker().clone());
                         return Poll::Pending;
                     }
                     self.listener = None;
+                    self.registered = None;
                 }
             }
         }

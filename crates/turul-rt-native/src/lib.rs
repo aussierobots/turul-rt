@@ -157,6 +157,8 @@ pub enum Driver {
     Reactor,
     /// The thread parks, and the reactor is driven by a thread that is not a worker.
     Park,
+    /// As `Reactor`, and what the worker's thread wakes while it drives the reactor is queued on that worker.
+    ReactorHome,
 }
 
 #[cfg(feature = "candidates")]
@@ -167,13 +169,14 @@ impl Driver {
         match self {
             Self::Reactor => "reactor",
             Self::Park => "park",
+            Self::ReactorHome => "reactor-home",
         }
     }
 
     /// The driver `TURUL_RT_NATIVE_DRIVER` names, or the reactor when it is not set.
     pub fn from_env() -> io::Result<Self> {
         match std::env::var("TURUL_RT_NATIVE_DRIVER") {
-            Ok(name) => [Self::Reactor, Self::Park]
+            Ok(name) => [Self::Reactor, Self::Park, Self::ReactorHome]
                 .into_iter()
                 .find(|driver| driver.name() == name)
                 .ok_or_else(|| {
@@ -190,7 +193,7 @@ impl Driver {
     /// Drives `future` to completion on this worker thread.
     fn run<F: Future>(self, future: F) -> F::Output {
         match self {
-            Self::Reactor => async_io::block_on(future),
+            Self::Reactor | Self::ReactorHome => async_io::block_on(future),
             Self::Park => park_on(future),
         }
     }
@@ -372,8 +375,10 @@ fn worker(
             let current = scoped.then(|| handle.clone());
             Box::new(move || {
                 let _entered = current.as_ref().map(RuntimeHandle::enter);
+                let run = executor.run();
+                let _identity = (driver == Driver::ReactorHome).then(|| run.hold_identity());
                 driver.run(async {
-                    let mut run = pin!(executor.run());
+                    let mut run = pin!(run);
                     let mut stop = pin!(stopped.recv());
                     poll_fn(|cx| {
                         if stop.as_mut().poll(cx).is_ready() {

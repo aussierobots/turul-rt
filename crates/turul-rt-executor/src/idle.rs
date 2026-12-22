@@ -81,15 +81,14 @@ pub(crate) struct Idle {
     /// True while a worker has been woken and has not yet looked for work, or no worker sleeps: a queued task then
     /// needs no wake-up and no lock is taken.
     woken: AtomicBool,
-    /// One flag for each worker that can be woken by index, set while it sleeps and has not been woken. Empty when every
-    /// task may be taken by any worker.
+    /// One flag for each worker, set while it sleeps and has not been woken, for waking it by index.
     asleep: Box<[AtomicBool]>,
     /// Wake-ups issued for queued work.
     wakes: AtomicUsize,
 }
 
 impl Idle {
-    /// For an executor whose first `by_index` workers can be woken one at a time.
+    /// For an executor of `by_index` workers, each of which can be woken on its own.
     pub(crate) fn new(by_index: usize) -> Self {
         Self {
             asleep: (0..by_index).map(|_| AtomicBool::new(false)).collect(),

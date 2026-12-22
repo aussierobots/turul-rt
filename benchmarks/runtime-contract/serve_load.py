@@ -3,7 +3,8 @@
 
 `serve_load.py OUTPUT.tsv LOAD_BINARY LABEL=BINARY:SERIES[@CANDIDATE[+DRIVER]] ...`. LOAD_BINARY is a harness build,
 used for `load/` only. The offered rate is `load * WORKERS / mean service time`, the same for every series, for each load
-in `LOADS`. Each cell is `RUNS` rounds with one fresh server of every series in turn, the order rotating. The file records
+in `LOADS`; `RATES`, a list of requests a second, replaces those, and `closed` in it keeps every connection with one
+request outstanding, from `CLIENT_WORKERS` threads of the load binary. Each cell is `RUNS` rounds with one fresh server of every series in turn, the order rotating. The file records
 the median over the rounds of each figure, the smallest and largest of the short p99, and the server's processor time
 for each request sent, warm-up included, which also includes its start.
 """
@@ -18,13 +19,15 @@ WORKERS = int(os.environ.get("WORKERS", "4"))
 # Enough connections that few requests wait behind a slow one on their own connection.
 CONNECTIONS = int(os.environ.get("CONNECTIONS", "1024"))
 LOADS = [float(load) for load in os.environ.get("LOADS", "0.3,0.6,0.8").split(",")]
+RATES = os.environ.get("RATES")
+CLIENT_WORKERS = int(os.environ.get("CLIENT_WORKERS", "8"))
 # Seconds of computing a request asks for on average: 94% 20 us, 5% 1 ms, 1% 1 us.
 MEAN_SERVICE = 0.94 * 20e-6 + 0.05 * 1e-3 + 0.01 * 1e-6
 FIGURES = ["short_p50_us", "short_p99_us", "short_p999_us", "control_p50_us", "control_p99_us",
            "heavy_p50_us", "heavy_p99_us",
-           "client_late_p50_us", "client_late_p99_us"]
+           "client_late_p50_us", "client_late_p99_us", "rps"]
 COLUMNS = ["load", "offered_per_s", "workers", "connections", "series", "runs", "seconds", *FIGURES, "short_p99_low",
-           "short_p99_high", "server_cpu_us_per_request"]
+           "short_p99_high", "server_cpu_us_per_request", "server_switches_per_request"]
 
 
 def round_of(load_binary, binary, series, rate):
@@ -36,10 +39,13 @@ def round_of(load_binary, binary, series, rate):
                               stdout=subprocess.PIPE, text=True, env=env)
     try:
         port = int(server.stdout.readline())
-        client = subprocess.run([load_binary, f"load/{port}/{rate:.0f}/{CONNECTIONS}/{SECONDS}", "mt"],
-                                capture_output=True, text=True, timeout=SECONDS + 60)
+        if rate is None:
+            command = [load_binary, f"closed/{port}/{CONNECTIONS}/{SECONDS}", "mt", str(CLIENT_WORKERS)]
+        else:
+            command = [load_binary, f"load/{port}/{rate:.0f}/{CONNECTIONS}/{SECONDS}", "mt"]
+        client = subprocess.run(command, capture_output=True, text=True, timeout=SECONDS + 60)
         if client.returncode != 0:
-            sys.exit(f"the load on {series} at {rate:.0f} a second ended with {client.returncode}: {client.stderr}")
+            sys.exit(f"the load on {series} at {rate or 'saturation'} ended with {client.returncode}: {client.stderr}")
         out = client.stdout
     finally:
         server.stdin.close()
@@ -47,6 +53,7 @@ def round_of(load_binary, binary, series, rate):
         server.returncode = os.waitstatus_to_exitcode(status)
     result = {parts[1]: float(parts[2]) for parts in (line.split("\t") for line in out.splitlines()) if len(parts) == 3}
     result["server_cpu_us_per_request"] = (usage.ru_utime + usage.ru_stime) * 1e6 / result["sent"]
+    result["server_switches_per_request"] = (usage.ru_nvcsw + usage.ru_nivcsw) / result["sent"]
     return result
 
 
@@ -58,8 +65,11 @@ def main():
         binary, name = rest.rsplit(":", 1)
         series.append((label, binary, name))
     rows = []
-    for load in LOADS:
-        rate = load * WORKERS / MEAN_SERVICE
+    if RATES:
+        offered = [("-", None if rate == "closed" else float(rate)) for rate in RATES.split(",")]
+    else:
+        offered = [(load, load * WORKERS / MEAN_SERVICE) for load in LOADS]
+    for load, rate in offered:
         results = {label: [] for label, _, _ in series}
         for run in range(RUNS):
             for offset in range(len(series)):
@@ -67,12 +77,14 @@ def main():
                 results[label].append(round_of(load_binary, binary, name, rate))
         for label, _, _ in series:
             def median(figure):
-                return f"{statistics.median(r[figure] for r in results[label]):.4g}"
+                values = [r[figure] for r in results[label] if figure in r]
+                return f"{statistics.median(values):.4g}" if values else "-"
 
             tails = [r["short_p99_us"] for r in results[label]]
-            rows.append([load, f"{rate:.0f}", WORKERS, CONNECTIONS, label, RUNS, SECONDS, *map(median, FIGURES),
-                         f"{min(tails):.4g}", f"{max(tails):.4g}", median("server_cpu_us_per_request")])
-        print(f"load {load} done", file=sys.stderr)
+            rows.append([load, "closed" if rate is None else f"{rate:.0f}", WORKERS, CONNECTIONS, label, RUNS, SECONDS, *map(median, FIGURES),
+                         f"{min(tails):.4g}", f"{max(tails):.4g}", median("server_cpu_us_per_request"),
+                         median("server_switches_per_request")])
+        print(f"{'saturation' if rate is None else f'{rate:.0f} a second'} done", file=sys.stderr)
     with open(target, "w") as out:
         out.write("\t".join(COLUMNS) + "\n")
         for row in rows:

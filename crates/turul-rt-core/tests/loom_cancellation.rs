@@ -2,8 +2,44 @@
 //! Run with `scripts/check-loom.sh`; without `--cfg loom` this file is empty.
 #![cfg(loom)]
 
+use std::future::Future;
+use std::pin::pin;
+use std::sync::Arc;
+use std::task::{Context, Wake, Waker};
+
+use loom::sync::atomic::{AtomicUsize, Ordering};
 use loom::thread;
 use turul_rt_core::CancellationToken;
+
+struct Woken(AtomicUsize);
+
+impl Wake for Woken {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, Ordering::Release);
+    }
+}
+
+/// A waiter polled again with the waker it registered does not register it again. A cancel that races that poll either
+/// completes it or wakes the waker.
+#[test]
+fn a_cancel_racing_a_repeated_poll_completes_it_or_wakes_it() {
+    loom::model(|| {
+        let token = CancellationToken::new();
+        let woken = Arc::new(Woken(AtomicUsize::new(0)));
+        let waker = Waker::from(Arc::clone(&woken));
+        let mut cx = Context::from_waker(&waker);
+        let mut waiting = pin!(token.cancelled());
+        assert!(waiting.as_mut().poll(&mut cx).is_pending());
+        let canceller = token.clone();
+        let cancel = thread::spawn(move || canceller.cancel());
+        let second = waiting.as_mut().poll(&mut cx);
+        cancel.join().unwrap();
+        if second.is_pending() {
+            assert_eq!(woken.0.load(Ordering::Acquire), 1);
+        }
+        assert!(waiting.as_mut().poll(&mut cx).is_ready());
+    });
+}
 
 /// A cancel that races a waiter is never lost: the waiter completes whichever happens first.
 #[test]

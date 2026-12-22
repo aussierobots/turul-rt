@@ -38,6 +38,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::Future;
+use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -219,7 +220,7 @@ impl Core {
             Ok(()) => {
                 self.note(Event::QueuedLocally);
                 // The owner looks at its queue before it sleeps, so what it queues itself needs no wake-up.
-                if self.own_index() != Some(owner) {
+                if self.own_index() != Some(owner) || BETWEEN_POLLS.with(Cell::get) {
                     self.note(Event::AskedToWake);
                     self.idle.wake_worker(owner);
                 }
@@ -240,7 +241,10 @@ impl Core {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
                 Ok(()) => {
-                    if self.needs_a_wake(index, yielded) {
+                    if BETWEEN_POLLS.with(Cell::get) {
+                        // This worker is waiting outside its run loop, so it is told to look.
+                        self.idle.wake_worker(index);
+                    } else if self.needs_a_wake(index, yielded) {
                         self.wake_a_worker();
                     }
                 }
@@ -564,6 +568,8 @@ macro_rules! thread_state {
 thread_state! {
     /// The executor and worker index of the worker running on this thread, while it runs tasks.
     static WORKER: Cell<Option<(usize, usize)>> = Cell::new(None);
+    /// Set while the thread is a worker between polls of its [`Run`]: see [`Run::hold_identity`].
+    static BETWEEN_POLLS: Cell<bool> = Cell::new(false);
     /// The shard that tasks first polled on this thread are listed in, set while a worker or a tick runs tasks.
     static HOME: RefCell<Option<Arc<Shard>>> = RefCell::new(None);
     /// The worker that tasks spawned on this thread are to belong to, set by [`placed_on`].
@@ -649,6 +655,7 @@ pub fn placed_on<R>(worker: usize, spawn: impl FnOnce() -> R) -> R {
 struct HomeGuard {
     shard: Option<Arc<Shard>>,
     worker: Option<(usize, usize)>,
+    between_polls: bool,
 }
 
 impl HomeGuard {
@@ -656,6 +663,7 @@ impl HomeGuard {
         Self {
             shard: HOME.with(|slot| slot.replace(Some(Arc::clone(home)))),
             worker: WORKER.with(|slot| slot.replace(Some((id, index)))),
+            between_polls: BETWEEN_POLLS.with(|slot| slot.replace(false)),
         }
     }
 
@@ -665,6 +673,7 @@ impl HomeGuard {
         Self {
             shard: HOME.with(|slot| slot.replace(Some(Arc::clone(home)))),
             worker: WORKER.with(|slot| slot.replace(None)),
+            between_polls: BETWEEN_POLLS.with(|slot| slot.replace(false)),
         }
     }
 }
@@ -673,6 +682,22 @@ impl Drop for HomeGuard {
     fn drop(&mut self) {
         HOME.with(|slot| *slot.borrow_mut() = self.shard.take());
         WORKER.with(|slot| slot.set(self.worker));
+        BETWEEN_POLLS.with(|slot| slot.set(self.between_polls));
+    }
+}
+
+/// What [`Run::hold_identity`] returns. It restores what the thread was when dropped, on the same thread.
+pub struct Identity {
+    worker: Option<(usize, usize)>,
+    between_polls: bool,
+    // What it restores belongs to the thread that made it.
+    _this_thread: PhantomData<*const ()>,
+}
+
+impl Drop for Identity {
+    fn drop(&mut self) {
+        WORKER.with(|slot| slot.set(self.worker));
+        BETWEEN_POLLS.with(|slot| slot.set(self.between_polls));
     }
 }
 
@@ -861,10 +886,7 @@ impl Executor {
                     Vec::new()
                 },
                 watch: None,
-                idle: Idle::new(match policy {
-                    Policy::Owned | Policy::Lending => shards,
-                    Policy::Free | Policy::QueuedHandoff | Policy::Watched | Policy::Selective => 0,
-                }),
+                idle: Idle::new(shards),
                 shards: (0..shards).map(|_| Arc::new(Shard::default())).collect(),
                 next_home: AtomicUsize::new(0),
                 next_runner: AtomicUsize::new(0),
@@ -1024,6 +1046,21 @@ pub struct Run {
     watcher: Option<Watcher>,
 }
 
+impl Run {
+    /// Makes the current thread this worker, between polls of this future as well, until the guard is dropped. A task
+    /// woken on the thread between polls, as by an I/O reactor that the thread drives while it waits, is then queued on
+    /// this worker, which is woken to run it, where it would otherwise go to the shared queue and wake another. The
+    /// thread must be the one that polls this future.
+    #[must_use]
+    pub fn hold_identity(&self) -> Identity {
+        Identity {
+            worker: WORKER.with(|slot| slot.replace(Some((self.core.id, self.index)))),
+            between_polls: BETWEEN_POLLS.with(|slot| slot.replace(true)),
+            _this_thread: PhantomData,
+        }
+    }
+}
+
 impl Drop for Run {
     fn drop(&mut self) {
         self.core.idle.leave(&mut self.sleeping, self.index);
@@ -1114,6 +1151,44 @@ mod tests {
         fn drop(&mut self) {
             self.0.store(true, Ordering::SeqCst);
         }
+    }
+
+    /// A task woken on a worker's thread between polls of its run loop, as by a reactor the thread drives, is queued on
+    /// that worker, and the worker is woken for it.
+    #[test]
+    fn a_task_woken_between_polls_is_queued_on_the_worker_and_wakes_it() {
+        #[derive(Default)]
+        struct Wakes(AtomicUsize);
+        impl std::task::Wake for Wakes {
+            fn wake(self: Arc<Self>) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        let executor = Executor::with_local_queues(2);
+        let task = Arc::new(std::sync::Mutex::new(None));
+        let keep = Arc::clone(&task);
+        let polls = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&polls);
+        executor
+            .spawn(poll_fn(move |cx| {
+                *keep.lock().unwrap() = Some(cx.waker().clone());
+                counted.fetch_add(1, Ordering::SeqCst);
+                Poll::<()>::Pending
+            }))
+            .detach();
+        let wakes = Arc::new(Wakes::default());
+        let waker = Waker::from(Arc::clone(&wakes));
+        let mut cx = Context::from_waker(&waker);
+        let mut run = std::pin::pin!(executor.run());
+        let identity = run.hold_identity();
+        assert!(run.as_mut().poll(&mut cx).is_pending());
+        task.lock().unwrap().take().expect("polled").wake();
+        assert_eq!(executor.core.queue.len(), 0);
+        assert_eq!(wakes.0.load(Ordering::SeqCst), 1);
+        assert!(run.as_mut().poll(&mut cx).is_pending());
+        assert_eq!(polls.load(Ordering::SeqCst), 2);
+        drop(identity);
+        assert!(executor.core.own_index().is_none());
     }
 
     /// What a task spawns during a tick goes to the shared queue, which every worker looks at: the caller is not a worker.

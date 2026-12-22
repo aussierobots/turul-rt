@@ -24,7 +24,9 @@
 
 use std::future::Future;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
+use crate::load::{self, WARM_UP};
 use crate::messages;
 use crate::rpc;
 use crate::serve;
@@ -32,11 +34,14 @@ use crate::sites::{self, Joined, Rt, Spec};
 use crate::skew::{self, Policy};
 use futures_io::{AsyncRead, AsyncWrite};
 use std::future::poll_fn;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
+use std::task::Poll;
 #[cfg(feature = "native")]
 use turul_rt_native::net::{TcpListener, TcpStream};
 #[cfg(not(feature = "native"))]
 use turul_rt_tokio::net::{TcpListener, TcpStream};
+
+const READ_LIMIT: Duration = Duration::from_secs(30);
 
 static LABEL: OnceLock<(String, String)> = OnceLock::new();
 
@@ -165,10 +170,86 @@ impl serve::Stream for TcpStream {
     }
 }
 
-/// Runs `serve/turul` on this build's backend until standard input closes. Connections are spawned from the thread in
+/// `echo`, with a timer armed while each frame is waited for that never fires, as a server with a read timeout has.
+async fn echo_timed(handle: turul_rt_core::RuntimeHandle, mut stream: TcpStream) {
+    let mut frame = [0; serve::FRAME];
+    loop {
+        let read = {
+            let mut limit = pin!(handle.sleep_until(handle.now() + READ_LIMIT));
+            let mut read = pin!(serve::Stream::read_frame(&mut stream, &mut frame));
+            poll_fn(|cx| match read.as_mut().poll(cx) {
+                Poll::Ready(read) => Poll::Ready(read),
+                Poll::Pending => limit.as_mut().poll(cx).map(|()| false),
+            })
+            .await
+        };
+        if !read || !serve::Stream::write_frame(&mut stream, &frame).await {
+            break;
+        }
+    }
+}
+
+/// Runs `closed/<port>/<connections>/<seconds>`: each connection sends a frame, waits for it to come back and sends
+/// the next, so the server is kept saturated. Returns false if the name is not understood.
+pub fn closed(spec: &str, flavour: &str, workers: usize) -> bool {
+    let parts: Vec<u64> = spec
+        .split('/')
+        .filter_map(|part| part.parse().ok())
+        .collect();
+    let [port, connections, seconds] = parts[..] else {
+        return false;
+    };
+    let port = u16::try_from(port).expect("a port");
+    let runtime = crate::runtime(flavour, workers);
+    let handle = runtime.handle();
+    let latencies = runtime.block_on(async {
+        let began = Instant::now() + WARM_UP;
+        let ends = began + Duration::from_secs(seconds);
+        let mut streams = Vec::new();
+        for _ in 0..connections {
+            let stream = TcpStream::connect("127.0.0.1", port).await;
+            streams.push(stream.expect("the server accepts"));
+        }
+        let clients: Vec<_> = streams
+            .into_iter()
+            .map(|mut stream| {
+                handle.spawn(async move {
+                    let mut frame = [0; serve::FRAME];
+                    let (mut sent_in_all, mut taken) = (0_u64, Vec::new());
+                    loop {
+                        let sent = Instant::now();
+                        if sent >= ends {
+                            return (sent_in_all, taken);
+                        }
+                        assert!(serve::Stream::write_frame(&mut stream, &frame).await);
+                        assert!(serve::Stream::read_frame(&mut stream, &mut frame).await);
+                        sent_in_all += 1;
+                        if sent >= began {
+                            taken.push(sent.elapsed().as_nanos() as u64);
+                        }
+                    }
+                })
+            })
+            .collect();
+        let (mut sent, mut all) = (0, Vec::new());
+        for client in clients {
+            let (more, taken) = client.await.expect("a connection");
+            sent += more;
+            all.extend(taken);
+        }
+        (sent, all)
+    });
+    let (sent, latencies) = latencies;
+    println!("load\tsent\t{sent}");
+    println!("load\trps\t{}", latencies.len() as f64 / seconds as f64);
+    load::percentiles("short", latencies);
+    true
+}
+
+/// Runs `serve/turul`, `serve/echo` or `serve/echo-timed` on this build's backend until standard input closes. Connections are spawned from the thread in
 /// `block_on`, which is no worker, so a runtime whose tasks have owners gives them out in turn.
 pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
-    if series != "turul" {
+    if !["turul", "echo", "echo-timed"].contains(&series) {
         return false;
     }
     let runtime = crate::runtime(flavour, workers);
@@ -180,7 +261,11 @@ pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
         serve::announce(listener.local_addr().expect("an address").port());
         loop {
             let (stream, _) = listener.accept().await.expect("accepts");
-            drop(handle.spawn(serve::connection(Turul(handle.clone()), stream)));
+            match series {
+                "echo" => drop(handle.spawn(serve::echo(stream))),
+                "echo-timed" => drop(handle.spawn(echo_timed(handle.clone(), stream))),
+                _ => drop(handle.spawn(serve::connection(Turul(handle.clone()), stream))),
+            }
         }
     })
 }

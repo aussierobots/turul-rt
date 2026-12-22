@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A cancellation future polled again with the waker it already registered returns without locking the token's event. A task spawned on a scope polls its token on each of its own polls, so tasks sharing a token queued on that lock.
 - The scheduler measurements cover all ten candidates; wake-up, offered-load and idle studies cover six of them; facade compile times are measured (`docs/plans/scheduler-results.md`, written by `benchmarks/report/build_schedulers.py`).
 - A token no longer scans all its children for each new child; dropped ones are cleared when the list is full.
 - **Breaking:** the runtime contract crate is renamed `turul-rt-core`. Libraries and backends depend on it; applications depend on `turul-rt`, which re-exports it. `#[turul_rt::main]` and `#[turul_rt::test]` take `crate = <path>` for a renamed dependency.

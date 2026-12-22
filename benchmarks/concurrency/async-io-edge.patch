@@ -1,0 +1,136 @@
+--- a/src/reactor.rs
++++ b/src/reactor.rs
+@@ -116,7 +116,10 @@
+         // Create an I/O source for this file descriptor.
+         let source = {
+             let mut sources = self.sources.lock().unwrap();
+-            let key = sources.vacant_entry().key();
++            // EXPERIMENT: the key carries a generation, so that an event already fetched for a source that has since been
++            // dropped does not reach the source that took its slot.
++            static GENERATION: AtomicUsize = AtomicUsize::new(1);
++            let key = sources.vacant_entry().key() | (GENERATION.fetch_add(1, Ordering::Relaxed) << 32);
+             let source = Arc::new(Source {
+                 registration: raw,
+                 key,
+@@ -129,7 +132,7 @@
+         // Register the file descriptor.
+         if let Err(err) = source.registration.add(&self.poller, source.key) {
+             let mut sources = self.sources.lock().unwrap();
+-            sources.remove(source.key);
++            sources.remove(source.key & SLOT);
+             return Err(err);
+         }
+ 
+@@ -139,7 +142,7 @@
+     /// Deregisters an I/O source from the reactor.
+     pub(crate) fn remove_io(&self, source: &Source) -> io::Result<()> {
+         let mut sources = self.sources.lock().unwrap();
+-        sources.remove(source.key);
++        sources.remove(source.key & SLOT);
+         source.registration.delete(&self.poller)
+     }
+ 
+@@ -262,6 +265,9 @@
+             });
+     }
+ }
++
++/// The part of a key that names the slot in the source table.
++const SLOT: usize = u32::MAX as usize;
+ 
+ /// A lock on the reactor.
+ pub(crate) struct ReactorLock<'a> {
+@@ -316,13 +322,19 @@
+ 
+                 for ev in self.events.iter() {
+                     // Check if there is a source in the table with this key.
+-                    if let Some(source) = sources.get(ev.key) {
++                    if let Some(source) = sources.get(ev.key & SLOT).filter(|s| s.key == ev.key) {
+                         let mut state = source.state.lock().unwrap();
+ 
++                        // EXPERIMENT: on kqueue `polling` reports end of file on the read filter as both directions.
++                        if ev.readable && ev.writable {
++                            state[READ].closed = true;
++                        }
++
+                         // Collect wakers if any event was emitted.
+                         for &(dir, emitted) in &[(WRITE, ev.writable), (READ, ev.readable)] {
+                             if emitted {
+                                 state[dir].tick = tick;
++                                state[dir].ready = true;
+                                 state[dir].drain_into(&mut wakers);
+                             }
+                         }
+@@ -392,6 +404,14 @@
+     /// Last reactor tick that delivered an event.
+     tick: usize,
+ 
++    /// EXPERIMENT: an event arrived and nothing has consumed it. An edge is reported once, so one that arrives between
++    /// a `WouldBlock` and the registration of the waker is remembered here.
++    ready: bool,
++
++    /// EXPERIMENT: the peer closed. A partial read can take the data and leave the end unread, and no further edge
++    /// reports it, so once closed a read is always ready.
++    closed: bool,
++
+     /// Ticks remembered by `Async::poll_readable()` or `Async::poll_writable()`.
+     ticks: Option<(usize, usize)>,
+ 
+@@ -446,10 +466,16 @@
+             // that means a newer reactor tick has delivered an event.
+             if state[dir].tick != a && state[dir].tick != b {
+                 state[dir].ticks = None;
++                state[dir].ready = false;
+                 return Poll::Ready(Ok(()));
+             }
+         }
+ 
++        if mem::take(&mut state[dir].ready) || state[dir].closed {
++            state[dir].ticks = None;
++            return Poll::Ready(Ok(()));
++        }
++
+         let was_empty = state[dir].is_empty();
+ 
+         // Register the current task's waker.
+@@ -626,10 +652,15 @@
+             // If `state[dir].tick` has changed to a value other than the old reactor tick,
+             // that means a newer reactor tick has delivered an event.
+             if state[*dir].tick != a && state[*dir].tick != b {
++                state[*dir].ready = false;
+                 return Poll::Ready(Ok(()));
+             }
+         }
+ 
++        if mem::take(&mut state[*dir].ready) || state[*dir].closed {
++            return Poll::Ready(Ok(()));
++        }
++
+         let was_empty = state[*dir].is_empty();
+ 
+         // Register the current task's waker.
+--- a/src/reactor/kqueue.rs
++++ b/src/reactor/kqueue.rs
+@@ -57,7 +57,8 @@
+         match self {
+             Self::Fd(raw) => {
+                 // SAFETY: This object's existence validates the invariants of Poller::add
+-                unsafe { poller.add(*raw, Event::none(token)) }
++                // EXPERIMENT: both directions, edge-triggered, registered once. `modify` does nothing for a descriptor.
++                unsafe { poller.add_with_mode(*raw, Event::all(token), PollMode::Edge) }
+             }
+             Self::Signal(signal) => {
+                 poller.add_filter(PollSignal(signal.0), token, PollMode::Oneshot)
+@@ -74,11 +75,7 @@
+     #[inline]
+     pub(crate) fn modify(&self, poller: &Poller, interest: Event) -> Result<()> {
+         match self {
+-            Self::Fd(raw) => {
+-                // SAFETY: self.raw is a valid file descriptor
+-                let fd = unsafe { BorrowedFd::borrow_raw(*raw) };
+-                poller.modify(fd, interest)
+-            }
++            Self::Fd(_) => Ok(()),
+             Self::Signal(signal) => {
+                 poller.modify_filter(PollSignal(signal.0), interest.key, PollMode::Oneshot)
+             }

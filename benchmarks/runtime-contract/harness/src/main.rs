@@ -105,6 +105,13 @@ fn main() {
         assert!(load::run(rest), "unknown load workload {workload}");
         return;
     }
+    if let Some(rest) = workload.strip_prefix("closed/") {
+        assert!(
+            sched::closed(rest, flavour, workers),
+            "unknown load workload {workload}"
+        );
+        return;
+    }
     if let Some(series) = workload.strip_prefix("serve/") {
         assert!(
             sched::serve(series, flavour, workers),

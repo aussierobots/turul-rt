@@ -24,6 +24,20 @@ fn cancelling_a_parent_wakes_a_waiter_on_a_grandchild() {
     assert_eq!(waiting.as_mut().poll(&mut cx), Poll::Ready(()));
 }
 
+#[test]
+fn a_waiter_polled_again_wakes_the_waker_it_was_last_polled_with() {
+    let token = CancellationToken::new();
+    let wakes = [Arc::new(Wakes::default()), Arc::new(Wakes::default())];
+    let [first, last] = [0, 1].map(|i| Waker::from(Arc::clone(&wakes[i])));
+    let mut waiting = Box::pin(token.cancelled());
+    for waker in [&first, &first, &last, &last] {
+        let mut cx = Context::from_waker(waker);
+        assert_eq!(waiting.as_mut().poll(&mut cx), Poll::Pending);
+    }
+    token.cancel();
+    assert_eq!([wakes[0].count(), wakes[1].count()], [0, 1]);
+}
+
 /// A waker that creates a child of the token being cancelled, as a task that runs inline when woken might.
 struct UsesTheToken(CancellationToken);
 
