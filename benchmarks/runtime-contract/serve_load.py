@@ -64,7 +64,7 @@ def main():
         label, rest = arg.split("=", 1)
         binary, name = rest.rsplit(":", 1)
         series.append((label, binary, name))
-    rows = []
+    rows, each_run = [], []
     if RATES:
         offered = [("-", None if rate == "closed" else float(rate)) for rate in RATES.split(",")]
     else:
@@ -74,7 +74,11 @@ def main():
         for run in range(RUNS):
             for offset in range(len(series)):
                 label, binary, name = series[(run + offset) % len(series)]
-                results[label].append(round_of(load_binary, binary, name, rate))
+                result = round_of(load_binary, binary, name, rate)
+                results[label].append(result)
+                each_run.append(["closed" if rate is None else f"{rate:.0f}", label, run, f"{result.get('rps', 0):.0f}",
+                                 f"{result['short_p99_us']:.0f}", f"{result['server_cpu_us_per_request']:.2f}",
+                                 f"{result['server_switches_per_request']:.4f}"])
         for label, _, _ in series:
             def median(figure):
                 values = [r[figure] for r in results[label] if figure in r]
@@ -88,6 +92,10 @@ def main():
     with open(target, "w") as out:
         out.write("\t".join(COLUMNS) + "\n")
         for row in rows:
+            out.write("\t".join(str(value) for value in row) + "\n")
+    with open(target.removesuffix(".tsv") + "-runs.tsv", "w") as out:
+        out.write("offered_per_s\tseries\trun\trps\tshort_p99_us\tserver_cpu_us_per_request\tserver_switches_per_request\n")
+        for row in each_run:
             out.write("\t".join(str(value) for value in row) + "\n")
 
 

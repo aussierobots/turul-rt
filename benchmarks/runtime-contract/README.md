@@ -111,7 +111,7 @@ alone).
 
 `serve/echo` sends each 16-byte frame straight back and `serve/echo-timed` arms a timer that never fires while it waits, so
 that `serve_load.py` can measure sockets and wake-ups alone. `RATES=closed` keeps one request outstanding on every
-connection. [`echo.tsv`](echo.tsv), with [`echo-env.tsv`](echo-env.tsv), holds 5 runs of each server at 1,000 connections and
+connection; `serve_load.py` also writes each run's figures to `<output>-runs.tsv`. [`echo.tsv`](echo.tsv), with [`echo-env.tsv`](echo-env.tsv), holds 5 runs of each server at 1,000 connections and
 4 workers: medians, without confidence intervals.
 
 | Server (5 runs) | Saturated: requests/s | CPU µs/request | p99 ms | 75,000/s: CPU µs/request | p99 µs |
@@ -123,8 +123,15 @@ connection. [`echo.tsv`](echo.tsv), with [`echo-env.tsv`](echo-env.tsv), holds 5
 
 **The `reactor-home` row does not repeat, and nothing should rest on it.** Saturated, the same server read 189,300 requests/s at
 19.9 µs over 10 runs ([`echo-edge.tsv`](echo-edge.tsv)), and 219,900 to 226,900 at 7.5 to 7.7 µs over 6 runs of two builds
-interleaved ([`echo-repeat.tsv`](echo-repeat.tsv)), while Turul on Tokio read 206,000 to 208,000 throughout. The cause is not
-established. One candidate, not tested, is whether a worker or `async-io`'s own thread ends up driving the reactor.
+interleaved ([`echo-repeat.tsv`](echo-repeat.tsv)), while Turul on Tokio read 206,000 to 208,000 throughout.
+
+It depends on how far the work spreads over the workers. Over 14 further runs
+([`echo-reactor-home-runs.tsv`](echo-reactor-home-runs.tsv)) the figures ran continuously from 190,000 requests/s at 16.0 µs to
+233,400 at 5.1 µs. In a one-second thread sample of the cheap runs, one worker did all the work and the other three stayed
+parked; in the most expensive, all four worked and three of them were parked about a third of the time. Since one worker
+serves as many requests as four, this load probably does not saturate the server (the load generator or the loopback is the
+likely limit, not tested): read the saturated columns as latency under 1,000 outstanding requests, and CPU a request as mostly
+the cost of the threads that were awake.
 
 Over 10 runs ([`echo-edge.tsv`](echo-edge.tsv)), with Turul on Tokio at 208,100 requests/s, 15.4 µs saturated and 8.0 µs, p99
 53 µs at 75,000/s:
