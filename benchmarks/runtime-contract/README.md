@@ -146,5 +146,21 @@ Over 10 runs ([`echo-edge.tsv`](echo-edge.tsv)), with Turul on Tokio at 208,100 
 These are medians without confidence intervals, and they are not HTTP figures: `turul-http` measures HTTP. CPU a request
 moves several-fold between sessions for one server, so compare only within one interleaved run.
 
+### With work for each request
+
+`serve/echo-work` computes for 20 µs before answering, which saturates the server's four workers (3.8 cores). Over 10 runs
+([`echo-work.tsv`](echo-work.tsv), each run in [`echo-work-runs.tsv`](echo-work-runs.tsv)), ratios are to Turul on Tokio run
+by run, with 95% bootstrap intervals of the median:
+
+| Server | Throughput | CPU a request |
+| --- | --- | --- |
+| `worker-local-handoff` | 0.958 [0.936, 0.972] | 1.054 [1.045, 1.067] |
+| the same, `reactor-home` | 0.946 [0.930, 0.957] | 1.055 [1.048, 1.092] |
+| the same with edge-triggered reads | 1.001 [0.986, 1.023] | 0.993 [0.987, 1.005] |
+| edge-triggered reads, `reactor-home` | 0.986 [0.968, 1.031] | 0.994 [0.984, 1.010] |
+
+Once the server is loaded, `reactor-home` gains nothing and edge-triggered reads bring native level with Tokio. The edge
+patch is macOS only as written and changes `async-io`; adopting it in any form is not decided.
+
 `serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
 directly, and through generic and macro forms.

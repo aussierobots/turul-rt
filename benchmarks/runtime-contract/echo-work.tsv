@@ -1,0 +1,6 @@
+load	offered_per_s	workers	connections	series	runs	seconds	short_p50_us	short_p99_us	short_p999_us	control_p50_us	control_p99_us	heavy_p50_us	heavy_p99_us	client_late_p50_us	client_late_p99_us	rps	short_p99_low	short_p99_high	server_cpu_us_per_request	server_switches_per_request
+-	closed	4	1000	tokio	10	5	6324	1.317e+04	1.761e+04	-	-	-	-	-	-	1.526e+05	1.198e+04	1.429e+04	24.55	0.2919
+-	closed	4	1000	handoff	10	5	6632	1.325e+04	1.571e+04	-	-	-	-	-	-	1.458e+05	1.314e+04	1.362e+04	25.9	0.2991
+-	closed	4	1000	home	10	5	7016	1.636e+04	2.383e+04	-	-	-	-	-	-	1.441e+05	1.415e+04	3.198e+04	25.93	0.3036
+-	closed	4	1000	edge-read	10	5	6406	8693	1.435e+04	-	-	-	-	-	-	1.533e+05	6738	1.168e+04	24.46	0.2947
+-	closed	4	1000	edge-read-home	10	5	6489	1.088e+04	1.652e+04	-	-	-	-	-	-	1.53e+05	9797	3.295e+04	24.43	0.2894
