@@ -49,7 +49,7 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 
 | Status | Measure | Result | Target |
 | --- | --- | --- | --- |
-| FAIL | Requests a second and CPU a request | targets missed over five repetitions (its H1 to H3) | ≥ 1.00× and ≤ 1.00× |
+| FAIL | Requests a second and CPU a request | at 1,000 clients, against Turul on Tokio in the same session: throughput 0.90× to 0.97× across nine native schedulers (`owned` 0.67×), CPU a request at saturation 1.04× to 1.17× (`owned` 0.44×, about one core busy) (`turul-http` C2, C4) | ≥ 1.00× and ≤ 1.00× |
 | PASS | Overload and recovery | no failure and no leaked handler in 18 phases; median p99 recovers (its O1) | recovers |
 | UNVERIFIED | p99 | at 75,000 a second offered, native 143 µs against Tokio 128 (1.12×, `turul-http` H2); not comparable at saturation (H3) | within 5% |
 | UNVERIFIED | Failed requests | none when connections open first; 15 resets in one of 15 native runs when 1,000 connect at once (`turul-http` H6) | 0 |
@@ -59,11 +59,11 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | PASS | Memory at saturation | rt | live memory is 27.9 MB in every sample; the higher peaks are freed pages the macOS allocator keeps (`turul-http` H5, M2 at `710dd7b`). Why only some runs keep them is unknown; Linux not measured |
 | UNVERIFIED | Tail latency of Turul on Tokio | rt | lock waits on one cancellation token's child list are a lead. Splitting the list moved context switches but no throughput, and was not adopted (`benchmarks/rpc/results/token-shards.tsv` in turul-http) |
 | PASS | Overload recovery | http | its O1 |
-| UNVERIFIED | Throughput and CPU deficit, and why scheduler choice barely moves it | rt | native re-arms its poller once a write (1.0 `kevent`; Tokio 0.03, `turul-http` Y1) and costs about twice the CPU a fired timer under every policy ([scheduler-results.md](scheduler-results.md)). Both lie below the scheduler; that they cause the deficit is not shown by experiment |
+| UNVERIFIED | Throughput and CPU deficit, and why scheduler choice barely moves it | rt | scheduler choice moves CPU: at saturation the first-party forms other than `owned` and `owned-lending` take 21.4 to 21.8 µs a request, the reference 22.3 to 24.1, Tokio 20.4 to 20.6 (`turul-http` C2, C4). It moves throughput little. Native re-arms its poller once a write (Y1) and costs about twice the CPU a fired timer ([scheduler-results.md](scheduler-results.md)); that these cause the remaining gap is not shown by experiment |
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | Latest build, confirmed worker counts, corrected charts, every retained candidate, plain hyper baseline, validated responses, throughput, CPU, memory, system calls, context switches, p50 to p99.9, saturation and equal load | http | its checklist; step B |
+| PASS | Latest build, confirmed worker counts, corrected charts, every retained candidate, plain hyper baseline, validated responses, throughput, CPU, memory, system calls, context switches, p50 to p99.9, saturation and equal load | http | 4 server workers in every row; all ten schedulers, Turul on Tokio and plain hyper at 1,000 clients on turul-rt `d2e7305`, no failed request (`turul-http` H1 to H6, C2, C4, Y1); the overview chart states 4 workers from `steady.tsv`. Three to five runs a cell, ranges and no confidence intervals |
 
 ## Scheduler and application performance
 
@@ -72,7 +72,8 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | PASS | Spawn and join at 1, 2, 4 and 8 producers; messaging with one and several workers | rt | [scheduler-results.md](scheduler-results.md), `e4c493b`, macOS only. Spawn and the harness messaging cells cover all ten candidates, plain Tokio and the Tokio backend; the one-worker messaging study covers six candidates and plain Tokio |
 | PASS | Selective wake-ups, watched scheduling, LIFO fairness, idle CPU | rt | [scheduler-results.md](scheduler-results.md) (six candidates); `turul-rt-executor/tests/fairness.rs`, which does not test starvation in the owned forms. Watched uses the most CPU on sparse work |
 | PASS | Timer overhead | rt | lateness for every candidate and CPU for each fired timer for six: [scheduler-results.md](scheduler-results.md). Finding: native costs more CPU a timer than the Tokio backend, whatever the scheduling policy |
-| UNVERIFIED | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation under load | http | its checklist |
+| PASS | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation under load | http | batch, stream, mixed, cancel and disconnect at 64 clients (`turul-http` C3) and SSE with coalescing and event latency (S1). Cancel and disconnect were each the only load: see the next row |
+| UNVERIFIED | Control and cancellation responsiveness while other load saturates the server | http | not measured; needs a change to the load harness |
 | UNVERIFIED | Retained scheduling policies identified and justified | rt | proposed in [decisions-for-nick.md](decisions-for-nick.md) from [scheduler-results.md](scheduler-results.md); the maintainer decides (ADR-009 D10) |
 
 ## Evidence and reliability
@@ -80,7 +81,7 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
 | PASS | Measurements name their code revisions | both | report headers; rt `412a3cf`, http `d689020` |
-| UNVERIFIED | Matching CPU and count intervals, repeats with intervals, raw data kept, honest labels | both | steps B and F |
+| UNVERIFIED | Matching CPU and count intervals, repeats with intervals, raw data kept, honest labels | both | CPU and operations are counted over one window and raw rows are kept; scheduler cells carry intervals, the HTTP cells have three to five runs and ranges only |
 | DEFERRED | 30-minute comparative soaks | http | first runs use 2-minute soaks |
 | PASS | Overload, recovery and bounded memory | http | `turul-http` O1 (no failure or leaked handler, p99 recovers, about 105,000 a second served under 250,000 offered) and K1, 2-minute soaks |
 
