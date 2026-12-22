@@ -366,3 +366,82 @@ fn an_ipv6_literal_binds_and_connects() {
         accepted.await.expect("the task").expect("accepts");
     });
 }
+
+/// Messages of many sizes into a reader with room to spare, the writer sometimes ahead of the reader and sometimes
+/// waiting for its answer: a read that empties the socket is followed by one that finds more already there, and by one
+/// that has to wait for it.
+#[test]
+fn reads_find_what_arrived_before_and_after_the_socket_was_emptied() {
+    on_each_flavour(|handle| async move {
+        const ROUNDS: usize = 300;
+        let size = |round: usize| 1 + (round * 977) % 6_000;
+        let (mut client, mut server, _) = pair(&handle).await;
+        let writer = handle.spawn(async move {
+            let mut answer = [0; 1];
+            for round in 0..ROUNDS {
+                write_all(&mut client, &pattern(size(round), round))
+                    .await
+                    .expect("writes");
+                if round % 3 == 0 {
+                    read_exact(&mut client, &mut answer).await.expect("reads");
+                }
+            }
+            close(&mut client).await.expect("closes");
+            client
+        });
+        let mut got = Vec::new();
+        let mut buffer = vec![0; 16_384];
+        let mut end = 0;
+        for round in 0..ROUNDS {
+            end += size(round);
+            if round % 5 == 0 {
+                handle
+                    .sleep_until(handle.now() + Duration::from_millis(1))
+                    .await;
+            }
+            while got.len() < end {
+                let read = read_some(&mut server, &mut buffer).await.expect("reads");
+                assert!(read > 0, "the stream ended in round {round}");
+                got.extend_from_slice(&buffer[..read]);
+            }
+            if round % 3 == 0 {
+                write_all(&mut server, b"k").await.expect("writes");
+            }
+        }
+        let sent: Vec<u8> = (0..ROUNDS)
+            .flat_map(|round| pattern(size(round), round))
+            .collect();
+        assert!(got == sent, "the bytes changed on the way");
+        for _ in 0..2 {
+            assert_eq!(read_some(&mut server, &mut buffer).await.expect("reads"), 0);
+        }
+        drop(writer.await.expect("the writer"));
+    });
+}
+
+/// A read that is given up while it waits leaves the socket ready to be read again.
+#[test]
+fn a_read_given_up_while_waiting_can_be_made_again() {
+    on_each_flavour(|handle| async move {
+        let (mut client, mut server, _) = pair(&handle).await;
+        let mut buffer = [0; 64];
+        for round in 0..20_u8 {
+            write_all(&mut client, &[round; 3]).await.expect("writes");
+            read_exact(&mut server, &mut buffer[..3])
+                .await
+                .expect("reads");
+            let waited = handle
+                .timeout(
+                    Duration::from_millis(2),
+                    read_some(&mut server, &mut buffer),
+                )
+                .await;
+            assert!(waited.is_err(), "there was nothing to read");
+            write_all(&mut client, &[round; 5]).await.expect("writes");
+            read_exact(&mut server, &mut buffer[..5])
+                .await
+                .expect("reads");
+            assert_eq!(buffer[..5], [round; 5]);
+        }
+    });
+}

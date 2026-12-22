@@ -1,9 +1,9 @@
 //! TCP sockets on `async-io`, as `futures-io` streams.
 
-use std::io;
+use std::io::{self, Read};
 use std::net::{Shutdown, SocketAddr, ToSocketAddrs};
 use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
 
 use async_io::Async;
 
@@ -22,7 +22,7 @@ impl TcpListener {
         // A peer that has already reset the connection makes this fail on some platforms; the connection is then
         // dead, and one such client must not stop the listener.
         let _ = stream.get_ref().set_nodelay(true);
-        Ok((TcpStream(stream), peer))
+        Ok((TcpStream::new(stream), peer))
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -31,9 +31,20 @@ impl TcpListener {
 }
 
 /// A connected TCP socket.
-pub struct TcpStream(Async<std::net::TcpStream>);
+pub struct TcpStream {
+    socket: Async<std::net::TcpStream>,
+    /// The last read emptied the socket, so the next waits to hear of more before it asks the operating system.
+    drained: bool,
+}
 
 impl TcpStream {
+    fn new(socket: Async<std::net::TcpStream>) -> Self {
+        Self {
+            socket,
+            drained: false,
+        }
+    }
+
     /// Resolves `host` and connects to the first address that accepts. An IP literal is not resolved.
     pub async fn connect(host: &str, port: u16) -> io::Result<Self> {
         let addresses = match host.parse::<std::net::IpAddr>() {
@@ -45,7 +56,7 @@ impl TcpStream {
             match Async::<std::net::TcpStream>::connect(address).await {
                 Ok(stream) => {
                     stream.get_ref().set_nodelay(true)?;
-                    return Ok(Self(stream));
+                    return Ok(Self::new(stream));
                 }
                 Err(error) => last = error,
             }
@@ -54,7 +65,7 @@ impl TcpStream {
     }
 
     pub fn peer_addr(&self) -> io::Result<SocketAddr> {
-        self.0.get_ref().peer_addr()
+        self.socket.get_ref().peer_addr()
     }
 }
 
@@ -84,7 +95,24 @@ impl futures_io::AsyncRead for TcpStream {
         cx: &mut Context<'_>,
         buf: &mut [u8],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.0).poll_read(cx, buf)
+        loop {
+            if self.drained {
+                ready!(self.socket.poll_readable(cx))?;
+                self.drained = false;
+            }
+            let mut socket = self.socket.get_ref();
+            match socket.read(buf) {
+                Ok(read) => {
+                    // A read that did not fill the buffer took all there was. Waiting arms the poller, which reports
+                    // what has arrived since, so nothing is missed; a read now would most likely find nothing.
+                    let emptied = read > 0 && read < buf.len();
+                    self.drained = emptied;
+                    return Poll::Ready(Ok(read));
+                }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => self.drained = true,
+                Err(error) => return Poll::Ready(Err(error)),
+            }
+        }
     }
 }
 
@@ -94,21 +122,21 @@ impl futures_io::AsyncWrite for TcpStream {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.0).poll_write(cx, buf)
+        Pin::new(&mut self.socket).poll_write(cx, buf)
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.0).poll_flush(cx)
+        Pin::new(&mut self.socket).poll_flush(cx)
     }
 
     /// Flushes, then shuts down the sending half, so that the peer reads to the end. The receiving half stays open.
     fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match Pin::new(&mut self.0).poll_flush(cx) {
+        match Pin::new(&mut self.socket).poll_flush(cx) {
             Poll::Ready(Ok(())) => {}
             other => return other,
         }
         // `async-io` only flushes on close, so the half is shut down here.
-        Poll::Ready(match self.0.get_ref().shutdown(Shutdown::Write) {
+        Poll::Ready(match self.socket.get_ref().shutdown(Shutdown::Write) {
             // The connection is already down, so there is nothing left to close.
             Err(error) if error.kind() == io::ErrorKind::NotConnected => Ok(()),
             result => result,
