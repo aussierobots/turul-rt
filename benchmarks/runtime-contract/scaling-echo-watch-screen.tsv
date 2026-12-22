@@ -1,0 +1,17 @@
+load	series	shape	run	rps	p99_us	user_us	system_us	kinstructions	kcycles	pcycle_share	switches	cores	thread_ms	placement
+closed	tokio	1x4	0	194776	5486	1.19	15.52	34.7	70.9	0.74	0.169	3.35	2097,2097,2096,2092	tokio-rt-worker:243399:182387;tokio-rt-worker:243057:182370;tokio-rt-worker:243613:182578;tokio-rt-worker:242644:182026
+closed	mio-few	1x4	0	192135	6187	1.39	14.44	34.5	67.2	0.66	0.178	3.07	1924,1920,1919,1916,11	turul-rt-native-1:243652:182953;turul-rt-native-0:243336:182205;turul-rt-native-3:243554:182293;turul-rt-native-2:243231:182502
+closed	mio-few	1x4	1	199049	5481	1.28	14.88	34.3	68.5	0.77	0.160	3.28	2051,2050,2049,2045,10	turul-rt-native-2:251172:187929;turul-rt-native-0:251544:188496;turul-rt-native-3:251667:188355;turul-rt-native-1:250473:187653
+closed	tokio	1x4	1	196904	5898	1.20	15.09	34.9	69.1	0.75	0.182	3.24	2030,2029,2029,2028	tokio-rt-worker:247325:185177;tokio-rt-worker:247421:185491;tokio-rt-worker:248263:185866;tokio-rt-worker:248017:185909
+closed	tokio	1x4	2	195464	5842	1.23	14.77	35.2	67.9	0.72	0.204	3.19	1998,1997,1995,1995	tokio-rt-worker:246095:184684;tokio-rt-worker:246678:184673;tokio-rt-worker:246007:184343;tokio-rt-worker:247050:184934
+closed	mio-few	1x4	2	197870	5860	1.33	14.70	34.4	67.9	0.73	0.169	3.21	2009,2007,2005,2002,10	turul-rt-native-0:249203:186484;turul-rt-native-3:248599:186337;turul-rt-native-2:248198:186435;turul-rt-native-1:248993:186576
+closed	mio-few	1x4	3	196128	5887	1.27	14.88	34.2	68.5	0.73	0.159	3.23	2023,2021,2021,2019,10	turul-rt-native-3:247093:185239;turul-rt-native-0:248392:186042;turul-rt-native-2:247734:185453;turul-rt-native-1:247050:185386
+closed	tokio	1x4	3	185227	6116	1.25	14.89	34.7	68.7	0.55	0.185	3.01	1886,1885,1884,1880	tokio-rt-worker:235120:176124;tokio-rt-worker:235975:176897;tokio-rt-worker:235569:176617;tokio-rt-worker:236192:176833
+75000	tokio	1x4	0	0	116	1.84	6.92	46.9	37.0	0.73	1.070	0.64	416,413,385,379	tokio-rt-worker:92705:67708;tokio-rt-worker:93943:68655;tokio-rt-worker:90731:66667;tokio-rt-worker:96881:69990
+75000	mio-few	1x4	0	0	223	2.33	7.41	46.0	41.0	0.66	0.985	0.78	498,486,485,474,11	turul-rt-native-3:94279:69118;turul-rt-native-1:92713:68249;turul-rt-native-0:93404:68617;turul-rt-native-2:93864:68544
+75000	mio-few	1x4	1	0	305	2.34	7.56	45.8	41.8	0.64	0.968	0.74	467,465,458,446,10	turul-rt-native-1:92505:68296;turul-rt-native-0:93204:68476;turul-rt-native-2:94488:69030;turul-rt-native-3:94063:69057
+75000	tokio	1x4	1	0	136	1.98	7.68	45.3	40.8	0.61	0.947	0.72	464,446,445,439	tokio-rt-worker:95341:69568;tokio-rt-worker:93996:68769;tokio-rt-worker:92929:68625;tokio-rt-worker:91994:67828
+75000	tokio	1x4	2	0	128	1.80	6.67	47.5	35.7	0.78	1.116	0.63	409,402,385,378	tokio-rt-worker:88088:64923;tokio-rt-worker:93316:68499;tokio-rt-worker:98121:70553;tokio-rt-worker:94735:68910
+75000	mio-few	1x4	2	0	159	2.48	8.21	45.1	45.0	0.57	0.911	0.82	518,511,504,501,11	turul-rt-native-1:93209:68801;turul-rt-native-3:92462:68442;turul-rt-native-0:95123:69654;turul-rt-native-2:93466:68772
+75000	mio-few	1x4	3	0	127	2.16	6.91	47.0	38.2	0.73	1.060	0.68	444,432,422,399,9	turul-rt-native-1:91982:67552;turul-rt-native-3:90802:67070;turul-rt-native-2:98589:70737;turul-rt-native-0:92887:68038
+75000	tokio	1x4	3	0	141	1.91	7.31	46.1	38.9	0.68	1.010	0.67	431,419,416,411	tokio-rt-worker:95836:69471;tokio-rt-worker:94295:69072;tokio-rt-worker:91372:67413;tokio-rt-worker:92757:68219
