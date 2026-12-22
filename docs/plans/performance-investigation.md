@@ -482,6 +482,28 @@ Native costs 1.30× tokio's CPU per event on one worker, 1.49× on two, 1.86× o
 | 5 | Pure worker-owned executors as the default | Local spawn flat at about 102 ns; tail latency worse | No balancing: one worker did all the CPU work | Rejected as a replacement. |
 | 6 | A detached-task API; allocator swaps; work-first runtime | No measurable gain on these data | New public API | Deferred. |
 
+## Compile-time specialisation
+
+Whether generics or macro-generated code would remove the cost of reaching a backend through the contract (2026-12-23,
+[`specialisation.tsv`](../../benchmarks/runtime-contract/specialisation.tsv), Apple M5 Max, shared machine). Calling the backend
+directly is the most either technique can recover, so that gap was measured first.
+
+| Operation | Through the contract | Direct, generic or macro form | Note |
+| --- | --- | --- | --- |
+| Make, register and drop a sleep (native) | 81 to 84 ns, 1.4 to 1.5 heap blocks | 63 to 75 ns, 0.002 blocks | the compiler folds the three forms into one function body |
+| Spawn and join inside a worker, Tokio | 322 ns | 207 ns | `candidate-sites.tsv`; the wrapper's join states, current runtime and second block |
+| Spawn and join inside a worker, reference | 790 ns | 616 ns | the same file |
+| Echo, saturated, raw `async-io` against the contract's sockets | 240,400 requests/s, 4.63 µs CPU | 231,000, 4.46 µs | 5 runs; no cost visible |
+
+The contract's sleep is a boxed future behind a virtual call. The spawn gaps are mostly what the wrapper does; the share of
+the virtual call was not separated. The facade's sockets add a match on the backend, which was not measured. A build with one
+backend carries no code of the other: the `spawn-and-join` example is 672 KB stripped with native alone and 963 KB with both.
+Compile times are in `facade-compile-times.tsv`.
+
+No specialised design is recommended. What it could remove is some 10 to 20 ns a sleep (two runs; the file holds the second), and `turul-http` now arms one shared timer a
+connection rather than one a request. A runtime handle generic over its backend would put the backend into every library
+signature. If the sleep's allocation comes to matter, a timer that can be reset removes it without generics.
+
 ## What has been built
 
 | Piece | What it does | Checked by |

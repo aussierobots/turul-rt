@@ -10,6 +10,8 @@
 // This crate measures the runtime from outside and is not runtime code, so it reads the wall clock directly.
 #![allow(clippy::disallowed_methods)]
 
+#[cfg(feature = "native")]
+mod cost;
 mod load;
 mod messages;
 mod rpc;
@@ -103,6 +105,13 @@ fn main() {
 
     if let Some(rest) = workload.strip_prefix("load/") {
         assert!(load::run(rest), "unknown load workload {workload}");
+        return;
+    }
+    #[cfg(feature = "native")]
+    if workload == "cost" {
+        let runtime = runtime(flavour, workers);
+        let handle = runtime.handle();
+        runtime.block_on(async { cost::run(&handle, block_counter()) });
         return;
     }
     if let Some(rest) = workload.strip_prefix("closed/") {

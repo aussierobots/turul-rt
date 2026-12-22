@@ -122,4 +122,9 @@ connection. [`echo.tsv`](echo.tsv), with [`echo-env.tsv`](echo-env.tsv), holds 5
 | the same with edge-triggered `async-io` | 207,500 | 15.1 | 5.47 | 7.74 | 61 |
 
 `worker-local` without the hand-off slot gains nothing saturated from `reactor-home` (185,600 requests/s, p99 10.6 ms).
-These are not HTTP figures.
+These are not HTTP figures, and they do not stand for them: `turul-http` measured `worker-local-handoff` with `reactor-home`
+and stock `async-io` at 0.965 of Turul on Tokio over HTTP. CPU a request also moved several-fold between sessions for one
+server, so compare only within one interleaved run.
+
+`serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
+directly, and through generic and macro forms.

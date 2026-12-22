@@ -1,0 +1,21 @@
+measure	form	unit	value
+sleep	contract	ns_per_sleep	83.9025
+sleep	direct	ns_per_sleep	73.7545
+sleep	generic	ns_per_sleep	71.573708
+sleep	macro	ns_per_sleep	74.965125
+sleep	contract	blocks_per_sleep	1.491325
+sleep	direct	blocks_per_sleep	0.002113
+sleep	generic	blocks_per_sleep	0.002118
+sleep	macro	blocks_per_sleep	0.002108
+echo saturated	contract	requests_per_s	2.404e+05
+echo saturated	contract	p99_us	4695
+echo saturated	contract	cpu_us_per_request	4.627
+echo saturated	direct	requests_per_s	2.31e+05
+echo saturated	direct	p99_us	4880
+echo saturated	direct	cpu_us_per_request	4.46
+echo 75000/s	contract	p99_us	84.59
+echo 75000/s	contract	cpu_us_per_request	7.453
+echo 75000/s	direct	p99_us	83.78
+echo 75000/s	direct	cpu_us_per_request	7.83
+binary spawn-and-join	one backend	stripped_bytes	671784
+binary spawn-and-join	two backends	stripped_bytes	963480

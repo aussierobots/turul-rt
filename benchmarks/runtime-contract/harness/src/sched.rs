@@ -170,6 +170,49 @@ impl serve::Stream for TcpStream {
     }
 }
 
+/// `echo` on `async-io`'s sockets themselves, so that what the contract's sockets cost or save can be told apart.
+#[cfg(feature = "native")]
+fn echo_direct(flavour: &str, workers: usize) -> bool {
+    use async_io::Async;
+    let runtime = crate::runtime(flavour, workers);
+    let handle = runtime.handle();
+    runtime.block_on(async {
+        let address = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
+        let listener = Async::<std::net::TcpListener>::bind(address).expect("binds");
+        serve::announce(listener.get_ref().local_addr().expect("an address").port());
+        loop {
+            let (stream, _) = listener.accept().await.expect("accepts");
+            stream.get_ref().set_nodelay(true).expect("nodelay");
+            drop(handle.spawn(serve::echo(stream)));
+        }
+    })
+}
+
+#[cfg(feature = "native")]
+impl serve::Stream for async_io::Async<std::net::TcpStream> {
+    async fn read_frame(&mut self, frame: &mut [u8; serve::FRAME]) -> bool {
+        let mut read = 0;
+        while read < frame.len() {
+            match poll_fn(|cx| Pin::new(&mut *self).poll_read(cx, &mut frame[read..])).await {
+                Ok(0) | Err(_) => return false,
+                Ok(more) => read += more,
+            }
+        }
+        true
+    }
+
+    async fn write_frame(&mut self, frame: &[u8; serve::FRAME]) -> bool {
+        let mut written = 0;
+        while written < frame.len() {
+            match poll_fn(|cx| Pin::new(&mut *self).poll_write(cx, &frame[written..])).await {
+                Ok(0) | Err(_) => return false,
+                Ok(more) => written += more,
+            }
+        }
+        true
+    }
+}
+
 /// `echo`, with a timer armed while each frame is waited for that never fires, as a server with a read timeout has.
 async fn echo_timed(handle: turul_rt_core::RuntimeHandle, mut stream: TcpStream) {
     let mut frame = [0; serve::FRAME];
@@ -249,6 +292,10 @@ pub fn closed(spec: &str, flavour: &str, workers: usize) -> bool {
 /// Runs `serve/turul`, `serve/echo` or `serve/echo-timed` on this build's backend until standard input closes. Connections are spawned from the thread in
 /// `block_on`, which is no worker, so a runtime whose tasks have owners gives them out in turn.
 pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
+    #[cfg(feature = "native")]
+    if series == "echo-direct" {
+        return echo_direct(flavour, workers);
+    }
     if !["turul", "echo", "echo-timed"].contains(&series) {
         return false;
     }
