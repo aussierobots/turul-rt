@@ -8,7 +8,8 @@
         unused_variables,
         unused_mut,
         unreachable_code,
-        clippy::match_single_binding
+        clippy::match_single_binding,
+        clippy::drop_non_drop
     )
 )]
 

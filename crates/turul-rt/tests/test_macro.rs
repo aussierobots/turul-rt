@@ -93,3 +93,14 @@ mod options {
         assert!(format!("{options:?}").contains("start_paused"));
     }
 }
+
+/// Items of the test's own that share a name with what the attribute uses are still the test's.
+fn runtime() -> u32 {
+    7
+}
+
+#[turul_rt::test(runtime = Immediate)]
+async fn the_attribute_hides_none_of_the_callers_names() {
+    let options = 1;
+    assert_eq!(runtime() + options, 8);
+}

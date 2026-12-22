@@ -145,20 +145,20 @@ The facade gives a `Net` that is `Clone + Send + Sync + 'static`, implements `Co
 
 | Row | Claim | Evidence required | State |
 | --- | --- | --- | --- |
-| C1 | No library or backend has a normal dependency on the facade | a gate over `cargo metadata` | not met |
-| C2 | Core has no backend; Tokio enters only through its backend | `check-tokio.sh`, `check-independence.sh` | not met for the renamed crates |
-| C3 | The facade builds, lints and tests with no backend, each one, and all of them | a feature matrix in the gates | not met |
-| C4 | The selection rule holds for any set of backends, including one that does not exist | a unit test of the rule as a pure function | not met |
-| C5 | A named absent backend or scheduler fails, and so does an unnamed build without native; the failure is the stated one, not another | tests that match the message | not met |
-| C6 | Runtimes of different backends run in one process, each task seeing its own, on the backend asked for | a test that checks the backend's name and the current handle | not met |
-| C7 | Both preludes are the same under every feature set | neither holds a `#[cfg]`, and a probe that names every item compiles under each | not met |
-| C8 | The macro's arguments, that it sets no process default, sockets on the current runtime and only there, return types and rejected forms | tests and `trybuild` cases | not met |
-| C9 | Examples and binaries name no backend and select nothing, but for the two cases of D8 | a gate that searches them | not met |
-| C10 | A socket stays on the runtime that made it, with two runtimes of one backend, including one that accepted for the other; listeners and connectors report the maker | tests on each backend, failing first on tokio | not met |
-| C11 | `turul-http`'s libraries have only core in their graph | that repository's gates | not met |
-| C12 | Safe Rust in every new crate and macro | `check-lints.sh` | not met |
-| C13 | The macros work when the dependency is renamed | a fixture crate that renames it | not met |
-| C14 | Adding a backend's feature leaves the selection of an unnamed and of a named runtime unchanged | the feature matrix of C3 | not met |
+| C1 | No library or backend has a normal dependency on the facade | a gate over `cargo metadata` | met: `check-independence.sh` over core, both backends, the executor, fixtures and tasks |
+| C2 | Core has no backend; Tokio enters only through its backend | `check-tokio.sh`, `check-independence.sh` | met |
+| C3 | The facade builds, lints and tests with no backend, each one, and all of them | a feature matrix in the gates | met: `run-examples.sh` |
+| C4 | The selection rule holds for any set of backends, including one that does not exist | a unit test of the rule as a pure function | met |
+| C5 | A named absent backend or scheduler fails, and so does an unnamed build without native; the failure is the stated one, not another | tests that match the message | met |
+| C6 | Runtimes of different backends run in one process, each task seeing its own, on the backend asked for | a test that checks the backend's name and the current handle | met |
+| C7 | Both preludes are the same under every feature set | neither holds a `#[cfg]`, and a probe that names every item compiles under each | met: `check-independence.sh`; the crates compile under each set |
+| C8 | The macro's arguments, that it sets no process default, sockets on the current runtime and only there, return types and rejected forms | tests and `trybuild` cases | met: tests and `trybuild` cases |
+| C9 | Examples and binaries name no backend and select nothing, but for the two cases of D8 | a gate that searches them | met: `check-independence.sh` over `examples/` |
+| C10 | A socket stays on the runtime that made it, with two runtimes of one backend, including one that accepted for the other; listeners and connectors report the maker | tests on each backend, failing first on tokio | met: facade and tokio backend tests, each failing without its mechanism |
+| C11 | `turul-http`'s libraries have only core in their graph | that repository's gates | not met: `turul-http` has not moved |
+| C12 | Safe Rust in every new crate and macro | `check-lints.sh` | met |
+| C13 | The macros work when the dependency is renamed | a fixture crate that renames it | met: `run-examples.sh` builds a crate that renames the dependency |
+| C14 | Adding a backend's feature leaves the selection of an unnamed and of a named runtime unchanged | the feature matrix of C3 | met: the unnamed runtime is checked in every set of the matrix |
 
 ## Decided by the maintainer, 2026-12-22
 
@@ -176,3 +176,4 @@ Implementation is approved. The ADR stays Proposed.
 | 2026-12-22 | Approved for implementation with amendments: a named connector adapter in place of a blanket implementation; a socket stays on its runtime and a listener reports it; `crate =` on the macros and no process-wide state; shared builder conventions. |
 | 2026-12-22 | D5: `Listener` and `Connect` both report their runtime. A single `Network` trait, proposed by `turul-http` and then withdrawn by it, was not taken. |
 | 2026-12-22 | D5, D6: `main` takes no parameter. A `Net` argument was proposed on the ground that a current one would be empty in spawned tasks, which is wrong, since each task carries its handle. `Net::current()`, `TcpListener::bind` and `TcpStream::connect` use the current runtime, told apart by `Backend::name`. |
+| 2026-12-22 | Implemented; the confirmation table records what is checked. A review found the facade ownership test passing without its mechanism, the `test` attribute hiding caller names, and the facade README sample stale; fixed. |

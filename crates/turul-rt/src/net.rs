@@ -17,6 +17,9 @@ use crate::Kind;
 /// Makes the sockets of one runtime: the current one, from [`Net::current`], or a given one, from
 /// [`Runtime::net`](crate::Runtime::net). A Tokio socket is made by a task of its runtime, which must therefore be
 /// running: a current-thread runtime runs inside its `block_on`.
+///
+/// Once the runtime has shut down, Tokio's sockets report errors. Native sockets are driven by a reactor of the whole
+/// process and go on working, but no task of that runtime is left to use them.
 #[derive(Clone)]
 pub struct Net {
     kind: Kind,

@@ -174,7 +174,23 @@ fn sockets_stay_on_the_runtime_that_made_them() {
         assert!(Connect::runtime(&net) != Some(other.handle()));
         let listener = other.block_on(listen(&net));
         assert!(Listener::runtime(&listener) == Some(owner.handle()));
-        other.block_on(echo(listener, net));
+        let port = listener.local_addr().expect("bound").port();
+        let mut client = other
+            .block_on(net.connect("127.0.0.1", port))
+            .expect("connects");
+        let (mut accepted, _) = other.block_on(listener.accept()).expect("accepts");
+        // The sockets are the owner's, so they go on working without the runtime that asked for them.
+        drop(other);
+        owner.block_on(async move {
+            poll_fn(|cx| Pin::new(&mut client).poll_write(cx, b"k"))
+                .await
+                .expect("writes");
+            let mut byte = [0; 1];
+            poll_fn(|cx| Pin::new(&mut accepted).poll_read(cx, &mut byte))
+                .await
+                .expect("reads");
+            assert_eq!(&byte, b"k");
+        });
     }
 }
 
@@ -216,6 +232,39 @@ fn sockets_are_made_on_the_current_runtime_and_nowhere_else() {
             assert!(Listener::runtime(&listener) == Some(runtime.handle()));
         });
     }
+}
+
+/// With no backend named, a runtime is native wherever native is in the build, whatever else is, and fails for that
+/// stated reason where it is not.
+#[test]
+fn an_unnamed_runtime_is_native_or_nothing() {
+    if std::env::var_os(crate::BACKEND).is_some() {
+        return;
+    }
+    match Runtime::builder().current_thread().build() {
+        Ok(runtime) => assert_eq!(runtime.backend(), "native"),
+        Err(error) => {
+            let said = error.to_string();
+            let absent =
+                !cfg!(feature = "native") && said.contains("\"native\" is not in this build");
+            assert!(absent, "{said}");
+        }
+    }
+}
+
+/// The attribute passes on what it is told, and `main` may return a `Result`.
+#[test]
+#[cfg_attr(not(feature = "candidates"), ignore = "needs a scheduler to name")]
+fn the_attribute_names_a_backend_and_a_scheduler() {
+    #[turul_rt::main(backend = "native", scheduler = "worker-local", worker_threads = 2)]
+    async fn named() -> Result<&'static str, std::fmt::Error> {
+        RuntimeHandle::current()
+            .spawn(async {})
+            .await
+            .map_err(|_| std::fmt::Error)?;
+        Ok(RuntimeHandle::current().backend_name())
+    }
+    assert_eq!(named(), Ok("native"));
 }
 
 /// The attribute builds its runtime with the same builder and sets nothing process-wide.

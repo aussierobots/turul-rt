@@ -21,7 +21,7 @@ The contract is built and measured on the tokio backend. What the measurements s
 | --- | --- | --- |
 | Allocations per spawn, plain tokio | 1.00 (128 B) | `benchmarks/runtime-contract`, dhat |
 | Allocations per spawn, the contract on tokio | 3.00 (256 B): the shared record, the boxed task, tokio's record | same |
-| Allocations per spawn, the wrapped form without a backend | 2.00 (128 B) | `allocations.tsv` for the bytes; `crates/turul-rt/tests/executor_allocations.rs` for the block count (it counts blocks only) |
+| Allocations per spawn, the wrapped form without a backend | 2.00 (128 B) | `allocations.tsv` for the bytes; `crates/turul-rt-core/tests/executor_allocations.rs` for the block count (it counts blocks only) |
 | `spawn_join` on the current-thread flavour | 1.04 × plain tokio | runtime-contract.md, Results |
 | `spawn_join` on the multi-thread flavour | 1.91 × plain tokio (342.5 against 179.5 ns) | same |
 | Spawn phases, medians | spawn 164 ns plain, 254 ns plain with the contract's allocations, 298 ns the contract | `benchmarks/runtime-contract/spawn-phases.tsv` |
@@ -80,7 +80,7 @@ Rules for a backend that returns an executor:
 
    Their handles report `Cancelled`, after each future has dropped with its runtime current (D2).
 3. It supplies time (`now`, `wall_now`, `sleep_until`) as every backend does.
-4. Its runtime object may be dropped anywhere, including by one of its own tasks, as happens when a task holds the last owner. That drop neither panics nor waits for its own thread: it starts the shutdown and returns, and the workers end after it. The tasks still pending are cancelled with the runtime current. `crates/turul-rt/tests/common/destruction.rs` holds both backends to this, and the reference scheduler's gap in it is in ADR-006 D6.
+4. Its runtime object may be dropped anywhere, including by one of its own tasks, as happens when a task holds the last owner. That drop neither panics nor waits for its own thread: it starts the shutdown and returns, and the workers end after it. The tasks still pending are cancelled with the runtime current. `crates/turul-rt-core/tests/common/destruction.rs` holds both backends to this, and the reference scheduler's gap in it is in ADR-006 D6.
 
 ### D2. What running a task means: `Body`
 
@@ -188,7 +188,7 @@ Drawbacks and risks:
 | Decision | Confirmed by |
 | --- | --- |
 | D1, D2 | `crates/turul-rt-native/tests/tasks.rs` (24 tests), `conformance.rs`, the existing wrapped-form suites (`task_record`, `handle_api`, `scope`), conformance on both tokio flavours |
-| D1 one allocation | `crates/turul-rt/tests/executor_allocations.rs` (dhat): executor form in [1.0, 1.1) blocks per spawn, wrapped form in [2.0, 2.1) |
+| D1 one allocation | `crates/turul-rt-core/tests/executor_allocations.rs` (dhat): executor form in [1.0, 1.1) blocks per spawn, wrapped form in [2.0, 2.1) |
 | D2 drop with the handle installed | `a_future_dropped_by_an_abort_sees_its_runtime_handle`, `shutdown_cancels_pending_tasks_…`, `an_aborted_task_is_dropped_with_its_handle_current`, `a_task_dropped_by_its_backend_is_dropped_with_its_handle_current` and `a_destructor_that_panics_on_abort_does_not_escape_the_backend` (wrapped form) |
 | D3 | `a_future_is_dropped_before_its_aborted_handle_resolves`, `an_abort_racing_completion_…`, `aborts_and_finished_checks_from_many_threads_agree`, `an_abort_after_the_task_finished_keeps_its_output`, `polling_a_handle_again_after_it_returned_panics`, nine loom models for the wrapped form |
 | D4 | the mutants `abort_never_polls_cancel`, `is_finished_polls_with_noop`, `cancelling_waker_not_remembered`, `is_finished_never_polls_cancel`, `abort_keeps_no_output`, `drop_cancels_instead_of_detaching`, `body_drop_without_handle` each fail a test |
@@ -203,15 +203,15 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 
 | Concept | Owning symbol | File |
 | --- | --- | --- |
-| What running a task means | `Body` | `crates/turul-rt/src/task.rs` |
+| What running a task means | `Body` | `crates/turul-rt-core/src/task.rs` |
 | The wrapped form | `task::new`, `Run`, `Shared` | `task.rs` |
 | The executor form | `task::spawn_on`, `executor::Handle` | `task.rs` |
-| The two forms' choice | `RuntimeHandle::spawn_fallible` | `crates/turul-rt/src/handle.rs` |
+| The two forms' choice | `RuntimeHandle::spawn_fallible` | `crates/turul-rt-core/src/handle.rs` |
 | Backend interface | `Backend` | `handle.rs` |
 | Task outcome | `JoinError`, `PanicPayload` | `task.rs` |
-| Cancellation | `CancellationToken`, `CancelledFuture` | `crates/turul-rt/src/cancel.rs` |
-| Platform bounds | `MaybeSend`, `MaybeSync`, `BoxFuture` | `crates/turul-rt/src/marker.rs` |
-| Backend compatibility checks | `conformance::CHECKS` | `crates/turul-rt/src/conformance.rs` |
+| Cancellation | `CancellationToken`, `CancelledFuture` | `crates/turul-rt-core/src/cancel.rs` |
+| Platform bounds | `MaybeSend`, `MaybeSync`, `BoxFuture` | `crates/turul-rt-core/src/marker.rs` |
+| Backend compatibility checks | `conformance::CHECKS` | `crates/turul-rt-core/src/conformance.rs` |
 
 ## Revision log
 

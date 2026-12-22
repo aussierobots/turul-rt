@@ -28,6 +28,25 @@ backends='^turul-rt-(tokio|native|wasm)$'
 protocols='^turul-(a2a|mcp)'
 absent "the runtime contract names no backend, transport or task crate" "$backends|^turul-(http|sse|task)$|^tokio$|^turul-rt$|$protocols" -p turul-rt-core
 absent "the native backend names no tokio and no other crate of ours" "^tokio$|^turul-rt$|^turul-rt-tokio$|^turul-(http|sse|task)$|$protocols" -p turul-rt-native
+absent "the fixtures and the task crate do not depend on the facade or a backend" "^turul-rt$|^turul-rt-(tokio|native|wasm)$|$protocols" -p turul-rt-fixtures -p turul-task
+
+# A consumer names no backend: no example selects by one, but the paused clock, which is tokio's own facility.
+if grep -rnE 'cfg.*feature *= *"(native|tokio)"|turul_rt_(native|tokio)' examples --include='*.rs' | grep -v '^examples/paused-clock-test/tests/'; then
+  echo "FAIL: an example selects or names a backend"; fail=1
+else
+  echo "ok   no example selects or names a backend"
+fi
+# The preludes are the same under every feature set.
+for source in crates/turul-rt/src/lib.rs crates/turul-rt-core/src/lib.rs; do
+  if ! block=$(sed -n '/^pub mod prelude {/,/^}/p' "$source") || [ -z "$block" ]; then
+    echo "FAIL: no prelude found in $source"; fail=1
+  elif grep -q '#\[cfg' <<<"$block"; then
+    echo "FAIL: the prelude in $source depends on a feature"; fail=1
+  else
+    echo "ok   the prelude in $source depends on no feature"
+  fi
+done
+
 absent "the tokio backend does not depend on the facade or the native backend" "^turul-rt$|^turul-rt-native$|$protocols" -p turul-rt-tokio
 absent "the executor names no tokio, runtime contract, backend, transport or protocol crate" "^tokio$|^turul-rt$|^turul-rt-(core|tokio|native|wasm|macros|fixtures)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-executor
 

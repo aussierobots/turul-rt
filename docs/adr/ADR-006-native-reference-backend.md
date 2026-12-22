@@ -73,9 +73,9 @@ One gap is the reference's and is not closed here. A task that another thread wa
 | Examples | `scripts/run-examples.sh` runs the examples that have a `native` feature a second time on native |
 | Safe Rust only | `unsafe_code = "forbid"` through the workspace lints, `#![forbid(unsafe_code)]` in the crate, and `scripts/check-lints.sh` |
 
-The sockets of `net` are held to one suite with the tokio backend's, `crates/turul-rt/tests/common/sockets.rs`, on both flavours: bytes both ways, a transfer larger than the buffers, half-close, a dropped or aborted end, refused and busy ports, several accept loops on one listener, many connections and IPv6. It found that this backend's `poll_close` only flushed, so a peer reading to the end waited for ever; it now shuts down the sending half. The transport checks run in the `turul-http` repository.
+The sockets of `net` are held to one suite with the tokio backend's, `crates/turul-rt-core/tests/common/sockets.rs`, on both flavours: bytes both ways, a transfer larger than the buffers, half-close, a dropped or aborted end, refused and busy ports, several accept loops on one listener, many connections and IPv6. It found that this backend's `poll_close` only flushed, so a peer reading to the end waited for ever; it now shuts down the sending half. The transport checks run in the `turul-http` repository.
 
-A runtime dropped by its own tasks is held to `crates/turul-rt/tests/common/destruction.rs`, on both backends and, here, on every candidate.
+A runtime dropped by its own tasks is held to `crates/turul-rt-core/tests/common/destruction.rs`, on both backends and, here, on every candidate.
 
 ## Revision log
 

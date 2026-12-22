@@ -59,7 +59,7 @@ contract itself are listed in the findings document.
 
 ## Regression benchmark: spawn phases
 
-`run_spawn_phases.sh` is the regression benchmark for the spawn path. Run it after any change to `RuntimeHandle::spawn`, the task wrapper in `crates/turul-rt/src/task.rs`, or a backend's `spawn`, on a quiet machine, and compare the median spawn time of the `contract` series with the committed runs in `spawn-phases.tsv`, whose minimum and maximum the findings document tabulates. A median above the committed maximum, or a join time that grows, needs an explanation before the change lands. The `plain tokio` series is the same run's control: if it moved by the same amount, the machine moved, not the code. The script is measured, not gated: no threshold is set in CI, because the figure depends on the host.
+`run_spawn_phases.sh` is the regression benchmark for the spawn path. Run it after any change to `RuntimeHandle::spawn`, the task wrapper in `crates/turul-rt-core/src/task.rs`, or a backend's `spawn`, on a quiet machine, and compare the median spawn time of the `contract` series with the committed runs in `spawn-phases.tsv`, whose minimum and maximum the findings document tabulates. A median above the committed maximum, or a join time that grows, needs an explanation before the change lands. The `plain tokio` series is the same run's control: if it moved by the same amount, the machine moved, not the code. The script is measured, not gated: no threshold is set in CI, because the figure depends on the host.
 
 ## The scheduler study
 

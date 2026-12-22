@@ -14,7 +14,8 @@ use syn::{Error, ItemFn, LitInt, LitStr, Path, ReturnType, parse_macro_input};
 /// ```ignore
 /// #[turul_rt::test(runtime = turul_rt_tokio::Runtime, start_paused)]
 /// async fn a_sleep_takes_no_real_time() {
-///     turul_rt::RuntimeHandle::current().sleep(turul_rt::Duration::from_secs(3600)).await;
+///     let handle = turul_rt::RuntimeHandle::current();
+///     handle.sleep_until(handle.now() + turul_rt::Duration::from_secs(3600)).await;
 /// }
 /// ```
 ///
@@ -103,12 +104,14 @@ fn expand(arguments: TokenStream, function: ItemFn) -> Result<proc_macro2::Token
         #(#attrs)*
         #[::core::prelude::v1::test]
         #vis fn #name() #output {
+            // The body is a function of its own, so that the names used here cannot hide the caller's.
+            async fn __turul_test() #output #block
             let mut options = #facade::testing::TestOptions::default();
             options.start_paused = #start_paused;
             options.worker_threads = #worker_threads;
             let runtime = <#runtime as #facade::testing::TestRuntime>::new(&options)
                 .expect("the test runtime could not be built");
-            #facade::testing::TestRuntime::block_on(&runtime, async move #block)
+            #facade::testing::TestRuntime::block_on(&runtime, __turul_test())
         }
     })
 }

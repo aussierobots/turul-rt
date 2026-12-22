@@ -37,8 +37,8 @@ NAMES = sys.argv[4:]
 
 LIB = "benchmarks/executor/src/lib.rs"
 IDLE = "benchmarks/executor/src/idle.rs"
-HANDLE = "crates/turul-rt/src/handle.rs"
-TASK = "crates/turul-rt/src/task.rs"
+HANDLE = "crates/turul-rt-core/src/handle.rs"
+TASK = "crates/turul-rt-core/src/task.rs"
 NATIVE = "crates/turul-rt-native/src/lib.rs"
 FILES = [LIB, IDLE, HANDLE, TASK, NATIVE]
 

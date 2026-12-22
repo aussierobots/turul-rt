@@ -26,7 +26,7 @@ The problem: how should both frameworks execute async work, exchange HTTP messag
 1. **Tokio optional**, as three separately tested guarantees:
    - *Public API independence*: no turul public interface exposes a tokio type.
    - *Runtime independence* (required without `rt-tokio`): no crate in the resolved production graph enables tokio’s `rt`, `time`, `net`, `process`, `fs` or `io-util` features, so no tokio executor or reactor can exist.
-   - *Dependency restriction*: tokio may appear only through allowlisted crates and only with its `sync` feature. `turul-rt` and `turul-rt-native` themselves have no tokio dependency at all.
+   - *Dependency restriction*: tokio may appear only through allowlisted crates and only with its `sync` feature. `turul-rt-core` and `turul-rt-native` themselves have no tokio dependency at all.
 2. **Speed on A2A and MCP workloads**: many short JSON-RPC requests, SSE response streams, Lambda cold starts, and long-running agent executors and MCP tasks. Responsiveness of cancellation, status and health requests under heavy user load counts as much as throughput.
 3. **wasm32 servers and clients.** “Server” is defined at three levels: (a) protocol logic compiles and runs; (b) the host delivers requests to a handler; (c) the module listens on a network socket. Workers and wasi:http hosts support (a) and (b); browsers support (a) and (b) only through a host bridge (MessagePort, service worker or relay); none support (c).
 4. **Stateless-first MCP.** The 2026-07-28 stateless protocol and the tasks extension are the target on every host. The 2025-11-25 stateful lane is kept working but not ported: it stays available only with `rt-tokio` on native and Lambda, maintained while interoperability with 2025-only peers requires it.
@@ -453,7 +453,7 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 
 1. **Public API:** a public-API report (`cargo public-api` or rustdoc JSON) of every framework crate without `rt-tokio` contains no `tokio::` path.
 2. **Runtime-free:** without `rt-tokio`, `cargo tree -e normal,features -i tokio` on production targets shows tokio’s `sync` feature only, enabled only by allowlisted crates.
-3. **Dependency-restricted:** every production path to tokio passes through an allowlisted crate (`cargo deny` `[bans]` with a wrappers list); `turul-rt`, `turul-rt-native` and `turul-rt-wasm` have no path to tokio at all. Dev-dependencies are checked by a separate job.
+3. **Dependency-restricted:** every production path to tokio passes through an allowlisted crate (`cargo deny` `[bans]` with a wrappers list); `turul-rt-core`, `turul-rt-native` and `turul-rt-wasm` have no path to tokio at all. Dev-dependencies are checked by a separate job.
 4. **Feature isolation:** no stateless-profile build resolves a feature that only the 2025-11-25 lane or `rt-tokio` needs (feature-matrix job).
 5. **Behaviour:** both framework suites pass on the native and wasm backends with no tokio runtime installed, and the AWS provider matrix passes without `rt-tokio`.
 

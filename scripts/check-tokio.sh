@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enforces the tokio rules:
-#   - turul-rt, turul-rt-native and turul-rt-wasm have no tokio path in the normal graph, on any target and with any
+#   - turul-rt-core, turul-rt-native and turul-rt-wasm have no tokio path in the normal graph, on any target and with any
 #     feature.
 #   - Every tokio feature other than `sync` is enabled by turul-rt-tokio alone. Other crates may enable `sync`.
 # The wrapper allowlist for tokio is enforced by cargo-deny (deny.toml), not here.
@@ -66,7 +66,7 @@ sys.exit(0 if all(p["features"].get("default") == [] for p in packages if p["nam
   return "$fail"
 }
 
-make_fixture() { # $1 = dir; manifest lines after [dependencies] for $2 = tokio-user, $3 = turul-rt, $4 = turul-rt-native
+make_fixture() { # $1 = dir; manifest lines after [dependencies] for $2 = tokio-user, $3 = turul-rt-core, $4 = turul-rt-native
   local dir="$1" user="$2" contract="${3:-}" native="${4:-}"
   mk() { # $1 = crate name, $2 = dependency line or empty
     mkdir -p "$dir/$1/src"; : > "$dir/$1/src/lib.rs"
