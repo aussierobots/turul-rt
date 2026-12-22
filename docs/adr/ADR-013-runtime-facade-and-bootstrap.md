@@ -90,37 +90,37 @@ The rule that `turul-rt` never reaches Tokio becomes a rule about `turul-rt-core
 | Option | For a transport | Cost |
 | --- | --- | --- |
 | A. The facade's concrete socket types, adapted to the transport's traits behind a feature of the transport | depends on the facade | a library on the facade, against D1 |
-| **B. `Listener` and `Connect` traits in core, implemented by each backend and by the facade** | generic over the traits; depends on core only | two traits and `futures-io` in the contract, to keep stable |
+| **B. `Listener` and `Connect` traits in core, implemented by the facade and by any backend that chooses to** | generic over the traits; depends on core only | two traits and `futures-io` in the contract, to keep stable |
 | C. Sockets from `RuntimeHandle` as trait objects | takes only a handle | dynamic dispatch on every read and write, with no measured need |
 
-B is proposed, and `turul-http`'s draft ADR-002 asks for it in this form:
+B is proposed, and approved, in this form:
 
 ```rust
 pub trait Listener: MaybeSend + MaybeSync + 'static {
     type Io: AsyncRead + AsyncWrite + Unpin + MaybeSend + 'static;
     fn accept(&self) -> BoxFuture<'_, io::Result<(Self::Io, SocketAddr)>>;
     fn local_addr(&self) -> io::Result<SocketAddr>;
+    fn runtime(&self) -> Option<RuntimeHandle> { None }
 }
 
 pub trait Connect: MaybeSend + MaybeSync + 'static {
     type Io: AsyncRead + AsyncWrite + Unpin + MaybeSend + 'static;
     fn connect(&self, host: &str, port: u16) -> BoxFuture<'static, io::Result<Self::Io>>;
+    fn runtime(&self) -> Option<RuntimeHandle> { None }
 }
 ```
 
-`Listener` also has `fn runtime(&self) -> Option<RuntimeHandle>`, `None` unless an implementation says otherwise. The traits are minimal and say nothing about a transport, and a backend need not implement them: the facade's `Net` reports a backend without sockets as unsupported.
+The byte streams are `futures-io`'s. The traits are minimal, say nothing about a transport, and a backend need not implement them. `connect` takes a host and a port, not a URI, so that core does not depend on `http`; `turul-http` keeps its own `Connector`, which sees the scheme, and adapts a `Connect` with a named type. A blanket implementation over every `Connect` is not used: it would stop a type that is one from giving the transport a connector of its own. A future is boxed once for each accept or connect, not for each read or write; the facade's socket types add a static match to each I/O call.
 
-The byte streams are `futures-io`'s. `Listener` has the shape `turul-http` has now. `Connect` takes a host and a port, not a URI, so that core does not depend on `http`; `turul-http` keeps its own `Connector`, which sees the scheme, and adapts a `Connect` with a named type. A blanket implementation over every `Connect` is not used: it would stop a type that implements `Connect` from giving the transport a connector of its own. A future is boxed once for each accept or connect, not for each read or write; the facade's socket types add a static match to each I/O call.
+The facade gives `runtime.net()`, a `Net` that is `Clone + Send + Sync + 'static`, implements `Connect` and binds listeners. The application binds and passes the listener to the transport.
 
-The facade gives `runtime.net()`, a `Net` that is `Clone + Send + Sync + 'static` and implements `Connect`, and binds listeners. It carries its runtime's handle, and binds and connects on that runtime: Tokio's sockets must be created inside a task of their runtime, and a value without the handle could not tell two runtimes apart. The application binds and passes the listener and the handle to the transport.
-
-**A socket belongs to the runtime that made it, whoever polls it.** This holds between two runtimes of one backend too. Tokio registers a socket returned by `accept` with the runtime that is polling, so its backend keeps the runtime it bound on and enters it to accept. Each backend's listener reports that runtime through `Listener::runtime`, and a transport given another runtime's handle refuses the pair rather than splitting a connection across the two.
+**A socket belongs to the runtime that made it, whoever polls it.** This holds between two runtimes of one backend too. `Net` carries its runtime's handle and binds and connects on that runtime: Tokio's sockets must be created inside a task of their runtime, and a value without the handle could not tell two runtimes apart. Tokio also registers a socket returned by `accept` with the runtime that is polling, so its backend keeps the runtime it bound on and enters it to accept. A listener and a `Connect` report their runtime through `runtime()`, so a transport takes its tasks' runtime from what it was given, with no handle passed, nothing from `current()` and no process default, and refuses a handle that differs.
 
 **D6. Macros.** `#[turul_rt::main]` takes `backend = "..."`, `scheduler = "..."`, `worker_threads = n` and `current_thread`, each optional, and `crate = <path>` for a dependency renamed in `Cargo.toml` (`::turul_rt` otherwise), and expands to that path's `Runtime::builder()` with those calls, `build`, and `block_on`. A runtime that cannot be built panics with the reason. The function may take one parameter of type `Net`, to which the macro passes `runtime.net()`: a `main` body has no `Runtime` of its own, and a global current socket factory would be empty in spawned tasks. `#[turul_rt::test]` keeps its meaning and arguments. Both are defined in `turul-rt-macros`, re-exported only by the facade, expand only to the facade's paths, take `crate =`, and set no process-wide state.
 
 **D7. Scheduler configuration.** A scheduler belongs to its backend and is named to it; no backend is assumed to have another's. Asking a backend for a scheduler it lacks is an error. Names are strings while the schedulers are under measurement (`candidates`); a typed, public `Scheduling` waits for ADR-009 D10 to retain a policy. `TURUL_RT_NATIVE_CANDIDATE` stays the native backend's own variable.
 
-**D8. Where a backend is still named.** `Runtime::counts()` passes a scheduler's counts through under `counters`, empty where a backend has none, hidden from the documentation and in no prelude. Two kinds of code name a backend, and only these: a harness that measures a backend's internals (`turul-rt`'s contract harness, which selects by feature so that each measured build holds one backend), and a test or example of one backend's own facility (`examples/paused-clock-test`, for Tokio's paused clock).
+**D8. Where a backend is still named.** `Runtime::counts()` and `Runtime::wake_ups()` pass a scheduler's figures through. They exist in every build, empty or `None` where nothing is counted, are hidden from the documentation and are in no prelude. Two kinds of code name a backend, and only these: a harness that measures a backend's internals (`turul-rt`'s contract harness, which selects by feature so that each measured build holds one backend), and a test or example of one backend's own facility (`examples/paused-clock-test`, for Tokio's paused clock).
 
 **D9. Adding a backend or a policy.** A backend is a crate on core, a feature and one table entry in the facade, and its arm in the socket types. A backend outside the facade's list still implements `Backend` and hands out a `RuntimeHandle` from its own runtime type; the facade does not select it, and there is no registry. A policy is internal to its backend.
 
@@ -153,7 +153,7 @@ The facade gives `runtime.net()`, a `Net` that is `Clone + Send + Sync + 'static
 | C7 | Both preludes are the same under every feature set | neither holds a `#[cfg]`, and a probe that names every item compiles under each | not met |
 | C8 | The macro's arguments, the `Net` parameter, the process default, return types and rejected forms | tests and `trybuild` cases | not met |
 | C9 | Examples and binaries name no backend and select nothing, but for the two cases of D8 | a gate that searches them | not met |
-| C10 | A socket stays on the runtime that made it, with two runtimes of one backend, including one that accepted for the other; a listener reports its runtime | tests on each backend, failing first on tokio | not met |
+| C10 | A socket stays on the runtime that made it, with two runtimes of one backend, including one that accepted for the other; listeners and connectors report the maker | tests on each backend, failing first on tokio | not met |
 | C11 | `turul-http`'s libraries have only core in their graph | that repository's gates | not met |
 | C12 | Safe Rust in every new crate and macro | `check-lints.sh` | not met |
 | C13 | The macros work when the dependency is renamed | a fixture crate that renames it | not met |
@@ -173,3 +173,4 @@ Implementation is approved. The ADR stays Proposed.
 | --- | --- |
 | 2026-12-22 | Proposed, before implementation. Reviewed by a separate pass and by the `turul-http` session: the socket traits written out, `Net` carrying its runtime, `wasm32` left to `turul-rt-wasm`, the tokio rules moved to core, and the frameworks' features stated. |
 | 2026-12-22 | Approved for implementation with amendments: a named connector adapter in place of a blanket implementation; a socket stays on its runtime and a listener reports it; `crate =` on the macros and no process-wide state; shared builder conventions. |
+| 2026-12-22 | D5: `Listener` and `Connect` both report their runtime. A single `Network` trait, proposed by `turul-http` and then withdrawn by it, was not taken. |
