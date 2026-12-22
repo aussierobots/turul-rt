@@ -524,3 +524,52 @@ fn sockets_are_served_while_every_worker_has_work() {
         }
     });
 }
+
+/// A task that computes for long after its socket woke it holds up no other socket.
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn a_task_that_runs_long_does_not_delay_the_sockets_of_others() {
+    use std::io::{Read as _, Write as _};
+    use std::time::Instant;
+
+    const HELD: Duration = Duration::from_secs(1);
+    let runtime = Runtime::multi_thread(4).unwrap();
+    let handle = runtime.handle();
+    let (told, port) = std::sync::mpsc::channel();
+    let serving = handle.clone();
+    handle.spawn(async move {
+        let (listener, port) = listen().await;
+        told.send(port).expect("the test waits");
+        loop {
+            let (mut stream, _) = listener.accept().await.expect("accepts");
+            serving.spawn(async move {
+                let mut byte = [0; 1];
+                while read_exact(&mut stream, &mut byte).await.is_ok() {
+                    write_all(&mut stream, &byte).await.expect("writes");
+                    if byte == *b"h" {
+                        let began = Instant::now();
+                        while began.elapsed() < HELD {
+                            std::hint::spin_loop();
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let port = port.recv().expect("listening");
+    let connect = || std::net::TcpStream::connect(("127.0.0.1", port)).expect("connects");
+    let (mut holding, mut other) = (connect(), connect());
+    let ask = |stream: &mut std::net::TcpStream, byte: u8| {
+        let mut answer = [0; 1];
+        stream.write_all(&[byte]).expect("writes");
+        stream.read_exact(&mut answer).expect("reads");
+    };
+    ask(&mut other, b'a');
+    std::thread::sleep(Duration::from_millis(50));
+    ask(&mut holding, b'h');
+    std::thread::sleep(Duration::from_millis(50));
+    let began = Instant::now();
+    ask(&mut other, b'b');
+    let waited = began.elapsed();
+    assert!(waited < HELD / 4, "another socket waited {waited:?}");
+}

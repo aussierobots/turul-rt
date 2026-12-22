@@ -44,7 +44,12 @@ pub(crate) struct Reactor {
     next: AtomicUsize,
     /// Workers that wait while another drives; one takes over when the driver leaves with work of its own.
     standby: Mutex<Vec<Arc<Signal>>>,
+    /// Turns taken so far, by which a watcher sees that no worker has looked at the sockets for a while.
+    turns: AtomicUsize,
 }
+
+/// The longest the sockets wait for a look while the worker that drives is away and another is free, about twice over.
+const WATCH: Duration = Duration::from_millis(1);
 
 impl Reactor {
     pub(crate) fn new() -> io::Result<Arc<Self>> {
@@ -61,7 +66,36 @@ impl Reactor {
             sockets: Mutex::default(),
             next: AtomicUsize::new(1),
             standby: Mutex::default(),
+            turns: AtomicUsize::new(0),
         }))
+    }
+
+    /// Starts a thread that wakes a waiting worker to drive when none has for a while, for a reactor whose driver does
+    /// not hand over each time it leaves. It ends once the reactor is gone.
+    #[allow(clippy::disallowed_methods)]
+    pub(crate) fn watch(self: &Arc<Self>) -> io::Result<()> {
+        let watched = Arc::downgrade(self);
+        thread::Builder::new()
+            .name("turul-rt-native-watch".into())
+            .spawn(move || {
+                let mut seen = 0;
+                loop {
+                    thread::sleep(WATCH);
+                    let Some(reactor) = watched.upgrade() else {
+                        return;
+                    };
+                    let turns = reactor.turns.load(Ordering::Relaxed);
+                    // A driver that waits in the reactor holds it, however long it takes no turn.
+                    if turns == seen && reactor.try_polled().is_some() {
+                        let next = lock(&reactor.standby).pop();
+                        if let Some(next) = next {
+                            next.wake_by_ref();
+                        }
+                    }
+                    seen = turns;
+                }
+            })?;
+        Ok(())
     }
 
     pub(crate) fn register<S: Source>(
@@ -88,6 +122,7 @@ impl Reactor {
 
     /// Waits up to `timeout` for events, records them and collects in `wake` whoever waited for them.
     fn turn(&self, polled: &mut Polled, timeout: Option<Duration>, wake: &mut Vec<Waker>) {
+        self.turns.fetch_add(1, Ordering::Relaxed);
         // An interrupted wait is taken up again by the caller's next turn.
         if polled.poll.poll(&mut polled.events, timeout).is_err() {
             return;

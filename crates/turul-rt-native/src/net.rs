@@ -126,7 +126,7 @@ impl Sockets {
         allow(unused_variables, clippy::unnecessary_wraps)
     )]
     pub(crate) fn new(driver: Driver, workers: usize) -> io::Result<Self> {
-        Ok(Self {
+        let sockets = Self {
             #[cfg(feature = "candidates")]
             reactors: (0..match driver {
                 Driver::Mio | Driver::MioFew => workers.min(1),
@@ -136,7 +136,12 @@ impl Sockets {
                 .map(|_| Reactor::new())
                 .collect::<io::Result<_>>()?,
             ..Self::default()
-        })
+        };
+        #[cfg(feature = "candidates")]
+        if driver == Driver::MioFew {
+            sockets.reactors.iter().try_for_each(Reactor::watch)?;
+        }
+        Ok(sockets)
     }
 
     /// The reactor that worker `index` serves.
