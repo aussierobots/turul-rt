@@ -63,7 +63,7 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| PASS | Latest build, confirmed worker counts, corrected charts, every retained candidate, plain hyper baseline, validated responses, throughput, CPU, memory, system calls, context switches, p50 to p99.9, saturation and equal load | http | 4 server workers in every row; all ten schedulers, Turul on Tokio and plain hyper at 1,000 clients on turul-rt `d2e7305`, no failed request (`turul-http` H1 to H6, C2, C4, Y1); the overview chart states 4 workers from `steady.tsv`. Three to five runs a cell, ranges and no confidence intervals |
+| PASS | Latest build, confirmed worker counts, corrected charts, every retained candidate, plain hyper baseline, validated responses, throughput, CPU, memory, system calls, context switches, p50 to p99.9, saturation and equal load | http | 4 server workers in every row; all ten schedulers and Turul on Tokio at 1,000 clients on turul-rt `d2e7305` with no failed request (`turul-http` C2, C4); the plain hyper baseline, offered load, burst and system calls on earlier facade revisions (H1 to H6, Y1); the overview chart states 4 workers from `steady.tsv`. Three to five runs a cell, ranges and no confidence intervals |
 
 ## Scheduler and application performance
 
