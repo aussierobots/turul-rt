@@ -328,7 +328,8 @@ fn holding(
 fn wait_for_count(count: &AtomicUsize, wanted: usize) -> bool {
     let began = Instant::now();
     while count.load(Ordering::SeqCst) < wanted {
-        if began.elapsed() > Duration::from_secs(2) {
+        // Miri runs a task thousands of times slower.
+        if began.elapsed() > Duration::from_secs(if cfg!(miri) { 60 } else { 2 }) {
             return false;
         }
         thread::sleep(Duration::from_millis(1));
