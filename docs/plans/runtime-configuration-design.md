@@ -11,7 +11,7 @@ Status: design for the maintainer, with the proposed ADR amendments. Nothing her
 | Tests | `#[turul_rt::test(runtime = Type, start_paused, worker_threads = n)]`, where `Type: TestRuntime`. The native backend has no paused clock and says so. |
 | Applications | There is no `#[turul_rt::main]` and no builder. A binary builds a `Runtime` and calls `block_on`. |
 | Executor features of `turul-rt` | `executor` lends a first-party executor (`Backend::executor`, returning `Lent`); `reference-executor` lends an `async-executor` (`Backend::reference_executor`). Neither is on by default, neither builds on wasm32 or under loom, and a tokio user builds neither. |
-| Candidate schedulers | `turul-rt-native` runs on `async-executor` unless its `candidates` feature is on, which adds the first-party executor in seven forms. `Candidate` names them and `Runtime::multi_thread_with` or the variable `TURUL_RT_NATIVE_CANDIDATE` chooses one when a runtime starts; `TURUL_RT_NATIVE_DRIVER` chooses how its workers wait. The feature is off by default and the reference is the default candidate. |
+| Candidate schedulers | `turul-rt-native` runs on `async-executor` unless its `candidates` feature is on, which adds the first-party executor in nine forms. `Candidate` names them and `Runtime::multi_thread_with` or the variable `TURUL_RT_NATIVE_CANDIDATE` chooses one when a runtime starts; `TURUL_RT_NATIVE_DRIVER` chooses how its workers wait. The feature is off by default and the reference is the default candidate. |
 
 ## Several backends in one application
 
@@ -31,20 +31,15 @@ The reference stays the default until a measured comparison selects another (ADR
 
 When the comparison selects a default, the candidates that lose are deleted in that slice, with their callers, tests and the selector's variants; the selector then goes if one candidate remains.
 
-## Proposals for the maintainer
+## What became of the proposals
 
-Each is one decision, and none is built.
-
-1. **A runtime builder.** `turul_rt_native::Runtime::builder().workers(n).thread_name(..).build()`, and the same on the tokio backend, replacing the constructors. Say yes to this if you want the worker count, thread names and (later) a cooperative budget to be set in one place. Without it, the two constructors keep working and nothing breaks.
-2. **`#[turul_rt::main]`.** `#[turul_rt::main(runtime = turul_rt_native::Runtime, worker_threads = 4)]` on an `async fn main`, expanding to the builder and `block_on`, parameterised by the runtime type like `#[turul_rt::test]` (the macro crate names no backend). It would also install the runtime's handle as the process default, so that `RuntimeHandle::current()` works outside tasks. It depends on proposal 1 only for options beyond `worker_threads`. Without it a binary writes six lines.
-3. **A public `Scheduling` choice.** Only when a second policy qualifies on evidence, as a field of the builder. Before that the choice stays the experimental `Candidate`.
-4. **Both backends from one macro.** `#[turul_rt::main]` takes one runtime. An application that wants two builds the second by hand and passes its handle; no macro form for two is proposed, because it would have to say which is the default.
+The builder, `#[turul_rt::main]` and selection among several backends are decided by [ADR-013](../adr/ADR-013-runtime-facade-and-bootstrap.md) (Proposed), which replaces the proposals that stood here. A public `Scheduling` still waits for a policy that qualifies (ADR-009 D10).
 
 ## Proposed ADR amendments
 
 | ADR | Amendment |
 | --- | --- |
-| ADR-001 | Runtime foundation: a backend is chosen by dependency, never by default; backends are additive and independent; an experimental scheduler selector may exist behind one feature of a backend crate and is deleted when the default is selected. Dependency policy: `async-executor` is a dependency of the reference backend only. |
+| ADR-001 | Runtime foundation: a backend is made available by dependency and chosen by the application (ADR-013); backends are additive and independent; an experimental scheduler selector may exist behind one feature of a backend crate and is deleted when the default is selected. Dependency policy: `async-executor` is a dependency of the reference backend only. |
 | ADR-002 | D1: two lent-executor hooks behind two features, `Lent` with the `scoped` promise, and the discard function. D2: a task of a scoped backend carries no handle and installs nothing per poll; the backend's threads make the runtime current once. D4: the handle state wraps either executor's task. Obligations of a scoped backend: every thread that polls the executor's tasks, including a thread that ticks it, has entered the runtime. |
 | ADR-006 | The native backend runs several schedulers selectable when a runtime starts; the reference is the default and the others are experiments. |
 | ADR-009 | The candidates, the matrix that selects among them and the rule that a default follows evidence. |

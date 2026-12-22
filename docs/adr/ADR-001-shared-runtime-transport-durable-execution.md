@@ -109,9 +109,13 @@ Adapters start as modules of `turul-http` and become crates only when their depe
 | Default | What it is |
 | --- | --- |
 | Shared infrastructure and protocol libraries (this repository, `turul-http`, the protocol and type crates) | None. They are backend-independent and enable no backend. |
-| Intended default of the application-facing A2A and MCP crates | `rt-native`, on native targets, once the benchmark gate under Verification strategy passes for that framework, correctness included. `rt-tokio` stays optional and fully supported: an application selects it with `default-features = false`. |
+| Intended default of the application-facing A2A and MCP crates | `rt-native`, on native targets, once the benchmark gate under Verification strategy passes for that framework, correctness included. `rt-tokio` stays optional and fully supported: an application that wants it makes it available and chooses it at bootstrap (ADR-013). |
 | Current development default of those crates | Tokio. No framework is ported, and nothing switches until the gate passes. |
 | Scheduler inside the native backend | The reference on `async-executor`; the other schedulers are internal candidates (ADR-009). Which backend an application uses does not depend on this choice. |
+
+## Backends and their selection
+
+The design is for any number of backends and, within a backend, any number of scheduling policies; Tokio and native are the backends that exist. Which backend runs is a choice of the application, made for each runtime at bootstrap; a scheduling policy is configuration of its backend; transports are composed by the application. Cargo features make backends available and never choose one, and public preludes name no backend. [ADR-013](ADR-013-runtime-facade-and-bootstrap.md) governs: it makes `turul-rt` the application facade over `turul-rt-core`, and changes the crate table and the dependency directions above when it is implemented.
 
 ## Runtime contract
 
@@ -121,7 +125,7 @@ A `RuntimeHandle` is the unit of runtime ownership. Framework objects take one a
 
 - `RuntimeHandle` is cheap to clone and wraps an erased backend. Several handles may coexist in one process: an A2A server and an MCP client can run on different runtimes, and each test builds its own.
 - Every task records the handle that spawned it in its task context, which turul-rt’s task wrapper installs around every poll of that task, so it works on any backend (a backend may use its own task-local instead). `RuntimeHandle::current()` returns the running task’s handle, else the process default. Context therefore follows the task across worker threads. Outside a task’s poll (a bare worker thread), `current()` returns the process default.
-- The process default is set once (`RuntimeHandle::set_default`), or by a framework builder that finds none, using the backend its features select: native on native targets, wasm on wasm32, tokio only with `rt-tokio` and without `rt-native`.
+- The process default is set once (`RuntimeHandle::set_default`), or by a framework builder that finds none, on the backend the application chose at bootstrap (ADR-013 D3); no feature takes precedence over another.
 - Builders: `A2aServer::builder().runtime(handle)` and `McpServer::builder().runtime(handle)`, defaulting to `current()`.
 
 ### Task semantics
@@ -266,7 +270,7 @@ Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
 6. Responsiveness target: cancellation and status latency under saturating CPU-heavy user load is a benchmark gate, not a hope.
 7. Lambda mode: one worker plus the reserved `Control` lane, no extra threads, no work stealing.
 
-ADR-009 and ADR-006 D8 amend this section. A backend is chosen by dependency (the defaults are under Runtime defaults), and the native backend's schedulers are candidates that run side by side: the reference on `async-executor` is the default, and the first-party executor (`turul-rt-executor`, a crate under `crates/`) is selectable behind the `candidates` feature of `turul-rt-native` until a comparison on the same workloads selects a default (`docs/plans/candidate-matrix.md`). The slice that selects a default deletes every candidate that ADR-009 D10 does not retain, the selector if none is retained, and `async-executor` if the reference is neither the default nor retained. Requirements 2, 4 and 5 below still stand before the default can flip to the first-party scheduler; the first-party candidates meet none of them, nor the cooperative budget of requirement 3.
+ADR-009 and ADR-006 D8 amend this section. A backend is made available by dependency and chosen by the application (Backends and their selection; the defaults are under Runtime defaults), and the native backend's schedulers are candidates that run side by side: the reference on `async-executor` is the default, and the first-party executor (`turul-rt-executor`, a crate under `crates/`) is selectable behind the `candidates` feature of `turul-rt-native` until a comparison on the same workloads selects a default (`docs/plans/candidate-matrix.md`). The slice that selects a default deletes every candidate that ADR-009 D10 does not retain, the selector if none is retained, and `async-executor` if the reference is neither the default nor retained. Requirements 2, 4 and 5 below still stand before the default can flip to the first-party scheduler; the first-party candidates meet none of them, nor the cooperative budget of requirement 3.
 
 Three choices are separate and are made by different people at different times:
 
@@ -605,6 +609,7 @@ Follow-on ADRs, each one decision:
 | ADR-010 | Lambda Runtime API and AWS SDK integration; SQS as reference dispatcher, self-invocation as alternative |
 | ADR-011 | Workers, wasi:http and browser host adapters, including their stores and dispatchers |
 | ADR-012 | Benchmarks and default-backend acceptance criteria |
+| ADR-013 | The `turul-rt` facade over `turul-rt-core`: bootstrap, preludes and backend selection |
 
 ## More information
 
@@ -615,6 +620,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-22 | Backends and their selection: any number of backends and policies, chosen by the application and never by a feature; ADR-013 proposed for the facade and core. |
 | 2026-12-22 | Linux ARM64 validation added as a milestone between parking and framework migration; recorded and deferred. |
 | 2026-12-22 | Runtime defaults: Turul Native is the intended default of the application-facing A2A and MCP crates, subject to the gate; shared and protocol libraries enable no backend; nothing switches before the gate passes. |
 | 2026-12-22 | Native runtime: backend, scheduler candidate and retained policy are set apart, and what a selected default deletes follows ADR-009 D10. |

@@ -73,9 +73,20 @@ Errors:
 - A name says what a thing is or does, not when or why it was made. No milestone, phase or step labels (`m0`, `m1`, `step1`) in crate, module, file, directory, type, function or test names.
 - Documents under `docs/` and `README.md` files may cite ADRs by number: they are the record.
 
+## Backends and selection
+
+[ADR-013](docs/adr/ADR-013-runtime-facade-and-bootstrap.md) governs (Proposed; not implemented). In short:
+
+- `turul-rt` is the application facade and `turul-rt-core` the contract. Backends and libraries depend on core only; applications, examples and binaries on the facade.
+- A feature makes a backend available and never chooses it. The application selects one for each runtime at bootstrap, with native the intended default and no precedence between features; no backend stands in for one that is absent.
+- Public preludes are backend-independent and the same under every feature set.
+- Scheduling is configured per backend. Design for any number of backends and policies.
+- Consumers hold no selection logic: no `#[cfg]` on a backend, feature list or backend test in a binary or example. Only a harness that measures one backend's internals, or an example of one backend's own facility, names it.
+- A macro expands only to paths of the crate that exports it.
+
 ## Dependencies
 
-- Gate a dependency by the condition it is needed under, and no wider. A platform-only crate sits under a target condition (`web-time` on wasm32-unknown-unknown). A backend sits behind its own crate and a feature (tokio only through `turul-rt-tokio`, selected by an `rt-tokio` feature on the crates that offer it). A dependency is unconditional only when every build needs it. A backend is never on by default in a shared or protocol crate, this repository's included. The application-facing A2A and MCP crates are meant to default to the native backend once ADR-001's gate passes, and not before.
+- Gate a dependency by the condition it is needed under, and no wider. A platform-only crate sits under a target condition (`web-time` on wasm32-unknown-unknown). A backend sits behind its own crate and a feature (tokio only through `turul-rt-tokio`, made available by an `rt-tokio` feature on the crates that offer it). A dependency is unconditional only when every build needs it. A backend is never on by default in a shared or protocol crate, this repository's included. The application-facing A2A and MCP crates are meant to default to the native backend once ADR-001's gate passes, and not before.
 - `[workspace.dependencies]` declares each dependency once, with `default-features = false` and the features the workspace uses.
 
 ## ADRs
