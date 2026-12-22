@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::Poll;
 
 use common::{Manual, poll_join};
-use turul_rt::{JoinError, RuntimeHandle};
+use turul_rt_core::{JoinError, RuntimeHandle};
 
 fn handle() -> (RuntimeHandle, Manual) {
     let backend = Manual::default();

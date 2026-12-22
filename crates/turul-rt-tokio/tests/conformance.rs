@@ -1,10 +1,10 @@
-//! Runs the turul-rt conformance checks on the tokio backend, in multi-thread and current-thread flavours.
+//! Runs the turul-rt-core conformance checks on the tokio backend, in multi-thread and current-thread flavours.
 //! Each check runs once per flavour, and a failure names the check and the flavour.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
-use turul_rt::conformance;
+use turul_rt_core::conformance;
 use turul_rt_tokio::Runtime;
 
 const WORKERS: usize = 6;
@@ -71,9 +71,9 @@ fn sleep_belongs_to_its_own_runtime() {
 fn block_on_makes_the_runtime_current() {
     let runtime = Runtime::current_thread().expect("current-thread runtime builds");
     let handle = runtime.handle();
-    assert_eq!(turul_rt::RuntimeHandle::try_current(), None);
+    assert_eq!(turul_rt_core::RuntimeHandle::try_current(), None);
     runtime.block_on(async {
-        assert_eq!(turul_rt::RuntimeHandle::current(), handle);
+        assert_eq!(turul_rt_core::RuntimeHandle::current(), handle);
     });
-    assert_eq!(turul_rt::RuntimeHandle::try_current(), None);
+    assert_eq!(turul_rt_core::RuntimeHandle::try_current(), None);
 }

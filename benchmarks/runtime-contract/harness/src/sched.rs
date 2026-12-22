@@ -1,4 +1,4 @@
-//! The scheduler study through the turul-rt contract and, on the native build, through `async-executor` used directly.
+//! The scheduler study through the turul-rt-core contract and, on the native build, through `async-executor` used directly.
 //! `sched/<series>/<site>/<completion>/<shape>` names a workload (see `sites`); the series is `turul` (the backend this
 //! build measures) or, on the native build, `executor`, `static`, `roundrobin` or `many<N>`:
 //!
@@ -46,10 +46,10 @@ fn emit(unit: &str, value: f64) {
 }
 
 #[derive(Clone)]
-struct Turul(turul_rt::RuntimeHandle);
+struct Turul(turul_rt_core::RuntimeHandle);
 
 impl Rt for Turul {
-    type Join<T: Send + 'static> = Joined<turul_rt::JoinHandle<T>>;
+    type Join<T: Send + 'static> = Joined<turul_rt_core::JoinHandle<T>>;
 
     fn spawn<T: Send + 'static>(
         &self,
@@ -60,7 +60,7 @@ impl Rt for Turul {
 }
 
 impl rpc::Cancel for Turul {
-    type Task = turul_rt::JoinHandle<usize>;
+    type Task = turul_rt_core::JoinHandle<usize>;
 
     fn start(&self, future: impl Future<Output = usize> + Send + 'static) -> Self::Task {
         self.0.spawn(future)

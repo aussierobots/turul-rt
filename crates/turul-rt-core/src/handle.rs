@@ -33,10 +33,16 @@ pub trait Backend: MaybeSend + MaybeSync + 'static {
     /// cancelled.
     fn spawn(&self, task: ErasedTask);
 
+    /// What the backend calls itself, so that code holding only a handle can tell which it is. Empty, the default, for
+    /// one that does not say.
+    fn name(&self) -> &'static str {
+        ""
+    }
+
     /// The executor that runs this backend's tasks, for a backend whose executor allocates the task record itself.
     /// When it returns one, [`RuntimeHandle::spawn`] spawns on it directly, so a spawn allocates once, and does not
     /// call [`Backend::spawn`]. A backend that returns `None`, the default, receives every task through
-    /// [`Backend::spawn`], wrapped by `turul-rt`.
+    /// [`Backend::spawn`], wrapped by `turul-rt-core`.
     ///
     /// The backend owns the executor and lends it, to one [`RuntimeHandle::new`] only, which asks for it once. Every thread that
     /// polls the executor's tasks has the runtime current, which a backend arranges with [`RuntimeHandle::enter`]
@@ -107,6 +113,12 @@ impl RuntimeHandle {
         Self::try_current().expect(
             "no turul-rt runtime: `RuntimeHandle::current` ran outside a spawned task and no default is set",
         )
+    }
+
+    /// What the backend of this handle calls itself; see [`Backend::name`].
+    #[must_use]
+    pub fn backend_name(&self) -> &'static str {
+        self.backend.name()
     }
 
     /// The handle of the task being polled on this thread, else the process default, else `None`.

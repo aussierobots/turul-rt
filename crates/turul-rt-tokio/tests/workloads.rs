@@ -1,13 +1,13 @@
 //! The conformance workloads that the benchmarks time, run briefly on both flavours so their own assertions are
 //! exercised by the test suite.
 
-use turul_rt::Duration;
-use turul_rt::conformance;
+use turul_rt_core::Duration;
+use turul_rt_core::conformance;
 use turul_rt_tokio::Runtime;
 
 fn on_both_flavours(
     body: impl Fn(
-        &turul_rt::RuntimeHandle,
+        &turul_rt_core::RuntimeHandle,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + '_>>,
 ) {
     for runtime in [

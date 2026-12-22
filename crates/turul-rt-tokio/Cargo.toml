@@ -8,7 +8,7 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 rust-version.workspace = true
-description = "Optional tokio backend for turul-rt, the only crate allowed to depend on tokio"
+description = "Optional tokio backend for turul-rt-core, the only crate allowed to depend on tokio"
 readme = "README.md"
 documentation = "https://docs.rs/turul-rt-tokio"
 publish = false
@@ -19,12 +19,13 @@ publish = false
 test-util = ["tokio/test-util"]
 
 [dependencies]
-turul-rt = { workspace = true }
+turul-rt-core = { workspace = true }
 tokio = { workspace = true }
 futures-io = { workspace = true }
 
 [dev-dependencies]
-turul-rt = { workspace = true, features = ["conformance", "macros"] }
+turul-rt = { workspace = true }
+turul-rt-core = { workspace = true, features = ["conformance"] }
 dhat = { workspace = true }
 proptest = { workspace = true }
 tokio-util = { workspace = true }

@@ -10,7 +10,6 @@ description = "Cancel a tree of cancellation tokens"
 publish = false
 
 [dependencies]
-example-prelude = { workspace = true }
 turul-rt = { workspace = true }
 
 [lints]

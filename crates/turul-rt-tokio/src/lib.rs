@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 
-//! The tokio backend for turul-rt, and the only crate that depends on tokio.
+//! The tokio backend for turul-rt-core, and the only crate that depends on tokio.
 //!
-//! It maps the turul-rt contract onto tokio's multi-thread and current-thread runtimes. No tokio type is public:
+//! It maps the turul-rt-core contract onto tokio's multi-thread and current-thread runtimes. No tokio type is public:
 //! [`Runtime`] and the [`RuntimeHandle`] it returns are the surface.
 
 use std::future::Future;
@@ -10,8 +10,8 @@ use std::io;
 
 pub mod net;
 
-use turul_rt::testing::{TestOptions, TestRuntime};
-use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
+use turul_rt_core::testing::{TestOptions, TestRuntime};
+use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
 
 /// A tokio runtime with the I/O and timer drivers enabled (`enable_all`).
 ///
@@ -25,9 +25,19 @@ pub struct Runtime {
     handle: RuntimeHandle,
 }
 
+fn no_workers() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "a multi-thread runtime needs at least one worker thread",
+    )
+}
+
 impl Runtime {
     /// A work-stealing runtime with `workers` worker threads.
     pub fn multi_thread(workers: usize) -> io::Result<Self> {
+        if workers == 0 {
+            return Err(no_workers());
+        }
         let mut builder = tokio::runtime::Builder::new_multi_thread();
         builder.worker_threads(workers).enable_all();
         Ok(Self::new(builder.build()?))
@@ -50,7 +60,7 @@ impl Runtime {
         }
     }
 
-    /// The turul-rt handle for this runtime. Every call returns a clone of the same handle. Tasks spawned through it
+    /// The handle for this runtime. Every call returns a clone of the same handle. Tasks spawned through it
     /// stop when this runtime is dropped.
     pub fn handle(&self) -> RuntimeHandle {
         self.handle.clone()
@@ -127,7 +137,7 @@ impl Runtime {
 /// Moves a paused clock forward by `duration`. Timers that fall due in that span fire, in deadline order, before this
 /// returns. Call it inside a runtime that was built with `start_paused`.
 #[cfg(feature = "test-util")]
-pub async fn advance(duration: turul_rt::Duration) {
+pub async fn advance(duration: turul_rt_core::Duration) {
     tokio::time::advance(duration).await;
 }
 
@@ -136,6 +146,10 @@ struct TokioBackend {
 }
 
 impl Backend for TokioBackend {
+    fn name(&self) -> &'static str {
+        "tokio"
+    }
+
     fn spawn(&self, task: ErasedTask) {
         // The task reports its own result and is aborted through its own handle, so tokio's join handle is not kept.
         drop(self.handle.spawn(task));

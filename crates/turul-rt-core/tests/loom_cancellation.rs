@@ -3,7 +3,7 @@
 #![cfg(loom)]
 
 use loom::thread;
-use turul_rt::CancellationToken;
+use turul_rt_core::CancellationToken;
 
 /// A cancel that races a waiter is never lost: the waiter completes whichever happens first.
 #[test]

@@ -1,0 +1,5 @@
+error: a multi-thread runtime needs at least one worker thread
+ --> tests/ui/macro/main_no_workers.rs:1:35
+  |
+1 | #[turul_rt::main(worker_threads = 0)]
+  |                                   ^

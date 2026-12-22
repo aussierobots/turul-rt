@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures_io::{AsyncRead, AsyncWrite};
-use turul_rt::RuntimeHandle;
+use turul_rt_core::RuntimeHandle;
 
 use super::{Runtime, TcpListener, TcpStream};
 
@@ -219,6 +219,29 @@ fn binding_a_port_that_is_listened_on_fails() {
             .expect("the port is taken");
         assert_eq!(error.kind(), io::ErrorKind::AddrInUse);
         drop(listener);
+    });
+}
+
+/// Several accepts may wait on one listener. Giving up the one that began last leaves the others able to be woken.
+#[test]
+fn a_waiting_accept_is_woken_after_a_later_one_is_given_up() {
+    on_each_flavour(|handle| async move {
+        let (listener, port) = listen().await;
+        let listener = Arc::new(listener);
+        let accept =
+            |listener: Arc<TcpListener>| async move { listener.accept().await.map(|_| ()) };
+        let first = handle.spawn(accept(listener.clone()));
+        let pause = || handle.sleep_until(handle.now() + Duration::from_millis(20));
+        pause().await;
+        let later = handle.spawn(accept(listener.clone()));
+        pause().await;
+        later.abort();
+        assert!(later.await.unwrap_err().is_cancelled());
+        let client = TcpStream::connect("127.0.0.1", port)
+            .await
+            .expect("connects");
+        first.await.expect("the task").expect("accepts");
+        drop(client);
     });
 }
 

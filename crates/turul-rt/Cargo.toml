@@ -1,0 +1,36 @@
+[package]
+name = "turul-rt"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+description = "The runtime an application starts and uses: the contract, a builder and `main`, on whichever backend it chooses"
+readme = "README.md"
+documentation = "https://docs.rs/turul-rt"
+publish = false
+
+[features]
+# The backends a build contains. Which of them a runtime runs on is chosen when it is built.
+default = ["native"]
+native = ["dep:turul-rt-native"]
+tokio = ["dep:turul-rt-tokio"]
+# The native schedulers under measurement, for `Builder::scheduler`, and what they count.
+candidates = ["turul-rt-native?/candidates"]
+counters = ["candidates", "turul-rt-native?/counters"]
+
+[dependencies]
+turul-rt-core = { workspace = true }
+turul-rt-macros = { workspace = true }
+futures-io = { workspace = true }
+turul-rt-native = { workspace = true, optional = true }
+turul-rt-tokio = { workspace = true, optional = true }
+
+[dev-dependencies]
+trybuild = { workspace = true }
+
+[lints]
+workspace = true

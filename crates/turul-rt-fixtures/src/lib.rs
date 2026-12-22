@@ -2,14 +2,14 @@
 
 //! Implementations of `Backend` and `TestRuntime` that a third party might write, compiled on every target. On
 //! wasm32 they hold a type that is not `Send`, which the traits allow there and refuse on native targets (the
-//! compile-fail fixtures in turul-rt check the refusal).
+//! compile-fail fixtures in turul-rt-core check the refusal).
 
 use std::future::Future;
 use std::io;
 use std::marker::PhantomData;
 
-use turul_rt::testing::{TestOptions, TestRuntime};
-use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, SystemTime};
+use turul_rt_core::testing::{TestOptions, TestRuntime};
+use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, SystemTime};
 
 /// Holds a value that is `Send` and `Sync` on native targets and neither on wasm32.
 #[cfg(target_family = "wasm")]

@@ -1,6 +1,6 @@
 //! Code that waits on the handle's clock, and a test that runs it without waiting. See `tests/paused_clock.rs`.
 
-use turul_rt::{Duration, RuntimeHandle};
+use turul_rt_core::{Duration, RuntimeHandle};
 
 /// Calls `attempt` until it succeeds, sleeping 1 s, 2 s, 4 s ... between attempts, up to `attempts` tries.
 pub async fn retry_with_backoff<T, E>(

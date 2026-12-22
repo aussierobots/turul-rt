@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the tests of turul-rt that need no sockets, timers or threads under Miri: the task record, the cancellation
+# Runs the tests of turul-rt-core that need no sockets, timers or threads under Miri: the task record, the cancellation
 # token, the channel, scopes and the executor form of a spawn. Needs `rustup component add --toolchain nightly miri`.
 # Miri also fails a test that leaks, which catches reference cycles between a backend and its tasks. The executor under
 # crates/turul-rt-executor runs its lifecycle and fairness tests the same way, three of its thread tests skip themselves under Miri.
@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 export MIRIFLAGS="${MIRIFLAGS:--Zmiri-disable-isolation}"
-cargo +nightly miri test -p turul-rt --features executor,macros,conformance \
+cargo +nightly miri test -p turul-rt-core --features executor,conformance \
   --test default_handle --test handle_api --test mpsc --test scope --test task_record \
   --test token_api --test token_wakeups --test executor_form
 cargo +nightly miri test -p turul-rt-executor --lib --test lifecycle --test fairness

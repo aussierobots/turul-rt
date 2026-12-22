@@ -1,4 +1,4 @@
-//! JSON-RPC workloads over `turul-rpc`, written once over the runtime trait of `sites`, so plain tokio and the turul-rt
+//! JSON-RPC workloads over `turul-rpc`, written once over the runtime trait of `sites`, so plain tokio and the turul-rt-core
 //! backends run exactly the same code. Included by both harnesses. No socket is involved: these price the dispatch layer
 //! and what the runtime adds to it.
 //!

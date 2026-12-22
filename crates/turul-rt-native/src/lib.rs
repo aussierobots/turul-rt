@@ -1,7 +1,7 @@
-//! The native backend for turul-rt, on `async-executor` and `async-io`, with no tokio dependency.
+//! The native backend for turul-rt-core, on `async-executor` and `async-io`, with no tokio dependency.
 //!
 //! [`Runtime`] runs tasks on worker threads (or on the thread that calls [`Runtime::block_on`]) and lends its
-//! executor to `turul-rt`, so a spawn allocates once. Timers and sockets come from `async-io`. No unsafe code is
+//! executor to `turul-rt-core`, so a spawn allocates once. Timers and sockets come from `async-io`. No unsafe code is
 //! needed; the crate forbids it like the others.
 //!
 //! The feature `candidates` adds schedulers to measure against that one, and a second way for a worker to wait, both
@@ -26,9 +26,9 @@ use std::time::Duration;
 
 use async_executor::Executor as ReferenceExecutor;
 #[cfg(feature = "candidates")]
-use turul_rt::Lent;
-use turul_rt::testing::{TestOptions, TestRuntime};
-use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
+use turul_rt_core::Lent;
+use turul_rt_core::testing::{TestOptions, TestRuntime};
+use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
 #[cfg(feature = "candidates")]
 use turul_rt_executor::Executor;
 
@@ -275,6 +275,10 @@ fn reference_executor(slot: &Slot) -> Option<Arc<ReferenceExecutor<'static>>> {
 struct NativeBackend(Engine);
 
 impl Backend for NativeBackend {
+    fn name(&self) -> &'static str {
+        "native"
+    }
+
     // The wrapped form reaches a backend only once its executor has gone, and a stopped backend drops what it is
     // given.
     fn spawn(&self, task: ErasedTask) {
@@ -375,6 +379,16 @@ fn worker(
     }
 }
 
+fn at_least_one(workers: usize) -> io::Result<usize> {
+    if workers == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a multi-thread runtime needs at least one worker thread",
+        ));
+    }
+    Ok(workers)
+}
+
 /// A native runtime: worker threads that run an executor, or no workers and an executor that runs inside
 /// [`Runtime::block_on`].
 pub struct Runtime {
@@ -419,7 +433,7 @@ impl Runtime {
 
     /// A runtime on `workers` threads (at least one).
     pub fn multi_thread(workers: usize) -> io::Result<Self> {
-        let workers = workers.max(1);
+        let workers = at_least_one(workers)?;
         Self::start(Self::default_engine(workers)?, workers)
     }
 
@@ -431,7 +445,7 @@ impl Runtime {
     /// A runtime on `workers` threads (at least one) on the scheduler `candidate`.
     #[cfg(feature = "candidates")]
     pub fn multi_thread_with(candidate: Candidate, workers: usize) -> io::Result<Self> {
-        let workers = workers.max(1);
+        let workers = at_least_one(workers)?;
         Self::start(candidate.engine(workers), workers)
     }
 

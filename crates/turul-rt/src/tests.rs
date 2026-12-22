@@ -1,0 +1,259 @@
+use std::future::poll_fn;
+use std::pin::Pin;
+
+use futures_io::{AsyncRead, AsyncWrite};
+
+use std::future::Future;
+use std::io;
+
+use super::{Builder, Runtime, RuntimeHandle, available, choose, net, sync};
+use crate::net::{Connect, Listener, Net};
+
+fn on(backend: &str) -> Runtime {
+    Runtime::builder()
+        .backend(backend)
+        .worker_threads(2)
+        .build()
+        .expect("starts")
+}
+
+/// The rule for any set of backends, including ones that do not exist yet.
+#[test]
+fn a_backend_must_be_there_and_none_stands_in_for_another() {
+    let chosen = |asked, available: &[&'static str]| choose(asked, available).ok();
+    assert_eq!(chosen(None, &[]), None);
+    assert_eq!(chosen(Some("native"), &[]), None);
+    assert_eq!(chosen(Some("native"), &["tokio"]), None);
+    assert_eq!(chosen(None, &["tokio", "native"]), Some("native"));
+    assert_eq!(chosen(None, &["native", "tokio"]), Some("native"));
+    assert_eq!(chosen(Some("tokio"), &["native", "tokio"]), Some("tokio"));
+    assert_eq!(chosen(Some("third"), &["native", "third"]), Some("third"));
+    // With no default in the build, nothing is taken in its place, alone or first.
+    assert_eq!(chosen(None, &["tokio"]), None);
+    assert_eq!(chosen(None, &["third", "tokio"]), None);
+}
+
+/// A failure says what was asked for, not merely that something failed.
+#[test]
+fn what_is_asked_for_and_absent_is_refused_by_name() {
+    let builder = || Runtime::builder().current_thread();
+    let refused = |builder: Builder| builder.build().err().expect("refused").to_string();
+    assert!(refused(builder().backend("absent")).contains("\"absent\" is not in this build"));
+    assert!(
+        refused(builder().worker_threads(2).backend("native")).contains(
+            if cfg!(feature = "native") {
+                "no worker threads"
+            } else {
+                "not in this build"
+            }
+        )
+    );
+    for backend in available() {
+        assert!(refused(builder().backend(backend).scheduler("absent")).contains("absent"));
+    }
+}
+
+/// No backend starts a multi-thread runtime with no workers.
+#[test]
+fn a_runtime_with_no_workers_is_refused_by_every_backend() {
+    for backend in available() {
+        let refused = Runtime::builder()
+            .backend(backend)
+            .worker_threads(0)
+            .build();
+        let error = refused.err().expect("refused");
+        assert_eq!(
+            error.kind(),
+            io::ErrorKind::InvalidInput,
+            "{backend}: {error}"
+        );
+    }
+}
+
+/// Runtimes driven at the same time, on threads of their own, each keep to themselves and can still talk.
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn runtimes_run_concurrently_and_pass_values_between_them() {
+    for backend in available() {
+        let (send, receive) = sync::mpsc::channel::<u32>(1);
+        let (left, right) = (on(backend), on(backend));
+        let receiving = std::thread::spawn(move || {
+            let expected = right.handle();
+            right.block_on(async move {
+                let mut total = 0;
+                while let Some(value) = receive.recv().await {
+                    assert!(RuntimeHandle::current() == expected);
+                    total += value;
+                }
+                total
+            })
+        });
+        left.block_on(async move {
+            for value in 0..100 {
+                send.send(value).await.expect("the other runtime receives");
+            }
+        });
+        assert_eq!(receiving.join().expect("the other thread"), 4_950);
+    }
+}
+
+/// The features decide what is listed, and nothing else.
+#[test]
+fn the_build_lists_the_backends_its_features_name() {
+    let mut expected = Vec::new();
+    if cfg!(feature = "native") {
+        expected.push("native");
+    }
+    if cfg!(feature = "tokio") {
+        expected.push("tokio");
+    }
+    assert_eq!(available(), expected);
+    if expected.is_empty() {
+        assert!(Runtime::builder().current_thread().build().is_err());
+    }
+}
+
+/// Runtimes of every backend in the build run side by side, each on the backend asked for, and each task sees its own.
+#[test]
+fn runtimes_of_each_backend_run_in_one_process() {
+    let runtimes: Vec<_> = available().into_iter().map(on).collect();
+    let tasks: Vec<_> = runtimes
+        .iter()
+        .map(|runtime| {
+            let expected = runtime.handle();
+            runtime
+                .handle()
+                .spawn(async move { RuntimeHandle::current() == expected })
+        })
+        .collect();
+    for ((runtime, name), task) in runtimes.iter().zip(available()).zip(tasks) {
+        assert_eq!(runtime.backend(), name);
+        assert!(runtime.block_on(task).expect("the task ran"));
+    }
+}
+
+/// Connects through `connect` to `listener` and sends a byte each way, using only the traits.
+async fn echo<L: Listener, C: Connect>(listener: L, connect: C) {
+    let port = listener.local_addr().expect("bound").port();
+    let runtime = listener.runtime().expect("belongs to a runtime");
+    let served = runtime.spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("accepts");
+        let mut byte = [0; 1];
+        poll_fn(|cx| Pin::new(&mut stream).poll_read(cx, &mut byte))
+            .await
+            .expect("reads");
+        poll_fn(|cx| Pin::new(&mut stream).poll_write(cx, &byte))
+            .await
+            .expect("writes");
+    });
+    let mut client = connect.connect("127.0.0.1", port).await.expect("connects");
+    poll_fn(|cx| Pin::new(&mut client).poll_write(cx, b"k"))
+        .await
+        .expect("writes");
+    let mut back = [0; 1];
+    poll_fn(|cx| Pin::new(&mut client).poll_read(cx, &mut back))
+        .await
+        .expect("reads");
+    assert_eq!(&back, b"k");
+    served.await.expect("the server task");
+}
+
+async fn listen(net: &Net) -> net::TcpListener {
+    net.bind(([127, 0, 0, 1], 0).into()).await.expect("binds")
+}
+
+/// Sockets are made on the runtime their `Net` came from, from whichever runtime asks, and say so. Two runtimes of one
+/// backend are told apart.
+#[test]
+fn sockets_stay_on_the_runtime_that_made_them() {
+    for backend in available() {
+        let owner = on(backend);
+        let other = on(backend);
+        let net = owner.net();
+        assert!(Connect::runtime(&net) == Some(owner.handle()));
+        assert!(Connect::runtime(&net) != Some(other.handle()));
+        let listener = other.block_on(listen(&net));
+        assert!(Listener::runtime(&listener) == Some(owner.handle()));
+        other.block_on(echo(listener, net));
+    }
+}
+
+/// Each backend's sockets, reached without naming it, carry bytes both ways, from a current-thread runtime too.
+#[test]
+fn a_current_thread_runtime_makes_and_serves_its_sockets() {
+    for backend in available() {
+        let runtime = Runtime::builder()
+            .backend(backend)
+            .current_thread()
+            .build()
+            .expect("starts");
+        let net = runtime.net();
+        runtime.block_on(async move { echo(listen(&net).await, net).await });
+    }
+}
+
+/// Code holding no runtime takes its sockets from the one it runs on, in the first task and in a spawned one.
+#[test]
+fn sockets_are_made_on_the_current_runtime_and_nowhere_else() {
+    let outside = std::pin::pin!(net::TcpListener::bind(([127, 0, 0, 1], 0).into()))
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()));
+    assert!(matches!(outside, std::task::Poll::Ready(Err(_))));
+    for backend in available() {
+        let runtime = on(backend);
+        let expected = runtime.handle();
+        let spawned = runtime.handle().spawn(async move {
+            let listener = net::TcpListener::bind(([127, 0, 0, 1], 0).into())
+                .await
+                .expect("binds");
+            assert!(Listener::runtime(&listener) == Some(expected));
+            echo(listener, Net::current().expect("in a task")).await;
+        });
+        runtime.block_on(async {
+            spawned.await.expect("the task");
+            let listener = net::TcpListener::bind(([127, 0, 0, 1], 0).into())
+                .await
+                .expect("binds in block_on");
+            assert!(Listener::runtime(&listener) == Some(runtime.handle()));
+        });
+    }
+}
+
+/// The attribute builds its runtime with the same builder and sets nothing process-wide.
+#[test]
+#[cfg_attr(
+    not(feature = "native"),
+    ignore = "names no backend, so needs the default"
+)]
+fn the_attribute_runs_the_body_on_the_runtime_it_describes() {
+    #[turul_rt::main(current_thread)]
+    async fn plain() -> u32 {
+        RuntimeHandle::current()
+            .spawn(async { 7 })
+            .await
+            .expect("the task ran")
+    }
+    #[turul_rt::main(worker_threads = 2)]
+    async fn with_sockets() -> u16 {
+        let listener = net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await;
+        listener.expect("binds").local_addr().expect("bound").port()
+    }
+    assert_eq!(plain(), 7);
+    assert_ne!(with_sockets(), 0);
+    assert!(RuntimeHandle::try_current().is_none());
+}
+
+/// A dependency renamed in a manifest is named to the attribute.
+#[test]
+#[cfg_attr(
+    not(feature = "native"),
+    ignore = "names no backend, so needs the default"
+)]
+fn the_attribute_follows_the_path_it_is_given() {
+    use crate as renamed;
+
+    #[renamed::main(crate = renamed, current_thread)]
+    async fn body() -> bool {
+        renamed::RuntimeHandle::try_current().is_some()
+    }
+    assert!(body());
+}

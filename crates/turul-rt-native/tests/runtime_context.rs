@@ -11,7 +11,7 @@ use std::task::{Context, Poll, Waker};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
 
-use turul_rt::{JoinError, RuntimeHandle};
+use turul_rt_core::{JoinError, RuntimeHandle};
 use turul_rt_native::{Candidate, Runtime};
 
 /// Far longer than any step takes; a step that exceeds it is stuck.
@@ -78,7 +78,7 @@ impl Future for YieldNow {
     }
 }
 
-async fn join_all<T>(tasks: Vec<turul_rt::JoinHandle<T>>) -> Vec<Result<T, JoinError>> {
+async fn join_all<T>(tasks: Vec<turul_rt_core::JoinHandle<T>>) -> Vec<Result<T, JoinError>> {
     let mut results = Vec::with_capacity(tasks.len());
     for task in tasks {
         results.push(task.await);

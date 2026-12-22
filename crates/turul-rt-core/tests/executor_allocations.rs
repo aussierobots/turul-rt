@@ -6,7 +6,7 @@ mod common;
 use std::sync::Arc;
 
 use common::Manual;
-use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, Lent, RuntimeHandle, SystemTime};
+use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, Lent, RuntimeHandle, SystemTime};
 use turul_rt_executor::Executor;
 
 #[global_allocator]

@@ -5,7 +5,7 @@ use std::future::{Future, poll_fn};
 use std::pin::pin;
 use std::task::Poll;
 
-use example_prelude::prelude::*;
+use turul_rt::prelude::*;
 
 /// The future did not finish before the deadline.
 #[derive(Debug, PartialEq, Eq)]
@@ -31,32 +31,30 @@ async fn timeout<F: Future>(
     .await
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let runtime = Runtime::current_thread()?;
-    let handle = runtime.handle();
+#[turul_rt::main(current_thread)]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let handle = RuntimeHandle::current();
 
-    runtime.block_on(async {
-        let quick = handle.sleep_until(handle.now() + Duration::from_millis(5));
-        assert_eq!(
-            timeout(&handle, Duration::from_secs(5), quick).await,
-            Ok(())
-        );
-
-        let slow = handle.sleep_until(handle.now() + Duration::from_secs(60));
-        assert_eq!(
-            timeout(&handle, Duration::from_millis(20), slow).await,
-            Err(TimedOut)
-        );
-        println!("a sleep that outlasted its limit timed out");
-
-        // An interval: tick n happens at start + n * period, so a slow tick does not push the later ones back.
-        let period = Duration::from_millis(20);
-        let start = handle.now();
-        for tick in 1..=3u32 {
-            handle.sleep_until(start + period * tick).await;
-            println!("tick {tick}");
-        }
-        assert!(handle.now() - start >= period * 3);
+    let quick = handle.sleep_until(handle.now() + Duration::from_millis(5));
+    assert_eq!(
+        timeout(&handle, Duration::from_secs(5), quick).await,
         Ok(())
-    })
+    );
+
+    let slow = handle.sleep_until(handle.now() + Duration::from_secs(60));
+    assert_eq!(
+        timeout(&handle, Duration::from_millis(20), slow).await,
+        Err(TimedOut)
+    );
+    println!("a sleep that outlasted its limit timed out");
+
+    // An interval: tick n happens at start + n * period, so a slow tick does not push the later ones back.
+    let period = Duration::from_millis(20);
+    let start = handle.now();
+    for tick in 1..=3u32 {
+        handle.sleep_until(start + period * tick).await;
+        println!("tick {tick}");
+    }
+    assert!(handle.now() - start >= period * 3);
+    Ok(())
 }

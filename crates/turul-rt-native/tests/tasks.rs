@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread;
 
-use turul_rt::{Duration, JoinError, JoinHandle, RuntimeHandle};
+use turul_rt_core::{Duration, JoinError, JoinHandle, RuntimeHandle};
 use turul_rt_native::Runtime;
 
 /// Counts its own drops, and notes whether a runtime handle was current while it dropped.
@@ -450,7 +450,7 @@ fn a_finished_task_never_reports_unfinished_while_it_is_aborted() {
 /// Shutdown on each flavour drops pending tasks, and a task whose destructor spawns does not deadlock it.
 #[test]
 fn a_destructor_that_spawns_during_shutdown_does_not_deadlock() {
-    struct SpawnOnDrop(turul_rt::RuntimeHandle);
+    struct SpawnOnDrop(turul_rt_core::RuntimeHandle);
     impl Drop for SpawnOnDrop {
         fn drop(&mut self) {
             drop(self.0.spawn(async {}));
@@ -504,7 +504,7 @@ fn shutdown_cancels_pending_tasks_and_refuses_new_ones_on_both_flavours() {
 #[turul_rt::test(runtime = turul_rt_native::Runtime)]
 async fn the_test_macro_runs_on_the_current_thread_flavour() {
     assert_eq!(
-        turul_rt::RuntimeHandle::current()
+        turul_rt_core::RuntimeHandle::current()
             .spawn(async { 3 })
             .await
             .unwrap(),
@@ -515,7 +515,7 @@ async fn the_test_macro_runs_on_the_current_thread_flavour() {
 #[turul_rt::test(runtime = turul_rt_native::Runtime, worker_threads = 2)]
 async fn the_test_macro_runs_on_worker_threads() {
     assert_eq!(
-        turul_rt::RuntimeHandle::current()
+        turul_rt_core::RuntimeHandle::current()
             .spawn(async { 4 })
             .await
             .unwrap(),
@@ -525,7 +525,7 @@ async fn the_test_macro_runs_on_worker_threads() {
 
 #[test]
 fn a_paused_clock_is_unsupported() {
-    use turul_rt::testing::{TestOptions, TestRuntime};
+    use turul_rt_core::testing::{TestOptions, TestRuntime};
     let mut options = TestOptions::default();
     options.start_paused = true;
     let error = <Runtime as TestRuntime>::new(&options)

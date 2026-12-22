@@ -1,25 +1,42 @@
 //! TCP sockets on tokio's reactor, as `futures_io` byte streams, so the same transport code runs over them as over any
 //! other backend's sockets. The tokio types stay private.
 
+use std::future::{Future, poll_fn};
 use std::io;
 use std::net::SocketAddr;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead as _, AsyncWrite as _, ReadBuf};
 
-/// A listening TCP socket. Must be created and used inside a task of this backend.
-pub struct TcpListener(tokio::net::TcpListener);
+/// A listening TCP socket. Must be created inside a task of this backend; it and what it accepts belong to that task's
+/// runtime, whoever accepts.
+pub struct TcpListener {
+    listener: tokio::net::TcpListener,
+    /// The runtime it was bound on.
+    runtime: tokio::runtime::Handle,
+}
 
 impl TcpListener {
     /// Binds to `addr`. Port 0 picks a free port, which [`TcpListener::local_addr`] reports.
     pub async fn bind(addr: SocketAddr) -> io::Result<Self> {
-        tokio::net::TcpListener::bind(addr).await.map(Self)
+        let listener = tokio::net::TcpListener::bind(addr).await?;
+        Ok(Self {
+            listener,
+            runtime: tokio::runtime::Handle::current(),
+        })
     }
 
     /// Waits for the next connection.
     pub async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
-        let (stream, peer) = self.0.accept().await?;
+        // Tokio registers an accepted socket with the runtime that is polling, so each poll is made in the listener's.
+        // Its `accept` keeps every waiter, where `poll_accept` keeps only the latest.
+        let mut accepting = pin!(self.listener.accept());
+        let (stream, peer) = poll_fn(|cx| {
+            let _entered = self.runtime.enter();
+            accepting.as_mut().poll(cx)
+        })
+        .await?;
         // A peer that has already reset the connection makes this fail on some platforms; the connection is then
         // dead, and one such client must not stop the listener.
         let _ = stream.set_nodelay(true);
@@ -27,7 +44,7 @@ impl TcpListener {
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
-        self.0.local_addr()
+        self.listener.local_addr()
     }
 }
 

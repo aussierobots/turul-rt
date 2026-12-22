@@ -7,7 +7,7 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use common::{Manual, poll_join};
-use turul_rt::{Duration, RuntimeHandle};
+use turul_rt_core::{Duration, RuntimeHandle};
 
 fn handle() -> (RuntimeHandle, Manual) {
     let backend = Manual::default();

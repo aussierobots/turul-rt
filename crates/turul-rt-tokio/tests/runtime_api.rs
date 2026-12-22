@@ -1,7 +1,7 @@
 //! The public surface of the tokio backend's `Runtime`.
 
-use turul_rt::testing::{TestOptions, TestRuntime};
-use turul_rt::{Duration, RuntimeHandle};
+use turul_rt_core::testing::{TestOptions, TestRuntime};
+use turul_rt_core::{Duration, RuntimeHandle};
 use turul_rt_tokio::Runtime;
 
 #[test]
@@ -102,6 +102,6 @@ fn timeout_returns_the_output_or_drops_the_future_at_the_deadline() {
         let slow = handle
             .timeout(Duration::from_millis(10), std::future::pending::<()>())
             .await;
-        assert_eq!(slow, Err(turul_rt::Elapsed));
+        assert_eq!(slow, Err(turul_rt_core::Elapsed));
     });
 }

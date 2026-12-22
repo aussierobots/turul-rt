@@ -10,7 +10,6 @@ description = "Time out a future and run work on an interval with the handle's c
 publish = false
 
 [dependencies]
-example-prelude = { workspace = true }
 turul-rt = { workspace = true }
 
 [lints]

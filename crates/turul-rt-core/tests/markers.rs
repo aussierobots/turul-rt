@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use turul_rt::{BoxFuture, MaybeSend, MaybeSync};
+use turul_rt_core::{BoxFuture, MaybeSend, MaybeSync};
 
 fn requires_maybe_send<T: MaybeSend + ?Sized>() {}
 fn requires_maybe_sync<T: MaybeSync + ?Sized>() {}

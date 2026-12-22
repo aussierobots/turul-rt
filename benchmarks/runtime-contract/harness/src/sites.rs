@@ -1,4 +1,4 @@
-//! Spawn-and-join workloads written once over a small runtime trait, so plain tokio, the turul-rt backends and
+//! Spawn-and-join workloads written once over a small runtime trait, so plain tokio, the turul-rt-core backends and
 //! `async-executor` used directly all run exactly the same code. Included by both harnesses.
 //!
 //! A workload is a site (who spawns), a completion (whether tasks may finish while others are still being spawned) and

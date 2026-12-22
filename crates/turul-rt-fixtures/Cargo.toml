@@ -8,11 +8,11 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 rust-version.workspace = true
-description = "Implementations of turul-rt's public traits, compiled on every target to check they can be implemented there"
+description = "Implementations of turul-rt-core's public traits, compiled on every target to check they can be implemented there"
 publish = false
 
 [dependencies]
-turul-rt = { workspace = true }
+turul-rt-core = { workspace = true }
 
 [lints]
 workspace = true

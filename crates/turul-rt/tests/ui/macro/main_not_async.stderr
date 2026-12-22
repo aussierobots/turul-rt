@@ -1,0 +1,5 @@
+error: `main` must be `async`
+ --> tests/ui/macro/main_not_async.rs:2:1
+  |
+2 | fn main() {}
+  | ^^

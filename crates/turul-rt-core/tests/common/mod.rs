@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 
-use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, JoinError, JoinHandle, SystemTime};
+use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, JoinError, JoinHandle, SystemTime};
 
 /// Counts how often its waker is woken.
 #[derive(Default)]

@@ -19,7 +19,7 @@ check_root() { # $1 = workspace root; returns 0 when every guarantee holds
   local fail=0 p tree bad
   cd "$1" || return 1
 
-  for p in turul-rt turul-rt-native turul-rt-wasm; do
+  for p in turul-rt-core turul-rt-native turul-rt-wasm; do
     if ! tree=$(cargo tree -p "$p" --all-features --target all -e normal --prefix none 2>&1); then
       echo "FAIL: cargo tree failed for $p"; echo "$tree"; fail=1; continue
     fi
@@ -73,8 +73,8 @@ make_fixture() { # $1 = dir; manifest lines after [dependencies] for $2 = tokio-
     printf '[package]\nname = "%s"\nversion = "0.0.1"\nedition = "2024"\n\n[dependencies]\n%s\n' "$1" "$2" > "$dir/$1/Cargo.toml"
   }
   mkdir -p "$dir"
-  printf '[workspace]\nresolver = "3"\nmembers = ["turul-rt", "turul-rt-native", "turul-rt-wasm", "turul-rt-tokio", "tokio-user"]\n' > "$dir/Cargo.toml"
-  mk turul-rt "$contract"
+  printf '[workspace]\nresolver = "3"\nmembers = ["turul-rt-core", "turul-rt-native", "turul-rt-wasm", "turul-rt-tokio", "tokio-user"]\n' > "$dir/Cargo.toml"
+  mk turul-rt-core "$contract"
   mk turul-rt-native "$native"
   mk turul-rt-wasm ""
   mk turul-rt-tokio 'tokio = { version = "1", default-features = false, features = ["rt"] }'

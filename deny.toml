@@ -1,5 +1,5 @@
 # cargo-deny configuration, run by scripts/ci-gates.sh.
-# Every production path to tokio passes through an allowlisted wrapper crate. turul-rt,
+# Every production path to tokio passes through an allowlisted wrapper crate. turul-rt-core,
 # turul-rt-native and turul-rt-wasm have no path to tokio at all, so they are not listed.
 
 [advisories]

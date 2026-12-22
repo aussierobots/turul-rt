@@ -3,7 +3,7 @@
 //!
 //! `msg/<series>/<link>/<placement>/<pairs>`:
 //! - link `slot` is a mailbox of one place, a lock and a waker, so that what is measured is the scheduler's own part;
-//!   `async-channel` is what `turul_rt::sync::mpsc` is built on; `tokio`, which the plain-tokio harness adds, is tokio's
+//!   `async-channel` is what `turul_rt_core::sync::mpsc` is built on; `tokio`, which the plain-tokio harness adds, is tokio's
 //!   `mpsc`; `frames` is in place of a link for streams of frames, see [`frames`];
 //! - placement `spread` leaves each task where the runtime puts it; `together` puts the two of a pair on one worker, for
 //!   a runtime whose tasks belong to workers, which the others take no notice of; `beside<N>` is `spread` while `N`

@@ -1,5 +1,5 @@
 [package]
-name = "turul-rt"
+name = "turul-rt-core"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -10,14 +10,12 @@ categories.workspace = true
 rust-version.workspace = true
 description = "Runtime contract: handles, scopes, execution classes, time, sync, cancellation and host capabilities, with no tokio dependency"
 readme = "README.md"
-documentation = "https://docs.rs/turul-rt"
+documentation = "https://docs.rs/turul-rt-core"
 publish = false
 
 [features]
 # The checks every backend must pass, and the workloads the benchmarks time.
 conformance = []
-# `#[turul_rt::test]`, which runs an async test function on a runtime the test names.
-macros = ["dep:turul-rt-macros"]
 # `Backend::executor`: a backend whose first-party executor allocates the task record. Not available on wasm32 or under loom.
 executor = ["dep:turul-rt-executor", "dep:async-task", "dep:parking_lot"]
 # `Backend::reference_executor`: the same for a backend on `async-executor`, kept as the reference the first-party executor
@@ -29,9 +27,9 @@ async-channel = { workspace = true }
 atomic-waker = { workspace = true }
 crossbeam-utils = { workspace = true }
 event-listener = { workspace = true }
+futures-io = { workspace = true }
 pin-project-lite = { workspace = true }
 thiserror = { workspace = true }
-turul-rt-macros = { workspace = true, optional = true }
 
 # The executor form of a spawn, for backends whose executor allocates the task record (see `Backend::executor`).
 # Futures are not `Send` on wasm32, which this executor requires, and the executor does not build with the loom
@@ -51,10 +49,9 @@ concurrent-queue = { workspace = true, features = ["loom"] }
 
 [dev-dependencies]
 # Enables the features its own tests need.
-turul-rt = { workspace = true, features = ["macros", "conformance", "executor", "reference-executor"] }
+turul-rt-core = { workspace = true, features = ["conformance", "executor", "reference-executor"] }
 dhat = { workspace = true }
 proptest = { workspace = true }
-trybuild = { workspace = true }
 
 # std's clocks panic on wasm32-unknown-unknown; web-time provides the same types there.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]

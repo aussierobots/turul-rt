@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant as RealInstant;
 
-use turul_rt::{Duration, RuntimeHandle};
+use turul_rt_core::{Duration, RuntimeHandle};
 use turul_rt_tokio::{Runtime, advance};
 
 // The test reads the real clock, which clippy.toml forbids elsewhere, to show the paused clock is not it.
@@ -115,7 +115,7 @@ async fn a_test_may_return_a_result() -> Result<(), Box<dyn std::error::Error>> 
 
 #[test]
 fn a_paused_clock_cannot_be_combined_with_worker_threads() {
-    use turul_rt::testing::{TestOptions, TestRuntime};
+    use turul_rt_core::testing::{TestOptions, TestRuntime};
     let mut options = TestOptions::default();
     options.start_paused = true;
     options.worker_threads = Some(2);

@@ -1,4 +1,4 @@
-//! Runs one conformance workload through the turul-rt contract on the tokio backend (or the native backend, built with
+//! Runs one conformance workload through the turul-rt-core contract on the tokio backend (or the native backend, built with
 //! the `native` feature), in one scheduler flavour, and
 //! prints one TSV line per sample: `workload<TAB>flavour<TAB>unit<TAB>value`.
 //! Usage: turul-rt-contract-harness <workload> <mt|ct> <workers>
@@ -20,7 +20,7 @@ mod skew;
 
 use std::time::{Duration, Instant};
 
-use turul_rt::{CancellationToken, RuntimeHandle, conformance};
+use turul_rt_core::{CancellationToken, RuntimeHandle, conformance};
 #[cfg(feature = "native")]
 use turul_rt_native::Runtime;
 #[cfg(not(feature = "native"))]

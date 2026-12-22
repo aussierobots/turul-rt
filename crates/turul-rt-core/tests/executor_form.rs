@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 
-use turul_rt::{
+use turul_rt_core::{
     Backend, BoxFuture, ErasedTask, Instant, JoinError, JoinHandle, Lent, RuntimeHandle, SystemTime,
 };
 use turul_rt_executor::Executor;

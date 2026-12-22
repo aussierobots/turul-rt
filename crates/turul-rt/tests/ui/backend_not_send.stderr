@@ -12,7 +12,7 @@ note: required because it appears within the type `NotSend`
   |                ^^^^^^ required by this field
   = note: required for `NotSend` to implement `MaybeSync`
 note: required by a bound in `Backend`
- --> src/handle.rs
+ --> $WORKSPACE/crates/turul-rt-core/src/handle.rs
   |
   | pub trait Backend: MaybeSend + MaybeSync + 'static {
   |                                ^^^^^^^^^ required by this bound in `Backend`
@@ -31,7 +31,7 @@ note: required because it appears within the type `NotSend`
   |                ^^^^^^ required by this field
   = note: required for `NotSend` to implement `MaybeSend`
 note: required by a bound in `Backend`
- --> src/handle.rs
+ --> $WORKSPACE/crates/turul-rt-core/src/handle.rs
   |
   | pub trait Backend: MaybeSend + MaybeSync + 'static {
   |                    ^^^^^^^^^ required by this bound in `Backend`

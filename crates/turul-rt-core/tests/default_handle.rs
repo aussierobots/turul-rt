@@ -3,7 +3,7 @@
 mod common;
 
 use common::Manual;
-use turul_rt::RuntimeHandle;
+use turul_rt_core::RuntimeHandle;
 
 #[test]
 fn the_default_is_set_once_and_a_running_task_overrides_it() {

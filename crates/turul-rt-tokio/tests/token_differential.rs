@@ -1,7 +1,7 @@
-//! Differential test: over the same random sequences of create, clone, cancel and drop, turul-rt's token and
+//! Differential test: over the same random sequences of create, clone, cancel and drop, turul-rt-core's token and
 //! tokio-util's report the same after every step, for `is_cancelled` and for whether waiting on it completes.
 
-#[path = "../../turul-rt/tests/common/token_ops.rs"]
+#[path = "../../turul-rt-core/tests/common/token_ops.rs"]
 mod token_ops;
 
 use proptest::prelude::*;

@@ -5,7 +5,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
-use turul_rt::sync::mpsc::{self, SendError};
+use turul_rt_core::sync::mpsc::{self, SendError};
 
 mod common;
 use common::Wakes;

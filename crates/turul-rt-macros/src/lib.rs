@@ -1,11 +1,13 @@
 #![forbid(unsafe_code)]
 
-//! `turul-rt-macros`: the `#[turul_rt::test]` attribute, re-exported by `turul-rt` with its `macros` feature.
+//! `turul-rt-macros`: the `#[turul_rt::main]` and `#[turul_rt::test]` attributes, re-exported by `turul-rt`. They expand
+//! to paths of that crate, at `::turul_rt` or wherever `crate = <path>` says it is.
 
 use proc_macro::TokenStream;
 use quote::quote;
+use syn::meta::ParseNestedMeta;
 use syn::parse::Parser;
-use syn::{Error, ItemFn, LitInt, Path, ReturnType, parse_macro_input};
+use syn::{Error, ItemFn, LitInt, LitStr, Path, ReturnType, parse_macro_input};
 
 /// Runs an async test function on a runtime the test names.
 ///
@@ -21,6 +23,7 @@ use syn::{Error, ItemFn, LitInt, Path, ReturnType, parse_macro_input};
 /// - `runtime = <path>` (required): a type that implements `turul_rt::testing::TestRuntime`.
 /// - `start_paused`: the runtime's monotonic clock starts stopped (`TestOptions::start_paused`).
 /// - `worker_threads = <n>`: a multi-threaded runtime with `n` workers; without it the runtime runs on the test thread.
+/// - `crate = <path>`: where `turul-rt` is, for a dependency renamed in `Cargo.toml`.
 ///
 /// A paused clock moves only the monotonic clock: `wall_now` stays real. tokio's paused clock also jumps to the next
 /// timer when every task is idle, so a test that awaits a timer without advancing the clock completes at once.
@@ -39,16 +42,20 @@ fn expand(arguments: TokenStream, function: ItemFn) -> Result<proc_macro2::Token
     let mut runtime: Option<Path> = None;
     let mut start_paused = false;
     let mut worker_threads: Option<usize> = None;
+    let mut facade: Option<Path> = None;
     syn::meta::parser(|argument| {
-        if argument.path.is_ident("runtime") {
+        if argument.path.is_ident("crate") {
+            facade = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("runtime") {
             runtime = Some(argument.value()?.parse()?);
         } else if argument.path.is_ident("start_paused") {
             start_paused = true;
         } else if argument.path.is_ident("worker_threads") {
-            worker_threads = Some(argument.value()?.parse::<LitInt>()?.base10_parse()?);
+            once(&argument, worker_threads.is_some())?;
+            worker_threads = Some(workers(&argument)?);
         } else {
             return Err(argument.error(
-                "unknown argument; expected `runtime`, `start_paused` or `worker_threads`",
+                "unknown argument; expected `runtime`, `start_paused`, `worker_threads` or `crate`",
             ));
         }
         Ok(())
@@ -91,16 +98,171 @@ fn expand(arguments: TokenStream, function: ItemFn) -> Result<proc_macro2::Token
         None => quote!(::core::option::Option::None),
     };
 
+    let facade = facade_path(facade);
     Ok(quote! {
         #(#attrs)*
         #[::core::prelude::v1::test]
         #vis fn #name() #output {
-            let mut options = ::turul_rt::testing::TestOptions::default();
+            let mut options = #facade::testing::TestOptions::default();
             options.start_paused = #start_paused;
             options.worker_threads = #worker_threads;
-            let runtime = <#runtime as ::turul_rt::testing::TestRuntime>::new(&options)
+            let runtime = <#runtime as #facade::testing::TestRuntime>::new(&options)
                 .expect("the test runtime could not be built");
-            ::turul_rt::testing::TestRuntime::block_on(&runtime, async move #block)
+            #facade::testing::TestRuntime::block_on(&runtime, async move #block)
         }
     })
+}
+
+/// The facade, where `crate = <path>` says, else at its own name.
+fn facade_path(given: Option<Path>) -> proc_macro2::TokenStream {
+    match given {
+        Some(path) => quote!(#path),
+        None => quote!(::turul_rt),
+    }
+}
+
+/// Runs an async `main` on a runtime built by `turul_rt::Runtime::builder`.
+///
+/// ```ignore
+/// #[turul_rt::main(worker_threads = 8)]
+/// async fn main() {
+///     let listener = turul_rt::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await;
+/// }
+/// ```
+///
+/// Arguments, each optional; a setting that is left out is left to the builder:
+///
+/// - `backend = "<name>"`: the backend, whatever `TURUL_BACKEND` says.
+/// - `scheduler = "<name>"`: one of that backend's schedulers.
+/// - `worker_threads = <n>`: the workers of a multi-thread runtime.
+/// - `current_thread`: tasks run on the main thread.
+/// - `crate = <path>`: where `turul-rt` is, for a dependency renamed in `Cargo.toml`.
+///
+/// The function takes no parameters and may return anything `main` may. It panics if the runtime cannot be started.
+/// Nothing is set for the whole process.
+#[proc_macro_attribute]
+pub fn main(arguments: TokenStream, item: TokenStream) -> TokenStream {
+    let function = parse_macro_input!(item as ItemFn);
+    let name = function.sig.ident.clone();
+    match expand_main(arguments, function) {
+        Ok(tokens) => tokens.into(),
+        // The function stays, so that a missing `main` is not reported beside what is wrong.
+        Err(error) => {
+            let error = error.to_compile_error();
+            quote!(#error fn #name() {}).into()
+        }
+    }
+}
+
+fn expand_main(
+    arguments: TokenStream,
+    function: ItemFn,
+) -> Result<proc_macro2::TokenStream, Error> {
+    let mut facade: Option<Path> = None;
+    let mut backend: Option<LitStr> = None;
+    let mut scheduler: Option<LitStr> = None;
+    let mut worker_threads: Option<usize> = None;
+    let mut current_thread = false;
+    syn::meta::parser(|argument| {
+        if argument.path.is_ident("crate") {
+            once(&argument, facade.is_some())?;
+            facade = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("backend") {
+            once(&argument, backend.is_some())?;
+            backend = Some(name(&argument)?);
+        } else if argument.path.is_ident("scheduler") {
+            once(&argument, scheduler.is_some())?;
+            scheduler = Some(name(&argument)?);
+        } else if argument.path.is_ident("worker_threads") {
+            once(&argument, worker_threads.is_some())?;
+            worker_threads = Some(workers(&argument)?);
+        } else if argument.path.is_ident("current_thread") {
+            once(&argument, current_thread)?;
+            current_thread = true;
+        } else {
+            return Err(argument.error(
+                "unknown argument; expected `backend`, `scheduler`, `worker_threads`, `current_thread` or `crate`",
+            ));
+        }
+        if current_thread && worker_threads.is_some() {
+            return Err(argument.error("a current-thread runtime has no worker threads"));
+        }
+        Ok(())
+    })
+    .parse(arguments)?;
+
+    if function.sig.asyncness.is_none() {
+        return Err(Error::new_spanned(
+            function.sig.fn_token,
+            "`main` must be `async`",
+        ));
+    }
+    if !function.sig.inputs.is_empty() {
+        return Err(Error::new_spanned(
+            &function.sig.inputs,
+            "`main` takes no parameters",
+        ));
+    }
+
+    let ItemFn {
+        attrs,
+        vis,
+        sig,
+        block,
+        ..
+    } = function;
+    let name = sig.ident;
+    let output = match sig.output {
+        ReturnType::Default => quote!(),
+        ReturnType::Type(arrow, ty) => quote!(#arrow #ty),
+    };
+    let facade = facade_path(facade);
+    let backend = backend.map(|backend| quote!(.backend(#backend)));
+    let scheduler = scheduler.map(|scheduler| quote!(.scheduler(#scheduler)));
+    let worker_threads = worker_threads.map(|workers| quote!(.worker_threads(#workers)));
+    let current_thread = current_thread.then(|| quote!(.current_thread()));
+
+    Ok(quote! {
+        #(#attrs)*
+        #vis fn #name() #output {
+            async fn __turul_main() #output #block
+            let runtime = #facade::Runtime::builder()
+                #backend
+                #scheduler
+                #worker_threads
+                #current_thread
+                .build()
+                .expect("the runtime could not be started");
+            runtime.block_on(__turul_main())
+        }
+    })
+}
+
+/// Refuses an argument that was given before.
+fn once(argument: &ParseNestedMeta<'_>, given: bool) -> Result<(), Error> {
+    if given {
+        return Err(argument.error("this argument is given twice"));
+    }
+    Ok(())
+}
+
+/// The number of worker threads an argument gives, which is at least one.
+fn workers(argument: &ParseNestedMeta<'_>) -> Result<usize, Error> {
+    let literal: LitInt = argument.value()?.parse()?;
+    match literal.base10_parse()? {
+        0 => Err(Error::new_spanned(
+            literal,
+            "a multi-thread runtime needs at least one worker thread",
+        )),
+        workers => Ok(workers),
+    }
+}
+
+/// The name an argument gives, which is not empty.
+fn name(argument: &ParseNestedMeta<'_>) -> Result<LitStr, Error> {
+    let literal: LitStr = argument.value()?.parse()?;
+    if literal.value().is_empty() {
+        return Err(Error::new_spanned(literal, "a name is expected"));
+    }
+    Ok(literal)
 }

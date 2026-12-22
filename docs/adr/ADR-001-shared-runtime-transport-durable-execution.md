@@ -92,7 +92,8 @@ Frameworks depend only on the four foundations. Each host supplies one backend o
 
 | Crate | Layer | Contents |
 | --- | --- | --- |
-| `turul-rt` (+ `turul-rt-macros`) | Runtime contract | Handles, scopes, execution classes, time, sync, cancellation, `HostCapabilities`, test macros; no tokio dependency |
+| `turul-rt-core` | Runtime contract | Handles, scopes, execution classes, time, sync, cancellation, socket traits, `HostCapabilities`; no tokio dependency |
+| `turul-rt` (+ `turul-rt-macros`) | Application facade | The contract re-exported, `Runtime::builder()`, `main` and test attributes, sockets and the choice of backend (ADR-013) |
 | `turul-rt-native` | Backend | Reference backend (M3), turul scheduler (M7), sockets, DNS, stdio; no tokio dependency |
 | `turul-rt-tokio` | Backend, optional | Adapter over tokio for tokio-bound integrations |
 | `turul-rt-wasm` | Backend | wasm32-unknown-unknown (wasm-bindgen, JS timers) and wasm32-wasip2 (`wasi:io/poll`) |

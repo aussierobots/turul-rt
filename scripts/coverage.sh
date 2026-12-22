@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 out=docs/plans/coverage.tsv
 json="$(mktemp)"
 features=turul-rt-tokio/test-util
-cargo llvm-cov --no-report -p turul-rt -p turul-rt-macros -p turul-rt-executor -p turul-rt-tokio -p turul-rt-native -p turul-rt-fixtures \
+cargo llvm-cov --no-report -p turul-rt -p turul-rt-core -p turul-rt-macros -p turul-rt-executor -p turul-rt-tokio -p turul-rt-native -p turul-rt-fixtures \
  --features "$features" >&2
 # A native scheduler candidate runs its code only when it is selected, so each runs the suites that start a native runtime.
 for candidate in borrowed worker-local borrowed-slots worker-local-slots worker-local-watched worker-local-selective; do

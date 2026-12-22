@@ -10,7 +10,6 @@ description = "Connect producers and a consumer with a bounded channel"
 publish = false
 
 [dependencies]
-example-prelude = { workspace = true }
 turul-rt = { workspace = true }
 
 [lints]

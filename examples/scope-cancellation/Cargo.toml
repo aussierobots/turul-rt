@@ -10,7 +10,6 @@ description = "Own tasks in a scope and cancel them together"
 publish = false
 
 [dependencies]
-example-prelude = { workspace = true }
 turul-rt = { workspace = true }
 
 [lints]

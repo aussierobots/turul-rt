@@ -15,7 +15,7 @@ use loom::future::block_on;
 use loom::sync::Arc;
 use loom::sync::atomic::{AtomicBool, Ordering};
 use loom::thread;
-use turul_rt::{ErasedTask, JoinHandle, RuntimeHandle};
+use turul_rt_core::{ErasedTask, JoinHandle, RuntimeHandle};
 
 fn spawn<F>(future: F) -> (JoinHandle<F::Output>, ErasedTask)
 where

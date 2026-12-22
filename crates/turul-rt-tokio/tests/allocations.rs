@@ -9,7 +9,7 @@
 
 use std::future::Future;
 
-use turul_rt::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
+use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
 use turul_rt_tokio::Runtime;
 
 #[global_allocator]
@@ -44,7 +44,7 @@ where
     }
 }
 
-/// A backend that drops every task, which isolates what turul-rt itself allocates for a spawn.
+/// A backend that drops every task, which isolates what turul-rt-core itself allocates for a spawn.
 struct Dropping;
 
 impl Backend for Dropping {

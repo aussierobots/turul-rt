@@ -85,14 +85,14 @@ pub fn ready_now(future: impl std::future::Future<Output = ()>) -> bool {
     )
 }
 
-/// turul-rt's token.
+/// turul-rt-core's token.
 pub struct Ours;
 
 impl Tokens for Ours {
-    type Token = turul_rt::CancellationToken;
+    type Token = turul_rt_core::CancellationToken;
 
     fn root() -> Self::Token {
-        turul_rt::CancellationToken::new()
+        turul_rt_core::CancellationToken::new()
     }
 
     fn child(parent: &Self::Token) -> Self::Token {

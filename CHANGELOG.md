@@ -6,6 +6,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the runtime contract crate is renamed `turul-rt-core`. Libraries and backends depend on it; applications depend on `turul-rt`, which re-exports it. `#[turul_rt::main]` and `#[turul_rt::test]` take `crate = <path>` for a renamed dependency.
+- The tokio backend keeps a socket accepted by another runtime's task on the listener's runtime.
+- A multi-thread runtime with no worker threads is refused by both backends; the native one gave it a worker and the tokio one panicked.
+- Dependencies updated, among them tokio 1.55.0.
+
 ### Fixed
 
 - A runtime dropped or shut down by one of its own tasks, or by code a task runs, no longer panics (tokio backend) or fails to join its own thread (native backend). Such a drop does not wait for the workers. A native worker that starts after the runtime has gone no longer panics. A shared suite holds both backends to this.
@@ -26,7 +33,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Experimental scheduler candidate `worker-local-selective` (`candidates` feature, not a default): a worker asks to wake another only while work is still queued, and a lone task that yields wakes nobody. Unmeasured.
-- `examples/prelude` (`example-prelude`): the imports every example shares. Examples run on Turul Native; `--features example-prelude/tokio` runs them on Tokio.
+- `turul-rt` is now the application facade ([ADR-013](docs/adr/ADR-013-runtime-facade-and-bootstrap.md)): `#[turul_rt::main]`, `Runtime::builder()`, sockets from `runtime.net()`, a backend-independent `turul_rt::prelude`, and the choice of backend when a runtime is built (`TURUL_BACKEND`, native by default).
+- `Listener` and `Connect` in `turul_rt_core::net`, for transports that name no backend.
 - Experimental scheduler candidate `worker-local-watched` (`candidates` feature, not a default): a task queued alone on its worker wakes nobody while an idle worker watches on a 1 ms timer, which runs the task if its owner is held in one poll. Unmeasured.
 - A `counters` feature on `turul-rt-native` and `turul-rt-executor`: what each scheduler did (`Runtime::counts`), for measurement. Off by default.
 - A `beside<N>` placement and a `frames` workload in the message harness, and `run_wake_ups.sh`.

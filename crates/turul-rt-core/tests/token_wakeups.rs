@@ -8,7 +8,7 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
 
 use common::Wakes;
-use turul_rt::CancellationToken;
+use turul_rt_core::CancellationToken;
 
 #[test]
 fn cancelling_a_parent_wakes_a_waiter_on_a_grandchild() {

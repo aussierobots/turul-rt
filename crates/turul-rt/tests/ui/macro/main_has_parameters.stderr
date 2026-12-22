@@ -1,0 +1,5 @@
+error: `main` takes no parameters
+ --> tests/ui/macro/main_has_parameters.rs:2:15
+  |
+2 | async fn main(_argument: u32) {}
+  |               ^^^^^^^^^^^^^^

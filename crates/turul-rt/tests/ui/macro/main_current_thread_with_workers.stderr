@@ -1,0 +1,5 @@
+error: a current-thread runtime has no worker threads
+ --> tests/ui/macro/main_current_thread_with_workers.rs:1:34
+  |
+1 | #[turul_rt::main(current_thread, worker_threads = 4)]
+  |                                  ^^^^^^^^^^^^^^^^^^

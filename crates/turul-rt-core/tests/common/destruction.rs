@@ -13,7 +13,7 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
 use std::time::{Duration, Instant};
 
-use turul_rt::{JoinHandle, RuntimeHandle};
+use turul_rt_core::{JoinHandle, RuntimeHandle};
 
 use super::Runtime;
 

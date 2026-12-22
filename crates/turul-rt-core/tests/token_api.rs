@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use common::Wakes;
-use turul_rt::CancellationToken;
+use turul_rt_core::CancellationToken;
 
 fn ready(token: &CancellationToken) -> bool {
     pin!(token.cancelled())

@@ -17,7 +17,7 @@ Four foundations, kept separate:
 
 | Foundation | Crates | Owns |
 | --- | --- | --- |
-| Runtime | `turul-rt`, `turul-rt-macros`, `turul-rt-native`, `turul-rt-tokio`, `turul-rt-wasm` | Runtime handles, scopes, execution classes, time, sync, cancellation |
+| Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio`, `turul-rt-wasm` | Runtime handles, scopes, execution classes, time, sync, cancellation |
 | Transport | `turul-http`, `turul-sse`, in the `turul-http` repository (`../turul-http`) | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
 | Durable execution | `turul-task` | Acceptance, dispatch, claims and fenced leases, recovery, distributed cancellation, authorisation |
 | Host integration | `turul-lambda-runtime`, `turul-aws` | Lambda Runtime API, AWS SDK adapter, SQS and Lambda dispatchers |
@@ -41,7 +41,7 @@ Kept current as work lands; detail in [`README.md`](README.md#status) and [`benc
 
 ## Hard rules
 
-- `turul-rt`, `turul-rt-native` and `turul-rt-wasm` have no tokio dependency, direct or transitive. Only `turul-rt-tokio` may depend on the tokio runtime.
+- `turul-rt-core`, `turul-rt-native` and `turul-rt-wasm` have no tokio dependency, direct or transitive. Only `turul-rt-tokio` may depend on the tokio runtime; the `turul-rt` facade reaches it only through that crate, under its `tokio` feature.
 - No tokio type in any public API outside `turul-rt-tokio`.
 - Outside backend crates, never call `std::time::Instant::now`, `SystemTime::now`, `chrono::Utc::now`, `tokio::spawn` or `std::thread::spawn` (enforced by `clippy.toml`).
 - All first-party crates use safe Rust. `unsafe_code = "forbid"` sits in `[workspace.lints.rust]`, every member (crates, examples, benchmarks) has `[lints] workspace = true` and no lints of its own, and every crate root under `crates/` keeps `#![forbid(unsafe_code)]`; `scripts/check-lints.sh` enforces all three. An exception needs its own ADR: necessity, alternatives, safety invariants, verification (Miri, loom) and maintenance cost, with reproducible benchmarks for a performance exception. The M7 scheduler (ADR-009) is the only anticipated candidate. Dependencies may contain unsafe code; `scripts/audit-unsafe.sh` lists them.
@@ -75,7 +75,7 @@ Errors:
 
 ## Backends and selection
 
-[ADR-013](docs/adr/ADR-013-runtime-facade-and-bootstrap.md) governs (Proposed; not implemented). In short:
+[ADR-013](docs/adr/ADR-013-runtime-facade-and-bootstrap.md) governs (Proposed). In short:
 
 - `turul-rt` is the application facade and `turul-rt-core` the contract. Backends and libraries depend on core only; applications, examples and binaries on the facade.
 - A feature makes a backend available and never chooses it. The application selects one for each runtime at bootstrap, with native the intended default and no precedence between features; no backend stands in for one that is absent.
@@ -103,8 +103,8 @@ cargo build --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo check -p turul-rt -p turul-rt-fixtures -p turul-task --target wasm32-unknown-unknown
-cargo check -p turul-rt -p turul-rt-fixtures -p turul-task --target wasm32-wasip2
+cargo check -p turul-rt-core -p turul-rt-fixtures -p turul-task --target wasm32-unknown-unknown
+cargo check -p turul-rt-core -p turul-rt-fixtures -p turul-task --target wasm32-wasip2
 cargo +1.94 check --workspace --locked   # minimum supported Rust version (the `rust-version` in Cargo.toml)
 scripts/check-tokio.sh        # tokio rules: absent from the runtime crates, features only through turul-rt-tokio
 scripts/check-loom.sh         # loom models of the cancellation token, the task record and the executor's idle-worker protocol

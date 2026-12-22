@@ -1,0 +1,5 @@
+error: this argument is given twice
+ --> tests/ui/macro/main_twice.rs:1:38
+  |
+1 | #[turul_rt::main(worker_threads = 2, worker_threads = 4)]
+  |                                      ^^^^^^^^^^^^^^

@@ -1,4 +1,4 @@
-# turul-rt
+# turul-rt-core
 
 Runtime contract: handles, scopes, execution classes, time, sync, cancellation and host capabilities, with no tokio dependency.
 

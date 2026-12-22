@@ -19,7 +19,8 @@ HTTP and SSE live in [`turul-http`](https://github.com/aussierobots/turul-http),
 
 | Area | State |
 | --- | --- |
-| Runtime contract (`turul-rt`) | `RuntimeHandle::current()`, one task wrapper for every backend, scopes, cancellation, time and channels; a conformance suite, loom models and property tests ([ADR-002](docs/adr/ADR-002-runtime-contract.md)) |
+| Application facade (`turul-rt`) | `#[turul_rt::main]`, `Runtime::builder()`, sockets and the choice of backend at run time ([ADR-013](docs/adr/ADR-013-runtime-facade-and-bootstrap.md)) |
+| Runtime contract (`turul-rt-core`) | `RuntimeHandle::current()`, one task wrapper for every backend, scopes, cancellation, time and channels; a conformance suite, loom models and property tests ([ADR-002](docs/adr/ADR-002-runtime-contract.md)) |
 | Tokio backend (`turul-rt-tokio`) | both flavours; `#[turul_rt::test]` with a paused clock |
 | Native backend (`turul-rt-native`) | on `async-executor` (the default) and `async-io`, with no Tokio in its tree ([ADR-006](docs/adr/ADR-006-native-reference-backend.md)) |
 | Experimental schedulers | a first-party executor in safe Rust beside the default, behind the `candidates` feature; see below ([ADR-009](docs/adr/ADR-009-executor-scheduling-policy.md)) |
@@ -46,6 +47,7 @@ All on one macOS aarch64 host unless a report says otherwise; no Linux measureme
 
 | Report | Subject |
 | --- | --- |
+| [`http-comparison.md`](docs/plans/http-comparison.md) | the current HTTP comparison with Tokio: throughput, latency at equal load, system calls |
 | [`candidate-matrix.md`](docs/plans/candidate-matrix.md) | every candidate against plain Tokio and the Tokio backend: throughput, latency, tails, CPU, memory |
 | [`message-cost-and-load.md`](docs/plans/message-cost-and-load.md) | cost of a message by channel and placement; latency at equal offered loads |
 | [`rpc-integration.md`](docs/plans/rpc-integration.md) | JSON-RPC workloads over `turul-rpc`, and compile times |
@@ -55,13 +57,24 @@ All on one macOS aarch64 host unless a report says otherwise; no Linux measureme
 
 Open decisions are in [`decisions-for-nick.md`](docs/plans/decisions-for-nick.md). Gates: `scripts/ci-gates.sh`.
 
-## Examples
+## Using it
 
-Every example imports `example_prelude::prelude::*` and runs on Turul Native. The same example runs on Tokio with no change to its code:
+An application depends on `turul-rt`; a library or a backend on `turul-rt-core`.
+
+```rust
+use turul_rt::prelude::*;
+
+#[turul_rt::main]
+async fn main() {
+    RuntimeHandle::current().spawn(async {}).await.ok();
+}
+```
+
+A feature makes a backend available (`native`, on by default, and `tokio`); the program chooses one when it builds a runtime, and with none named it is Turul Native. Every example is an application like this and names no backend:
 
 ```bash
 cargo run -p example-spawn-and-join
-cargo run -p example-spawn-and-join --features example-prelude/tokio
+TURUL_BACKEND=tokio cargo run -p example-spawn-and-join --features turul-rt/tokio
 ```
 
 `paused-clock-test` is the exception: it shows the Tokio backend's paused test clock.

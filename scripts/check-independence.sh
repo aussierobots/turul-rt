@@ -26,11 +26,12 @@ absent() { # $1 = description, $2 = pattern, rest = cargo tree arguments
 
 backends='^turul-rt-(tokio|native|wasm)$'
 protocols='^turul-(a2a|mcp)'
-absent "the runtime contract names no backend, transport or task crate" "$backends|^turul-(http|sse|task)$|^tokio$|$protocols" -p turul-rt
-absent "the native backend names no tokio and no other crate of ours" "^tokio$|^turul-rt-tokio$|^turul-(http|sse|task)$|$protocols" -p turul-rt-native
-absent "the executor names no tokio, runtime contract, backend, transport or protocol crate" "^tokio$|^turul-rt$|^turul-rt-(tokio|native|wasm|macros|fixtures)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-executor
+absent "the runtime contract names no backend, transport or task crate" "$backends|^turul-(http|sse|task)$|^tokio$|^turul-rt$|$protocols" -p turul-rt-core
+absent "the native backend names no tokio and no other crate of ours" "^tokio$|^turul-rt$|^turul-rt-tokio$|^turul-(http|sse|task)$|$protocols" -p turul-rt-native
+absent "the tokio backend does not depend on the facade or the native backend" "^turul-rt$|^turul-rt-native$|$protocols" -p turul-rt-tokio
+absent "the executor names no tokio, runtime contract, backend, transport or protocol crate" "^tokio$|^turul-rt$|^turul-rt-(core|tokio|native|wasm|macros|fixtures)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-executor
 
-grep -rniE 'a2a|mcp' crates/turul-rt/src crates/turul-rt-native/src crates/turul-rt-tokio/src > /dev/null
+grep -rniE 'a2a|mcp' crates/turul-rt/src crates/turul-rt-core/src crates/turul-rt-native/src crates/turul-rt-tokio/src > /dev/null
 case $? in
   1) echo "ok   no source of turul-rt or the backends names A2A or MCP" ;;
   0) echo "FAIL: a library source names a protocol"; fail=1 ;;

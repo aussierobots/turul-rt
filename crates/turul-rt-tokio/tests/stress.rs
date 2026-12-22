@@ -3,7 +3,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
-use turul_rt::conformance;
+use turul_rt_core::conformance;
 use turul_rt_tokio::Runtime;
 
 /// Far longer than any check takes; a check that exceeds it is stuck.

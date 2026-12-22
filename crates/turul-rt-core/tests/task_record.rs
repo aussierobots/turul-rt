@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use common::{Manual, poll_join};
-use turul_rt::{JoinError, RuntimeHandle};
+use turul_rt_core::{JoinError, RuntimeHandle};
 
 /// Panics unless the poll is `Ready(Err(Cancelled))`.
 fn assert_cancelled<T>(poll: Poll<Result<T, JoinError>>) {
@@ -266,7 +266,7 @@ fn an_enter_guard_stays_on_its_thread() {
     impl<T: ?Sized> AmbiguousIfSend<()> for T {}
     impl<T: ?Sized + Send> AmbiguousIfSend<u8> for T {}
     // Does not compile if `EnterGuard` is `Send`: the call is then ambiguous.
-    <turul_rt::EnterGuard as AmbiguousIfSend<_>>::check();
+    <turul_rt_core::EnterGuard as AmbiguousIfSend<_>>::check();
 }
 
 #[test]
