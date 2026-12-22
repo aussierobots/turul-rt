@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::io::{self, Read, Write};
 use std::pin::pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 use std::task::{Context, Poll, Wake, Waker, ready};
 use std::thread::{self, Thread};
 use std::time::Duration;
@@ -46,6 +46,9 @@ pub(crate) struct Reactor {
     standby: Mutex<Vec<Arc<Signal>>>,
     /// Turns taken so far, by which a watcher sees that no worker has looked at the sockets for a while.
     turns: AtomicUsize,
+    /// The thread that watches, where there is one, and whether it has anything to watch for.
+    watcher: OnceLock<thread::Thread>,
+    watching: AtomicBool,
 }
 
 /// The longest the sockets wait for a look while the worker that drives is away and another is free, about twice over.
@@ -67,35 +70,67 @@ impl Reactor {
             next: AtomicUsize::new(1),
             standby: Mutex::default(),
             turns: AtomicUsize::new(0),
+            watcher: OnceLock::new(),
+            watching: AtomicBool::new(false),
         }))
     }
 
     /// Starts a thread that wakes a waiting worker to drive when none has for a while, for a reactor whose driver does
-    /// not hand over each time it leaves. It ends once the reactor is gone.
+    /// not hand over each time it leaves. It sleeps while a worker waits in the reactor or none is free to take over,
+    /// and ends once the reactor is gone.
     #[allow(clippy::disallowed_methods)]
     pub(crate) fn watch(self: &Arc<Self>) -> io::Result<()> {
         let watched = Arc::downgrade(self);
-        thread::Builder::new()
+        let watcher = thread::Builder::new()
             .name("turul-rt-native-watch".into())
             .spawn(move || {
                 let mut seen = 0;
                 loop {
+                    match watched.upgrade() {
+                        None => return,
+                        Some(reactor) if reactor.watching.load(Ordering::SeqCst) => {}
+                        // The reactor is not held while parked, so that it can be dropped, which unparks.
+                        Some(_) => {
+                            thread::park();
+                            continue;
+                        }
+                    }
                     thread::sleep(WATCH);
                     let Some(reactor) = watched.upgrade() else {
                         return;
                     };
                     let turns = reactor.turns.load(Ordering::Relaxed);
-                    // A driver that waits in the reactor holds it, however long it takes no turn.
-                    if turns == seen && reactor.try_polled().is_some() {
-                        let next = lock(&reactor.standby).pop();
-                        if let Some(next) = next {
-                            next.wake_by_ref();
-                        }
+                    if turns == seen {
+                        reactor.look_for_the_driver();
                     }
                     seen = turns;
                 }
             })?;
+        let _ = self.watcher.set(watcher.thread().clone());
         Ok(())
+    }
+
+    /// Stops watching if a worker drives, which may wait any length of time without a turn. Otherwise wakes one to.
+    fn look_for_the_driver(&self) {
+        self.watching.store(false, Ordering::SeqCst);
+        // A driver that leaves from here on starts the watch again, and one that left before has let go of this lock.
+        if self.try_polled().is_none() {
+            return;
+        }
+        let next = lock(&self.standby).pop();
+        if let Some(next) = next {
+            self.watching.store(true, Ordering::SeqCst);
+            next.wake_by_ref();
+        }
+    }
+
+    /// A worker has stopped driving and woke no other to.
+    fn left_undriven(&self) {
+        if let Some(watcher) = self.watcher.get()
+            && !self.watching.swap(true, Ordering::SeqCst)
+        {
+            watcher.unpark();
+        }
     }
 
     pub(crate) fn register<S: Source>(
@@ -176,11 +211,24 @@ impl Reactor {
         drop(polled);
         let woken = wake.len();
         wake.drain(..).for_each(Waker::wake);
-        if woken >= hand_over_from && signal.state.load(Ordering::SeqCst) == NOTIFIED {
-            let next = lock(&self.standby).pop();
-            if let Some(next) = next {
-                next.wake_by_ref();
-            }
+        if signal.state.load(Ordering::SeqCst) != NOTIFIED {
+            return;
+        }
+        if woken < hand_over_from {
+            self.left_undriven();
+            return;
+        }
+        let next = lock(&self.standby).pop();
+        if let Some(next) = next {
+            next.wake_by_ref();
+        }
+    }
+}
+
+impl Drop for Reactor {
+    fn drop(&mut self) {
+        if let Some(watcher) = self.watcher.get() {
+            watcher.unpark();
         }
     }
 }
