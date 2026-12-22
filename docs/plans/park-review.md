@@ -63,7 +63,7 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | Latest build, confirmed worker counts, corrected charts, every retained candidate, plain hyper baseline, validated responses, throughput, CPU, memory, system calls, context switches, p50 to p99.9, saturation and equal load | http | done on turul-rt `d2e7305`: 4 server workers, all ten schedulers and Turul on Tokio at 1,000 clients, no failed request (`turul-http` C2, C4). Still on earlier revisions: the plain hyper baseline, burst and system calls (H1, H6, Y1). Response validation is not recorded as evidence |
+| PASS | Latest build, confirmed worker counts, corrected charts, every retained candidate, plain hyper baseline, validated responses, throughput, CPU, memory, system calls, context switches, p50 to p99.9, saturation and equal load | http | on current crate sources, 4 server workers, no failed request: all ten schedulers and Turul on Tokio at 1,000 clients (`turul-http` C2, C4, turul-rt `d2e7305`); plain hyper, burst and system calls with Turul Tokio and the reference (B1, `d451e1e`). The load client checks status, content type and body of every response. Three runs a cell, ranges and no confidence intervals; the overview chart states 4 workers |
 
 ## Scheduler and application performance
 
