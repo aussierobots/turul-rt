@@ -22,12 +22,12 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | ADRs of both repositories consistent with each other | rt | step F |
+| PASS | ADRs of both repositories consistent with each other | rt | an Opus review of both repositories' ADRs against the code; its findings applied in `3c17549` here and by the `turul-http` session there. ADRs stay Proposed |
 | PASS | Facade and core dependency separation | rt | `check-independence.sh`, `6706ed0` |
 | PASS | Public preludes backend-independent | both | rt `6706ed0`; http `703f5f7` |
 | UNVERIFIED | Builders, macros and selection follow one convention | both | step F |
 | PASS | No backend selection repeated in examples or consumers | both | rt `6706ed0`; http `703f5f7` |
-| UNVERIFIED | No unnecessary crates, abstractions or dependencies | rt | placeholders removed (`6706ed0`); the rest is step F |
+| PASS | No unnecessary crates, abstractions or dependencies | rt | six publishable crates, each justified in [publication-review.md](publication-review.md); placeholders removed (`6706ed0`); `cargo deny`, `check-independence.sh` and `check-tokio.sh` pass |
 | PASS | First-party safe Rust throughout | both | rt `6706ed0`; http `703f5f7` |
 | UNVERIFIED | Tests derived from ADR requirements | both | step F |
 
@@ -103,7 +103,7 @@ turul-http's five-repetition measurement (`84cb32a`, pinning `897b9c1`), native 
 | PASS | README badges reflect real verification, including coverage | rt | all render from `main` and hosted results at `4240eef`; coverage 59.0% of lines |
 | UNVERIFIED | Documents aligned; final architecture and correctness review | both | step F |
 | UNVERIFIED | Main pushed and working trees clean | both | step G |
-| UNVERIFIED | Outstanding decisions documented with owners | rt | step F |
+| PASS | Outstanding decisions documented with owners | rt | [decisions-for-nick.md](decisions-for-nick.md): every open item there is the maintainer's; unfinished checks carry their owner in this file |
 
 ## After parking, before framework migration
 

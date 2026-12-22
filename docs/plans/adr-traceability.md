@@ -19,14 +19,15 @@ Backend columns: ✓ the test runs on that backend; `test backend` the test is b
 
 | Suite | Tests | Backends |
 | --- | --- | --- |
-| `turul-rt/tests` (handle 8, scope 9, mpsc 9, default handle 1, token 9 + 2 + 1, markers 3, test macro 9, task record 25, executor form 19, executor allocations 1, compile-fail 1) | 97 | test backends (`Manual`, `Ticked`, `Idle`) |
+| `turul-rt-core` (handle 8, scope 9, mpsc 9, default handle 1, token 9 + 2 + 1, markers 3, task record 25, executor form 19, executor allocations 1, lib 1) | 88 | test backends (`Manual`, `Ticked`, `Idle`) |
+| `turul-rt` facade (lib 14, test macro 10, prelude 1, compile-fail 1) | 26 | the facade over each backend feature |
 | loom models (`loom_task`, `loom_cancellation`; the executor's `idle::model` 2 and `model` 5) | 9 + 4; 2 + 8 | model checker: wrapped form and token; the executor's own code (`async-task`'s atomics are opaque to loom) |
 | property tests (`token_properties`, `token_differential`) | 1 + 1 | tokio differential |
 | `turul_rt::conformance::CHECKS` (12) and `STRESS` (3) | run by `turul-rt-tokio/tests/{conformance,stress}.rs` and `turul-rt-native/tests/{conformance,stress}.rs` | tokio and native, each on both flavours |
-| `turul-rt-native/tests/tasks.rs`, `allocations.rs`, `runtime_context.rs` | 24, 1, 9 | native, on every candidate (`scripts/check-candidates.sh`) |
-| `turul-rt-executor` (lib 4, `lifecycle.rs` 48 in three modes, `fairness.rs` 4, `allocations.rs` 1) | 57 | the executor alone: shared queue, local queues, stealable slots |
-| `turul-rt-tokio/tests` (runtime API 9, join handle 1, virtual time 10, workloads 5, differential 1, allocations 1, spawn phases 1) | 28 | tokio |
-| Miri over the socket-free `turul-rt` tests | 70 | single-threaded |
+| `turul-rt-native` (tasks 22, sockets 16, destruction 11, runtime context 9, conformance 3, test attribute 2, lib 3, allocations 1, stress 1) | 68 | native; `scripts/check-candidates.sh` repeats them on every candidate |
+| `turul-rt-executor` (lib 4, `lifecycle.rs` 184 across eight policies, `fairness.rs` 25, `allocations.rs` 1) | 214 | the executor alone |
+| `turul-rt-tokio/tests` (sockets 17, destruction 10, virtual time 10, runtime API 9, workloads 5, conformance 3, join handle 1, differential 1, spawn phases 1, stress 1) | 58 | tokio |
+| Miri: the socket-free `turul-rt-core` tests (82) and the executor's lib, lifecycle and fairness tests (`scripts/check-miri.sh`) | see left | interpreter |
 
 Counts come from `cargo test … -- --list`; re-derive them with the gate commands in `scripts/ci-gates.sh`.
 
