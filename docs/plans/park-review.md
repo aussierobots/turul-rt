@@ -98,6 +98,7 @@ The passes in this section are measurements from before the `mio` reactors and t
 | --- | --- | --- | --- |
 | FAIL | A backend that runs tasks, timers and cancellation in a browser | rt | not built; the contract compiles for `wasm32-unknown-unknown` and nothing is run there |
 | FAIL | A backend that runs tasks, timers and cancellation on a WASI host | rt | not built; the contract compiles for `wasm32-wasip2` and nothing is run there |
+| FAIL | HTTP on those hosts: outgoing requests from the browser, and serving and calling over `wasi:http` | http | not built (`turul-http`) |
 
 ## Packaging and release readiness
 

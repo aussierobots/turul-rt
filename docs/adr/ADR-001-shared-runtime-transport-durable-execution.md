@@ -603,7 +603,7 @@ The portable architecture comes first; the own scheduler is last, and failing it
 Open questions for the deciders:
 
 - [ ] Is native Windows a release requirement, and at which tier?
-- [ ] Which wasm host comes first: Workers, wasi:http, or the browser bridge? Decided 2026-12-24 for the runtime backend: the browser and WASI are both required before parking. The order of the HTTP host adapters is still open.
+- [ ] Which wasm host comes first: Workers, wasi:http, or the browser bridge? Decided 2026-12-24 for the runtime backend: the browser and WASI are both required before parking. HTTP for them is required too: outgoing requests from the browser, and serving and calling over `wasi:http`; Workers and the browser bridge are not decided.
 - [ ] Should CPU-heavy tools and executors be marked by their authors (attribute or builder flag), or should the framework move long-polling handlers to the CPU pool automatically?
 - [ ] When is the 2025-11-25 lane reviewed for deprecation, and against which interoperability evidence?
 - [ ] Should MCP adopt the A2A minimum Rust version (1.94) now, or at M1?
@@ -669,7 +669,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
-| 2026-12-24 | A WebAssembly backend for the browser and WASI is required before parking. |
+| 2026-12-24 | A WebAssembly backend for the browser and WASI, with HTTP on those hosts, is required before parking. |
 | 2026-12-23 | Open questions gain the unapplied corrections and the proposed amendment on performance qualification, soak tiers and evidence retention, which stood in separate documents. TLS stated as staged until the A2A port needs direct TLS. Nothing else is decided. |
 | 2026-12-23 | Benchmark strategy: agent workloads, including skills and the AI catalog, designed in a plan document. |
 | 2026-12-23 | The criteria of the current performance work are fixed-rate: CPU within 1.03 and p99 within 1.05 of an equally tuned Tokio, one metric at least 5% better for a win, one configuration a runtime across two loads. They replace the throughput target, which waits for a second machine. |
