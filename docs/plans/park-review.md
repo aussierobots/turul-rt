@@ -92,6 +92,13 @@ The passes in this section are measurements from before the `mio` reactors and t
 | DEFERRED | 30-minute comparative soaks | http | first runs use 2-minute soaks |
 | PASS | Overload, recovery and bounded memory | http | `turul-http` O1 on its revision (no failure or leaked handler, median p99 recovers, one native p99 157 to 254 µs; about 105,000 a second served under 250,000 offered) and K1, 2-minute soaks |
 
+## WebAssembly (required before parking, 2026-12-24)
+
+| Status | Item | Who | Evidence |
+| --- | --- | --- | --- |
+| FAIL | A backend that runs tasks, timers and cancellation in a browser | rt | not built; the contract compiles for `wasm32-unknown-unknown` and nothing is run there |
+| FAIL | A backend that runs tasks, timers and cancellation on a WASI host | rt | not built; the contract compiles for `wasm32-wasip2` and nothing is run there |
+
 ## Packaging and release readiness
 
 | Status | Item | Who | Evidence |
