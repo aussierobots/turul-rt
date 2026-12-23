@@ -806,6 +806,63 @@ macro_rules! suite {
     };
 }
 
+/// Yields once: wakes itself and returns to the executor before it goes on.
+async fn yield_once() {
+    let mut yielded = false;
+    poll_fn(move |cx| {
+        if yielded {
+            return Poll::Ready(());
+        }
+        yielded = true;
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await;
+}
+
+/// Workers that let a task of the shared queue go ahead of each yield move tasks between queues; shutting down while
+/// they do it drops every future once and finishes every handle.
+#[test]
+fn shutdown_while_yields_admit_shared_tasks_drops_every_future_once() {
+    const ROUNDS: usize = if cfg!(miri) { 2 } else { 200 };
+    const TASKS: usize = if cfg!(miri) { 6 } else { 32 };
+    for _ in 0..ROUNDS {
+        let executor = Arc::new(Executor::with_local_queues(2).with_yields_admitting_shared());
+        let workers: Vec<_> = (0..2)
+            .map(|_| {
+                let run = executor.run();
+                thread::spawn(move || block_on(run))
+            })
+            .collect();
+        let drops = Drops::default();
+        let yields = Arc::new(AtomicUsize::new(0));
+        let tasks: Vec<_> = (0..TASKS)
+            .map(|_| {
+                let (guard, yields) = (Guard(drops.clone()), Arc::clone(&yields));
+                executor.spawn(async move {
+                    let _guard = guard;
+                    loop {
+                        yields.fetch_add(1, Ordering::SeqCst);
+                        yield_once().await;
+                    }
+                })
+            })
+            .collect();
+        while yields.load(Ordering::SeqCst) < 2 {
+            thread::yield_now();
+        }
+        executor.shutdown();
+        for worker in workers {
+            worker.join().expect("a worker panicked");
+        }
+        assert_eq!(drops.count(), TASKS);
+        assert_eq!(executor.registered(), 0);
+        for task in tasks {
+            assert_eq!(block_on(task.fallible()), None::<()>);
+        }
+    }
+}
+
 suite!(shared_queue, Executor::new);
 suite!(local_queues, Executor::with_local_queues);
 suite!(stealable_slots, Executor::with_stealable_slots);

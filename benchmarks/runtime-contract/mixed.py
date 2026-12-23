@@ -2,7 +2,8 @@
 """Latency by kind of request while long computations and cancellations run, with what the server cost and held.
 
 `mixed.py OUTPUT.tsv LOAD_BINARY LABEL=BINARY[@CANDIDATE[+DRIVER[+TURN[+YIELDED]]]] ...`. `MIXES` lists
-`<requests a second>:<heavy microseconds>,<heavy per thousand>,<cancellable per thousand>`, separated by spaces. Each
+`<requests a second>:<heavy microseconds>,<heavy per thousand>,<cancellable per thousand>[,<computing per thousand>]`,
+separated by spaces. A server may also be `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`. Each
 round starts a `serve/mixed` server of `WORKERS` workers, measures its processor time while idle, offers the load over
 `CONNECTIONS` connections for `LOAD_SECONDS`, and writes the percentiles the load reports with the server's processor
 time and peak resident memory (macOS only). The labels take turns at going first, so that each sees the same conditions.

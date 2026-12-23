@@ -195,7 +195,7 @@ Drawbacks and risks:
 | D3 | `a_future_is_dropped_before_its_aborted_handle_resolves`, `an_abort_racing_completion_…`, `aborts_and_finished_checks_from_many_threads_agree`, `an_abort_after_the_task_finished_keeps_its_output`, `polling_a_handle_again_after_it_returned_panics`, nine loom models for the wrapped form |
 | D4 | the mutants `abort_never_polls_cancel`, `is_finished_polls_with_noop`, `cancelling_waker_not_remembered`, `is_finished_never_polls_cancel`, `abort_keeps_no_output`, `drop_cancels_instead_of_detaching`, `body_drop_without_handle` each fail a test |
 | D5 | `task_record.rs` (`a_join_error_prints_both_variants`, the three panic-message tests) |
-| D6 | four loom models, `token_properties.rs`, `token_wakeups.rs`, the differential test, `token_api.rs` |
+| D6 | five loom models, `token_properties.rs`, `token_wakeups.rs`, the differential test, `token_api.rs` |
 | D7 | `markers.rs`, the trybuild fixtures, `turul-rt-fixtures` on both wasm32 targets |
 | D8 | `conformance::CHECKS`, run by `turul-rt-tokio/tests/conformance.rs` and `turul-rt-native/tests/conformance.rs`; `check_abort_drops_the_future_first` covers drop-before-result and the handle in the drop for every backend. The executor-form task tests and the allocation test live in `turul-rt/tests` on a private test backend; the tests of the executor form run on the shipped backend in `turul-rt-native/tests`, and `turul-rt/tests/executor_form.rs` runs the same semantics on a hand-ticked executor under Miri; `executor_allocations.rs` keeps the one-allocation and two-allocation comparison on a backend that is never driven |
 | Dependencies | `cargo deny` bans tokio outside its wrapper list; `scripts/check-tokio.sh`; `async-executor` and `parking_lot` sit under a target condition |

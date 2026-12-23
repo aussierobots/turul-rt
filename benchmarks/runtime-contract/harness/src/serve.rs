@@ -23,6 +23,10 @@ pub const CONTROL: u32 = 2;
 /// Asks for computing on a task of its own, which the next `CANCEL` on the connection ends.
 pub const CANCELLABLE: u32 = 3;
 pub const CANCEL: u32 = 4;
+/// Asks for a fixed amount of computing on a task of its own, a slice at a time, which nothing cancels.
+pub const COMPUTING: u32 = 5;
+/// Answered once every `COMPUTING` request before it on the connection has finished.
+pub const DRAIN: u32 = 6;
 
 /// How long a cancellable computation runs between two looks at its token.
 const SLICE: Duration = Duration::from_micros(100);
@@ -61,11 +65,21 @@ async fn cancellable(token: CancellationToken, time: Duration) {
     }
 }
 
+/// Computes a fixed number of slices, letting other tasks run between: waiting to run does not reduce them. A slice is
+/// timed by the clock, so one whose thread loses its processor computes less.
+async fn computing(time: Duration) {
+    for _ in 0..time.as_micros() / SLICE.as_micros() {
+        spin(SLICE);
+        yield_now().await;
+    }
+}
+
 /// `echo_work`, with cancellable requests: each computes on a task of its own. A cancel ends the oldest still running
 /// on its connection, and is answered once that task has stopped.
 pub async fn mixed<R: Rt, S: Stream>(rt: R, mut stream: S) {
     let mut frame = [0; FRAME];
     let mut running = VecDeque::new();
+    let mut fixed = Vec::new();
     while stream.read_frame(&mut frame).await {
         match u32::from_le_bytes([frame[4], frame[5], frame[6], frame[7]]) {
             CANCELLABLE => {
@@ -77,6 +91,12 @@ pub async fn mixed<R: Rt, S: Stream>(rt: R, mut stream: S) {
                 if let Some((token, computing)) = running.pop_front() {
                     token.cancel();
                     computing.await;
+                }
+            }
+            COMPUTING => fixed.push(rt.spawn(computing(asked_for(&frame)))),
+            DRAIN => {
+                for task in fixed.drain(..) {
+                    task.await;
                 }
             }
             _ => work(&frame),

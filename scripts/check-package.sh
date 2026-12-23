@@ -66,6 +66,9 @@ printf '[workspace]\nresolver = "3"\nmembers = [%s]\n\n%s\n' "$members" "$patch"
 cp Cargo.lock "$out/crates/Cargo.lock"
 
 export CARGO_TARGET_DIR="$target/package-check-build"
+# A packaged file carries a fixed old date whatever it holds, so Cargo would take an earlier build of the same version
+# as current.
+(cd "$out/crates" && cargo clean --offline --quiet "${flags[@]}")
 echo "== the tests of each package, beside the other packages only"
 (cd "$out/crates" && cargo test --offline --quiet --workspace --all-features)
 

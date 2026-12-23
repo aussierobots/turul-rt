@@ -936,6 +936,13 @@ fn arrivals_are_not_held_behind_yields_stealable_slots() {
 }
 
 #[test]
+#[cfg_attr(miri, ignore = "Miri cannot run the reactor that drives the timer")]
+fn arrivals_are_not_held_behind_yields_watched_queues() {
+    let (executor, _timers) = watched(2, Duration::from_millis(1));
+    arrivals_are_not_held_behind_yielding_tasks(executor.with_yields_admitting_shared());
+}
+
+#[test]
 #[ignore = "open: unless asked, a yielding task stays ahead of the shared queue for up to 61 tasks"]
 fn arrivals_are_not_held_behind_yields_by_default() {
     arrivals_are_not_held_behind_yielding_tasks(Executor::with_queued_handoff(2));

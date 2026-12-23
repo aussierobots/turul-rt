@@ -1,0 +1,18 @@
+# A workspace of its own: the AI Catalog needs a newer Rust than the main workspace's minimum, and the libraries it
+# measures are sibling checkouts, which only this needs.
+[workspace]
+
+[package]
+name = "agent-workloads"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+turul-agent-skills = { path = "../../../turul-agent-skills/crates/turul-agent-skills" }
+turul-ai-catalog = { path = "../../../turul-agent-card/crates/turul-ai-catalog" }
+
+[lints.rust]
+unsafe_code = "forbid"

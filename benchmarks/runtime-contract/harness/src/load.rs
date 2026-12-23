@@ -5,7 +5,9 @@
 //! leaves on time. It does not wait for answers, so a server that falls behind cannot slow the load down and hide its
 //! own tail. A thread for each connection reads the answers, and a request's latency runs from when it was due.
 //!
-//! `<mix>` is `<heavy microseconds>,<heavy per thousand>,<cancellable per thousand>`, `1000,50,0` if left out. 1% of
+//! `<mix>` is `<heavy microseconds>,<heavy per thousand>,<cancellable per thousand>[,<computing per thousand>]`,
+//! `1000,50,0` if left out. A computing request is work of a fixed size, all of which is waited for before the run
+//! ends; a cancellable one computes until its cancel is served, so a slow server does more of it. 1% of
 //! requests are control operations, which ask for one microsecond; the rest, short ones, ask for 20. A cancellable
 //! request is followed on its connection by a cancel, whose latency is the cancellation's. Only `serve/mixed` cancels.
 //! A server computes a heavy request on its connection's task, so heavy requests have a fifth of the connections to
@@ -17,18 +19,21 @@ use std::net::{Shutdown, TcpStream};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::serve::{CANCEL, CANCELLABLE, CONTROL, FRAME, HEAVY, SHORT};
+use crate::serve::{CANCEL, CANCELLABLE, COMPUTING, CONTROL, DRAIN, FRAME, HEAVY, SHORT};
 
 pub const WARM_UP: Duration = Duration::from_secs(1);
 /// What a cancellable computation asks for, and when after it its cancel is due.
 const CANCELLABLE_MICROSECONDS: u32 = 50_000;
 const CANCEL_AFTER: Duration = Duration::from_millis(5);
+/// What a computation of fixed work asks for.
+const COMPUTING_MICROSECONDS: u32 = 10_000;
 
 #[derive(Clone, Copy)]
 struct Mix {
     heavy_microseconds: u32,
     heavy: u64,
     cancellable: u64,
+    computing: u64,
 }
 
 impl Mix {
@@ -39,6 +44,10 @@ impl Mix {
             heavy_microseconds: u32::try_from(next()?).ok()?,
             heavy: next()?,
             cancellable: next()?,
+            computing: mix
+                .split(',')
+                .nth(3)
+                .map_or(Some(0), |text| text.parse().ok())?,
         })
     }
 }
@@ -114,6 +123,8 @@ fn send(
             (HEAVY, mix.heavy_microseconds)
         } else if roll < 10 + mix.heavy + mix.cancellable {
             (CANCELLABLE, CANCELLABLE_MICROSECONDS)
+        } else if roll < 10 + mix.heavy + mix.cancellable + mix.computing {
+            (COMPUTING, COMPUTING_MICROSECONDS)
         } else {
             (SHORT, 20)
         };
@@ -135,6 +146,11 @@ fn send(
         note(cancel_due, lateness);
     }
     for stream in streams {
+        // Its answer says that the connection's computing is done.
+        if mix.computing > 0 {
+            let lateness = post(stream, DRAIN, 0, due, began);
+            note(due, lateness);
+        }
         stream.shutdown(Shutdown::Write).expect("closes");
     }
     (sent, late)

@@ -168,6 +168,61 @@ fn a_worker_with_an_owned_queue_ends_with_shutdown() {
     a_worker_ends_with_shutdown(|| Executor::with_owned_queues(1));
 }
 
+/// A task that yields once and then waits, counting its drop.
+struct Yields {
+    drops: Arc<AtomicUsize>,
+    yielded: bool,
+}
+
+impl Future for Yields {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if !self.yielded {
+            self.yielded = true;
+            cx.waker().wake_by_ref();
+        }
+        Poll::Pending
+    }
+}
+
+impl Drop for Yields {
+    fn drop(&mut self) {
+        self.drops.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// A worker running a task that yields lets the task waiting in the shared queue onto its own queue first, and shutdown
+/// racing with that drops both once.
+#[test]
+fn a_yield_that_admits_a_shared_task_racing_shutdown_drops_both_once() {
+    loom::model(|| {
+        let executor = Arc::new(Executor::with_local_queues(1).with_yields_admitting_shared());
+        let drops = Arc::new(AtomicUsize::new(0));
+        let yielding = executor.spawn(Yields {
+            drops: Arc::clone(&drops),
+            yielded: false,
+        });
+        let waiting = executor.spawn(Probe::new(&drops));
+        let worker = {
+            let executor = Arc::clone(&executor);
+            thread::spawn(move || {
+                let waker = Waker::from(StdArc::new(Unpark(thread::current())));
+                let mut cx = Context::from_waker(&waker);
+                let mut run = pin!(executor.run());
+                while run.as_mut().poll(&mut cx).is_pending() {
+                    thread::park();
+                }
+            })
+        };
+        executor.shutdown();
+        worker.join().expect("the worker panicked");
+        assert_eq!(drops.load(Ordering::SeqCst), 2);
+        assert_eq!(executor.registered(), 0);
+        drop((yielding, waiting));
+    });
+}
+
 /// A task that a worker's own task spawns goes to that worker's local queue or slot, and shutdown racing with it,
 /// whether the worker has run the parent or not, drops the child once if it was made and never otherwise.
 fn a_task_spawned_from_a_worker_is_dropped_once(build: fn() -> Executor) {

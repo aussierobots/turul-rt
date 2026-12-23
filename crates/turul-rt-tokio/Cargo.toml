@@ -19,6 +19,9 @@ exclude = ["tests/virtual_time.rs"]
 # A runtime whose clock starts stopped and moves when a test advances it. tokio's own `test-util` slows every clock
 # read, so it is never on by default.
 test-util = ["tokio/test-util"]
+# Reads tokio's `event_interval` and `global_queue_interval` from `TURUL_RT_TOKIO_EVENT_INTERVAL` and
+# `TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL` when a runtime is built. For measurement, never on by default.
+tuning = []
 
 [dependencies]
 turul-rt-core = { workspace = true }

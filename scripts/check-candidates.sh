@@ -31,6 +31,9 @@ for candidate in $MIO_DRIVEN; do
             cargo test --release -p turul-rt-native --features candidates
     done
 done
+# The measurement-only settings of the Tokio backend.
+cargo test -p turul-rt-tokio --features tuning --lib
+
 # A worker's turn and admission from the shared queue at a yield are settings of the first-party executor.
 for candidate in $SHORT_TURNS; do
     for turn in "elapsed:1000 reactor" "adaptive:1000 mio-few"; do

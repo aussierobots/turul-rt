@@ -552,7 +552,7 @@ The native backend becomes a framework’s default only when it passes this benc
 
 The current performance work (2026-12-23) has its own target, ahead of this gate and not replacing it: HTTP at 1,000 clients and 4 server workers against Turul on Tokio, throughput at least equal, CPU per request no higher, p99 within 5%, and no loss of correctness.
 
-Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel throughput, broadcast fan-out, timer accuracy, cancellation, idle memory per task, runtime init); framework benchmarks (A2A agent card, send, task get, cancel, streaming updates; MCP tools/list, tools/call trivial and with network I/O, concurrent subscriptions/listen streams, tasks create-and-poll; SSE fan-out to 1,000 clients; mixed short and long tasks; client connection pooling); Lambda cold start and warm invocation on arm64 and x86\_64 at 128, 512 and 1,769 MB, deferred until AWS runs are approved; until then Lambda mode is measured on fig through a local emulator and reported as such. Repeated independent runs with warm-up, fixed hardware, and bootstrap confidence intervals; raw results kept in the repository.
+Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel throughput, broadcast fan-out, timer accuracy, cancellation, idle memory per task, runtime init); framework benchmarks (A2A agent card, send, task get, cancel, streaming updates; MCP tools/list, tools/call trivial and with network I/O, concurrent subscriptions/listen streams, tasks create-and-poll; SSE fan-out to 1,000 clients; mixed short and long tasks; client connection pooling); Lambda cold start and warm invocation on arm64 and x86\_64 at 128, 512 and 1,769 MB, deferred until AWS runs are approved; until then Lambda mode is measured on fig through a local emulator and reported as such. Repeated independent runs with warm-up, fixed hardware, and bootstrap confidence intervals; raw results kept in the repository. Agent workloads (A2A, MCP, agent skills, AI catalog, alone and combined) are designed in [`agent-workloads.md`](../plans/agent-workloads.md).
 
 ## Implementation milestones
 
@@ -625,6 +625,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-23 | Benchmark strategy: agent workloads, including skills and the AI catalog, designed in a plan document. |
 | 2026-12-23 | Performance target stated beside the framework-default gate. |
 | 2026-12-22 | Brought into line with ADR-013: no backend features in framework libraries, selection at bootstrap, socket traits in core. |
 | 2026-12-22 | A crate is created with its first implementation; the publishable set is stated in ADR-013. |

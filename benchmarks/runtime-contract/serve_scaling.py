@@ -2,7 +2,7 @@
 """How a server's cost and throughput change with its workers, and with several one-worker servers in its place.
 
 `serve_scaling.py OUTPUT.tsv LOAD_BINARY LABEL=BINARY:SERIES[@CANDIDATE[+DRIVER[+TURN[+YIELDED]]]] ...`. `SHAPES` lists
-`<processes>x<workers>`. The load is the same for every shape and series: `CLIENTS` load processes that share
+`<processes>x<workers>`. A server may also be `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`. The load is the same for every shape and series: `CLIENTS` load processes that share
 `CONNECTIONS` and, for a number in `RATES`, the offered requests a second; `closed` keeps one request outstanding on every
 connection. Client `i` connects to server `i modulo processes`. One line is written for each round, with the server
 processes added together; the worst client's p99; the processor time of each busy server thread over an interval inside
@@ -63,10 +63,12 @@ def counters(pid):
 
 
 def native_environment(chosen):
-    """The environment of a server told `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`; an empty part leaves its setting alone."""
-    names = ["CANDIDATE", "DRIVER", "TURN", "YIELDED"]
-    parts = zip(names, chosen.split("+"))
-    return {**os.environ, **{f"TURUL_RT_NATIVE_{name}": value for name, value in parts if value}}
+    """The environment of a server told `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`, or for Turul on Tokio built with its
+    `tuning` feature `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`; an empty part leaves its setting alone."""
+    prefix, names, parts = "TURUL_RT_NATIVE_", ["CANDIDATE", "DRIVER", "TURN", "YIELDED"], chosen.split("+")
+    if parts[0] == "tokio":
+        prefix, names, parts = "TURUL_RT_TOKIO_", ["EVENT_INTERVAL", "GLOBAL_QUEUE_INTERVAL"], parts[1:]
+    return {**os.environ, **{f"{prefix}{name}": value for name, value in zip(names, parts) if value}}
 
 
 def round_of(load_binary, binary, series, rate, processes, workers):
@@ -133,7 +135,8 @@ def main():
     series = []
     for arg in sys.argv[3:]:
         label, rest = arg.split("=", 1)
-        binary, name = rest.rsplit(":", 1)
+        # On the first colon: a turn setting after the series holds one too.
+        binary, name = rest.split(":", 1)
         series.append((label, binary, name))
     cells = [(label, binary, name, processes, workers) for processes, workers in SHAPES
              for label, binary, name in series]
