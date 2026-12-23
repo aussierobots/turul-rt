@@ -40,6 +40,12 @@ pub mod prelude {
     pub use crate::net::Net;
 }
 
+/// What only the native backend takes, for [`Builder::native`]. It is experimental.
+#[cfg(feature = "native")]
+pub mod native {
+    pub use turul_rt_native::{Driver, Options, Scheduler, Turn};
+}
+
 /// The environment variable that names the backend to run on.
 pub const BACKEND: &str = "TURUL_BACKEND";
 
@@ -52,6 +58,9 @@ struct Settings {
     workers: Option<usize>,
     /// The name of one of the backend's schedulers, when one is asked for.
     scheduler: Option<String>,
+    /// What only the native backend takes.
+    #[cfg(feature = "native")]
+    native: Option<turul_rt_native::Options>,
 }
 
 type Start = fn(&Settings) -> io::Result<Inner>;
@@ -66,25 +75,21 @@ const BACKENDS: &[(&str, Start)] = &[
 
 #[cfg(feature = "native")]
 fn start_native(settings: &Settings) -> io::Result<Inner> {
-    let Some(name) = &settings.scheduler else {
-        return Ok(Inner::Native(match settings.workers {
-            Some(workers) => turul_rt_native::Runtime::multi_thread(workers)?,
-            None => turul_rt_native::Runtime::current_thread()?,
-        }));
-    };
-    #[cfg(feature = "candidates")]
-    {
-        let scheduler = turul_rt_native::Candidate::parse(name)
+    let mut options = settings.native.unwrap_or_default();
+    if let Some(name) = &settings.scheduler {
+        if options.named_scheduler().is_some() {
+            return Err(invalid(
+                "a scheduler is named twice, by `scheduler` and by the native options",
+            ));
+        }
+        let scheduler = turul_rt_native::Scheduler::parse(name)
             .ok_or_else(|| unsupported(format!("native has no scheduler {name:?}")))?;
-        Ok(Inner::Native(match settings.workers {
-            Some(workers) => turul_rt_native::Runtime::multi_thread_with(scheduler, workers)?,
-            None => turul_rt_native::Runtime::current_thread_with(scheduler)?,
-        }))
+        options = options.scheduler(scheduler);
     }
-    #[cfg(not(feature = "candidates"))]
-    Err(unsupported(format!(
-        "the scheduler {name:?} needs the `candidates` feature"
-    )))
+    Ok(Inner::Native(match settings.workers {
+        Some(workers) => turul_rt_native::Runtime::multi_thread_with(options, workers)?,
+        None => turul_rt_native::Runtime::current_thread_with(options)?,
+    }))
 }
 
 #[cfg(feature = "tokio")]
@@ -98,6 +103,10 @@ fn start_tokio(settings: &Settings) -> io::Result<Inner> {
         Some(workers) => turul_rt_tokio::Runtime::multi_thread(workers)?,
         None => turul_rt_tokio::Runtime::current_thread()?,
     }))
+}
+
+fn invalid(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message.to_owned())
 }
 
 fn unsupported(message: String) -> io::Error {
@@ -170,6 +179,8 @@ pub struct Builder {
     scheduler: Option<String>,
     worker_threads: Option<usize>,
     current_thread: bool,
+    #[cfg(feature = "native")]
+    native: Option<native::Options>,
 }
 
 impl Builder {
@@ -183,6 +194,14 @@ impl Builder {
     /// backend has a choice.
     pub fn scheduler(mut self, name: impl Into<String>) -> Self {
         self.scheduler = Some(name.into());
+        self
+    }
+
+    /// Sets what only the native backend takes: its scheduler, driver and turns. They are experimental. A runtime
+    /// that is to run on another backend refuses them.
+    #[cfg(feature = "native")]
+    pub fn native(mut self, options: native::Options) -> Self {
+        self.native = Some(options);
         self
     }
 
@@ -210,12 +229,15 @@ impl Builder {
             .iter()
             .find(|(backend, _)| *backend == name)
             .expect("chosen from the backends listed");
+        #[cfg(feature = "native")]
+        if self.native.is_some() && name != "native" {
+            return Err(unsupported(format!(
+                "the native backend's settings do not apply to {name}"
+            )));
+        }
         let workers = match (self.current_thread, self.worker_threads) {
             (true, Some(_)) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "a current-thread runtime has no worker threads",
-                ));
+                return Err(invalid("a current-thread runtime has no worker threads"));
             }
             (true, None) => None,
             (false, Some(workers)) => Some(workers),
@@ -224,6 +246,8 @@ impl Builder {
         start(&Settings {
             workers,
             scheduler: self.scheduler,
+            #[cfg(feature = "native")]
+            native: self.native,
         })
         .map(Runtime)
     }
@@ -314,10 +338,8 @@ impl Runtime {
     #[must_use]
     pub fn wake_ups(&self) -> Option<usize> {
         match self.0 {
-            #[cfg(all(feature = "native", feature = "candidates"))]
+            #[cfg(feature = "native")]
             Inner::Native(ref runtime) => runtime.wake_ups(),
-            #[cfg(all(feature = "native", not(feature = "candidates")))]
-            Inner::Native(_) => None,
             #[cfg(feature = "tokio")]
             Inner::Tokio(_) => None,
         }

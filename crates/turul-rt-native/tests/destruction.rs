@@ -3,7 +3,7 @@
 // The threads here stand for code outside the runtime.
 #![allow(clippy::disallowed_methods)]
 
-use turul_rt_native::{Candidate, Runtime};
+use turul_rt_native::{Runtime, Scheduler};
 
 #[path = "shared/destruction.rs"]
 mod destruction;
@@ -11,8 +11,8 @@ mod destruction;
 /// A first-party scheduler closes its queues, so a wake that arrives late drops the task.
 #[test]
 fn first_party_schedulers_cancel_tasks_woken_while_the_runtime_is_dropped() {
-    for candidate in Candidate::ALL {
-        if candidate != Candidate::Reference {
+    for candidate in Scheduler::ALL {
+        if candidate != Scheduler::Reference {
             destruction::woken_from_outside_while_dropped(
                 || Runtime::multi_thread_with(candidate, 4).unwrap(),
                 50,
@@ -27,7 +27,7 @@ fn first_party_schedulers_cancel_tasks_woken_while_the_runtime_is_dropped() {
 #[ignore = "async-executor can leave a task queued for ever when it is woken while the executor is dropped"]
 fn the_reference_scheduler_cancels_tasks_woken_while_the_runtime_is_dropped() {
     destruction::woken_from_outside_while_dropped(
-        || Runtime::multi_thread_with(Candidate::Reference, 4).unwrap(),
+        || Runtime::multi_thread_with(Scheduler::Reference, 4).unwrap(),
         2_000,
     );
 }

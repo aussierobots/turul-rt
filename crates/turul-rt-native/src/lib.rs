@@ -1,57 +1,49 @@
-//! The native backend for turul-rt-core, on `async-executor` and `async-io`, with no tokio dependency.
+//! The native backend for turul-rt-core, with no tokio dependency.
 //!
 //! [`Runtime`] runs tasks on worker threads (or on the thread that calls [`Runtime::block_on`]) and lends its
-//! executor to `turul-rt-core`, so a spawn allocates once. Timers and sockets come from `async-io`. No unsafe code is
-//! needed; the crate forbids it like the others.
+//! executor to `turul-rt-core`, so a spawn allocates once. Timers come from `async-io`. No unsafe code is needed; the
+//! crate forbids it like the others.
 //!
-//! The feature `candidates` adds schedulers to measure against that one, and a second way for a worker to wait, both
-//! chosen when a runtime starts: see `Candidate` and `Driver`. Without it there is only the reference.
+//! Which scheduler runs the tasks, how a worker waits and how it takes turns are chosen when a runtime starts, in code
+//! ([`Options`]) or through environment variables. Every choice has a default, so none has to be made.
 
 #![forbid(unsafe_code)]
 
 use std::future::Future;
-#[cfg(feature = "candidates")]
 use std::future::poll_fn;
 use std::io;
-#[cfg(feature = "candidates")]
 use std::pin::pin;
-#[cfg(feature = "candidates")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-#[cfg(feature = "candidates")]
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, JoinHandle};
-#[cfg(feature = "candidates")]
 use std::time::Duration;
 
 use async_executor::Executor as ReferenceExecutor;
-#[cfg(feature = "candidates")]
 use turul_rt_core::Lent;
 use turul_rt_core::testing::{TestOptions, TestRuntime};
 use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
-#[cfg(feature = "candidates")]
-use turul_rt_executor::{Executor, Turn};
+use turul_rt_executor::Executor;
 
-#[cfg(any(feature = "candidates", readiness_model))]
+pub use turul_rt_executor::Turn;
+
 mod driving;
 pub mod net;
-#[cfg(feature = "candidates")]
 mod reactor;
-#[cfg(any(feature = "candidates", readiness_model))]
 mod readiness;
-#[cfg(all(test, feature = "candidates", not(readiness_model)))]
+#[cfg(all(test, not(readiness_model)))]
 mod tests;
 
 /// The reference executor behind its backend. Shutdown takes it away, which cancels every task still pending.
 type Slot = Mutex<Option<Arc<ReferenceExecutor<'static>>>>;
 
-/// A scheduler a runtime can run on. The reference is the default; the others exist to be measured against it and
-/// are chosen only by a test or a benchmark, either with [`Runtime::multi_thread_with`] or through the environment
-/// variable `TURUL_RT_NATIVE_CANDIDATE`, which names a candidate as [`Candidate::name`] spells it.
-#[cfg(feature = "candidates")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Candidate {
-    /// `async-executor`, with each task carrying a handle to its runtime.
+/// A scheduler a runtime can run on. All are experimental: they are kept to be compared, and the default may change.
+/// Code chooses one with [`Options::scheduler`]; the environment variable `TURUL_RT_NATIVE_CANDIDATE` names one as
+/// [`Scheduler::name`] spells it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scheduler {
+    /// `async-executor`, with each task carrying a handle to its runtime: the comparison baseline. A task woken while
+    /// the runtime shuts down can be left unfinished (smol-rs/async-executor#167).
     Reference,
     /// The first-party executor, with each task carrying a handle to its runtime.
     Borrowed,
@@ -61,7 +53,8 @@ pub enum Candidate {
     BorrowedSlots,
     /// `WorkerLocal`, with a slot for each worker that any worker can take from.
     WorkerLocalSlots,
-    /// `WorkerLocal`, waking another worker only from one that had slept and only while a task waits.
+    /// `WorkerLocal`, waking another worker only from one that had slept and only while a task waits. The default.
+    #[default]
     WorkerLocalHandoff,
     /// `WorkerLocal`, waking nobody for a lone task while an idle worker watches for held workers on a timer.
     WorkerLocalWatched,
@@ -73,8 +66,7 @@ pub enum Candidate {
     OwnedLending,
 }
 
-#[cfg(feature = "candidates")]
-impl Candidate {
+impl Scheduler {
     pub const ALL: [Self; 10] = [
         Self::Reference,
         Self::Borrowed,
@@ -112,22 +104,14 @@ impl Candidate {
             .find(|candidate| candidate.name() == name)
     }
 
-    /// The candidate `TURUL_RT_NATIVE_CANDIDATE` names, or the reference when it is not set.
+    /// The scheduler `TURUL_RT_NATIVE_CANDIDATE` names, or the default when it is not set.
     pub fn from_env() -> io::Result<Self> {
-        match std::env::var("TURUL_RT_NATIVE_CANDIDATE") {
-            Ok(name) => Self::parse(&name).ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("TURUL_RT_NATIVE_CANDIDATE names no candidate: {name:?}"),
-                )
-            }),
-            Err(std::env::VarError::NotPresent) => Ok(Self::Reference),
-            Err(error) => Err(io::Error::new(io::ErrorKind::InvalidInput, error)),
-        }
+        Ok(named(&variable, SCHEDULER, Self::parse)?.unwrap_or_default())
     }
 
-    fn engine(self, workers: usize) -> io::Result<Engine> {
-        Ok(self.engine_with(workers, Turns::from_env()?))
+    /// Whether each task belongs to one worker.
+    fn owns_tasks(self) -> bool {
+        matches!(self, Self::Owned | Self::OwnedLending)
     }
 
     fn engine_with(self, workers: usize, turns: Turns) -> Engine {
@@ -156,54 +140,24 @@ impl Candidate {
 
 /// How long a watching worker sleeps between looks: a held worker delays a task queued behind it by up to twice this and however late the
 /// timer fires.
-#[cfg(feature = "candidates")]
 const WATCH_PERIOD: Duration = Duration::from_millis(1);
 
-#[cfg(feature = "candidates")]
 fn watched_executor(workers: usize) -> Executor {
     Executor::with_watched_queues(workers, WATCH_PERIOD, |period| async move {
         async_io::Timer::after(period).await;
     })
 }
 
-/// How a candidate's workers take turns. It is chosen apart from the scheduler, through the environment variables
-/// `TURUL_RT_NATIVE_TURN` and `TURUL_RT_NATIVE_YIELDED`, and leaves the reference as it is.
-#[cfg(feature = "candidates")]
+/// How the workers of a first-party scheduler take turns. It is chosen apart from the scheduler.
 #[derive(Clone, Copy, Default)]
 struct Turns {
-    /// How long a turn is, where the executor's own 200 tasks are not wanted: `tasks:64`, or `elapsed:1000` and
-    /// `adaptive:1000` with the time in microseconds.
+    /// How long a turn is; with none, the executor's own 200 tasks.
     turn: Option<Turn>,
-    /// A yielding task lets one task of the shared queue go ahead of it: `admit-shared`, against `own`. It does nothing
-    /// on the reference, on the schedulers whose tasks belong to workers, or without worker threads.
+    /// Whether a yielding task lets one task of the shared queue go ahead of it.
     admit_shared: bool,
 }
 
-#[cfg(feature = "candidates")]
 impl Turns {
-    fn from_env() -> io::Result<Self> {
-        let read = |name: &str| match std::env::var(name) {
-            Ok(value) => Ok(Some(value)),
-            Err(std::env::VarError::NotPresent) => Ok(None),
-            Err(error) => Err(io::Error::new(io::ErrorKind::InvalidInput, error)),
-        };
-        let refused = |name: &str, value: &str| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("{name} is not understood: {value:?}"),
-            )
-        };
-        let turn = read("TURUL_RT_NATIVE_TURN")?
-            .map(|value| parse_turn(&value).ok_or_else(|| refused("TURUL_RT_NATIVE_TURN", &value)))
-            .transpose()?;
-        let admit_shared = match read("TURUL_RT_NATIVE_YIELDED")?.as_deref() {
-            None | Some("own") => false,
-            Some("admit-shared") => true,
-            Some(value) => return Err(refused("TURUL_RT_NATIVE_YIELDED", value)),
-        };
-        Ok(Self { turn, admit_shared })
-    }
-
     fn apply(self, executor: Executor) -> Executor {
         let executor = match self.turn {
             Some(turn) => executor.with_turns(turn, turn_clock),
@@ -217,7 +171,211 @@ impl Turns {
     }
 }
 
-#[cfg(feature = "candidates")]
+const SCHEDULER: &str = "TURUL_RT_NATIVE_CANDIDATE";
+const DRIVER: &str = "TURUL_RT_NATIVE_DRIVER";
+const TURN: &str = "TURUL_RT_NATIVE_TURN";
+const YIELDED: &str = "TURUL_RT_NATIVE_YIELDED";
+
+/// The turn a first-party scheduler takes when none is asked for: short, so that sockets and timers are looked at
+/// soon beside tasks that yield.
+const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
+
+/// The settings of a native runtime, made in code. All are experimental. One left unset is taken from its environment
+/// variable, and otherwise has its default.
+///
+/// | Setting | Method | Variable | Default |
+/// |---|---|---|---|
+/// | scheduler | [`scheduler`](Self::scheduler) | `TURUL_RT_NATIVE_CANDIDATE` | [`Scheduler::WorkerLocalHandoff`] |
+/// | driver | [`driver`](Self::driver) | `TURUL_RT_NATIVE_DRIVER` | [`Driver::MioFew`] with worker threads on Unix and a first-party scheduler, otherwise [`Driver::Reactor`] |
+/// | turn | [`turn`](Self::turn) | `TURUL_RT_NATIVE_TURN`: `tasks:64`, `elapsed:1000` or `adaptive:1000`, in microseconds | adaptive, a millisecond; the reference has none |
+/// | admission from the shared queue | [`admit_shared`](Self::admit_shared) | `TURUL_RT_NATIVE_YIELDED`: `admit-shared` or `own` | on wherever it applies |
+///
+/// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
+/// apply together. A variable is for every runtime of the process: it is passed over where code chose a scheduler it
+/// does not fit, and, if it concerns worker threads, by a runtime that has none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    scheduler: Option<Scheduler>,
+    driver: Option<Driver>,
+    turn: Option<Turn>,
+    admit_shared: Option<bool>,
+}
+
+impl From<Scheduler> for Options {
+    fn from(scheduler: Scheduler) -> Self {
+        Self::new().scheduler(scheduler)
+    }
+}
+
+impl Options {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The scheduler that runs the tasks.
+    #[must_use]
+    pub fn scheduler(mut self, scheduler: Scheduler) -> Self {
+        self.scheduler = Some(scheduler);
+        self
+    }
+
+    /// How a worker waits, and which reactor the sockets are on. Only [`Driver::Reactor`] applies without worker
+    /// threads.
+    #[must_use]
+    pub fn driver(mut self, driver: Driver) -> Self {
+        self.driver = Some(driver);
+        self
+    }
+
+    /// How long a worker runs tasks before it looks at its driver. A task is never interrupted. The reference
+    /// scheduler has no such setting.
+    #[must_use]
+    pub fn turn(mut self, turn: Turn) -> Self {
+        self.turn = Some(turn);
+        self
+    }
+
+    /// Whether a task that yields lets one task of the shared queue go ahead of it. It applies to a first-party
+    /// scheduler with worker threads whose tasks do not belong to workers.
+    #[must_use]
+    pub fn admit_shared(mut self, admit: bool) -> Self {
+        self.admit_shared = Some(admit);
+        self
+    }
+
+    /// The scheduler named in code, if one was.
+    #[must_use]
+    pub fn named_scheduler(&self) -> Option<Scheduler> {
+        self.scheduler
+    }
+
+    /// Every setting decided for a runtime of `workers` threads, with `variable` standing for the environment.
+    fn settle(
+        self,
+        workers: usize,
+        variable: &impl Fn(&str) -> io::Result<Option<String>>,
+    ) -> io::Result<Settled> {
+        let has_workers = workers > 0;
+        let scheduler = match self.scheduler {
+            Some(scheduler) => scheduler,
+            None => named(variable, SCHEDULER, Scheduler::parse)?.unwrap_or_default(),
+        };
+        if !has_workers && self.scheduler.is_some_and(Scheduler::owns_tasks) {
+            return Err(inapplicable(format!(
+                "the scheduler {} gives tasks to worker threads, and there are none",
+                scheduler.name()
+            )));
+        }
+        let first_party = scheduler != Scheduler::Reference;
+        let admits = first_party && !scheduler.owns_tasks() && has_workers;
+
+        let turn = match self.turn {
+            Some(turn) if !first_party => {
+                return Err(inapplicable(format!(
+                    "the reference scheduler has no turn to set: {turn:?}"
+                )));
+            }
+            Some(turn) => Some(turn),
+            None => match named(variable, TURN, parse_turn)? {
+                Some(turn) if first_party => Some(turn),
+                Some(_) if self.scheduler.is_none() => {
+                    return Err(inapplicable(format!(
+                        "{TURN} is set, and the reference scheduler has no turn"
+                    )));
+                }
+                _ => first_party.then_some(DEFAULT_TURN),
+            },
+        };
+
+        let admit_shared = match self.admit_shared {
+            Some(true) if !admits => {
+                return Err(inapplicable(format!(
+                    "admission from the shared queue does not apply to the scheduler {} with {workers} workers",
+                    scheduler.name()
+                )));
+            }
+            Some(admit) => admit,
+            None => match named(variable, YIELDED, parse_yielded)? {
+                Some(true)
+                    if self.scheduler.is_none() && (!first_party || scheduler.owns_tasks()) =>
+                {
+                    return Err(inapplicable(format!(
+                        "{YIELDED} is set, and admission does not apply to the scheduler {}",
+                        scheduler.name()
+                    )));
+                }
+                Some(admit) => admit && admits,
+                None => admits,
+            },
+        };
+
+        let driver = match self.driver {
+            Some(driver) if driver != Driver::Reactor && !has_workers => {
+                return Err(inapplicable(format!(
+                    "the driver {} serves worker threads, and there are none",
+                    driver.name()
+                )));
+            }
+            Some(driver) => driver,
+            None => match named(variable, DRIVER, Driver::parse)? {
+                _ if !has_workers => Driver::Reactor,
+                Some(driver) => driver,
+                None if first_party && cfg!(unix) => Driver::MioFew,
+                None => Driver::Reactor,
+            },
+        };
+
+        Ok(Settled {
+            scheduler,
+            driver,
+            turns: Turns { turn, admit_shared },
+        })
+    }
+}
+
+/// [`Options`] with every choice made.
+#[derive(Clone, Copy)]
+struct Settled {
+    scheduler: Scheduler,
+    driver: Driver,
+    turns: Turns,
+}
+
+fn inapplicable(why: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, why)
+}
+
+fn variable(name: &str) -> io::Result<Option<String>> {
+    match std::env::var(name) {
+        Ok(value) => Ok(Some(value)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(error) => Err(io::Error::new(io::ErrorKind::InvalidInput, error)),
+    }
+}
+
+/// What the variable `name` says, as `parse` reads it.
+fn named<T>(
+    variable: &impl Fn(&str) -> io::Result<Option<String>>,
+    name: &str,
+    parse: impl Fn(&str) -> Option<T>,
+) -> io::Result<Option<T>> {
+    variable(name)?
+        .map(|value| {
+            parse(&value)
+                .ok_or_else(|| inapplicable(format!("{name} is not understood: {value:?}")))
+        })
+        .transpose()
+}
+
+fn parse_yielded(value: &str) -> Option<bool> {
+    match value {
+        "admit-shared" => Some(true),
+        "own" => Some(false),
+        _ => None,
+    }
+}
+
 fn parse_turn(value: &str) -> Option<Turn> {
     let (kind, count) = value.split_once(':')?;
     let count: u32 = count.parse().ok().filter(|count| *count > 0)?;
@@ -230,15 +388,14 @@ fn parse_turn(value: &str) -> Option<Turn> {
     }
 }
 
-#[cfg(feature = "candidates")]
 #[allow(clippy::disallowed_methods)]
 fn turn_clock() -> Instant {
     Instant::now()
 }
 
-/// How a worker thread waits while it has nothing to run. It is chosen apart from the scheduler, through the
-/// environment variable `TURUL_RT_NATIVE_DRIVER`.
-#[cfg(feature = "candidates")]
+/// How a worker thread waits while it has nothing to run, and which reactor the sockets are on. All are experimental.
+/// Code chooses one with [`Options::driver`]; the environment variable `TURUL_RT_NATIVE_DRIVER` names one as
+/// [`Driver::name`] spells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Driver {
     /// `async_io::block_on`: an idle worker may be the thread that waits in the I/O reactor.
@@ -260,7 +417,6 @@ pub enum Driver {
     MioFew,
 }
 
-#[cfg(feature = "candidates")]
 impl Driver {
     /// The name the environment variable and benchmark reports use.
     #[must_use]
@@ -275,28 +431,18 @@ impl Driver {
         }
     }
 
-    /// The driver `TURUL_RT_NATIVE_DRIVER` names, or the reactor when it is not set.
-    pub fn from_env() -> io::Result<Self> {
-        match std::env::var("TURUL_RT_NATIVE_DRIVER") {
-            Ok(name) => [
-                Self::Reactor,
-                Self::Park,
-                Self::ReactorHome,
-                Self::Mio,
-                Self::MioPerWorker,
-                Self::MioFew,
-            ]
-            .into_iter()
-            .find(|driver| driver.name() == name)
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("TURUL_RT_NATIVE_DRIVER names no driver: {name:?}"),
-                )
-            }),
-            Err(std::env::VarError::NotPresent) => Ok(Self::Reactor),
-            Err(error) => Err(io::Error::new(io::ErrorKind::InvalidInput, error)),
-        }
+    pub const ALL: [Self; 6] = [
+        Self::Reactor,
+        Self::Park,
+        Self::ReactorHome,
+        Self::Mio,
+        Self::MioPerWorker,
+        Self::MioFew,
+    ];
+
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|driver| driver.name() == name)
     }
 
     /// Drives `future` to completion on this worker thread. `reactor` is the runtime's own, which only the `mio`
@@ -311,13 +457,11 @@ impl Driver {
 }
 
 /// Wakes a thread that parks in [`park_on`]. The flag keeps a wake-up that a park inside a poll consumed.
-#[cfg(feature = "candidates")]
 struct Unpark {
     thread: thread::Thread,
     woken: AtomicBool,
 }
 
-#[cfg(feature = "candidates")]
 impl Wake for Unpark {
     fn wake(self: Arc<Self>) {
         self.wake_by_ref();
@@ -329,7 +473,6 @@ impl Wake for Unpark {
     }
 }
 
-#[cfg(feature = "candidates")]
 fn park_on<F: Future>(future: F) -> F::Output {
     let unpark = Arc::new(Unpark {
         thread: thread::current(),
@@ -353,7 +496,6 @@ fn park_on<F: Future>(future: F) -> F::Output {
 enum Engine {
     Reference(Arc<Slot>),
     /// `scoped`: the workers make the runtime current, so that tasks carry no handle.
-    #[cfg(feature = "candidates")]
     Own {
         executor: Arc<Executor>,
         scoped: bool,
@@ -369,7 +511,6 @@ impl Engine {
 
     /// The first-party executor, as `make` builds it for `workers` workers. With none, there is one shared queue: the
     /// thread in `block_on` is the only one that runs tasks.
-    #[cfg(feature = "candidates")]
     fn own(workers: usize, scoped: bool, make: fn(usize) -> Executor, turns: Turns) -> Self {
         let executor = match workers {
             0 => Executor::new(1),
@@ -408,7 +549,6 @@ impl Backend for NativeBackend {
         drop(task);
     }
 
-    #[cfg(feature = "candidates")]
     fn executor(&self) -> Option<Lent<'_>> {
         match &self.0 {
             Engine::Own { executor, scoped } => Some(Lent {
@@ -422,7 +562,6 @@ impl Backend for NativeBackend {
     fn reference_executor(&self) -> Option<Arc<ReferenceExecutor<'static>>> {
         match &self.0 {
             Engine::Reference(slot) => reference_executor(slot),
-            #[cfg(feature = "candidates")]
             Engine::Own { .. } => None,
         }
     }
@@ -445,26 +584,8 @@ impl Backend for NativeBackend {
     }
 }
 
-/// The driver of a build that has only the one.
-#[cfg(not(feature = "candidates"))]
-#[derive(Clone, Copy)]
-struct Driver;
-
-#[cfg(not(feature = "candidates"))]
-impl Driver {
-    #[allow(clippy::unnecessary_wraps)]
-    fn from_env() -> io::Result<Self> {
-        Ok(Self)
-    }
-
-    fn run<F: Future>(self, _reactor: Option<&()>, future: F) -> F::Output {
-        async_io::block_on(future)
-    }
-}
-
 /// What one worker thread does until `stopped` closes. What it needs of the engine is taken here, on the thread that
 /// starts it: a task may have shut the runtime down before the worker first runs.
-#[cfg_attr(not(feature = "candidates"), allow(unused_variables))]
 fn worker(
     engine: &Engine,
     driver: Driver,
@@ -486,7 +607,6 @@ fn worker(
                 );
             })
         }
-        #[cfg(feature = "candidates")]
         Engine::Own { executor, scoped } => {
             let executor = Arc::clone(executor);
             let current = scoped.then(|| handle.clone());
@@ -565,39 +685,31 @@ impl Runtime {
         })
     }
 
-    #[cfg(feature = "candidates")]
-    fn default_engine(workers: usize) -> io::Result<Engine> {
-        Candidate::from_env()?.engine(workers)
+    fn settled(options: Options, workers: usize) -> io::Result<Self> {
+        let chosen = options.settle(workers, &variable)?;
+        let engine = chosen.scheduler.engine_with(workers, chosen.turns);
+        Self::start(engine, chosen.driver, workers)
     }
 
-    #[cfg(not(feature = "candidates"))]
-    #[allow(clippy::unnecessary_wraps)]
-    fn default_engine(_workers: usize) -> io::Result<Engine> {
-        Ok(Engine::reference())
-    }
-
-    /// A runtime on `workers` threads (at least one).
+    /// A runtime on `workers` threads (at least one), with the settings the environment and the defaults give.
     pub fn multi_thread(workers: usize) -> io::Result<Self> {
-        let workers = at_least_one(workers)?;
-        Self::start(Self::default_engine(workers)?, Driver::from_env()?, workers)
+        Self::multi_thread_with(Options::new(), workers)
     }
 
     /// A runtime whose tasks run on the thread that calls [`Runtime::block_on`], while it is blocked there.
     pub fn current_thread() -> io::Result<Self> {
-        Self::start(Self::default_engine(0)?, Driver::from_env()?, 0)
+        Self::current_thread_with(Options::new())
     }
 
-    /// A runtime on `workers` threads (at least one) on the scheduler `candidate`.
-    #[cfg(feature = "candidates")]
-    pub fn multi_thread_with(candidate: Candidate, workers: usize) -> io::Result<Self> {
-        let workers = at_least_one(workers)?;
-        Self::start(candidate.engine(workers)?, Driver::from_env()?, workers)
+    /// A runtime on `workers` threads (at least one) with `options`; a [`Scheduler`] stands for the options that name
+    /// only it.
+    pub fn multi_thread_with(options: impl Into<Options>, workers: usize) -> io::Result<Self> {
+        Self::settled(options.into(), at_least_one(workers)?)
     }
 
-    /// A current-thread runtime on the scheduler `candidate`.
-    #[cfg(feature = "candidates")]
-    pub fn current_thread_with(candidate: Candidate) -> io::Result<Self> {
-        Self::start(candidate.engine(0)?, Driver::from_env()?, 0)
+    /// A current-thread runtime with `options`.
+    pub fn current_thread_with(options: impl Into<Options>) -> io::Result<Self> {
+        Self::settled(options.into(), 0)
     }
 
     pub fn handle(&self) -> RuntimeHandle {
@@ -616,7 +728,6 @@ impl Runtime {
     }
 
     /// How many wake-ups the first-party executor has issued, for a benchmark; none for the reference.
-    #[cfg(feature = "candidates")]
     #[doc(hidden)]
     #[must_use]
     pub fn wake_ups(&self) -> Option<usize> {
@@ -632,7 +743,6 @@ impl Runtime {
         let _entered = self.handle.enter();
         if !self.workers.is_empty() {
             // Called by a task, this is a worker that may be the only one to serve a reactor of the runtime's own.
-            #[cfg(feature = "candidates")]
             if let Some(reactor) = self
                 .own_worker()
                 .and_then(|index| self.sockets.reactor_of(index))
@@ -647,7 +757,6 @@ impl Runtime {
                     reference_executor(slot).expect("the runtime has not been shut down");
                 async_io::block_on(executor.run(future))
             }
-            #[cfg(feature = "candidates")]
             Engine::Own { executor, .. } => {
                 let mut run = pin!(executor.run());
                 let mut future = pin!(future);
@@ -685,7 +794,6 @@ impl Runtime {
                 self.stop.close();
                 self.join_workers();
             }
-            #[cfg(feature = "candidates")]
             Engine::Own { executor, .. } => {
                 let executor = Arc::clone(executor);
                 // Workers stop first, so that no task runs once the executor drops the ones it holds. Workers that are

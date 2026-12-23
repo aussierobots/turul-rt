@@ -64,6 +64,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+Nothing needs configuring. What can be, and how, is in the [facade's README](crates/turul-rt/README.md#configuration).
+
 ## Choose a backend
 
 It runs on Turul Native. To run a program on Tokio, build in that backend and choose it when the program starts:
@@ -97,8 +99,8 @@ The other crates support these two. For HTTP and server-sent events, see [turul-
 ## Status
 
 - **Platforms:** CI tests on Linux and development is on macOS. Windows is untested.
-- **Speed:** the native backend's default scheduler is slower than Tokio at spawning tasks and uses more processor time for each HTTP request. Faster schedulers are being measured, so far on one Mac.
-- **Known fault:** that scheduler can leave a task unfinished if another thread wakes it while the runtime shuts down ([details](docs/upstream/async-executor-drop-race/ISSUE.md)).
+- **Speed:** the native backend spawns tasks faster than the Tokio backend does. Whether it serves requests better than an equally tuned Tokio is not settled; the measurements are from one Mac.
+- **Known fault:** an optional scheduler, kept for comparison, can leave a task unfinished if another thread wakes it while the runtime shuts down ([details](docs/upstream/async-executor-drop-race/ISSUE.md)). The default does not use it.
 - **Partly built:** a WebAssembly backend for the browser and WASI, not yet reachable through `turul-rt`.
 - **Not built:** `spawn_blocking`, channels other than bounded `mpsc`, durable execution.
 

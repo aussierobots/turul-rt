@@ -1341,7 +1341,6 @@ dependencies = [
  "turul-rt",
  "turul-rt-core",
  "turul-rt-executor",
- "turul-rt-native",
 ]
 
 [[package]]

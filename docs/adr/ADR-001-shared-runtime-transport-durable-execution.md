@@ -274,14 +274,14 @@ Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
 6. Responsiveness target: cancellation and status latency under saturating CPU-heavy user load is a benchmark gate, not a hope.
 7. Lambda mode: one worker plus the reserved `Control` lane, no extra threads, no work stealing.
 
-ADR-009 and ADR-006 D8 amend this section. A backend is made available by dependency and chosen by the application (Backends and their selection; the defaults are under Runtime defaults), and the native backend's schedulers are candidates that run side by side: the reference on `async-executor` is the default, and the first-party executor (`turul-rt-executor`, a crate under `crates/`) is selectable behind the `candidates` feature of `turul-rt-native` until a comparison on the same workloads selects a default (`docs/plans/scheduler-results.md`). The slice that selects a default deletes every candidate that ADR-009 D10 does not retain, the selector if none is retained, and `async-executor` if the reference is neither the default nor retained. Requirements 2, 4 and 5 below still stand before the default can flip to the first-party scheduler; the first-party candidates meet none of them, nor the cooperative budget of requirement 3.
+ADR-009 and ADR-006 D8 amend this section. A backend is made available by dependency and chosen by the application (Backends and their selection; the defaults are under Runtime defaults), and the native backend's schedulers run side by side: the first-party executor (`turul-rt-executor`, a crate under `crates/`) is the development default, the reference on `async-executor` the comparison baseline, and each stays configurable (ADR-009 D10). A final default waits for a comparison on the same workloads (`docs/plans/scheduler-results.md`) and requirements 2 to 6 above.
 
 Three choices are separate and are made by different people at different times:
 
 | Choice | Made by | When | State |
 | --- | --- | --- | --- |
 | Backend: Tokio, native or wasm | the application, among the backends its Cargo features make available (ADR-013) | at bootstrap, for each runtime | Tokio and native built (ADR-002, ADR-006); the wasm backend written, not yet in the facade (ADR-014) |
-| Native scheduler candidate | whoever measures, by `TURUL_RT_NATIVE_CANDIDATE` behind the `candidates` feature; internal and experimental | when a runtime starts | the reference is the default (ADR-006 D8, ADR-009 D3) |
+| Native scheduler, driver and turn | the application, through `native::Options`, or a measurement through the backend's environment variables; experimental | when a runtime starts | the development default is ADR-009 D10's |
 | Retained scheduling policy | the application, through a `Scheduling` setting | when a runtime is built | none retained; the setting is a design (ADR-009 D4, D10) |
 
 None of the three is visible to a library, which sees only a `RuntimeHandle`, or to a task.
@@ -670,6 +670,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | The native backend's development default is first-party, and its settings are builder options; nothing is deleted by selecting a default (ADR-009 D10). |
 | 2026-12-24 | A WebAssembly backend for the browser and WASI, with HTTP on those hosts, is required before parking. |
 | 2026-12-23 | Open questions gain the unapplied corrections and the proposed amendment on performance qualification, soak tiers and evidence retention, which stood in separate documents. TLS stated as staged until the A2A port needs direct TLS. Nothing else is decided. |
 | 2026-12-23 | Benchmark strategy: agent workloads, including skills and the AI catalog, designed in a plan document. |

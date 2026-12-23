@@ -15,7 +15,7 @@ default = ["tokio"]
 tokio = ["dep:turul-rt-tokio"]
 # Turul on Tokio reads its interval settings from the environment, to compare against a tuned one.
 tokio-tuning = ["tokio", "turul-rt-tokio/tuning"]
-native = ["dep:turul-rt-native", "turul-rt-native/candidates", "dep:turul-rt-executor", "dep:async-executor", "dep:async-io", "dep:pin-project-lite"]
+native = ["dep:turul-rt-native", "dep:turul-rt-executor", "dep:async-executor", "dep:async-io", "dep:pin-project-lite"]
 
 # Counts heap blocks in place of timing, for the allocation runs.
 count-allocations = ["dep:dhat"]

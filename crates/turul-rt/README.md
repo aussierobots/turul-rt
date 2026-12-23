@@ -15,7 +15,36 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-Features make backends available (`native`, on by default, and `tokio`); they add to one another and choose nothing. A runtime runs on the backend the builder or the attribute names, else the one `TURUL_BACKEND` names, else Turul Native; a backend that is not in the build is an error, and none stands in for it.
+## Configuration
+
+Nothing has to be configured: `#[turul_rt::main]` starts Turul Native with a worker for each processor.
+
+Features make backends available (`native`, on by default, and `tokio`); they add to one another and choose nothing. What code says comes first, then the environment, then the default. A setting that cannot apply is an error.
+
+| Setting | In code | From the environment | Default |
+|---|---|---|---|
+| Backend | `backend("tokio")`, `#[turul_rt::main(backend = "tokio")]` | `TURUL_BACKEND` | `native`; a backend that is not in the build is an error, and none stands in for it |
+| Worker threads | `worker_threads(4)`, or `current_thread()` | | one for each processor |
+| Native scheduler | `scheduler("worker-local")`, or `native::Options::scheduler` | `TURUL_RT_NATIVE_CANDIDATE` | `worker-local-handoff` |
+| Native reactor driver | `native::Options::driver` | `TURUL_RT_NATIVE_DRIVER` | `mio-few` with worker threads on Unix, otherwise `reactor` |
+| Native turn | `native::Options::turn` | `TURUL_RT_NATIVE_TURN` (`adaptive:1000`, `elapsed:1000`, `tasks:200`) | adaptive, one millisecond |
+| Native admission from the shared queue | `native::Options::admit_shared` | `TURUL_RT_NATIVE_YIELDED` (`admit-shared`, `own`) | on wherever it applies |
+
+The native settings are experimental. The `reference` scheduler takes no turn or admission setting and uses the `reactor` driver unless told otherwise.
+
+```rust
+use turul_rt::native::{Driver, Options, Turn};
+use turul_rt::Runtime;
+
+fn main() -> std::io::Result<()> {
+    let runtime = Runtime::builder()
+        .worker_threads(4)
+        .native(Options::new().driver(Driver::Reactor).turn(Turn::Tasks(200)))
+        .build()?;
+    runtime.block_on(async {});
+    Ok(())
+}
+```
 
 Libraries and backends depend on `turul-rt-core`, not on this crate.
 

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 # The backends are made available by features and chosen when a program starts, so the facade, which does both, is checked
 # with none, each one and all of them.
 for features in "--no-default-features" "" "--no-default-features --features tokio" "--features tokio" \
-  "--features candidates" "--features tokio,counters"; do
+  "--features tokio,counters"; do
   echo "--- turul-rt ${features:-default features}"
   # shellcheck disable=SC2086
   cargo test --quiet -p turul-rt $features

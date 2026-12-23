@@ -1,7 +1,7 @@
 //! What a runtime on a reactor of its own holds on to, and lets go of.
 
 use std::future::{Future, poll_fn};
-use std::io::Write;
+use std::io::{self, Write};
 use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -15,7 +15,7 @@ use futures_io::AsyncRead;
 use crate::driving::Source;
 
 use crate::net::TcpListener;
-use crate::{Candidate, Driver, Runtime, Turn, Turns, parse_turn};
+use crate::{Driver, Options, Runtime, Scheduler, Settled, Turn, Turns, parse_turn};
 
 /// Counted by who still holds it, which `Waker::noop` cannot be.
 struct Woken;
@@ -31,7 +31,7 @@ fn runtime(driver: Driver, workers: usize) -> Runtime {
 
 fn runtime_taking(driver: Driver, workers: usize, turns: Turns) -> Runtime {
     Runtime::start(
-        Candidate::WorkerLocalHandoff.engine_with(workers, turns),
+        Scheduler::WorkerLocalHandoff.engine_with(workers, turns),
         driver,
         workers,
     )
@@ -406,11 +406,9 @@ fn a_socket_is_read_while_every_worker_computes() {
 }
 
 #[test]
-#[ignore = "open: unless asked, a turn is 200 tasks and a yielding task stays ahead of the shared queue"]
 fn a_socket_is_read_while_every_worker_computes_by_default() {
-    for driver in [Driver::Reactor, Driver::Mio, Driver::MioFew] {
-        read_soon(driver, Turns::default());
-    }
+    let chosen = settled(Options::new(), 2, &[]).expect("the defaults apply together");
+    read_soon(chosen.driver, chosen.turns);
 }
 
 /// Not a check: prints what [`slices_before_a_read`] counts under each turn, placement of yielding tasks and driver.
@@ -463,4 +461,145 @@ fn a_turn_is_named_by_its_kind_and_a_count() {
     ] {
         assert_eq!(parse_turn(refused), None, "{refused:?}");
     }
+}
+
+/// What `options` come to for a runtime of `workers` threads where the environment holds `set` and nothing else.
+fn settled(options: Options, workers: usize, set: &[(&str, &str)]) -> io::Result<Settled> {
+    options.settle(workers, &|name: &str| {
+        Ok(set
+            .iter()
+            .find(|(variable, _)| *variable == name)
+            .map(|(_, value)| (*value).to_owned()))
+    })
+}
+
+fn choices(
+    options: Options,
+    workers: usize,
+    set: &[(&str, &str)],
+) -> (Scheduler, Driver, Option<Turn>, bool) {
+    let chosen = settled(options, workers, set).expect("they apply together");
+    let Turns { turn, admit_shared } = chosen.turns;
+    (chosen.scheduler, chosen.driver, turn, admit_shared)
+}
+
+const MILLISECOND: Turn = Turn::Adaptive(Duration::from_millis(1));
+
+#[test]
+fn with_nothing_said_a_runtime_has_the_default_settings() {
+    let few = if cfg!(unix) {
+        Driver::MioFew
+    } else {
+        Driver::Reactor
+    };
+    let handoff = Scheduler::WorkerLocalHandoff;
+    assert_eq!(
+        choices(Options::new(), 4, &[]),
+        (handoff, few, Some(MILLISECOND), true)
+    );
+    assert_eq!(
+        choices(Options::new(), 0, &[]),
+        (handoff, Driver::Reactor, Some(MILLISECOND), false)
+    );
+    // The baseline runs as it always has, and owned tasks have no shared queue to admit from.
+    assert_eq!(
+        choices(Scheduler::Reference.into(), 4, &[]),
+        (Scheduler::Reference, Driver::Reactor, None, false)
+    );
+    assert_eq!(
+        choices(Scheduler::Owned.into(), 4, &[]),
+        (Scheduler::Owned, few, Some(MILLISECOND), false)
+    );
+}
+
+#[test]
+fn code_comes_before_a_variable_and_a_variable_before_the_default() {
+    let set = [
+        ("TURUL_RT_NATIVE_CANDIDATE", "worker-local"),
+        ("TURUL_RT_NATIVE_DRIVER", "park"),
+        ("TURUL_RT_NATIVE_TURN", "tasks:64"),
+        ("TURUL_RT_NATIVE_YIELDED", "own"),
+    ];
+    assert_eq!(
+        choices(Options::new(), 2, &set),
+        (
+            Scheduler::WorkerLocal,
+            Driver::Park,
+            Some(Turn::Tasks(64)),
+            false
+        )
+    );
+    let in_code = Options::new()
+        .scheduler(Scheduler::Borrowed)
+        .driver(Driver::Mio)
+        .turn(Turn::Tasks(7))
+        .admit_shared(true);
+    assert_eq!(
+        choices(in_code, 2, &set),
+        (Scheduler::Borrowed, Driver::Mio, Some(Turn::Tasks(7)), true)
+    );
+    // A variable code has overridden is not even read, so what it holds does not matter.
+    assert!(settled(in_code, 2, &[("TURUL_RT_NATIVE_TURN", "nonsense")]).is_ok());
+    assert!(settled(Options::new(), 2, &[("TURUL_RT_NATIVE_TURN", "nonsense")]).is_err());
+}
+
+#[test]
+fn a_setting_made_in_code_that_cannot_apply_is_refused() {
+    let reference = Options::new().scheduler(Scheduler::Reference);
+    for (options, workers) in [
+        (reference.turn(MILLISECOND), 2),
+        (reference.admit_shared(true), 2),
+        (
+            Options::new()
+                .scheduler(Scheduler::Owned)
+                .admit_shared(true),
+            2,
+        ),
+        (Options::new().scheduler(Scheduler::Owned), 0),
+        (Options::new().admit_shared(true), 0),
+        (Options::new().driver(Driver::MioFew), 0),
+        (Options::new().driver(Driver::Park), 0),
+    ] {
+        let refused = settled(options, workers, &[]).err();
+        assert_eq!(
+            refused.map(|error| error.kind()),
+            Some(io::ErrorKind::InvalidInput),
+            "{options:?} with {workers} workers"
+        );
+    }
+    // Turning a thing off where it cannot be on asks for nothing.
+    assert!(settled(reference.admit_shared(false), 2, &[]).is_ok());
+    assert!(settled(Options::new().driver(Driver::Reactor), 0, &[]).is_ok());
+}
+
+#[test]
+fn variables_that_cannot_apply_together_are_refused() {
+    let reference = ("TURUL_RT_NATIVE_CANDIDATE", "reference");
+    let owned = ("TURUL_RT_NATIVE_CANDIDATE", "owned");
+    let turn = ("TURUL_RT_NATIVE_TURN", "tasks:64");
+    let admit = ("TURUL_RT_NATIVE_YIELDED", "admit-shared");
+    for set in [[reference, turn], [reference, admit], [owned, admit]] {
+        assert!(settled(Options::new(), 2, &set).is_err(), "{set:?}");
+    }
+    // Where code chose the scheduler, a variable that does not fit it is passed over.
+    for scheduler in [Scheduler::Reference, Scheduler::Owned] {
+        assert!(settled(scheduler.into(), 2, &[turn, admit]).is_ok());
+    }
+}
+
+#[test]
+fn a_variable_about_workers_is_passed_over_by_a_runtime_without_them() {
+    let set = [
+        ("TURUL_RT_NATIVE_CANDIDATE", "owned-lending"),
+        ("TURUL_RT_NATIVE_DRIVER", "mio-few"),
+    ];
+    assert_eq!(
+        choices(Options::new(), 0, &set),
+        (
+            Scheduler::OwnedLending,
+            Driver::Reactor,
+            Some(MILLISECOND),
+            false
+        )
+    );
 }

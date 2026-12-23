@@ -83,9 +83,9 @@ The findings are in [`docs/plans/performance-investigation.md`](../../docs/plans
 
 ## The candidates
 
-The native backend runs on `async-executor` by default and, with its `candidates` feature, on the first-party executor (`crates/turul-rt-executor`)
-in nine forms; `TURUL_RT_NATIVE_CANDIDATE` names the one a harness runs (ADR-006 D8, ADR-009). `run_candidates.sh BIN_DIR` builds the
-tokio harness, the native harness with `candidates` and the plain-tokio baseline, and runs every candidate through the same
+The native backend runs on the first-party executor (`crates/turul-rt-executor`) in nine forms, one of them its development default, or on
+`async-executor`, the reference; `TURUL_RT_NATIVE_CANDIDATE` names the one a harness runs (ADR-006 D8, ADR-009). `run_candidates.sh BIN_DIR` builds the
+tokio harness, the native harness and the plain-tokio baseline, and runs every candidate through the same
 workloads in one session, writing the `candidate-*.tsv` files; `../report/build_schedulers.py` turns them, with the
 wake-up and compile-time files, into `docs/plans/scheduler-results.md`. The series of the scheduler harness are `turul` (the Turul layer on the backend the harness was built
 for; `turul@CANDIDATE` picks the native candidate), `executor` (`async-executor` alone) and `reclaimable-local` (the first-party executor
@@ -172,7 +172,7 @@ those four servers.
 [`socket-delay.tsv`](socket-delay.tsv) counts, rather than times, how long a byte sent to a server with both workers
 computing waits to be read: compute slices of 200 µs that ran before the reading task was woken, after it, and in all, for
 each turn length, placement of yielding tasks and reactor driver, as the median and largest of twenty sends in each of
-three runs. It is printed by `cargo test --release -p turul-rt-native --features candidates --lib
+three runs. It is printed by `cargo test --release -p turul-rt-native --lib
 slices_before_a_read_under_each_setting -- --ignored --nocapture`. In `serve_scaling.py` and `mixed.py` a native server's
 settings are named after its binary, as `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`, and Turul on Tokio's as
 `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`, which needs the harness built with `--features tokio-tuning`. Built

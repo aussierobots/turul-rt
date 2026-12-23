@@ -20,9 +20,8 @@ exclude = ["tests/ui", "tests/ui.rs"]
 default = ["native"]
 native = ["dep:turul-rt-native"]
 tokio = ["dep:turul-rt-tokio"]
-# The native schedulers under measurement, for `Builder::scheduler`, and what they count.
-candidates = ["turul-rt-native?/candidates"]
-counters = ["candidates", "turul-rt-native?/counters"]
+# The first-party schedulers count what they do.
+counters = ["turul-rt-native?/counters"]
 
 [dependencies]
 turul-rt-core = { workspace = true }

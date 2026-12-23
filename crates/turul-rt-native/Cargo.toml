@@ -8,7 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 keywords = ["async", "runtime"]
 categories = ["asynchronous", "network-programming"]
-description = "Native backend for turul-rt-core on async-executor and async-io, with no tokio dependency"
+description = "Native backend for turul-rt-core, with its own schedulers and reactor drivers and no tokio dependency"
 readme = "README.md"
 documentation = "https://docs.rs/turul-rt-native"
 publish = false
@@ -16,20 +16,18 @@ publish = false
 exclude = ["tests/test_attribute.rs"]
 
 [features]
-# Schedulers to measure against the reference, chosen when a runtime starts (`Candidate`). Off by default.
-candidates = ["dep:turul-rt-executor", "dep:mio", "turul-rt-core/executor"]
-# The candidates' schedulers count what they do (`Runtime::counts`). Off by default.
-counters = ["candidates", "turul-rt-executor/counters"]
+# The first-party schedulers count what they do (`Runtime::counts`). Off by default.
+counters = ["turul-rt-executor/counters"]
 
 [dependencies]
-turul-rt-core = { workspace = true, features = ["reference-executor"] }
-turul-rt-executor = { workspace = true, optional = true }
+turul-rt-core = { workspace = true, features = ["executor", "reference-executor"] }
+turul-rt-executor = { workspace = true }
 async-executor = { workspace = true }
 async-io = { workspace = true }
 atomic-waker = { workspace = true }
 async-channel = { workspace = true }
 futures-io = { workspace = true }
-mio = { workspace = true, optional = true }
+mio = { workspace = true }
 
 # Built only with `--cfg readiness_model`, which puts the socket readiness protocol on loom's synchronisation types. It
 # is not `--cfg loom`, under which `async-io` and `async-executor` do not build.
@@ -37,8 +35,6 @@ mio = { workspace = true, optional = true }
 loom = { workspace = true }
 
 [dev-dependencies]
-# Its own tests run on every candidate.
-turul-rt-native = { path = ".", features = ["candidates"] }
 turul-rt = { workspace = true }
 turul-rt-core = { workspace = true, features = ["conformance", "executor", "reference-executor"] }
 dhat = { workspace = true }

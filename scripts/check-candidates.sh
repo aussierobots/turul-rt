@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the native backend's suites once for each of its scheduler candidates, chosen through
 # TURUL_RT_NATIVE_CANDIDATE, and again for some of them with each other way a worker can wait (TURUL_RT_NATIVE_DRIVER).
-# A candidate is correct only if every suite passes on it; the default build runs the reference only.
+# A candidate is correct only if every suite passes on it; a run that names none uses the default.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,36 +12,40 @@ MIO_DRIVEN="${MIO_DRIVEN:-reference worker-local-handoff}"
 SHORT_TURNS="${SHORT_TURNS:-worker-local-handoff worker-local-watched owned}"
 for candidate in $CANDIDATES; do
     echo "== candidate: $candidate"
-    TURUL_RT_NATIVE_CANDIDATE="$candidate" cargo test --release -p turul-rt-native --features candidates
+    TURUL_RT_NATIVE_CANDIDATE="$candidate" cargo test --release -p turul-rt-native
 done
 for candidate in $PARKED; do
     echo "== candidate: $candidate, park driver"
     TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER=park \
-        cargo test --release -p turul-rt-native --features candidates
+        cargo test --release -p turul-rt-native
 done
 for candidate in $HOME_DRIVEN; do
     echo "== candidate: $candidate, reactor-home driver"
     TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER=reactor-home \
-        cargo test --release -p turul-rt-native --features candidates
+        cargo test --release -p turul-rt-native
 done
 for candidate in $MIO_DRIVEN; do
     for driver in mio mio-per-worker mio-few; do
         echo "== candidate: $candidate, $driver driver"
         TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER="$driver" \
-            cargo test --release -p turul-rt-native --features candidates
+            cargo test --release -p turul-rt-native
     done
 done
 # The measurement-only settings of the Tokio backend.
 cargo test -p turul-rt-tokio --features tuning --lib
 
-# A worker's turn and admission from the shared queue at a yield are settings of the first-party executor.
+# A worker's turn and admission from the shared queue at a yield are settings of the first-party executor. The default
+# is a turn of a millisecond on the `mio-few` driver with admission; these are the other ways round.
 for candidate in $SHORT_TURNS; do
-    for turn in "elapsed:1000 reactor" "adaptive:1000 mio-few"; do
+    # Where tasks belong to workers there is no shared queue to admit from.
+    admit=admit-shared
+    case "$candidate" in owned*) admit=own ;; esac
+    for turn in "elapsed:1000 reactor" "tasks:200 reactor"; do
         read -r budget driver <<<"$turn"
-        echo "== candidate: $candidate, $driver driver, turns of $budget, TURUL_RT_NATIVE_YIELDED=admit-shared"
+        echo "== candidate: $candidate, $driver driver, turns of $budget, TURUL_RT_NATIVE_YIELDED=$admit"
         TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER="$driver" \
-            TURUL_RT_NATIVE_TURN="$budget" TURUL_RT_NATIVE_YIELDED=admit-shared \
-            cargo test --release -p turul-rt-native --features candidates
+            TURUL_RT_NATIVE_TURN="$budget" TURUL_RT_NATIVE_YIELDED="$admit" \
+            cargo test --release -p turul-rt-native
     done
 done
 # The schedulers' counters are off in every other build; this keeps them compiling and lint-free.

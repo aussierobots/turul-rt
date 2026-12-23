@@ -53,6 +53,31 @@ fn what_is_asked_for_and_absent_is_refused_by_name() {
     }
 }
 
+/// The native backend's settings reach it, and are refused where they would be ignored or said twice.
+#[cfg(feature = "native")]
+#[test]
+fn the_native_settings_are_taken_by_native_alone() {
+    use crate::native::{Driver, Options, Scheduler};
+
+    let options = Options::new()
+        .scheduler(Scheduler::WorkerLocal)
+        .driver(Driver::Reactor);
+    let builder = || Runtime::builder().worker_threads(2).native(options);
+    let runtime = builder()
+        .backend("native")
+        .build()
+        .expect("native takes them");
+    assert_eq!(runtime.block_on(async { 1 }), 1);
+
+    let refused = |builder: Builder| builder.build().err().expect("refused").to_string();
+    assert!(refused(builder().backend("native").scheduler("reference")).contains("named twice"),);
+    for backend in available() {
+        if backend != "native" {
+            assert!(refused(builder().backend(backend)).contains("do not apply"));
+        }
+    }
+}
+
 /// No backend starts a multi-thread runtime with no workers.
 #[test]
 fn a_runtime_with_no_workers_is_refused_by_every_backend() {
@@ -329,7 +354,7 @@ fn an_unnamed_runtime_is_native_or_nothing() {
 
 /// The attribute passes on what it is told, and `main` may return a `Result`.
 #[test]
-#[cfg_attr(not(feature = "candidates"), ignore = "needs a scheduler to name")]
+#[cfg_attr(not(feature = "native"), ignore = "names a scheduler of native")]
 fn the_attribute_names_a_backend_and_a_scheduler() {
     #[turul_rt::main(backend = "native", scheduler = "worker-local", worker_threads = 2)]
     async fn named() -> Result<&'static str, std::fmt::Error> {

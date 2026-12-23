@@ -12,7 +12,7 @@ use std::thread::{self, ThreadId};
 use std::time::Duration;
 
 use turul_rt_core::{JoinError, RuntimeHandle};
-use turul_rt_native::{Candidate, Runtime};
+use turul_rt_native::{Runtime, Scheduler};
 
 /// Far longer than any step takes; a step that exceeds it is stuck.
 const STEP_LIMIT: Duration = Duration::from_secs(20);
@@ -131,14 +131,14 @@ fn every_poll_on_every_worker_sees_the_runtime_and_tasks_migrate() {
         seen.lock().unwrap().len() > 1,
         "one worker ran everything, so the others were not exercised"
     );
-    match Candidate::from_env().unwrap() {
-        Candidate::Owned => assert_eq!(
+    match Scheduler::from_env().unwrap() {
+        Scheduler::Owned => assert_eq!(
             migrated.load(Ordering::SeqCst),
             0,
             "a task left the worker that owns it"
         ),
         // A task is lent only while a worker is idle, which this test does not arrange.
-        Candidate::OwnedLending => {}
+        Scheduler::OwnedLending => {}
         // Whether a task moves by itself depends on a worker running out of work, so hold one.
         _ => assert!(
             runtime

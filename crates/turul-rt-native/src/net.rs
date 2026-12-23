@@ -4,13 +4,11 @@ use std::future::{Future, poll_fn};
 use std::io::{self, Read};
 use std::net::{Shutdown, SocketAddr, ToSocketAddrs};
 use std::pin::{Pin, pin};
-#[cfg(feature = "candidates")]
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::task::{Context, Poll, Wake, Waker, ready};
 
-#[cfg(feature = "candidates")]
 use crate::driving::Source as _;
 
 use async_io::Async;
@@ -18,26 +16,17 @@ use atomic_waker::AtomicWaker;
 use turul_rt_core::RuntimeHandle;
 
 use crate::Driver;
-#[cfg(feature = "candidates")]
 use crate::driving::JoinHandle;
-#[cfg(feature = "candidates")]
 use crate::reactor::{Driven, Reactor, Registered};
-
-/// The reactor a runtime has of its own. A build without the candidates has none.
-#[cfg(not(feature = "candidates"))]
-type Driven = ();
 
 /// What a listener waits on.
 enum Listening {
     Async(Async<std::net::TcpListener>),
-    #[cfg(feature = "candidates")]
     Own(Registered<mio::net::TcpListener>),
 }
 
 impl Listening {
-    #[cfg_attr(not(feature = "candidates"), allow(unused_variables))]
     fn bind(addr: SocketAddr, reactor: Option<Arc<Driven>>) -> io::Result<Self> {
-        #[cfg(feature = "candidates")]
         if let Some(reactor) = reactor {
             // Bound as `async-io` binds it, so that both have the same socket options.
             let listener = std::net::TcpListener::bind(addr)?;
@@ -54,14 +43,11 @@ impl Listening {
 /// What a connection waits on.
 enum Connected {
     Async(Async<std::net::TcpStream>),
-    #[cfg(feature = "candidates")]
     Own(Registered<mio::net::TcpStream>),
 }
 
 impl Connected {
-    #[cfg_attr(not(feature = "candidates"), allow(unused_variables))]
     async fn connect(address: SocketAddr, reactor: Option<&Arc<Driven>>) -> io::Result<Self> {
-        #[cfg(feature = "candidates")]
         if let Some(reactor) = reactor {
             let socket = mio::net::TcpStream::connect(address)?;
             let socket = reactor.register(socket, BOTH)?;
@@ -76,7 +62,6 @@ impl Connected {
     fn set_nodelay(&self) -> io::Result<()> {
         match self {
             Self::Async(socket) => socket.get_ref().set_nodelay(true),
-            #[cfg(feature = "candidates")]
             Self::Own(socket) => socket.get().set_nodelay(true),
         }
     }
@@ -84,7 +69,6 @@ impl Connected {
     fn peer_addr(&self) -> io::Result<SocketAddr> {
         match self {
             Self::Async(socket) => socket.get_ref().peer_addr(),
-            #[cfg(feature = "candidates")]
             Self::Own(socket) => socket.get().peer_addr(),
         }
     }
@@ -92,13 +76,11 @@ impl Connected {
     fn shutdown_write(&self) -> io::Result<()> {
         match self {
             Self::Async(socket) => socket.get_ref().shutdown(Shutdown::Write),
-            #[cfg(feature = "candidates")]
             Self::Own(socket) => socket.get().shutdown(Shutdown::Write),
         }
     }
 }
 
-#[cfg(feature = "candidates")]
 const BOTH: mio::Interest = mio::Interest::READABLE.add(mio::Interest::WRITABLE);
 
 /// A listening TCP socket.
@@ -116,26 +98,18 @@ pub(crate) struct Sockets {
     closed: AtomicBool,
     waiting: Mutex<Vec<Weak<AtomicWaker>>>,
     /// The runtime's own reactors: none, one that its workers drive in turn, or one for each worker.
-    #[cfg(feature = "candidates")]
     reactors: Vec<Arc<Driven>>,
     /// The threads that watch them.
-    #[cfg(feature = "candidates")]
     watchers: Mutex<Vec<JoinHandle<()>>>,
     /// The sockets given a reactor so far.
-    #[cfg(feature = "candidates")]
     placed: AtomicUsize,
 }
 
 impl Sockets {
     /// The sockets of a runtime with `workers` threads. Its workers serve reactors of its own, so without any there are
     /// none.
-    #[cfg_attr(
-        not(feature = "candidates"),
-        allow(unused_variables, clippy::unnecessary_wraps)
-    )]
     pub(crate) fn new(driver: Driver, workers: usize) -> io::Result<Self> {
         let sockets = Self {
-            #[cfg(feature = "candidates")]
             reactors: (0..match driver {
                 Driver::Mio | Driver::MioFew => workers.min(1),
                 Driver::MioPerWorker => workers,
@@ -145,7 +119,6 @@ impl Sockets {
                 .collect::<io::Result<_>>()?,
             ..Self::default()
         };
-        #[cfg(feature = "candidates")]
         if driver == Driver::MioFew {
             let watchers = sockets.reactors.iter().map(Driven::watch);
             *sockets
@@ -157,21 +130,13 @@ impl Sockets {
     }
 
     /// The reactor that worker `index` serves.
-    #[cfg(feature = "candidates")]
     pub(crate) fn reactor_of(&self, index: usize) -> Option<Arc<Driven>> {
         let count = self.reactors.len();
         (count > 0).then(|| self.reactors[index % count].clone())
     }
 
-    #[cfg(not(feature = "candidates"))]
-    #[allow(clippy::unused_self)]
-    pub(crate) fn reactor_of(&self, _index: usize) -> Option<Driven> {
-        None
-    }
-
     /// The reactor for the next socket: each in turn that has not failed, or a failed one when all have, which then
     /// refuses the socket.
-    #[cfg(feature = "candidates")]
     fn place(&self) -> Option<Arc<Driven>> {
         let next = || self.reactor_of(self.placed.fetch_add(1, Ordering::Relaxed));
         (1..self.reactors.len())
@@ -191,7 +156,6 @@ impl Sockets {
         for waker in waiting.iter().filter_map(Weak::upgrade) {
             waker.wake();
         }
-        #[cfg(feature = "candidates")]
         {
             self.reactors.iter().for_each(|reactor| reactor.stop());
             let watchers =
@@ -215,10 +179,7 @@ impl Owner {
     }
 
     fn reactor(&self) -> Option<Arc<Driven>> {
-        #[cfg(feature = "candidates")]
-        return self.0.as_ref().and_then(|sockets| sockets.place());
-        #[cfg(not(feature = "candidates"))]
-        None
+        self.0.as_ref().and_then(|sockets| sockets.place())
     }
 
     /// A place for one waiting operation to be woken from when the runtime shuts down.
@@ -299,7 +260,6 @@ impl TcpListener {
                 .await?;
                 (Connected::Async(stream), peer)
             }
-            #[cfg(feature = "candidates")]
             Listening::Own(listener) => {
                 let accepting = listener.accepting();
                 let (stream, peer) =
@@ -321,7 +281,6 @@ impl TcpListener {
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         match &self.socket {
             Listening::Async(socket) => socket.get_ref().local_addr(),
-            #[cfg(feature = "candidates")]
             Listening::Own(socket) => socket.get().local_addr(),
         }
     }
@@ -450,14 +409,9 @@ async fn resolve(host: String, port: u16) -> io::Result<Vec<SocketAddr>> {
 }
 
 impl TcpStream {
-    #[cfg_attr(
-        not(feature = "candidates"),
-        allow(clippy::infallible_destructuring_match)
-    )]
     fn read_socket(&mut self, cx: &mut Context<'_>, buf: &mut [u8]) -> Poll<io::Result<usize>> {
         let waiting = match &self.socket {
             // Its reactor keeps track of what is left to read.
-            #[cfg(feature = "candidates")]
             Connected::Own(socket) => return socket.poll_read(cx, buf),
             Connected::Async(socket) => socket,
         };
@@ -532,7 +486,6 @@ impl futures_io::AsyncWrite for TcpStream {
         self.owner.open()?;
         let written = match &mut self.socket {
             Connected::Async(socket) => Pin::new(socket).poll_write(cx, buf),
-            #[cfg(feature = "candidates")]
             Connected::Own(socket) => socket.poll_write(cx, buf),
         };
         match written {
@@ -546,7 +499,6 @@ impl futures_io::AsyncWrite for TcpStream {
         let flushed = match &mut self.socket {
             Connected::Async(socket) => Pin::new(socket).poll_flush(cx),
             // Nothing is held back above the socket.
-            #[cfg(feature = "candidates")]
             Connected::Own(_) => Poll::Ready(Ok(())),
         };
         match flushed {
