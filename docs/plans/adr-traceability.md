@@ -22,6 +22,7 @@ Backend columns: ✓ the test runs on that backend; `test backend` the test is b
 | property tests (`token_properties`, `token_differential`) | 1 + 1 | tokio differential |
 | `turul_rt::conformance::CHECKS` (12) and `STRESS` (3) | run by `turul-rt-tokio/tests/{conformance,stress}.rs` and `turul-rt-native/tests/{conformance,stress}.rs` | tokio and native, each on both flavours |
 | `turul-rt-native` (tasks 22, sockets 16, destruction 11, runtime context 9, conformance 3, test attribute 2, lib 3, allocations 1, stress 1) | 68 | native; `scripts/check-candidates.sh` repeats them on every candidate |
+| `turul-rt-wasm` (`runtime.rs`), and the facade's `wasm.rs` | run by `scripts/check-wasm.sh` | WASI under Wasmtime; the browser in headless Chrome |
 | `turul-rt-executor` (lib 4, `lifecycle.rs` 184 across eight policies, `fairness.rs` 25, `allocations.rs` 1) | 214 | the executor alone |
 | `turul-rt-tokio/tests` (sockets 17, destruction 10, virtual time 10, runtime API 9, workloads 5, conformance 3, join handle 1, differential 1, spawn phases 1, stress 1) | 58 | tokio |
 | Miri: the socket-free `turul-rt-core` tests (82) and the executor's lib, lifecycle and fairness tests (`scripts/check-miri.sh`) | see left | interpreter |
@@ -38,7 +39,7 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 | Driver 1b | Without `rt-tokio`, no tokio `rt`, `time`, `net`, `process`, `fs`, `io-util` | `scripts/check-tokio.sh` (with self-test: every target and feature, and a tree that cannot be read fails), `check-independence.sh` | ✓ | ✓ (only `turul-rt-tokio` enables more) | **Verified** | The empty `default` feature is not in the criterion's text (ADR-001, Open questions) |
 | Driver 1c | tokio only through allowlisted crates, `sync` only; `turul-rt`, `turul-rt-native` have none | `cargo deny`, `check-tokio.sh`, `check-independence.sh` (dependency trees, source scan) | ✓ | ✓ | **Verified** | |
 | Driver 2 | Speed on A2A and MCP workloads; control stays responsive under load | `benchmarks/runtime-contract` (spawn, wake, channel, timer, cancel, idle memory) | measured (see status document) | measured | **Partial** | No A2A/MCP workload, no responsiveness-under-CPU-load gate; frameworks not ported |
-| Driver 3 | wasm32 servers and clients | `cargo check` of `turul-rt-core` and `-fixtures` for both wasm32 targets | – | – | **Partial** | Compiles only; no test runs on wasm, and there is no wasm backend crate. `turul-http` and `turul-sse` are checked in their repository |
+| Driver 3 | wasm32 servers and clients | `scripts/check-wasm.sh`: the tests of `turul-rt-wasm` and of the facade under Wasmtime and in headless Chrome, and the examples built for both targets | – | – | **Partial** | No sockets there, the conformance suite does not run on wasm, and HTTP is `turul-http`'s, not shown through the facade (ADR-014 Confirmation) |
 | Drivers 4, 5 | Stateless MCP; durable work survives its host | none | – | – | **Deferred** | durable execution has no crate (M5) |
 | Driver 7 | User work cannot stall control work | `stress_spawn_storm` shows no loss; no latency check | no | no | **Deferred** | Needs classes (ADR-002 D9) and the M7 gate |
 | Driver 8 | Small stable public surface | none | – | – | **Unverified** | No `cargo-semver-checks` (Versioning rule 4) |
