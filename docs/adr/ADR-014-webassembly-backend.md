@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. Nothing here is built.
+Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. The backend crate is written and tested on both targets; its place in the facade, startup and HTTP are not built.
 
 ## Context
 

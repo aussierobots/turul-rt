@@ -17,7 +17,7 @@ Four foundations, kept separate; durable execution and host integration have no 
 
 | Foundation | Crates | Owns |
 | --- | --- | --- |
-| Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio` | Runtime handles, scopes, time, sync, cancellation |
+| Runtime | `turul-rt` (application facade), `turul-rt-core` (contract), `turul-rt-macros`, `turul-rt-native`, `turul-rt-executor`, `turul-rt-tokio`, `turul-rt-wasm` | Runtime handles, scopes, time, sync, cancellation |
 | Transport | `turul-http`, `turul-sse`, in the `turul-http` repository (`../turul-http`) | Request handler and HTTP client contracts, streaming bodies, SSE, host adapters |
 
 ## Status
@@ -87,7 +87,7 @@ Errors:
 
 ## Dependencies
 
-- Gate a dependency by the condition it is needed under, and no wider. A platform-only crate sits under a target condition (`web-time` on wasm32-unknown-unknown). A backend sits behind its own crate and a feature (tokio only through `turul-rt-tokio`, made available by an `rt-tokio` feature on the crates that offer it). A dependency is unconditional only when every build needs it. A backend is never on by default in a shared or protocol crate, this repository's included. The application-facing A2A and MCP crates are meant to default to the native backend once ADR-001's gate passes, and not before.
+- Gate a dependency by the condition it is needed under, and no wider. A platform-only crate sits under a target condition (`web-time` on wasm32-unknown-unknown). A backend sits behind its own crate and a feature (tokio only through `turul-rt-tokio`, made available by a feature on the crates that offer it, `tokio` on the facade). A dependency is unconditional only when every build needs it. A backend is never on by default in a shared or protocol crate, this repository's included; the application facade, `turul-rt`, defaults to native. The application-facing A2A and MCP crates are meant to default to the native backend once ADR-001's gate passes, and not before.
 - `[workspace.dependencies]` declares each dependency once, with `default-features = false` and the features the workspace uses.
 
 ## ADRs

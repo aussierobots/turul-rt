@@ -103,14 +103,15 @@ Frameworks depend only on the four foundations. Each host supplies one backend o
 | `turul-lambda-runtime` | Host adapter | Lambda Runtime API loop, response streaming, invocation scopes |
 | `turul-aws` | Integration | AWS SDK `HttpClient` and `AsyncSleep` on `turul-rt`, or minimal own clients; SQS and Lambda dispatchers for `turul-task` |
 
-The table is the design; a crate is created with its first implementation (`CLAUDE.md`, Crates), so `turul-rt-wasm`, `turul-task`, `turul-aws` and `turul-lambda-runtime` have no crate yet. Which repository holds durable execution and the AWS and Lambda adapters is decided again when their implementation begins. What is published, and in what order, is in ADR-013.
+The table is the design; a crate is created with its first implementation (`CLAUDE.md`, Crates), so `turul-task`, `turul-aws` and `turul-lambda-runtime` have no crate yet; `turul-rt-wasm` has a first implementation, not yet in the facade (ADR-014). Which repository holds durable execution and the AWS and Lambda adapters is decided again when their implementation begins. What is published, and in what order, is in ADR-013.
 
 Adapters start as modules of `turul-http` and become crates only when their dependencies or release cadence require it. Framework libraries carry no backend features; an application makes a backend available through the facade (ADR-013 D10).
 
-**Runtime defaults.** Turul Native is meant to be the runtime an application gets without asking. Four different things are called a default, and they are kept apart:
+**Runtime defaults.** Turul Native is meant to be the runtime an application gets without asking. Five different things are called a default, and they are kept apart:
 
 | Default | What it is |
 | --- | --- |
+| The `turul-rt` facade | Native, now. An application that names no backend runs on native. |
 | Shared infrastructure and protocol libraries (this repository, `turul-http`, the protocol and type crates) | None. They are backend-independent and enable no backend. |
 | Intended default of the application-facing A2A and MCP crates | Native, through the facade's default, on native targets, once the benchmark gate under Verification strategy passes for that framework, correctness included. Tokio stays optional and fully supported: an application that wants it makes it available and chooses it at bootstrap (ADR-013). |
 | Current development default of those crates | Tokio. No framework is ported, and nothing switches until the gate passes. |
@@ -260,7 +261,7 @@ Every own primitive lands with written invariants, loom tests of its atomic path
 | Reactor | `async-io` 2 (dedicated reactor thread or driven on park) | Measured choice among dedicated thread, shared, per-worker (`polling` 3), and Linux io\_uring |
 | Timers | `async-io` timers | Per-worker hierarchical wheel |
 | Blocking | `blocking` crate pool | Own bounded pool |
-| Default backend? | Only if it passes the benchmark gate against tokio | Only if it beats the reference backend and tokio under the gate |
+| Default for the frameworks? | Only if it passes the benchmark gate against tokio | Only if it beats the reference backend and tokio under the gate |
 | Design record | This ADR | ADR-006 (reference backend) and ADR-009 (scheduler), written from M3 measurements |
 
 Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
@@ -279,7 +280,7 @@ Three choices are separate and are made by different people at different times:
 
 | Choice | Made by | When | State |
 | --- | --- | --- | --- |
-| Backend: Tokio, native or wasm | the application, among the backends its Cargo features make available (ADR-013) | at bootstrap, for each runtime | Tokio and native built (ADR-002, ADR-006) |
+| Backend: Tokio, native or wasm | the application, among the backends its Cargo features make available (ADR-013) | at bootstrap, for each runtime | Tokio and native built (ADR-002, ADR-006); the wasm backend written, not yet in the facade (ADR-014) |
 | Native scheduler candidate | whoever measures, by `TURUL_RT_NATIVE_CANDIDATE` behind the `candidates` feature; internal and experimental | when a runtime starts | the reference is the default (ADR-006 D8, ADR-009 D3) |
 | Retained scheduling policy | the application, through a `Scheduling` setting | when a runtime is built | none retained; the setting is a design (ADR-009 D4, D10) |
 
