@@ -107,11 +107,12 @@ models=()
 touches '^crates/turul-rt-core/(src/cancel\.rs|tests/loom_cancellation\.rs)$' && models+=(cancellation)
 touches '^crates/turul-rt-core/(src/task\.rs|tests/loom_task\.rs)$' && models+=(task)
 touches '^crates/turul-rt-executor/src/|^scripts/check-loom\.sh$' && models+=(executor)
-touches '^scripts/check-loom\.sh$|^crates/turul-rt-(core|executor)/Cargo\.toml$' && models=(cancellation task executor)
+touches '^crates/turul-rt-native/(src/(driving|reactor|readiness)\.rs|Cargo\.toml)$' && models+=(reactor)
+touches '^scripts/check-loom\.sh$|^crates/turul-rt-(core|executor)/Cargo\.toml$' && models=(cancellation task executor reactor)
 concurrency_dependencies=
 if touches '^Cargo\.(toml|lock)$' && dependencies_changed; then
   concurrency_dependencies=1
-  models=(cancellation task executor)
+  models=(cancellation task executor reactor)
 fi
 [[ ${#models[@]} -gt 0 ]] && run "loom models: ${models[*]}" scripts/check-loom.sh "${models[@]}"
 
