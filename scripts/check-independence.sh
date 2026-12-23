@@ -5,7 +5,8 @@
 #   - the native backend names no tokio and no other backend;
 #   - the executor crate names no tokio, runtime, backend, transport or protocol crate;
 #   - on wasm32 the facade reaches no tokio and no native backend;
-#   - no library source names a protocol (A2A, MCP).
+#   - no library source names a protocol (A2A, MCP);
+#   - the lock file holds one version of `wstd`.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -56,6 +57,14 @@ absent "the executor names no tokio, runtime contract, backend, transport or pro
 for target in wasm32-unknown-unknown wasm32-wasip2; do
   TARGET=$target absent "the facade on $target reaches no tokio and no native backend" "^tokio$|^mio$|^turul-rt-(tokio|native|executor)$" -p turul-rt
 done
+
+# Two versions of `wstd` would be two event loops.
+versions=$(grep -c '^name = "wstd"$' Cargo.lock)
+if [ "$versions" = 1 ]; then
+  echo "ok   one version of wstd in Cargo.lock"
+else
+  echo "FAIL: Cargo.lock has $versions versions of wstd"; fail=1
+fi
 
 grep -rniE 'a2a|mcp' crates/turul-rt/src crates/turul-rt-core/src crates/turul-rt-native/src crates/turul-rt-tokio/src > /dev/null
 case $? in
