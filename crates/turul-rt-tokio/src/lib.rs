@@ -48,6 +48,19 @@ fn interval(name: &str, value: Option<std::ffi::OsString>) -> io::Result<Option<
     }
 }
 
+/// Whether `name` switches on a setting that tokio offers only to a build with `--cfg tokio_unstable`.
+#[cfg(feature = "tuning")]
+fn switch(name: &str, value: Option<std::ffi::OsString>) -> io::Result<bool> {
+    match value {
+        None => Ok(false),
+        Some(value) if value == "1" && cfg!(tokio_unstable) => Ok(true),
+        Some(value) => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{name} takes 1, in a build with `--cfg tokio_unstable`, not {value:?}"),
+        )),
+    }
+}
+
 #[cfg(feature = "tuning")]
 fn tune(builder: &mut tokio::runtime::Builder) -> io::Result<()> {
     let read = |name| interval(name, std::env::var_os(name));
@@ -57,6 +70,20 @@ fn tune(builder: &mut tokio::runtime::Builder) -> io::Result<()> {
     if let Some(ticks) = read("TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL")? {
         builder.global_queue_interval(ticks);
     }
+    let on = |name| switch(name, std::env::var_os(name));
+    let eager_handoff = on("TURUL_RT_TOKIO_EAGER_DRIVER_HANDOFF")?;
+    let no_lifo_slot = on("TURUL_RT_TOKIO_DISABLE_LIFO_SLOT")?;
+    #[cfg(tokio_unstable)]
+    {
+        if eager_handoff {
+            builder.enable_eager_driver_handoff();
+        }
+        if no_lifo_slot {
+            builder.disable_lifo_slot();
+        }
+    }
+    #[cfg(not(tokio_unstable))]
+    let _ = (eager_handoff, no_lifo_slot);
     Ok(())
 }
 

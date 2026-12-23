@@ -175,7 +175,9 @@ each turn length, placement of yielding tasks and reactor driver, as the median 
 three runs. It is printed by `cargo test --release -p turul-rt-native --features candidates --lib
 slices_before_a_read_under_each_setting -- --ignored --nocapture`. In `serve_scaling.py` and `mixed.py` a native server's
 settings are named after its binary, as `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`, and Turul on Tokio's as
-`tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`, which needs the harness built with `--features tokio-tuning`.
+`tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`, which needs the harness built with `--features tokio-tuning`. Built
+also with `RUSTFLAGS="--cfg tokio_unstable"`, two more parts, each `1` or empty, switch on eager hand-off of the I/O
+driver and switch off the LIFO slot.
 
 `turn-settings-mixed.tsv`, `turn-factors-mixed.tsv` and `turn-tuned-mixed.tsv` are `mixed.py` under the turn and admission
 settings, and the last against Tokio's intervals; `turn-settings-cpu.tsv` and `turn-tuned-cpu.tsv` are echo processor time
@@ -183,6 +185,8 @@ for the same settings (`SHAPES=1x4 RATES=50000,closed RUNS=5`). In their series 
 `elapsed:1000`, `tasks20` is `tasks:20` and `admit` alone keeps turns of 200 tasks. A mix's fourth number is computing of a fixed size per
 thousand requests. Cancellable computing runs until its cancel is served, so a server that cancels slowly does more of it:
 compare servers on the fixed kind.
+`turn-short-mixed.tsv` screens turns below 1 ms against the stable intervals; `turn-short-repeat.tsv` repeats computing that
+never yields at two compute loads; `turn-unstable-screen.tsv` adds the settings of an unstable Tokio build.
 
 `serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
 directly, and through generic and macro forms.

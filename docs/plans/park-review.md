@@ -6,32 +6,30 @@ Started 22 December 2026. Parking is not complete until the maintainer's indepen
 
 turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and keeps their statuses in its own `docs/plans/park-review.md`; they are not copied here. turul-rt owns the runtime causes. Neither reruns the other's recorded results; each runs its own gates against a new pin of the other.
 
-**Parking is deferred.** From 2026-12-23 both repositories are in a performance phase: HTTP at 1,000 clients and 4 server workers is to reach at least Turul on Tokio's throughput, with no more CPU a request and p99 within 5%, and no loss of correctness. This checklist is kept for the later parking review; final soaks are deferred with it.
+**Parking is deferred.** From 2026-12-23 both repositories are in a performance phase: to beat an equally tuned Tokio on representative A2A and MCP workloads, by the fixed-rate criteria in ADR-001 (Confirmation). This checklist is kept for the later parking review; final soaks are deferred with it.
 
-## Plan
+## Current work
 
-| Step | Work | Owner | Quiet machine |
+| Task | Work | Owner | Stops when |
 | --- | --- | --- | --- |
-| A | Reference executor shutdown defect: the proposed fix against the reproduction | rt | no |
-| B | One HTTP session at 1,000 clients: saturation, 75,000 a second and overload, 5 repeats of 5 servers, other candidates once | http | yes |
-| C | Explain B: memory, then tail latency, then throughput | rt | yes, same booking |
-| D | Scheduler studies for the candidates that could be retained | rt | yes |
-| E | Package the two transport crates | http | no |
-| F | One final review: ADR consistency, tests against ADR requirements, documents, labels, decisions | rt, for both | no |
-| G | Freeze, full gates once in each repository, hosted CI, pins | both | no |
+| 1 | Freeze the comparison: one revision pair, equal completed work, fixed computing, stream counts and cancellation; tuned Tokio given the same budget as native | rt, http | it is reproducible and the candidates' correctness checks pass |
+| 2 | Show or disprove a mixed-workload advantage: HTTP, RPC and SSE, with runtime-only controls; 3 screening runs, then 7 to 10 paired runs of what is promising | http, rt | the ADR-001 criteria are met, not met or inconclusive |
+| 3 | Consolidate: this review, ADR-009 D7 and the READMEs; historical figures apart from current ones | rt, http | the outcome and any blocker are written down |
+
+Stopped: chasing saturated loopback throughput, full gates during experiments, new subsystems, and explaining superseded results. Scheduling by execution class waits for these three.
 
 ## Architecture and Rust practice
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| PASS | ADRs of both repositories consistent with each other | rt | an Opus review of both repositories' ADRs against the code; its findings applied in `3c17549` here and by the `turul-http` session there. ADRs stay Proposed |
+| UNVERIFIED | ADRs of both repositories consistent with each other | rt | reviewed at `3c17549`; ADRs of both repositories have been amended since |
 | PASS | Facade and core dependency separation | rt | `check-independence.sh`, `6706ed0` |
 | PASS | Public preludes backend-independent | both | rt `6706ed0`; http `703f5f7` |
 | PASS | Builders, macros and selection follow one convention | both | ADR-013 confirmation rows and `check-independence.sh` here; `tests/two_runtimes.rs` in `turul-http` at `345a7cb` |
 | PASS | No backend selection repeated in examples or consumers | both | rt `6706ed0`; http `703f5f7` |
-| PASS | No unnecessary crates, abstractions or dependencies | rt | six publishable crates (ADR-013 D12); placeholders removed (`6706ed0`); `cargo deny`, `check-independence.sh` and `check-tokio.sh` pass |
+| UNVERIFIED | No unnecessary crates, abstractions or dependencies | rt | crates and dependencies are checked (ADR-013 D12, `cargo deny`, `check-independence.sh`, `check-tokio.sh`); nothing establishes that there is no unnecessary abstraction |
 | PASS | First-party safe Rust throughout | both | rt `6706ed0`; http `703f5f7` |
-| PASS | Tests derived from ADR requirements | both | clause by clause in `adr-traceability.md` in both repositories, which lists what is partial or unverified |
+| UNVERIFIED | Tests derived from ADR requirements | both | traced clause by clause in `adr-traceability.md` in both repositories, which lists what is partial or unverified |
 
 ## Runtime correctness
 
@@ -39,11 +37,11 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | --- | --- | --- | --- |
 | PASS | Reference executor excluded from default eligibility while it loses tasks | rt | ADR-009 D10(f) and C9 (Proposed) |
 | FAIL | Reference executor drop race fixed | rt | the released `async-executor` 1.14.1 still loses the task and is still the development default; it is excluded from final default eligibility (ADR-009 D10). Filed upstream as [smol-rs/async-executor#167](https://github.com/smol-rs/async-executor/issues/167); the fix tried on a throwaway copy is not carried |
-| PASS | Recursive destruction and cancellation chains | rt | `destruction.rs` and lifecycle tests, `897b9c1` |
+| PASS | Recursive destruction and cancellation chains | rt | `destruction.rs` and lifecycle tests; hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Bounded models and tests, not a proof of liveness |
 | UNVERIFIED | No lost wake-ups, stranded tasks or unresolved join handles | rt | the first-party schedulers pass the foreign-wake-against-shutdown race in tests on every policy and in loom models of the shared, owned and lending queues; the released reference strands a task (row above) |
-| PASS | Runtime ownership, socket lifecycle and shutdown semantics | rt | ADR-013 D5 and its tests, `897b9c1`, macOS and hosted Linux |
-| PASS | Scheduler fairness and self-wake behaviour | rt | `fairness.rs`, `897b9c1` |
-| PASS | Miri, loom, stress and lifecycle tests | rt | full gates `897b9c1`; covered sources have changed since, and hosted Loom passes at `0f65aa0` |
+| PASS | Runtime ownership, socket lifecycle and shutdown semantics | rt | ADR-013 D5 and its tests; hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Bounded models and tests, not a proof of liveness |
+| PASS | Scheduler fairness and self-wake behaviour | rt | `fairness.rs`; hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Bounded models and tests, not a proof of liveness |
+| PASS | Miri, loom, stress and lifecycle tests | rt | hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Bounded models and tests, not a proof of liveness |
 
 ## HTTP at 1,000 clients and 4 workers (priority)
 
@@ -53,16 +51,14 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 
 | Status | Measure | Result | Target |
 | --- | --- | --- | --- |
-| FAIL | Requests a second and CPU a request | at 1,000 clients, against Turul on Tokio in the same session: throughput 0.90× to 0.97× across nine native schedulers (`owned` 0.67×), CPU a request at saturation 1.04× to 1.17× (`owned` 0.44×, about one core busy) (`turul-http` C2, C4) | ≥ 1.00× and ≤ 1.00× |
-| PASS | Overload and recovery | no failure and no leaked handler in 18 phases; median p99 recovers (its O1) | recovers |
+| FAIL | CPU a request (throughput waits for a second machine) | at 1,000 clients, against Turul on Tokio in the same session: throughput 0.90× to 0.97× across nine native schedulers (`owned` 0.67×), CPU a request at saturation 1.04× to 1.17× (`owned` 0.44×, about one core busy) (`turul-http` C2, C4). Those are on the default `async-io` reactor. With `mio-few`, which is not the default, CPU a request at fixed offered rates was 0.93× to 0.97× of Tokio, 10 paired runs, `260a6f3` (`turul-http` `docs/plans/performance.md`); against a tuned Tokio it is not measured | ≤ 1.03× equally tuned Tokio |
 | UNVERIFIED | p99 | at 75,000 a second offered, native 143 µs against Tokio 128 (1.12×, `turul-http` H2); not comparable at saturation (H3) | within 5% |
 | UNVERIFIED | Failed requests | none when connections open first; 15 resets in one of 15 native runs when 1,000 connect at once (`turul-http` H6) | 0 |
 
 | Status | Runtime cause to find | Who | Lead, not yet a cause |
 | --- | --- | --- | --- |
-| PASS | Memory at saturation | rt | live memory is 27.9 MB in every sample; the higher peaks are freed pages the macOS allocator keeps (`turul-http` H5, M2 at `710dd7b`). Why only some runs keep them is unknown; Linux not measured |
+| PASS | Memory at saturation | rt | live memory is 27.9 MB in every sample; the higher peaks are freed pages the macOS allocator keeps (`turul-http` H5, M2 at `710dd7b`). Why only some runs keep them is unknown; Linux not measured, and bounded live memory across workloads is not established |
 | UNVERIFIED | Tail latency of Turul on Tokio | rt | lock waits on one cancellation token's child list are a lead. Splitting the list moved context switches but no throughput, and was not adopted (`benchmarks/rpc/results/token-shards.tsv` in turul-http) |
-| PASS | Overload recovery | http | its O1 |
 | UNVERIFIED | CPU cost of open event streams | rt | 1.3× to 1.9× Tokio's an event on the reference, across one to eight workers ([performance-investigation.md](performance-investigation.md)); timers alone do not explain it. Next: a profile that separates the reactor, the wake-up and writing |
 | UNVERIFIED | Burst of connections on a server already carrying 500 event streams | rt | at 4,500 clients native lost a median of 438 against 17 for Tokio, whose runs span 0 to 439; an idle server shows no native-specific loss. The shared reactor and the scheduling path are the suspects (`turul-http` `docs/plans/connection-burst-investigation.md`) |
 | UNVERIFIED | Capacity | both | needs a second machine to generate load: the macOS loopback path caps saturated throughput |
@@ -70,9 +66,11 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| PASS | Latest build, confirmed worker counts, corrected charts, every retained candidate, plain hyper baseline, validated responses, throughput, CPU, memory, system calls, context switches, p50 to p99.9, saturation and equal load | http | on current crate sources, 4 server workers, no failed request: all ten schedulers and Turul on Tokio at 1,000 clients (`turul-http` C2, C4, turul-rt `d2e7305`); plain hyper, burst and system calls with Turul Tokio and the reference (B1, `d451e1e`). The load client checks status, content type and body of every response. Three runs a cell, ranges and no confidence intervals; the overview chart states 4 workers |
+| UNVERIFIED | Latest build, confirmed worker counts, corrected charts, every retained candidate, plain hyper baseline, validated responses, throughput, CPU, memory, system calls, context switches, p50 to p99.9, saturation and equal load | http | measured before the `mio` reactors and turn settings, so the current combinations are not all covered: all ten schedulers and Turul on Tokio at 1,000 clients (`turul-http` C2, C4, turul-rt `d2e7305`); plain hyper, burst and system calls at `d451e1e` |
 
 ## Scheduler and application performance
+
+The passes in this section are measurements from before the `mio` reactors and turn settings, and candidate coverage varies between them.
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
@@ -80,17 +78,17 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 | PASS | Selective wake-ups, watched scheduling, LIFO fairness, idle CPU | rt | [scheduler-results.md](scheduler-results.md) (six candidates); `turul-rt-executor/tests/fairness.rs`, which does not test starvation in the owned forms. Watched uses the most CPU on sparse work |
 | PASS | Timer overhead | rt | lateness for every candidate and CPU for each fired timer for six: [scheduler-results.md](scheduler-results.md). Finding: native costs more CPU a timer than the Tokio backend, whatever the scheduling policy |
 | PASS | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation | http | batch, stream, mixed, cancel and disconnect at 64 clients (`turul-http` C3) and SSE with coalescing and event latency (S1). Cancel and disconnect were each the only load: see the next row |
-| FAIL | Control and cancellation responsiveness while other load saturates the server | rt, http | `worker-local-handoff` beside computing tasks that yield, p99. Fixed work: default settings 15 and 33 ms (`mio-few`, `async-io`), with the turn settings 1.5 to 1.6 ms, Turul on Tokio 3.4 ms, Tokio with `event_interval` 7 1.2 ms. Cancellable work (unequal between servers, so no exact ranking), cancel p99: defaults 22 to 49 ms, with settings 1.1 to 1.2, Tokio 3.8, Tokio tuned 0.68 ([ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D7). The settings are not the default, and computing that never yields still delays every backend. `turul-http`'s handlers do not yield and it saw no such delay |
-| PASS | Retained scheduling policies identified and justified | rt | decided by the maintainer: `worker-local-watched` and `worker-local-handoff` lead, `worker-local` is the baseline, no candidate deleted before Linux validation; figures in [scheduler-results.md](scheduler-results.md) and `turul-http` C2, C4 |
+| FAIL | Control and cancellation responsiveness while other load saturates the server | rt, http | Settings are not the defaults. `worker-local-handoff`, echo, p99 of short and control requests. Computing that yields, fixed work: default turns 14 to 34 ms (`mio-few`, `async-io`), turns of 1 ms or shorter 1.2 to 1.6, Tokio 3.4, tuned Tokio 0.9 to 1.2 (`turn-tuned-mixed.tsv`, `turn-short-mixed.tsv`); cancellation was not measured on fixed work. Computing that never yields, 10 ms, short requests, 5 runs (`turn-short-repeat.tsv`): about 1 of 4 workers computing, short turns 2.9 ms against 13.8 to 14.5 for Tokio; about 3 computing, default turns 31.6 against 36.5 for default Tokio, and short turns are worse at 48. Against Tokio built with its unstable settings the light-load advantage is gone: 2.58 to 3.25 ms with eager I/O hand-off, against 2.96 for native, 3 runs (`turn-unstable-screen.tsv`) |
+| PASS | Retained scheduling policies identified and justified | rt | shortlist decided by the maintainer: `worker-local-watched` and `worker-local-handoff` lead, `worker-local` is the baseline, no candidate deleted before Linux validation. Which policy to keep is open; figures in [scheduler-results.md](scheduler-results.md) and `turul-http` C2, C4 |
 
 ## Evidence and reliability
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| PASS | Measurements name their code revisions | both | report headers; rt `412a3cf`, http `d689020` |
+| UNVERIFIED | Measurements name their code revisions | both | report headers name revisions; not every run came from a clean tree (the priority section notes one), and some earlier raw rows were not kept |
 | UNVERIFIED | Matching CPU and count intervals, repeats with intervals, raw data kept, honest labels | both | CPU and operations are counted over one window and raw rows are kept; scheduler cells carry intervals, the HTTP cells have two to five runs and ranges only, and the system-call figures are one trace |
 | DEFERRED | 30-minute comparative soaks | http | first runs use 2-minute soaks |
-| PASS | Overload, recovery and bounded memory | http | `turul-http` O1 (no failure or leaked handler, p99 recovers, about 105,000 a second served under 250,000 offered) and K1, 2-minute soaks |
+| PASS | Overload, recovery and bounded memory | http | `turul-http` O1 on its revision (no failure or leaked handler, median p99 recovers, one native p99 157 to 254 µs; about 105,000 a second served under 250,000 offered) and K1, 2-minute soaks |
 
 ## Packaging and release readiness
 
@@ -100,7 +98,7 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 | PASS | Six runtime packages: offline gate, extracted-package tests, downstream app, native, Tokio and both | rt | `scripts/check-package.sh`, `6706ed0` |
 | PASS | Two transport packages and their downstream app | http | `turul-http` `check-package.sh` against turul-rt `6706ed0`, at `345a7cb` |
 | PASS | Clean and incremental compile costs | rt | [scheduler-results.md](scheduler-results.md): clean, and after touching the consumer's own `main.rs`, for no, one and both backends; macOS only, other processes running. A change inside a dependency is not measured |
-| PASS | Licences, metadata and README links | both | `check-package.sh` in both repositories checks licences, metadata and links in the packages |
+| UNVERIFIED | Licences, metadata and README links | both | `check-package.sh` here checks licences and the packaged tests and application, not README links |
 | PASS | Nothing published; versions 0.0.1 | rt | `publish = false` everywhere |
 
 ## Repository and CI
@@ -108,9 +106,9 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
 | UNVERIFIED | All local gates pass on the final revisions, hosted CI green, pins resolve | both | crate sources have changed since the last full local run, all 20 gates fresh at `d2e7305`; six hosted workflows green at `b068138`, including `turul-http`'s gates against that tree; `turul-http` 24/24 gates and five workflows at `6f36f09`, pinning `d451e1e` |
-| PASS | README badges reflect real verification, including coverage | rt | all render from `main` and hosted results at `4240eef`; coverage 59.0% of lines |
+| PASS | README badges reflect real verification, including coverage | rt | all read `main`; line coverage 61.4% at `94590cf` |
 | UNVERIFIED | Documents aligned; final architecture and correctness review | both | Opus review of both repositories applied in `3c17549`; crate sources have changed since, so it is repeated at the freeze. The maintainer's own review is separate |
-| PASS | Main pushed and working trees clean | both | both mains pushed and clean on 2026-12-23 |
+| UNVERIFIED | Main pushed and working trees clean | both | checked at the freeze |
 | PASS | Outstanding decisions documented with owners | rt | each open question is the maintainer's and is in the ADR it belongs to ([index](../adr/README.md)); unfinished checks carry their owner in this file |
 
 ## After parking, before framework migration

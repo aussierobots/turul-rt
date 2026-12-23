@@ -22,7 +22,7 @@ Four foundations, kept separate; durable execution and host integration have no 
 
 ## Status
 
-Research and development: ADRs Proposed, version 0.0.1, nothing published. The current work is performance, not parking: HTTP at 1,000 clients and 4 server workers is to reach at least Turul on Tokio's throughput with no more CPU a request and p99 within 5%, without loss of correctness. Alternative reactor and timer designs may be built where measurements justify them, in safe Rust. What is open before a later parking review is in [`park-review.md`](docs/plans/park-review.md); history is in git and `CHANGELOG.md`. Keep this section to the current state.
+Research and development: ADRs Proposed, version 0.0.1, nothing published. The current work is performance, not parking: to beat an equally tuned Tokio on representative A2A and MCP workloads with correctness intact, judged at fixed offered rates by the criteria in ADR-001 (Confirmation). Throughput waits for a second machine to generate load. Alternative reactor and timer designs may be built where measurements justify them, in safe Rust. What is open before a later parking review is in [`park-review.md`](docs/plans/park-review.md); history is in git and `CHANGELOG.md`. Keep this section to the current state.
 
 - Order (maintainer): no framework work until `turul-rt-native` works; do not touch turul-a2a or turul-mcp-framework until the report on the native backend is approved. A Linux ARM64 validation in a Lima VM follows parking and precedes any framework migration (`docs/plans/roadmap.md`); no VM before then.
 - The native backend's development default is the reference on `async-executor`, which is not eligible as a final default (a known task-losing defect, ADR-009 D10). The first-party candidates sit behind the `candidates` feature; `worker-local-watched` and `worker-local-handoff` lead and `worker-local` is the baseline. No default is selected before the maintainer approves, and no candidate is deleted before the Linux validation.
@@ -133,6 +133,10 @@ scripts/check-independence.sh # crate independence from the resolved dependency 
 scripts/run-examples.sh       # runs every example under examples/
 scripts/check-package.sh      # packages the publishable crates, tests them outside the workspace and builds an application on them
 ```
+
+## Running tests
+
+Use a Haiku agent for tests, gates and scripted runs where it can. It edits and commits nothing and reports exit codes and failing output verbatim; the caller judges failures and checks any figure that lands in git. Nothing else builds or tests during a measured run.
 
 ## Checking claims
 

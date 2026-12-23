@@ -550,7 +550,16 @@ The native backend becomes a framework’s default only when it passes this benc
 | Overload (2× saturation for 10 minutes) | Memory bounded, no crash, recovers within 30 s |
 | Soak (24 h mixed load) | No leak, hang or unexplained error |
 
-The current performance work (2026-12-23) has its own target, ahead of this gate and not replacing it: HTTP at 1,000 clients and 4 server workers against Turul on Tokio, throughput at least equal, CPU per request no higher, p99 within 5%, and no loss of correctness.
+The current performance work has its own criteria, ahead of this gate and not replacing it. Servers are compared at fixed offered rates, with identical completed work, against Turul on Tokio both at its defaults and tuned with the same experimental budget as native; settings that Tokio offers only to unstable builds are reported separately.
+
+| Criterion | Against equally tuned Tokio |
+| --- | --- |
+| Correctness | No error, and no leaked or stranded task |
+| CPU per completed request | No more than 1.03 times |
+| p99 of short requests, control, cancellation and streaming | Each no more than 1.05 times |
+| A win | At least one representative workload metric, chosen before the validation runs, at least 5% better with statistical support |
+
+Meeting the first three is parity; only the fourth is a performance advantage. Each runtime keeps one frozen configuration across both load levels, about one and about three of four workers computing, and may adapt itself within it. Capacity (requests a second) is validated on an independent load machine, since one machine's loopback path caps it.
 
 Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel throughput, broadcast fan-out, timer accuracy, cancellation, idle memory per task, runtime init); framework benchmarks (A2A agent card, send, task get, cancel, streaming updates; MCP tools/list, tools/call trivial and with network I/O, concurrent subscriptions/listen streams, tasks create-and-poll; SSE fan-out to 1,000 clients; mixed short and long tasks; client connection pooling); Lambda cold start and warm invocation on arm64 and x86\_64 at 128, 512 and 1,769 MB, deferred until AWS runs are approved; until then Lambda mode is measured on fig through a local emulator and reported as such. Repeated independent runs with warm-up, fixed hardware, and bootstrap confidence intervals; raw results kept in the repository. Agent workloads (A2A, MCP, agent skills, AI catalog, alone and combined) are designed in [`agent-workloads.md`](../plans/agent-workloads.md).
 
@@ -662,6 +671,7 @@ Follow-on ADRs, each one decision:
 | --- | --- |
 | 2026-12-23 | Open questions gain the unapplied corrections and the proposed amendment on performance qualification, soak tiers and evidence retention, which stood in separate documents. TLS stated as staged until the A2A port needs direct TLS. Nothing else is decided. |
 | 2026-12-23 | Benchmark strategy: agent workloads, including skills and the AI catalog, designed in a plan document. |
+| 2026-12-23 | The criteria of the current performance work are fixed-rate: CPU within 1.03 and p99 within 1.05 of an equally tuned Tokio, one metric at least 5% better for a win, one configuration a runtime across two loads. They replace the throughput target, which waits for a second machine. |
 | 2026-12-23 | Performance target stated beside the framework-default gate. |
 | 2026-12-22 | Brought into line with ADR-013: no backend features in framework libraries, selection at bootstrap, socket traits in core. |
 | 2026-12-22 | A crate is created with its first implementation; the publishable set is stated in ADR-013. |

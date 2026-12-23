@@ -33,7 +33,7 @@ rust-version = "1.94"
 # unused workspace dependencies.
 [workspace.lints.rust]
 unsafe_code = "forbid"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)", "cfg(readiness_model)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)", "cfg(readiness_model)", "cfg(tokio_unstable)"] }
 
 [workspace.dependencies]
 turul-rt = { path = "crates/turul-rt", default-features = false, features = ["native"] }

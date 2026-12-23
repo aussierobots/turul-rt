@@ -64,10 +64,11 @@ def counters(pid):
 
 def native_environment(chosen):
     """The environment of a server told `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`, or for Turul on Tokio built with its
-    `tuning` feature `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`; an empty part leaves its setting alone."""
+    `tuning` feature `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL[+EAGER_DRIVER_HANDOFF[+DISABLE_LIFO_SLOT]]]`; an
+    empty part leaves its setting alone."""
     prefix, names, parts = "TURUL_RT_NATIVE_", ["CANDIDATE", "DRIVER", "TURN", "YIELDED"], chosen.split("+")
     if parts[0] == "tokio":
-        prefix, names, parts = "TURUL_RT_TOKIO_", ["EVENT_INTERVAL", "GLOBAL_QUEUE_INTERVAL"], parts[1:]
+        prefix, names, parts = "TURUL_RT_TOKIO_", ["EVENT_INTERVAL", "GLOBAL_QUEUE_INTERVAL", "EAGER_DRIVER_HANDOFF", "DISABLE_LIFO_SLOT"], parts[1:]
     return {**os.environ, **{f"{prefix}{name}": value for name, value in zip(names, parts) if value}}
 
 
