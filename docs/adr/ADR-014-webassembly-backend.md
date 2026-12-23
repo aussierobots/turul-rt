@@ -59,6 +59,15 @@ Proposed:
 3. That the whole dependency graph of both targets builds with Rust 1.94.
 4. How much of the conformance suite of `turul-rt-core` runs without threads.
 
+**Shown so far** (2026-12-24, throwaway programs outside the workspace, `wstd` 0.6.8, `wasip2` 1.0.4, Rust 1.94.1, `unsafe_code = "forbid"`):
+
+- A `wasi:http` handler exported by hand under one `wstd::runtime::block_on`, served by Wasmtime 52.0.1, ran a spawned task and a timer, did not run a dropped task, and answered in about 25 ms.
+- In headless Chrome 159 a `wasm-bindgen` start export returned before its task ran, the task then ran, and an aborted one did not.
+
+Not shown: outgoing `wasi:http`, streaming bodies, a WASI command, that cancellation releases the host's timer or request, the conformance suite, and the facade itself.
+
+Read from `wstd` 0.6.8's source and not observed, both bearing on D6: its `block_on` returns only when no pollable is pending, so the backend has to cancel detached tasks itself once the root future completes; and it panics, where one would expect it to wait, if the root future is pending with nothing ready and no pollable outstanding.
+
 ## Confirmation
 
 On each target, run and not only compiled: spawn and join, sleep and timeout, cancellation and scopes, drop of the runtime; cancellation releasing timers, tasks, HTTP requests and streaming bodies, observed and not assumed; unsupported settings refused; tasks alive after the browser start function returns. A WASI command and a `wasi:http` handler are shown separately. On WASI under `wasmtime`, including a `wasi:http` request served and one made; in the browser under `wasm-bindgen-test` in a headless browser, including a `fetch`. CI runs them, and checks both targets with Rust 1.94. `scripts/check-independence.sh` shows neither target reaching tokio or a native crate.

@@ -95,6 +95,8 @@ Over HTTP `turul-http` ran the criteria on agent-shaped load (its `docs/plans/pe
 
 **With computation on separate workers, no lead of native over stably tuned Tokio shows.** `turul-http` ran the computing calls on a second runtime of the same backend, in the benchmark application only (its `docs/plans/performance.md`, `2ac1924`, a screen of three runs, no interval). Control p99 beside 10 ms handlers that do not yield, inline and then with four computing workers: native 2.36 and 1.31 ms, stably tuned Tokio 3.42 and 1.39, unstable 1.25 and 0.57; at the heavier load 74 and 2.1, 1277 (overloaded) and 2.2, 4.1 and 1.7. Control and cancellation gain on every server. The unstable build's lower medians are not settled, since the isolated runs of the three overlap, and this session's stably tuned inline rows look worse than earlier ones for no known reason. It can cost other work: the short computing calls share the computing workers, and at the heavier load their p99 rose to 34 to 37 ms on all three. It costs processor time, and the computing workers must be sized for the load.
 
+**Independent single-worker servers: no advantage shown.** An earlier three-run study had four single-worker native servers at about 0.80 of Tokio's processor time a request. `turul-http` repeated it with 10 paired runs (its `docs/plans/performance.md`, `322463b`): native against the best Tokio arrangement was 1.05 (95% interval 0.80 to 1.38) and 0.97 (0.76 to 1.24) at 75,000 a second, and 1.14 and 1.16 at 100,000. The idea is closed under the rule set beforehand, for want of evidence; parity is not shown either, and the repeat does not refute the earlier figure, because its load generator was built differently and its arrivals were burstier.
+
 **What adapting the turn could give.** Taking the better of native's two turns at each load gives 2.9 ms and 31 ms, level with Tokio's unstable hand-off. On these figures, adapting the turn alone can make one configuration as good as the best fixed turn, and not better than that Tokio. It is not started.
 
 The measurements that follow are earlier ones and explain how the results above were reached.
@@ -201,6 +203,7 @@ The slice that selects a default retains another policy only if all of these hol
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | D7: independent single-worker servers repeated, no advantage shown. |
 | 2026-12-24 | D7: computation on separate workers, measured over HTTP. |
 | 2026-12-24 | D7: current results gathered in one table, ahead of the earlier measurements; overtaken conclusions removed; what adapting the turn could give. |
 | 2026-12-23 | D7: computing that never yields measured against Tokio at defaults, stably tuned and with its unstable settings, at two compute loads. |
