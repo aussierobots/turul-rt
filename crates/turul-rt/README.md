@@ -53,6 +53,7 @@ The same manifest line and imports build for the browser (`wasm32-unknown-unknow
 - There are no worker threads, scheduler or sockets. Asking for one of the first two is an error when the runtime is built, and binding or connecting a socket fails.
 - In a browser `main` returns before its body has run, and there is no `block_on`. An `Err` from `main` is reported as an unhandled rejection.
 - A panic in a task ends the program; no join reports it.
+- A WASI build depends on `wstd` and `wstd-macro`, offered only under `Apache-2.0 WITH LLVM-exception`. A licence check such as `cargo deny` needs to allow it for those two.
 
 Libraries and backends depend on `turul-rt-core`, not on this crate.
 
