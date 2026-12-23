@@ -53,8 +53,9 @@ turul-rt-macros        procedural macros; depends on no Turul crate
 turul-rt-executor      the first-party executor; depends on no Turul crate
 turul-rt-core          the contract, today's turul-rt; optionally on the executor
 turul-rt-tokio         depends on core
-turul-rt-native        depends on core; optionally on the executor
-turul-rt               facade: core and macros; each backend optional, by feature
+turul-rt-native        depends on core and the executor
+turul-rt-wasm          depends on core
+turul-rt               facade: core and macros; native and tokio optional, by feature; wasm on wasm32
 applications, examples, binaries                     -> turul-rt
 libraries (turul-http, turul-task, the frameworks')  -> turul-rt-core
 ```
@@ -126,7 +127,7 @@ What an application configures comes in independent parts: the backend; current-
 
 **D8. Where a backend is still named.** `Runtime::counts()` and `Runtime::wake_ups()` pass a scheduler's figures through. They exist in every build, empty or `None` where nothing is counted, are hidden from the documentation and are in no prelude. Two kinds of code name a backend, and only these: a harness that measures a backend's internals (`turul-rt`'s contract harness, which selects by feature so that each measured build holds one backend), and a test or example of one backend's own facility (`examples/paused-clock-test`, for Tokio's paused clock).
 
-**D9. Adding a backend or a policy.** A backend is a crate on core, a feature and one table entry in the facade, and its arm in the socket types. A backend outside the facade's list still implements `Backend` and hands out a `RuntimeHandle` from its own runtime type; the facade does not select it, and there is no registry. A policy is internal to its backend.
+**D9. Adding a backend or a policy.** A backend is a crate on core, a feature or a target condition, one table entry in the facade, and its arm in the socket types. A backend outside the facade's list still implements `Backend` and hands out a `RuntimeHandle` from its own runtime type; the facade does not select it, and there is no registry. A policy is internal to its backend.
 
 **D10. The A2A and MCP frameworks.** Their library crates depend on core and take a `RuntimeHandle`; they carry no backend features. Native reaches their users as the default of the facade, which an application depends on in order to start. This replaces the `rt-native` default feature that ADR-001 gives the framework crates, and needs the maintainer's yes (below). Nothing is ported, and ADR-001's gate still decides when.
 
@@ -189,6 +190,7 @@ Implementation is approved. The ADR stays Proposed.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | D1, D9: the wasm backend, and native's dependency on the executor. |
 | 2026-12-24 | D4, D7, D11: the native backend's settings are typed builder options, code comes before variables, and combinations that cannot apply are refused; the `candidates` feature is gone. The maintainer's approval. |
 | 2026-12-24 | D2: the builder takes the native backend's settings. D11: every setting that cannot apply is now refused. |
 | 2026-12-24 | D3, D4: selection on `wasm32` is ADR-014's, and the backend dependencies are gated by target. |

@@ -32,7 +32,7 @@ The problem: the executor ADR-002 names is the largest measured cost, replacing 
 2. The task, cancellation, panic, shutdown and ownership semantics of ADR-002 are identical under every strategy, proved by one conformance suite on each.
 3. Safe Rust only (ADR-001); no exception is requested.
 4. One allocation per spawn; no configuration read on the poll path.
-5. Nothing is public that has no measured user: a strategy is exposed when it is implemented, conformance-tested and measured to win somewhere.
+5. A public setting has a user who would choose it: a strategy is exposed when it is implemented and conformance-tested, and is marked experimental until it is measured to win somewhere.
 6. The contract names no scheduler detail it need not.
 
 ## Considered options
@@ -42,7 +42,7 @@ The problem: the executor ADR-002 names is the largest measured cost, replacing 
 3. **A first-party executor with a public `Scheduling` choice now.** The same engine with the policy as data. Exposes two modes of which the shared queue wins only on detached tasks, by a few per cent, and has no tail data.
 4. **A trait that several executors implement.** The contract names no type. A trait object costs a call per spawn, which measures at no more than 0.8 ns; a generic parameter leaks into `RuntimeHandle` and every public type (ADR-001 option 5), for a saving the measurement cannot see. Not chosen.
 5. **Separate runtimes per strategy.** Duplicates the engine; drift by construction. Not chosen.
-6. **The first-party executor beside the reference, as candidates behind one internal selector, and a default chosen by a comparison.** One contract, one conformance suite, several schedulers that every workload can run against; a development default is chosen on correctness, a final one on the evidence (D10). Nothing is public that no workload has shown to win.
+6. **The first-party executor beside the reference, as candidates behind one internal selector, and a default chosen by a comparison.** One contract, one conformance suite, several schedulers that every workload can run against; a development default is chosen on correctness, a final one on the evidence (D10). The settings are public and experimental (D10).
 
 ## Decision outcome
 
@@ -57,7 +57,7 @@ Option 6 now, ending in option 2 or option 3: the candidates exist side by side 
 | Policy | State | Where |
 | --- | --- | --- |
 | Reference on `async-executor` | implemented; candidate `reference`, the comparison baseline | named by the application or a measurement |
-| Local queues with stealing | implemented; candidates `borrowed` and `worker-local` | `multi_thread`; selected only by the comparison |
+| Local queues with stealing | implemented; candidates `borrowed` and `worker-local` | `multi_thread`; named in the builder |
 | Shared queue | implemented | `current_thread`, and the one-worker host of ADR-001 requirement 7; public as a choice only if a workload shows it winning |
 | Queued hand-off (only a worker that had slept wakes another, and only while a task still waits; a worker that queues more than one task on itself between polls wakes another) | implemented; candidate `worker-local-handoff`, the development default (D10) | `multi_thread`. Keeps the property that queued work reaches an idle worker: `fairness.rs` and a loom model, both failing with the hand-off removed |
 | Owned queues (thread-per-core placement: a task belongs to one worker, which alone runs it; `placed_on` names it, else the spawning worker, else the next in turn) | implemented; candidate `owned` | Under measurement. A task waits for its worker however long that worker is held, by design. A server must place its connections, or one accept loop keeps them all on its worker. I/O stays on the one `async-io` reactor, so no reactor is owned |
@@ -83,7 +83,7 @@ ADR-001's scheduler requirements 2, 4 and 5 (weighted classes with a minimum sha
 
 **Current results against a tuned Tokio** (2026-12-23). The criteria of ADR-001 are not met. Short-request p99, `worker-local-handoff` on `mio-few`, echo, four workers, 100 connections, 20,000 requests a second; "short turns" are 1 ms or less, or 7 tasks. Stable tuning is Tokio's intervals; unstable is a build with `--cfg tokio_unstable` and eager hand-off of its I/O driver. A range covers the settings tried.
 
-| Beside the short requests | Native, default turns | Native, short turns | Tokio default | Tokio, stable tuning | Tokio, unstable |
+| Beside the short requests | Native, turns of 200 tasks (the default when measured) | Native, short turns | Tokio default | Tokio, stable tuning | Tokio, unstable |
 | --- | --- | --- | --- | --- | --- |
 | computing that yields, fixed work | 14.6 ms | 1.25 to 1.7 ms | 3.4 ms | 1.0 to 2.3 ms | not run |
 | 10 ms that does not yield, 1 of 4 workers | 4.2 ms | 2.9 to 3.0 ms | 13.8 to 13.9 ms | 13.5 to 14.5 ms | 2.6 to 3.3 ms |
@@ -91,7 +91,7 @@ ADR-001's scheduler requirements 2, 4 and 5 (weighted classes with a minimum sha
 
 The rows come from [`turn-factors-mixed.tsv`](../../benchmarks/runtime-contract/turn-factors-mixed.tsv), [`turn-tuned-mixed.tsv`](../../benchmarks/runtime-contract/turn-tuned-mixed.tsv), [`turn-short-mixed.tsv`](../../benchmarks/runtime-contract/turn-short-mixed.tsv), [`turn-short-repeat.tsv`](../../benchmarks/runtime-contract/turn-short-repeat.tsv) (five runs), [`turn-unstable-screen.tsv`](../../benchmarks/runtime-contract/turn-unstable-screen.tsv) and [`turn-unstable-heavy.tsv`](../../benchmarks/runtime-contract/turn-unstable-heavy.tsv) (three runs each). Computing that does not yield was taken with cancellable tasks beside it. One of the three native default-turn runs in `turn-unstable-screen` had 86 ms on every kind of request, cause not established. The mix with cancellable computing in place of fixed work is left out of the table because its work was not equal; there stably tuned Tokio had 0.49 ms against 0.86 to 0.87 ms for native. Native short and default turns are two configurations, so no column pair of the table meets the one frozen configuration of ADR-001. Unstable Tokio used about 5% more CPU a request than native at the light load and about 1% less at the heavy one.
 
-Over HTTP `turul-http` ran the criteria on agent-shaped load (its `docs/plans/performance.md`, `ea24dac`, 10 paired runs, on this repository's `381e9e4`). With the default turn, native's control p99 beside handlers that do not yield was 0.19 to 0.30 of stable Tokio's, with about one worker computing, and 1.77 times that of Tokio with its unstable hand-off (95% interval 1.34 to 2.34); CPU a request was 1.00 to 1.03 times. In its rerun at the heavier load native completed under 0.99 of the offered rate in 4 of 10 runs, so work was not quite equal there. One run at the heavier load had 29 failed cancellations and 3 connection errors, their kinds not recorded, with no handler or task left on the server; 15 further runs had none, while stably tuned Tokio had 27 resets and errors in three of its 15.
+Over HTTP `turul-http` ran the criteria on agent-shaped load (its `docs/plans/performance.md`, `ea24dac`, 10 paired runs, on this repository's `381e9e4`). With turns of 200 tasks, the default when measured, native's control p99 beside handlers that do not yield was 0.19 to 0.30 of stable Tokio's, with about one worker computing, and 1.77 times that of Tokio with its unstable hand-off (95% interval 1.34 to 2.34); CPU a request was 1.00 to 1.03 times. In its rerun at the heavier load native completed under 0.99 of the offered rate in 4 of 10 runs, so work was not quite equal there. One run at the heavier load had 29 failed cancellations and 3 connection errors, their kinds not recorded, with no handler or task left on the server; 15 further runs had none, while stably tuned Tokio had 27 resets and errors in three of its 15.
 
 **With computation on separate workers, no lead of native over stably tuned Tokio shows.** `turul-http` ran the computing calls on a second runtime of the same backend, in the benchmark application only (its `docs/plans/performance.md`, `2ac1924`, a screen of three runs, no interval). Control p99 beside 10 ms handlers that do not yield, inline and then with four computing workers: native 2.36 and 1.31 ms, stably tuned Tokio 3.42 and 1.39, unstable 1.25 and 0.57; at the heavier load 74 and 2.1, 1277 (overloaded) and 2.2, 4.1 and 1.7. Control and cancellation gain on every server. The unstable build's lower medians are not settled, since the isolated runs of the three overlap, and this session's stably tuned inline rows look worse than earlier ones for no known reason. It can cost other work: the short computing calls share the computing workers, and at the heavier load their p99 rose to 34 to 37 ms on all three. It costs processor time, and the computing workers must be sized for the load.
 
@@ -128,7 +128,7 @@ With turns of a millisecond and admission together, the median was 7 to 17 slice
 
 **Latency under mixed load** (four workers, 100 connections, 20,000 requests a second, computing tasks that take 100 µs slices; medians of five runs, p99 of short requests, `worker-local-handoff`). With a fixed amount of computing, which every server then used the same processor time for ([`turn-factors-mixed.tsv`](../../benchmarks/runtime-contract/turn-factors-mixed.tsv)):
 
-| Driver | Defaults | Admission | Turns of 1 ms | Both |
+| Driver | Turns of 200 tasks | Admission | Turns of 1 ms | Both |
 | --- | --- | --- | --- | --- |
 | `mio-few` | 14.6 ms | 15.1 ms | 1.6 ms | 1.6 ms |
 | `async-io` | 32.7 ms | 11.0 ms | 33.2 ms | 1.5 ms |
@@ -149,7 +149,7 @@ From a hundred to a thousand runtimes made and dropped, threads and resident mem
 
 The late delivery above shows in every first-party scheduler probed, so it does not separate them.
 
-**D8. The handle for each worker is a candidate.** `scoped` in `Lent` means every thread that polls the executor's tasks has the runtime current, so a task holds no handle and nothing is installed around its poll (ADR-002 D1, D2). The worker threads, and any thread that ticks the executor or blocks on it, enter the runtime; a future dropped on a foreign thread is dropped by the discard function with its runtime current. `runtime_context.rs` and `executor_form.rs` cover nesting, migration, panic containment, shutdown and the foreign-thread drops; the loom models cover the executor's own lifecycle and do not involve the runtime handle. With the discard function removed, these fail: in `executor_form.rs`, the two tests of a scoped backend's drops at and after shutdown and the test of a task destroyed after its runtime is gone; and under the worker-scoped candidates, `a_task_woken_on_another_thread_during_shutdown_is_dropped_with_its_runtime` and `shutdown_while_a_task_is_polling_waits_for_it_and_drops_the_rest_with_the_runtime` in `runtime_context.rs` and `shutdown_cancels_pending_tasks_and_drops_their_futures_with_the_handle_current` in the native `tasks.rs`. The others pin behaviour that does not depend on it. A discard that finds the runtime already gone destroys the task with no runtime current, never with another runtime's. The next-task slot is the second option of this kind. Both are candidates (D3), selected only by the comparison.
+**D8. A handle for each worker.** The development default has it (D10). `scoped` in `Lent` means every thread that polls the executor's tasks has the runtime current, so a task holds no handle and nothing is installed around its poll (ADR-002 D1, D2). The worker threads, and any thread that ticks the executor or blocks on it, enter the runtime; a future dropped on a foreign thread is dropped by the discard function with its runtime current. `runtime_context.rs` and `executor_form.rs` cover nesting, migration, panic containment, shutdown and the foreign-thread drops; the loom models cover the executor's own lifecycle and do not involve the runtime handle. With the discard function removed, these fail: in `executor_form.rs`, the two tests of a scoped backend's drops at and after shutdown and the test of a task destroyed after its runtime is gone; and under the worker-scoped candidates, `a_task_woken_on_another_thread_during_shutdown_is_dropped_with_its_runtime` and `shutdown_while_a_task_is_polling_waits_for_it_and_drops_the_rest_with_the_runtime` in `runtime_context.rs` and `shutdown_cancels_pending_tasks_and_drops_their_futures_with_the_handle_current` in the native `tasks.rs`. The others pin behaviour that does not depend on it. A discard that finds the runtime already gone destroys the task with no runtime current, never with another runtime's. The next-task slot is the second option of this kind. Both are candidates (D3), selected only by the comparison.
 
 **D9. Not decided here.** Worker affinity as a default, class-aware scheduling, profiles, the cooperative budget, stuck-worker hand-off, `spawn_blocking`, `spawn_local`, per-worker reactors and timers.
 
@@ -199,7 +199,7 @@ The late delivery above shows in every first-party scheduler probed, so it does 
 1. Decided 2026-12-24: the development default, and that selecting a default deletes nothing (D10). A final default is open.
 2. The contract: `Backend::executor` lends `Option<Lent>` (a borrow with the `scoped` flag), as implemented behind the `executor` feature (D5).
 3. Decided by ADR-013: the builder and `#[turul_rt::main]` are in the facade.
-4. Whether `Scheduling` is public now or arrives with the second policy that qualifies (recommended; D3).
+4. Decided 2026-12-24: the choice is public and experimental, through `native::Options` (D10).
 5. Whether worker affinity or adaptive placement and class-aware scheduling are built, and in which order (D3); neither exists today.
 6. Decided 2026-12-23: the reactor wake-up experiment and alternative reactor designs go ahead (D7).
 7. Decided 2026-12-24: requirements 2, 4 and 5 do not gate the development default; a final selection needs D10 and requirements 2 to 6 (D10).
@@ -208,6 +208,7 @@ The late delivery above shows in every first-party scheduler probed, so it does 
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | Driver 5, D8 and decision 4 match the public settings; measured columns name turns of 200 tasks. |
 | 2026-12-24 | D10: the development default is `worker-local-handoff` with short turns, admission and `mio-few`; decision 7 adopted; selecting a default no longer deletes anything. D2, D3, D4, D7 and the options follow. The maintainer's approval. |
 | 2026-12-24 | D7: the development default screened at fixed rates (`benchmarks/runtime-contract/default-screen-*.tsv`): its processor time a request is above Tokio's, and waking for tasks queued between polls is 4% to 7% of it (`wake-fix-cpu.tsv`). The wake stays: without it ready work waits behind a long task. |
 | 2026-12-24 | D3: tasks woken between polls wake another worker for what waits beyond one, without which the development default left a ready task behind a long one. C12: the reference hangs a `block_on` entered again. |

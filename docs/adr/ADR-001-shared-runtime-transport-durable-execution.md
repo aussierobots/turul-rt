@@ -103,7 +103,7 @@ Frameworks depend only on the four foundations. Each host supplies one backend o
 | `turul-lambda-runtime` | Host adapter | Lambda Runtime API loop, response streaming, invocation scopes |
 | `turul-aws` | Integration | AWS SDK `HttpClient` and `AsyncSleep` on `turul-rt`, or minimal own clients; SQS and Lambda dispatchers for `turul-task` |
 
-The table is the design; a crate is created with its first implementation (`CLAUDE.md`, Crates), so `turul-task`, `turul-aws` and `turul-lambda-runtime` have no crate yet; `turul-rt-wasm` has a first implementation, not yet in the facade (ADR-014). Which repository holds durable execution and the AWS and Lambda adapters is decided again when their implementation begins. What is published, and in what order, is in ADR-013.
+The table is the design; a crate is created with its first implementation (`CLAUDE.md`, Crates), so `turul-task`, `turul-aws` and `turul-lambda-runtime` have no crate yet; `turul-rt-wasm` is built and is the facade's backend on `wasm32` (ADR-014). Which repository holds durable execution and the AWS and Lambda adapters is decided again when their implementation begins. What is published, and in what order, is in ADR-013.
 
 Adapters start as modules of `turul-http` and become crates only when their dependencies or release cadence require it. Framework libraries carry no backend features; an application makes a backend available through the facade (ADR-013 D10).
 
@@ -119,7 +119,7 @@ Adapters start as modules of `turul-http` and become crates only when their depe
 
 ## Backends and their selection
 
-The design is for any number of backends and, within a backend, any number of scheduling policies; Tokio and native are the backends that exist. Which backend runs is a choice of the application, made for each runtime at bootstrap; a scheduling policy is configuration of its backend; transports are composed by the application. Cargo features make backends available and never choose one, and public preludes name no backend. [ADR-013](ADR-013-runtime-facade-and-bootstrap.md) governs: it makes `turul-rt` the application facade over `turul-rt-core`, and changes the crate table and the dependency directions above.
+The design is for any number of backends and, within a backend, any number of scheduling policies; Tokio, native and `wasm` are the backends that exist. Which backend runs is a choice of the application, made for each runtime at bootstrap; a scheduling policy is configuration of its backend; transports are composed by the application. Cargo features make backends available and never choose one, and public preludes name no backend. [ADR-013](ADR-013-runtime-facade-and-bootstrap.md) governs: it makes `turul-rt` the application facade over `turul-rt-core`, and changes the crate table and the dependency directions above.
 
 ## Runtime contract
 
@@ -280,9 +280,8 @@ Three choices are separate and are made by different people at different times:
 
 | Choice | Made by | When | State |
 | --- | --- | --- | --- |
-| Backend: Tokio, native or wasm | the application, among the backends its Cargo features make available (ADR-013) | at bootstrap, for each runtime | Tokio and native built (ADR-002, ADR-006); the wasm backend written, not yet in the facade (ADR-014) |
+| Backend: Tokio, native or wasm | the application, among the backends its Cargo features make available (ADR-013) | at bootstrap, for each runtime | Tokio and native built (ADR-002, ADR-006); wasm built, the only one on `wasm32` and chosen by no feature (ADR-014) |
 | Native scheduler, driver and turn | the application, through `native::Options`, or a measurement through the backend's environment variables; experimental | when a runtime starts | the development default is ADR-009 D10's |
-| Retained scheduling policy | the application, through a `Scheduling` setting | when a runtime is built | none retained; the setting is a design (ADR-009 D4, D10) |
 
 None of the three is visible to a library, which sees only a `RuntimeHandle`, or to a task.
 
@@ -657,7 +656,7 @@ Follow-on ADRs, each one decision:
 | ADR-008 | Virtual clock and deterministic testing |
 | ADR-009 | Turul native scheduler (queues, weights, stealing, reactor, timers, stuck-worker hand-off) |
 | ADR-010 | Lambda Runtime API and AWS SDK integration; SQS as reference dispatcher, self-invocation as alternative |
-| ADR-011 | Workers, wasi:http and browser host adapters, including their stores and dispatchers |
+| ADR-011 | Workers and the browser bridge, with their stores and dispatchers; the `wasi:http` and `fetch` adapters are `turul-http`'s ADR-003 |
 | ADR-012 | Benchmarks and default-backend acceptance criteria |
 | ADR-013 | The `turul-rt` facade over `turul-rt-core`: bootstrap, preludes and backend selection |
 
@@ -670,6 +669,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | The wasm backend is in the facade; no retained-policy setting is separate from the scheduler settings; the planned ADR-011 excludes the adapters `turul-http` decided. |
 | 2026-12-24 | The native backend's development default is first-party, and its settings are builder options; nothing is deleted by selecting a default (ADR-009 D10). |
 | 2026-12-24 | A WebAssembly backend for the browser and WASI, with HTTP on those hosts, is required before parking. |
 | 2026-12-23 | Open questions gain the unapplied corrections and the proposed amendment on performance qualification, soak tiers and evidence retention, which stood in separate documents. TLS stated as staged until the A2A port needs direct TLS. Nothing else is decided. |

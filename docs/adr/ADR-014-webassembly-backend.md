@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. The backend crate and its place in the facade (D5 to D6a) are built and tested on both targets; HTTP is built in `turul-http` and not yet shown through the facade.
+Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. The backend crate and its place in the facade (D5 to D6a) are built and tested on both targets; the HTTP adapters and streaming bodies are built in `turul-http` and run there on the facade (its ADR-003).
 
 ## Context
 
@@ -70,7 +70,7 @@ Not shown then: outgoing `wasi:http`, streaming bodies, a WASI command, that can
 
 An aborted task's timer is released: the browser is told to clear it, and on WASI `block_on` does not wait for it.
 
-Not shown: `wasi:http` and `fetch` through the facade, streaming bodies, that cancellation releases a host request, and the conformance suite.
+HTTP is shown in `turul-http`, which runs its `wasi:http` and `fetch` adapters on the facade (its ADR-003, where what they do not yet show is listed). Not shown: the conformance suite on either target.
 
 Read from `wstd` 0.6.8's source and not observed, both bearing on D6: its `block_on` returns only when no pollable is pending, so the backend has to cancel detached tasks itself once the root future completes; and it panics, where one would expect it to wait, if the root future is pending with nothing ready and no pollable outstanding.
 
@@ -82,6 +82,7 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | HTTP adapters shown on the facade in `turul-http`. |
 | 2026-12-24 | D5 to D6a built: the facade reaches the backend on `wasm32`; a browser's `main` may return a `Result`. |
 | 2026-12-24 | D3: `js-sys` directly. `wstd` needs `anyhow` and a licence exception, both scoped to it in `deny.toml`; the browser test runner declares Tokio for Emscripten only, allowed for its parent alone. |
 | 2026-12-24 | Proposed, before implementation. |

@@ -69,7 +69,7 @@ The executor form lends the task allocation to an executor, so a spawn allocates
 
 Both exist on targets other than wasm32 and outside loom builds, so a backend's own loom builds gate their impl the same way. `RuntimeHandle::spawn` asks for `executor`, then `reference_executor`; when one returns an executor it spawns the task's `Body` on it directly and never calls `Backend::spawn`. When both return `None`, the wrapped form runs through `Backend::spawn`. A backend that returned an executor and later returns `None` (the reference backend after shutdown) therefore receives wrapped tasks, which it drops.
 
-The hooks and their dependencies sit behind two features of `turul-rt-core`, which the native backend enables; a tokio user builds neither `async-executor` nor `turul-rt-executor` nor `parking_lot`. The two executors exist so that the first-party one is measured against the reference; when a comparison selects one, the other hook, its feature and its dependency are deleted in the same slice (ADR-009).
+The hooks and their dependencies sit behind two features of `turul-rt-core`, which the native backend enables; a tokio user builds neither `async-executor` nor `turul-rt-executor` nor `parking_lot`. The two executors exist so that the first-party one is measured against the reference; both stay while their schedulers are retained, and removing one is a decision of its own (ADR-009 D10).
 
 Rules for a backend that returns an executor:
 
@@ -223,6 +223,7 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | Both executor hooks stay while their schedulers are retained. |
 | 2026-12-23 | D10: the two recommendations put as one open question. D9: the lending measurement recorded. |
 | 2026-12-23 | The two executor hooks and their order; feature and dependency ownership moved to `turul-rt-core`; where cancelled futures are destroyed; the reference named non-conforming at shutdown; budget deferred. |
 | 2026-12-23 | D10: told apart from the length of a worker's turn; still open. |
