@@ -64,7 +64,7 @@ Check those repos before inventing a convention.
 Errors:
 
 - Every library error type derives `Display` and `Error` with `thiserror` (`thiserror = "2.0"` in `[workspace.dependencies]`). No hand-written `Display` or `Error` impls.
-- `anyhow` is not used anywhere: library crates, examples, tests or benchmark harnesses. `deny.toml` bans it. A binary or harness that returns an error uses a small `thiserror` enum or `Result<(), Box<dyn std::error::Error>>`.
+- `anyhow` is not used anywhere: library crates, examples, tests or benchmark harnesses. `deny.toml` bans it, and lets it through only as a dependency of `wstd`, which requires it. A binary or harness that returns an error uses a small `thiserror` enum or `Result<(), Box<dyn std::error::Error>>`.
 - `JoinError::Panicked` keeps the panic payload, so a caller can inspect it or re-raise it with `std::panic::resume_unwind`.
 
 ## Comments and names

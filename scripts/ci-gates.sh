@@ -21,6 +21,7 @@ run "test, every native scheduler candidate" ./scripts/check-candidates.sh
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
 run "wasm32-unknown-unknown" cargo check -p turul-rt-core -p turul-rt-fixtures --target wasm32-unknown-unknown
 run "wasm32-wasip2" cargo check -p turul-rt-core -p turul-rt-fixtures --target wasm32-wasip2
+run "wasm backend, under wasmtime and in a headless browser" scripts/check-wasm.sh
 run "cargo-deny" cargo deny check
 run "examples" ./scripts/run-examples.sh
 run "loom models" ./scripts/check-loom.sh

@@ -22,7 +22,8 @@ jobs:
         run: rustup toolchain install "$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" --profile minimal
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny
+          # The test runner has to be the version of `wasm-bindgen` in Cargo.lock.
+          tool: cargo-deny,wasmtime,wasm-bindgen@0.2.130
       # The workspace tests run under coverage, and Clippy, loom, Miri and the safe-Rust check each have a workflow.
       - name: Run the gates
         run: scripts/ci-gates.sh

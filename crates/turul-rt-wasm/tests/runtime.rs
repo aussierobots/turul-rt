@@ -26,7 +26,9 @@ async fn spawns_sleeps_and_joins(handle: RuntimeHandle) {
     let started = handle.now();
     let spawned = handle.spawn(async {
         let current = RuntimeHandle::current();
-        current.sleep_until(current.now() + Duration::from_millis(20)).await;
+        current
+            .sleep_until(current.now() + Duration::from_millis(20))
+            .await;
         7
     });
     assert_eq!(spawned.await.ok(), Some(7));
@@ -36,13 +38,20 @@ async fn spawns_sleeps_and_joins(handle: RuntimeHandle) {
 
 async fn times_out_abort_and_scope(handle: RuntimeHandle) {
     let slow = handle.sleep_until(handle.now() + Duration::from_secs(30));
-    assert!(handle.timeout(Duration::from_millis(5), slow).await.is_err());
+    assert!(
+        handle
+            .timeout(Duration::from_millis(5), slow)
+            .await
+            .is_err()
+    );
 
     let (released, guard) = flag();
     let sleeper = handle.clone();
     let task = handle.spawn(async move {
         let _guard = guard;
-        sleeper.sleep_until(sleeper.now() + Duration::from_secs(30)).await;
+        sleeper
+            .sleep_until(sleeper.now() + Duration::from_secs(30))
+            .await;
     });
     task.abort();
     assert!(matches!(task.await, Err(JoinError::Cancelled)));
@@ -90,16 +99,23 @@ mod wasi {
         let handle = runtime.handle();
         let (released, guard) = flag();
         let started = handle.now();
-        let detached = runtime.block_on(async {
+        let mut detached = None;
+        runtime.block_on(async {
             let sleeper = handle.clone();
-            handle.spawn(async move {
+            detached = Some(handle.spawn(async move {
                 let _guard = guard;
-                sleeper.sleep_until(sleeper.now() + Duration::from_secs(30)).await;
-            })
+                sleeper
+                    .sleep_until(sleeper.now() + Duration::from_secs(30))
+                    .await;
+            }));
         });
+        let detached = detached.expect("spawned");
         assert!(handle.now().duration_since(started) < Duration::from_secs(5));
         assert!(released.get());
-        assert!(matches!(runtime.block_on(detached), Err(JoinError::Cancelled)));
+        assert!(matches!(
+            runtime.block_on(detached),
+            Err(JoinError::Cancelled)
+        ));
         assert_eq!(runtime.block_on(handle.spawn(async { 1 })).ok(), Some(1));
     }
 
@@ -137,7 +153,9 @@ mod browser {
         let sleeper = handle.clone();
         let task = handle.spawn(async move {
             let _guard = guard;
-            sleeper.sleep_until(sleeper.now() + Duration::from_secs(30)).await;
+            sleeper
+                .sleep_until(sleeper.now() + Duration::from_secs(30))
+                .await;
         });
         drop(runtime);
         assert!(matches!(task.await, Err(JoinError::Cancelled)));

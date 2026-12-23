@@ -14,7 +14,7 @@ cd "$root"
 target="${CARGO_TARGET_DIR:-$root/target}"
 out="${1:-$target/package-check}"
 # In publishing order: each depends only on those before it.
-publishable=(turul-rt-macros turul-rt-executor turul-rt-core turul-rt-tokio turul-rt-native turul-rt)
+publishable=(turul-rt-macros turul-rt-executor turul-rt-core turul-rt-wasm turul-rt-tokio turul-rt-native turul-rt)
 never_published=(turul-rt-fixtures)
 
 # A new crate has to say which it is.

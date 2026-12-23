@@ -7,6 +7,11 @@
 [licenses]
 allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.8
+# `wstd`, the engine of the WASI backend, is offered only under this licence: Apache-2.0 with an added permission.
+exceptions = [
+  { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "wstd" },
+  { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "wstd-macro" },
+]
 
 [bans]
 multiple-versions = "warn"
@@ -23,9 +28,14 @@ deny = [
     "turul-rt-tokio",
     # The differential oracle for the cancellation token: a dev-dependency of turul-rt-tokio only.
     "tokio-util",
+    # Declares tokio only for an Emscripten build with an unstable `cfg`, which nothing here makes. It comes with the
+    # browser test runner, a dev-dependency of turul-rt-wasm; `scripts/check-independence.sh` keeps the backend's own
+    # build free of tokio.
+    "wasm-bindgen-futures",
   ] },
   # Errors are thiserror enums in libraries and a thiserror enum or Box<dyn Error> in binaries and harnesses.
-  { crate = "anyhow" },
+  # `wstd`, the engine of the WASI backend, requires it. No crate here may depend on it.
+  { crate = "anyhow", wrappers = ["wstd"] },
 ]
 
 [sources]

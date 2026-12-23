@@ -48,6 +48,7 @@ for source in crates/turul-rt/src/lib.rs crates/turul-rt-core/src/lib.rs; do
 done
 
 absent "the tokio backend does not depend on the facade or the native backend" "^turul-rt$|^turul-rt-native$|$protocols" -p turul-rt-tokio
+absent "the wasm backend names no tokio and no other backend" "^tokio$|^turul-rt$|^turul-rt-(tokio|native)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-wasm
 absent "the executor names no tokio, runtime contract, backend, transport or protocol crate" "^tokio$|^turul-rt$|^turul-rt-(core|tokio|native|wasm|macros|fixtures)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-executor
 
 grep -rniE 'a2a|mcp' crates/turul-rt/src crates/turul-rt-core/src crates/turul-rt-native/src crates/turul-rt-tokio/src > /dev/null

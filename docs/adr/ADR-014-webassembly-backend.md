@@ -27,7 +27,7 @@ For WASI:
 | A. Build on `wstd` 0.6 (Bytecode Alliance): `block_on`, `spawn`, a reactor over `wasi:io` pollables, `wasi:http` client and server | maintained; no tokio or other runtime; the HTTP adapter can share its reactor | its 0.7 release needs Rust 1.100, so 1.94 holds us on 0.6 (0.6.8 declares 1.91.1) |
 | B. A first-party executor and reactor over `wasip2` | full control | an event loop and `wasi:http` bodies to write and keep, for no measured need |
 
-For the browser: `wasm-bindgen-futures` to run tasks and `gloo-timers` for timers. The browser is the event loop.
+For the browser: the futures support of `js-sys` to run tasks and `gloo-timers` for timers. The browser is the event loop.
 
 ## Decision outcome
 
@@ -35,7 +35,7 @@ Proposed:
 
 - **D1. One crate, `turul-rt-wasm`**, published, after `turul-rt-core` and before `turul-rt`, which depends on it. It holds one module for the browser (`target_os = "unknown"`) and one for WASI preview 2 (`target_env = "p2"`). It is a crate of its own because it is a platform that other builds leave out.
 - **D2. It implements `Backend` through the wrapped form**: spawn, sleep, monotonic and wall time. Dropping the runtime cancels its tasks, so the backend keeps the set of those that are running. It implements no socket traits: neither host gives this backend sockets here.
-- **D3. The browser engine** is `wasm-bindgen-futures` and `gloo-timers`, with `web-time` for the clocks. A timer is cleared when its sleep is dropped. There is no `block_on`: a browser thread cannot block.
+- **D3. The browser engine** is the futures support of `js-sys` (which `wasm-bindgen-futures` only re-exports, adding a Tokio entry to the dependency graph) and `gloo-timers`, with `web-time` for the clocks. A timer is cleared when its sleep is dropped. There is no `block_on`: a browser thread cannot block.
 - **D4. The WASI engine** is `wstd` 0.6 (option A).
 - **D5. The target selects the dependencies, and a consumer configures nothing.** In the facade, `turul-rt-native` and `turul-rt-tokio` stay optional dependencies under their features, declared for targets other than `wasm32`; `turul-rt-wasm` is a dependency of `wasm32` builds with no feature. A Cargo default cannot vary with the target, and need not: `default = ["native"]` adds nothing on `wasm32`. The same manifest line and the same imports build everywhere, and on `wasm32` the default backend, and the only one, is `wasm`. This amends ADR-013, where a feature alone makes a backend available.
 - **D6. Startup and ownership.** `#[turul_rt::main]` keeps its form.
@@ -76,4 +76,5 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | D3: `js-sys` directly. `wstd` needs `anyhow` and a licence exception, both scoped to it in `deny.toml`; the browser test runner declares Tokio for Emscripten only, allowed for its parent alone. |
 | 2026-12-24 | Proposed, before implementation. |

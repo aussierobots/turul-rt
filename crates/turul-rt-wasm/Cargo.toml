@@ -17,7 +17,7 @@ turul-rt-core = { workspace = true }
 
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 gloo-timers = { workspace = true }
-wasm-bindgen-futures = { workspace = true }
+js-sys = { workspace = true }
 
 [target.'cfg(all(target_arch = "wasm32", target_env = "p2"))'.dependencies]
 wstd = { workspace = true }

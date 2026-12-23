@@ -51,7 +51,7 @@ struct Browser {
 
 impl Backend for Browser {
     fn spawn(&self, task: ErasedTask) {
-        wasm_bindgen_futures::spawn_local(self.tasks.bound(task));
+        js_sys::futures::spawn_local(self.tasks.bound(task));
     }
 
     fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()> {
@@ -62,7 +62,9 @@ impl Backend for Browser {
                     return;
                 }
                 // Rounded up, so that a timer does not fire short of the deadline by its own rounding.
-                let millis = left.as_nanos().div_ceil(Duration::from_millis(1).as_nanos());
+                let millis = left
+                    .as_nanos()
+                    .div_ceil(Duration::from_millis(1).as_nanos());
                 let millis = u32::try_from(millis.min(LONGEST_TIMER)).unwrap_or(u32::MAX);
                 TimeoutFuture::new(millis).await;
             }

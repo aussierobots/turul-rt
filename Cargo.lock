@@ -1362,8 +1362,8 @@ name = "turul-rt-wasm"
 version = "0.0.1"
 dependencies = [
  "gloo-timers",
+ "js-sys",
  "turul-rt-core",
- "wasm-bindgen-futures",
  "wasm-bindgen-test",
  "wstd",
 ]
