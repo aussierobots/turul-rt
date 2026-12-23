@@ -186,7 +186,8 @@ for the same settings (`SHAPES=1x4 RATES=50000,closed RUNS=5`). In their series 
 thousand requests. Cancellable computing runs until its cancel is served, so a server that cancels slowly does more of it:
 compare servers on the fixed kind.
 `turn-short-mixed.tsv` screens turns below 1 ms against the stable intervals; `turn-short-repeat.tsv` repeats computing that
-never yields at two compute loads; `turn-unstable-screen.tsv` adds the settings of an unstable Tokio build.
+never yields at two compute loads; `turn-unstable-screen.tsv` adds the settings of an unstable Tokio build, and `turn-unstable-heavy.tsv` repeats it at the
+heavier load.
 
 `serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
 directly, and through generic and macro forms.
