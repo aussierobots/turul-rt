@@ -11,7 +11,7 @@ use std::task::{Context, Poll, Waker};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
 
-use turul_rt_core::{JoinError, RuntimeHandle};
+use turul_rt_core::{CancellationToken, JoinError, RuntimeHandle};
 use turul_rt_native::{Runtime, Scheduler};
 
 /// Far longer than any step takes; a step that exceeds it is stuck.
@@ -487,4 +487,33 @@ fn a_reference_runtime_entered_again_still_runs_its_tasks() {
         entered_again(Scheduler::Reference),
         "the inner block_on never finished"
     );
+}
+
+#[test]
+fn two_threads_driving_one_current_thread_runtime_do_not_keep_waking_each_other() {
+    assert!(finishes(|| {
+        let runtime = Runtime::current_thread_with(Scheduler::Borrowed).expect("a runtime");
+        let done = CancellationToken::new();
+        let wake_ups = || runtime.wake_ups().expect("a first-party scheduler");
+        thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| runtime.block_on(done.cancelled()));
+            }
+            // Long enough for both to be asleep.
+            thread::sleep(Duration::from_millis(100));
+            let before = wake_ups();
+            for _ in 0..20 {
+                drop(runtime.handle().spawn(async {}));
+                thread::sleep(Duration::from_millis(5));
+            }
+            let after = wake_ups();
+            done.cancel();
+            println!("COUNT {}", after - before);
+            assert!(
+                after - before <= 80,
+                "{} wake-ups for 20 tasks",
+                after - before
+            );
+        });
+    }));
 }

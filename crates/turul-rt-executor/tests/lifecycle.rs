@@ -423,7 +423,11 @@ macro_rules! suite {
                             let began = Instant::now();
                             // Spawning stops only once shutdown has returned.
                             while !done.load(Ordering::SeqCst) {
-                                if began.elapsed() > Duration::from_secs(60) {
+                                // Shutdown destroys a spawn at once, so few are ever left undestroyed. The bound
+                                // stops a failing run before it exhausts memory.
+                                let left =
+                                    spawned.load(Ordering::SeqCst).saturating_sub(drops.count());
+                                if began.elapsed() > Duration::from_secs(60) || left > 1_000_000 {
                                     gave_up.store(true, Ordering::SeqCst);
                                     return;
                                 }

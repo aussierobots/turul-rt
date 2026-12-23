@@ -1122,10 +1122,20 @@ pub struct Run {
 
 impl Run {
     /// Takes this worker off the sleepers while its thread does something other than poll this future, which may itself
-    /// drive the executor. A wake-up it had been given passes to another worker, and its next poll looks for work before
-    /// it sleeps again.
+    /// drive the executor. Its next poll looks for work before it sleeps again. A wake-up it had been given passes to
+    /// another worker only while work waits: passed on regardless, two threads driving one executor would wake each other
+    /// for ever.
     pub fn step_away(&mut self) {
-        self.core.idle.leave(&mut self.sleeping, self.index);
+        let core = &self.core;
+        core.idle
+            .wake_up_and_hand_on(&mut self.sleeping, self.index, || {
+                !core.queue.is_empty()
+                    || core
+                        .locals
+                        .iter()
+                        .chain(&core.slots)
+                        .any(|queue| !queue.is_empty())
+            });
     }
 
     /// Makes the current thread this worker, between polls of this future as well, until the guard is dropped. A task

@@ -182,7 +182,7 @@ driver and switch off the LIFO slot.
 `turn-settings-mixed.tsv`, `turn-factors-mixed.tsv` and `turn-tuned-mixed.tsv` are `mixed.py` under the turn and admission
 settings, and the last against Tokio's intervals; `turn-settings-cpu.tsv` and `turn-tuned-cpu.tsv` are echo processor time
 for the same settings (`SHAPES=1x4 RATES=50000,closed RUNS=5`). In their series names `adaptive` is `adaptive:1000`, `elapsed` is
-`elapsed:1000`, `tasks20` is `tasks:20` and `admit` alone keeps turns of 200 tasks. A mix's fourth number is computing of a fixed size per
+`elapsed:1000`, `tasks20` is `tasks:20` and `admit` alone keeps turns of 200 tasks. A series that names a scheduler has the other settings pinned by `native_settings.py` (the shared reactor, turns of 200 tasks, a yield kept on its worker's queue) unless it or the environment says otherwise; one that names none runs the development default. A mix's fourth number is computing of a fixed size per
 thousand requests. Cancellable computing runs until its cancel is served, so a server that cancels slowly does more of it:
 compare servers on the fixed kind.
 `turn-short-mixed.tsv` screens turns below 1 ms against the stable intervals; `turn-short-repeat.tsv` repeats computing that

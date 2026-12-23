@@ -15,6 +15,7 @@ import statistics
 import subprocess
 import sys
 import time
+import native_settings
 
 RUNS = int(os.environ.get("RUNS", "3"))
 SECONDS = int(os.environ.get("LOAD_SECONDS", "4"))
@@ -65,11 +66,14 @@ def counters(pid):
 def native_environment(chosen):
     """The environment of a server told `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`, or for Turul on Tokio built with its
     `tuning` feature `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL[+EAGER_DRIVER_HANDOFF[+DISABLE_LIFO_SLOT]]]`; an
-    empty part leaves its setting alone."""
+    empty part leaves its setting as `native_settings` or, for Tokio, the runtime has it."""
     prefix, names, parts = "TURUL_RT_NATIVE_", ["CANDIDATE", "DRIVER", "TURN", "YIELDED"], chosen.split("+")
+    base = os.environ
     if parts[0] == "tokio":
         prefix, names, parts = "TURUL_RT_TOKIO_", ["EVENT_INTERVAL", "GLOBAL_QUEUE_INTERVAL", "EAGER_DRIVER_HANDOFF", "DISABLE_LIFO_SLOT"], parts[1:]
-    return {**os.environ, **{f"{prefix}{name}": value for name, value in zip(names, parts) if value}}
+    else:
+        base = native_settings.environment(parts[0], base)
+    return {**base, **{f"{prefix}{name}": value for name, value in zip(names, parts) if value}}
 
 
 def round_of(load_binary, binary, series, rate, processes, workers):
