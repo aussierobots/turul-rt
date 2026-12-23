@@ -189,5 +189,13 @@ compare servers on the fixed kind.
 never yields at two compute loads; `turn-unstable-screen.tsv` adds the settings of an unstable Tokio build, and `turn-unstable-heavy.tsv` repeats it at the
 heavier load.
 
+`default-screen-mixed.tsv` and `default-screen-cpu.tsv` screen the native development default against Turul on Tokio,
+as it comes and with `event_interval` 31 and 7: `mixed.py` with five runs, and echo processor time at fixed rates with
+seven (`SHAPES=1x4 RATES=50000,100000`). `wake-fix-cpu.tsv` is the same echo cost before and after tasks woken between
+polls began waking another worker, at d8f17a4 and 10db6f1. Native medians of user and system time a request: 9.12 µs
+at 50,000 a second and 10.72 at 100,000, against Tokio's 8.27 and 9.06 in the same rounds; before the change 8.79 and
+10.47, against 9.81 and 10.93 after it in the rounds that compare them. p99 at these rates lies either near 70 µs or in
+milliseconds from one round to the next, for every series, and settles nothing.
+
 `serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
 directly, and through generic and macro forms.

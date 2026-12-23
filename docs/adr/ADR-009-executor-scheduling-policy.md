@@ -209,6 +209,7 @@ The late delivery above shows in every first-party scheduler probed, so it does 
 | Date | Change |
 | --- | --- |
 | 2026-12-24 | D10: the development default is `worker-local-handoff` with short turns, admission and `mio-few`; decision 7 adopted; selecting a default no longer deletes anything. D2, D3, D4, D7 and the options follow. The maintainer's approval. |
+| 2026-12-24 | D7: the development default screened at fixed rates (`benchmarks/runtime-contract/default-screen-*.tsv`): its processor time a request is above Tokio's, and waking for tasks queued between polls is 4% to 7% of it (`wake-fix-cpu.tsv`). The wake stays: without it ready work waits behind a long task. |
 | 2026-12-24 | D3: tasks woken between polls wake another worker for what waits beyond one, without which the development default left a ready task behind a long one. C12: the reference hangs a `block_on` entered again. |
 | 2026-12-24 | D7: independent single-worker servers repeated, no advantage shown. |
 | 2026-12-24 | D7: computation on separate workers, measured over HTTP. |
