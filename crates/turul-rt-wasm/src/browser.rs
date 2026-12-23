@@ -41,7 +41,7 @@ impl Default for Runtime {
 
 impl Drop for Runtime {
     fn drop(&mut self) {
-        self.tasks.cancel();
+        self.tasks.close();
     }
 }
 
@@ -57,6 +57,10 @@ struct Browser {
 
 impl Backend for Browser {
     fn spawn(&self, task: ErasedTask) {
+        // A runtime that has gone drops what it is given, which reports it cancelled.
+        if self.tasks.is_closed() {
+            return;
+        }
         js_sys::futures::spawn_local(self.tasks.bound(task));
     }
 

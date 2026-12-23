@@ -42,8 +42,9 @@ type Slot = Mutex<Option<Arc<ReferenceExecutor<'static>>>>;
 /// [`Scheduler::name`] spells it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scheduler {
-    /// `async-executor`, with each task carrying a handle to its runtime: the comparison baseline. A task woken while
-    /// the runtime shuts down can be left unfinished (smol-rs/async-executor#167).
+    /// `async-executor`, with each task carrying a handle to its runtime: the comparison baseline. It has two known
+    /// faults: a task woken while the runtime shuts down can be left unfinished, and a `block_on` entered again on a
+    /// current-thread runtime can wait for ever.
     Reference,
     /// The first-party executor, with each task carrying a handle to its runtime.
     Borrowed,
@@ -112,6 +113,11 @@ impl Scheduler {
     /// Whether each task belongs to one worker.
     fn owns_tasks(self) -> bool {
         matches!(self, Self::Owned | Self::OwnedLending)
+    }
+
+    /// Whether what sets it apart is how worker threads share tasks.
+    fn is_about_workers(self) -> bool {
+        !matches!(self, Self::Reference | Self::Borrowed | Self::WorkerLocal)
     }
 
     fn engine_with(self, workers: usize, turns: Turns) -> Engine {
@@ -261,9 +267,9 @@ impl Options {
             Some(scheduler) => scheduler,
             None => named(variable, SCHEDULER, Scheduler::parse)?.unwrap_or_default(),
         };
-        if !has_workers && self.scheduler.is_some_and(Scheduler::owns_tasks) {
+        if !has_workers && self.scheduler.is_some_and(Scheduler::is_about_workers) {
             return Err(inapplicable(format!(
-                "the scheduler {} gives tasks to worker threads, and there are none",
+                "the scheduler {} is about how worker threads share tasks, and there are none",
                 scheduler.name()
             )));
         }
@@ -271,6 +277,11 @@ impl Options {
         let admits = first_party && !scheduler.owns_tasks() && has_workers;
 
         let turn = match self.turn {
+            Some(turn) if is_empty(turn) => {
+                return Err(inapplicable(format!(
+                    "a turn must allow something: {turn:?}"
+                )));
+            }
             Some(turn) if !first_party => {
                 return Err(inapplicable(format!(
                     "the reference scheduler has no turn to set: {turn:?}"
@@ -317,9 +328,20 @@ impl Options {
                     driver.name()
                 )));
             }
+            Some(Driver::ReactorHome) if !first_party => {
+                return Err(inapplicable(
+                    "the driver reactor-home needs a first-party scheduler".to_owned(),
+                ));
+            }
             Some(driver) => driver,
             None => match named(variable, DRIVER, Driver::parse)? {
                 _ if !has_workers => Driver::Reactor,
+                Some(Driver::ReactorHome) if !first_party && self.scheduler.is_none() => {
+                    return Err(inapplicable(format!(
+                        "{DRIVER} is reactor-home, which needs a first-party scheduler"
+                    )));
+                }
+                Some(Driver::ReactorHome) if !first_party => Driver::Reactor,
                 Some(driver) => driver,
                 None if first_party && cfg!(unix) => Driver::MioFew,
                 None => Driver::Reactor,
@@ -373,6 +395,14 @@ fn parse_yielded(value: &str) -> Option<bool> {
         "admit-shared" => Some(true),
         "own" => Some(false),
         _ => None,
+    }
+}
+
+/// Whether `turn` allows no task or no time.
+fn is_empty(turn: Turn) -> bool {
+    match turn {
+        Turn::Tasks(tasks) => tasks == 0,
+        Turn::Elapsed(time) | Turn::Adaptive(time) => time.is_zero(),
     }
 }
 
@@ -686,7 +716,16 @@ impl Runtime {
     }
 
     fn settled(options: Options, workers: usize) -> io::Result<Self> {
-        let chosen = options.settle(workers, &variable)?;
+        Self::settled_by(options, workers, &variable)
+    }
+
+    /// [`Runtime::settled`], with `variable` standing for the environment.
+    fn settled_by(
+        options: Options,
+        workers: usize,
+        variable: &impl Fn(&str) -> io::Result<Option<String>>,
+    ) -> io::Result<Self> {
+        let chosen = options.settle(workers, variable)?;
         let engine = chosen.scheduler.engine_with(workers, chosen.turns);
         Self::start(engine, chosen.driver, workers)
     }
@@ -761,6 +800,8 @@ impl Runtime {
                 let mut run = pin!(executor.run());
                 let mut future = pin!(future);
                 async_io::block_on(poll_fn(|cx| {
+                    // The future may enter `block_on` again, and a task queued there must wake that one.
+                    run.step_away();
                     if let Poll::Ready(value) = future.as_mut().poll(cx) {
                         return Poll::Ready(value);
                     }

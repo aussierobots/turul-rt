@@ -10,6 +10,8 @@ import statistics
 import subprocess
 import sys
 
+import native_settings
+
 RUNS = int(os.environ.get("RUNS", "5"))
 WORKERS = os.environ.get("WORKERS", "4")
 WORKLOADS = ("idle", "sparse", "timers")
@@ -19,8 +21,7 @@ UNITS = ("cpu_ms", "voluntary_switches", "involuntary_switches")
 def process(binary, candidate, workload):
     env = dict(os.environ)
     env.pop("TURUL_RT_NATIVE_CANDIDATE", None)
-    if candidate:
-        env["TURUL_RT_NATIVE_CANDIDATE"] = candidate
+    env = native_settings.environment(candidate, env)
     child = subprocess.Popen([binary, workload, "mt", WORKERS], env=env, stdout=subprocess.DEVNULL)
     _, status, usage = os.wait4(child.pid, 0)
     child.returncode = os.waitstatus_to_exitcode(status)

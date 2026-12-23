@@ -83,7 +83,10 @@ mod wasi {
         let runtime = Runtime::new();
         let handle = runtime.handle();
         runtime.block_on(spawns_sleeps_and_joins(handle.clone()));
-        runtime.block_on(times_out_abort_and_scope(handle));
+        let began = handle.now();
+        runtime.block_on(times_out_abort_and_scope(handle.clone()));
+        // `block_on` returns only once the host has nothing pending, so the 30 s timers were released.
+        assert!(handle.now().duration_since(began) < Duration::from_secs(5));
     }
 
     #[test]
@@ -120,6 +123,22 @@ mod wasi {
     }
 
     #[test]
+    fn a_task_spawned_after_the_runtime_has_gone_is_cancelled() {
+        let runtime = Runtime::new();
+        let handle = runtime.handle();
+        drop(runtime);
+        let (released, guard) = flag();
+        let task = handle.spawn(async move {
+            let _guard = guard;
+        });
+        assert!(released.get());
+        assert!(matches!(
+            Runtime::new().block_on(task),
+            Err(JoinError::Cancelled)
+        ));
+    }
+
+    #[test]
     fn dropping_the_runtime_releases_what_has_not_run() {
         let runtime = Runtime::new();
         let (released, guard) = flag();
@@ -143,6 +162,54 @@ mod browser {
         let runtime = Runtime::new();
         spawns_sleeps_and_joins(runtime.handle()).await;
         times_out_abort_and_scope(runtime.handle()).await;
+    }
+
+    /// Counts the timers the host is told to clear.
+    const COUNT_CLEARED: &str = "globalThis.cleared = 0; \
+        const clear = globalThis.clearTimeout.bind(globalThis); \
+        globalThis.clearTimeout = id => { globalThis.cleared += 1; return clear(id); };";
+
+    fn cleared() -> f64 {
+        js_sys::Reflect::get(&js_sys::global(), &"cleared".into())
+            .expect("readable")
+            .as_f64()
+            .expect("a number")
+    }
+
+    #[wasm_bindgen_test]
+    async fn an_aborted_task_clears_its_timer() {
+        js_sys::Function::new_no_args(COUNT_CLEARED)
+            .call0(&js_sys::global())
+            .expect("counting");
+        let runtime = Runtime::new();
+        let handle = runtime.handle();
+        let sleeper = handle.clone();
+        let task = handle.spawn(async move {
+            sleeper
+                .sleep_until(sleeper.now() + Duration::from_secs(30))
+                .await;
+        });
+        // Long enough for the task to have set its timer.
+        handle
+            .sleep_until(handle.now() + Duration::from_millis(20))
+            .await;
+        let before = cleared();
+        task.abort();
+        assert!(matches!(task.await, Err(JoinError::Cancelled)));
+        assert!(cleared() > before, "the timer was left with the host");
+    }
+
+    #[wasm_bindgen_test]
+    async fn a_task_spawned_after_the_runtime_has_gone_is_cancelled() {
+        let runtime = Runtime::new();
+        let handle = runtime.handle();
+        drop(runtime);
+        let (released, guard) = flag();
+        let task = handle.spawn(async move {
+            let _guard = guard;
+        });
+        assert!(released.get());
+        assert!(matches!(task.await, Err(JoinError::Cancelled)));
     }
 
     #[wasm_bindgen_test]

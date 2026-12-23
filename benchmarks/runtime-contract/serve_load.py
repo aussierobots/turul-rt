@@ -13,6 +13,8 @@ import statistics
 import subprocess
 import sys
 
+import native_settings
+
 RUNS = int(os.environ.get("RUNS", "5"))
 SECONDS = int(os.environ.get("LOAD_SECONDS", "5"))
 WORKERS = int(os.environ.get("WORKERS", "4"))
@@ -33,8 +35,9 @@ COLUMNS = ["load", "offered_per_s", "workers", "connections", "series", "runs", 
 def round_of(load_binary, binary, series, rate):
     series, _, candidate = series.partition("@")
     candidate, _, driver = candidate.partition("+")
-    env = {**os.environ, **({"TURUL_RT_NATIVE_CANDIDATE": candidate} if candidate else {}),
-           **({"TURUL_RT_NATIVE_DRIVER": driver} if driver else {})}
+    env = native_settings.environment(candidate, os.environ)
+    if driver:
+        env["TURUL_RT_NATIVE_DRIVER"] = driver
     server = subprocess.Popen([binary, f"serve/{series}", "mt", str(WORKERS)], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True, env=env)
     try:

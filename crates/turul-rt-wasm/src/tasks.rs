@@ -18,9 +18,20 @@ impl Tasks {
     }
 
     /// Cancels every task spawned so far. Tasks spawned afterwards are not affected.
+    #[cfg(target_env = "p2")]
     pub(crate) fn cancel(&self) {
         let cancelled = self.0.replace(CancellationToken::new());
         cancelled.cancel();
+    }
+
+    /// Cancels every task, those spawned afterwards included, for a runtime that has gone.
+    pub(crate) fn close(&self) {
+        self.0.borrow().cancel();
+    }
+
+    /// Whether [`Tasks::close`] has been called.
+    pub(crate) fn is_closed(&self) -> bool {
+        self.0.borrow().is_cancelled()
     }
 }
 

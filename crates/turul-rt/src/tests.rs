@@ -57,7 +57,7 @@ fn what_is_asked_for_and_absent_is_refused_by_name() {
 #[cfg(feature = "native")]
 #[test]
 fn the_native_settings_are_taken_by_native_alone() {
-    use crate::native::{Driver, Options, Scheduler};
+    use crate::native::{Driver, Options, Scheduler, Turn};
 
     let options = Options::new()
         .scheduler(Scheduler::WorkerLocal)
@@ -71,6 +71,17 @@ fn the_native_settings_are_taken_by_native_alone() {
 
     let refused = |builder: Builder| builder.build().err().expect("refused").to_string();
     assert!(refused(builder().backend("native").scheduler("reference")).contains("named twice"),);
+
+    // Each setting reaches the backend, which alone can refuse these.
+    let native = |options| Runtime::builder().backend("native").native(options);
+    let no_turn = Options::new()
+        .scheduler(Scheduler::Reference)
+        .turn(Turn::Tasks(200));
+    assert!(refused(native(no_turn).worker_threads(2)).contains("no turn"));
+    let no_workers = native(Options::new().driver(Driver::MioFew)).current_thread();
+    assert!(refused(no_workers).contains("serves worker threads"));
+    let nothing_shared = native(Options::new().admit_shared(true)).current_thread();
+    assert!(refused(nothing_shared).contains("admission"));
     for backend in available() {
         if backend != "native" {
             assert!(refused(builder().backend(backend)).contains("do not apply"));

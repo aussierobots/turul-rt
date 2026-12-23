@@ -16,6 +16,8 @@ import statistics
 import subprocess
 import sys
 
+import native_settings
+
 RUNS = int(os.environ.get("RUNS", "7"))
 SECONDS = os.environ.get("MSG_SECONDS", "0.5")
 LINKS = os.environ.get("LINKS", "slot,async-channel,tokio").split(",")
@@ -38,9 +40,9 @@ def process(binary, series, link, placement, pairs, workers):
     """One process's medians, and its resource usage shared over its messages."""
     series, _, candidate = series.partition("@")
     candidate, _, driver = candidate.partition("+")
-    env = {**os.environ, "MSG_SECONDS": SECONDS,
-           **({"TURUL_RT_NATIVE_CANDIDATE": candidate} if candidate else {}),
-           **({"TURUL_RT_NATIVE_DRIVER": driver} if driver else {})}
+    env = native_settings.environment(candidate, {**os.environ, "MSG_SECONDS": SECONDS})
+    if driver:
+        env["TURUL_RT_NATIVE_DRIVER"] = driver
     child = subprocess.Popen([binary, f"msg/{series}/{link}/{placement}/{pairs}", "mt", str(workers)],
                              stdout=subprocess.PIPE, text=True, env=env)
     out = child.stdout.read()

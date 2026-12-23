@@ -15,6 +15,7 @@ import sys
 
 from candidate_matrix import FLAVOUR, RUNS, WORKERS, WORKLOADS
 from integration_check import interval
+import native_settings
 
 FIELDS = {
     "cpu_s": None,
@@ -25,7 +26,7 @@ FIELDS = {
 
 
 def usage(binary, candidate, workload):
-    env = {**os.environ, **({"TURUL_RT_NATIVE_CANDIDATE": candidate} if candidate else {})}
+    env = native_settings.environment(candidate, os.environ)
     named = workload.format(series="tokio" if os.path.basename(binary) == "tokio-baseline" else "turul")
     err = subprocess.run(["/usr/bin/time", "-l", binary, named, FLAVOUR, WORKERS], capture_output=True, text=True,
                          env=env, check=True).stderr

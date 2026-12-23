@@ -41,7 +41,7 @@ text from the A2A examples. File-system `discover` is timed apart, off the runti
 - **Equal offered load.** Open-loop arrivals, latency from the scheduled arrival, shortfall reported. Saturated loopback
   figures on this host do not rank servers.
 - **Equal tuning.** Both sides get the same number of settings, tuning workloads and runs; choices are frozen and then
-  measured on a mix not used to tune. Defaults are always reported too. Native's default is the reference executor, which
+  measured on a mix not used to tune. Defaults are always reported too. Native's default when this was written was the reference executor, which
   is barred as a final default, and is labelled so.
 
 ## Metrics

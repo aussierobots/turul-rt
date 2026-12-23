@@ -71,7 +71,7 @@ impl Default for Runtime {
 
 impl Drop for Runtime {
     fn drop(&mut self) {
-        self.shared.tasks.cancel();
+        self.shared.tasks.close();
         self.shared.waiting.take();
     }
 }
@@ -97,6 +97,10 @@ struct Wasi {
 
 impl Backend for Wasi {
     fn spawn(&self, task: ErasedTask) {
+        // A runtime that has gone drops what it is given, which reports it cancelled.
+        if self.shared.tasks.is_closed() {
+            return;
+        }
         let task = self.shared.tasks.bound(task);
         if RUNNING.get() {
             wstd::runtime::spawn(task).detach();

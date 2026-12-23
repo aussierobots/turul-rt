@@ -134,6 +134,78 @@ fn stop(executor: &Executor, workers: Vec<thread::JoinHandle<()>>) {
     }
 }
 
+/// A worker wakes two tasks between polls, as when its reactor looks between turns, and the first of them waits for the
+/// second. The second must run on the sleeping worker.
+fn a_second_task_woken_between_polls_runs_on_an_idle_worker(executor: Executor) {
+    let executor = Arc::new(executor);
+    let others = workers(&executor, 1);
+    let second_ran = Arc::new(AtomicBool::new(false));
+    let (wakers, parked) = mpsc::channel();
+
+    // Each task hands its waker out and waits to be woken.
+    let woken = |wakers: mpsc::Sender<Waker>| {
+        let mut asked = false;
+        poll_fn(move |cx| {
+            if asked {
+                return Poll::Ready(());
+            }
+            asked = true;
+            wakers.send(cx.waker().clone()).expect("the test listens");
+            Poll::Pending
+        })
+    };
+    let first = executor.spawn({
+        let (waiting, second_ran) = (woken(wakers.clone()), Arc::clone(&second_ran));
+        async move {
+            waiting.await;
+            // A long poll, which ends early only if the second task runs elsewhere.
+            wait_for(&second_ran, Duration::from_millis(500))
+        }
+    });
+    let first_waker = parked.recv_timeout(Duration::from_secs(5)).expect("parked");
+    let second = executor.spawn({
+        let (waiting, second_ran) = (woken(wakers), Arc::clone(&second_ran));
+        async move {
+            waiting.await;
+            second_ran.store(true, Ordering::Release);
+        }
+    });
+    let second_waker = parked.recv_timeout(Duration::from_secs(5)).expect("parked");
+    // The worker that polled both goes back to sleep.
+    thread::sleep(Duration::from_millis(100));
+
+    let run = executor.run();
+    let waker_of_the_worker = thread::spawn(move || {
+        let _identity = run.hold_identity();
+        first_waker.wake();
+        second_waker.wake();
+        block_on(run);
+    });
+    let in_time = block_on(first);
+    block_on(second);
+    stop(&executor, others);
+    waker_of_the_worker.join().expect("a worker panicked");
+    assert!(
+        in_time,
+        "the second task waited for the first while a worker was idle"
+    );
+}
+
+#[test]
+fn woken_between_polls_with_local_queues() {
+    a_second_task_woken_between_polls_runs_on_an_idle_worker(Executor::with_local_queues(2));
+}
+
+#[test]
+fn woken_between_polls_with_queued_handoff() {
+    a_second_task_woken_between_polls_runs_on_an_idle_worker(Executor::with_queued_handoff(2));
+}
+
+#[test]
+fn woken_between_polls_with_selective_wakes() {
+    a_second_task_woken_between_polls_runs_on_an_idle_worker(Executor::with_selective_wakes(2));
+}
+
 /// As many long tasks as workers, queued from outside while every worker sleeps: all of them run at once.
 #[test]
 fn long_tasks_queued_together_each_reach_a_worker() {

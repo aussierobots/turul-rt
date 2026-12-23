@@ -386,13 +386,18 @@ fn short_turns() -> Turns {
 const SOON: usize = 40;
 
 fn read_soon(driver: Driver, turns: Turns) {
-    let delays = slices_before_a_read(&runtime_taking(driver, 2, turns));
+    read_within(&runtime_taking(driver, 2, turns), driver.name());
+}
+
+/// Checks that `runtime`, of two workers, reads a socket soon while both compute.
+fn read_within(runtime: &Runtime, what: &str) {
+    let delays = slices_before_a_read(runtime);
     let (middle, most) = middle_and_most(&delays.read);
     assert!(
         middle <= SOON,
         "{}: a byte typically waited for {middle} slices to run, and at most {most}; typically {} before the wake and {} \
          queued",
-        driver.name(),
+        what,
         middle_and_most(&delays.woken).0,
         middle_and_most(&delays.queued).0,
     );
@@ -407,8 +412,8 @@ fn a_socket_is_read_while_every_worker_computes() {
 
 #[test]
 fn a_socket_is_read_while_every_worker_computes_by_default() {
-    let chosen = settled(Options::new(), 2, &[]).expect("the defaults apply together");
-    read_soon(chosen.driver, chosen.turns);
+    let runtime = Runtime::settled_by(Options::new(), 2, &|_| Ok(None)).unwrap();
+    read_within(&runtime, "the defaults");
 }
 
 /// Not a check: prints what [`slices_before_a_read`] counts under each turn, placement of yielding tasks and driver.
@@ -501,7 +506,7 @@ fn with_nothing_said_a_runtime_has_the_default_settings() {
         choices(Options::new(), 0, &[]),
         (handoff, Driver::Reactor, Some(MILLISECOND), false)
     );
-    // The baseline runs as it always has, and owned tasks have no shared queue to admit from.
+    // The reference has neither turn nor admission, and owned tasks have no shared queue to admit from.
     assert_eq!(
         choices(Scheduler::Reference.into(), 4, &[]),
         (Scheduler::Reference, Driver::Reactor, None, false)
@@ -556,6 +561,11 @@ fn a_setting_made_in_code_that_cannot_apply_is_refused() {
             2,
         ),
         (Options::new().scheduler(Scheduler::Owned), 0),
+        (Options::new().scheduler(Scheduler::WorkerLocalHandoff), 0),
+        (Options::new().scheduler(Scheduler::BorrowedSlots), 0),
+        (reference.driver(Driver::ReactorHome), 2),
+        (Options::new().turn(Turn::Tasks(0)), 2),
+        (Options::new().turn(Turn::Adaptive(Duration::ZERO)), 2),
         (Options::new().admit_shared(true), 0),
         (Options::new().driver(Driver::MioFew), 0),
         (Options::new().driver(Driver::Park), 0),
@@ -570,6 +580,17 @@ fn a_setting_made_in_code_that_cannot_apply_is_refused() {
     // Turning a thing off where it cannot be on asks for nothing.
     assert!(settled(reference.admit_shared(false), 2, &[]).is_ok());
     assert!(settled(Options::new().driver(Driver::Reactor), 0, &[]).is_ok());
+    assert!(settled(Options::new().scheduler(Scheduler::WorkerLocal), 0, &[]).is_ok());
+    // A variable asking for a driver the reference cannot use is passed over only when code chose the scheduler.
+    let home = [("TURUL_RT_NATIVE_DRIVER", "reactor-home")];
+    assert_eq!(
+        settled(reference, 2, &home)
+            .map(|chosen| chosen.driver)
+            .ok(),
+        Some(Driver::Reactor)
+    );
+    let both = [("TURUL_RT_NATIVE_CANDIDATE", "reference"), home[0]];
+    assert!(settled(Options::new(), 2, &both).is_err());
 }
 
 #[test]

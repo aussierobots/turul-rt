@@ -20,6 +20,7 @@ import subprocess
 import sys
 
 from integration_check import interval
+import native_settings
 
 RUNS = int(os.environ.get("RUNS", "7"))
 WORKERS = os.environ.get("WORKERS", "6")
@@ -31,7 +32,7 @@ WORKLOADS = os.environ.get(
 
 def process_medians(binary, candidate, workload):
     """For each unit the process printed, the median of its samples."""
-    env = {**os.environ, **({"TURUL_RT_NATIVE_CANDIDATE": candidate} if candidate else {})}
+    env = native_settings.environment(candidate, os.environ)
     named = workload.format(series="tokio" if os.path.basename(binary) == "tokio-baseline" else "turul")
     out = subprocess.run([binary, named, FLAVOUR, WORKERS], capture_output=True, text=True, env=env, check=True).stdout
     samples = {}

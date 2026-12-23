@@ -115,7 +115,7 @@ Adapters start as modules of `turul-http` and become crates only when their depe
 | Shared infrastructure and protocol libraries (this repository, `turul-http`, the protocol and type crates) | None. They are backend-independent and enable no backend. |
 | Intended default of the application-facing A2A and MCP crates | Native, through the facade's default, on native targets, once the benchmark gate under Verification strategy passes for that framework, correctness included. Tokio stays optional and fully supported: an application that wants it makes it available and chooses it at bootstrap (ADR-013). |
 | Current development default of those crates | Tokio. No framework is ported, and nothing switches until the gate passes. |
-| Scheduler inside the native backend | The reference on `async-executor`; the other schedulers are internal candidates (ADR-009). The released reference loses a task woken during shutdown ([smol-rs/async-executor#167](https://github.com/smol-rs/async-executor/issues/167)) and is not eligible as the final default (ADR-009 D10). Which backend an application uses does not depend on this choice. |
+| Scheduler inside the native backend | `worker-local-handoff` on the first-party executor, for development; the others, the reference on `async-executor` among them, stay selectable (ADR-009 D10). The released reference loses a task woken during shutdown ([smol-rs/async-executor#167](https://github.com/smol-rs/async-executor/issues/167)) and is not eligible as the final default (ADR-009 D10). Which backend an application uses does not depend on this choice. |
 
 ## Backends and their selection
 

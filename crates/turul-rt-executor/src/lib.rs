@@ -247,6 +247,11 @@ impl Core {
                     if BETWEEN_POLLS.with(Cell::get) {
                         // This worker is waiting outside its run loop, so it is told to look.
                         self.idle.wake_worker(index);
+                        // It takes one task next and may be held by it, so another worker is asked for whatever waits
+                        // beyond that one.
+                        if self.waiting_for(index) > 1 {
+                            self.wake_a_worker();
+                        }
                     } else if self.needs_a_wake(index, yielded) {
                         self.wake_a_worker();
                     }
@@ -265,6 +270,11 @@ impl Core {
                 }
             },
         }
+    }
+
+    /// How many tasks worker `index` has in its slot and its queue.
+    fn waiting_for(&self, index: usize) -> usize {
+        self.locals[index].len() + self.slots.get(index).map_or(0, ConcurrentQueue::len)
     }
 
     /// [`Core::push_local`], with a task of the shared queue ahead of one that yields, where that is asked for.
@@ -1111,6 +1121,13 @@ pub struct Run {
 }
 
 impl Run {
+    /// Takes this worker off the sleepers while its thread does something other than poll this future, which may itself
+    /// drive the executor. A wake-up it had been given passes to another worker, and its next poll looks for work before
+    /// it sleeps again.
+    pub fn step_away(&mut self) {
+        self.core.idle.leave(&mut self.sleeping, self.index);
+    }
+
     /// Makes the current thread this worker, between polls of this future as well, until the guard is dropped. A task
     /// woken on the thread between polls, as by an I/O reactor that the thread drives while it waits, is then queued on
     /// this worker, which is woken to run it, where it would otherwise go to the shared queue and wake another. The

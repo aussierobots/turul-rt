@@ -145,7 +145,8 @@ def compile_section():
     for state in ("clean", "touched"):
         header = ["consumer", "crates"] + [f"{c}" for c in commands]
         body = []
-        for name in CONSUMERS:
+        # A run has the consumers its script built.
+        for name in (name for name in CONSUMERS if name in crates):
             row = [name, str(crates[name])]
             for command in commands:
                 values = seen[(name, command, state)]

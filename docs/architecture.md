@@ -16,6 +16,7 @@ flowchart TD
         native["turul-rt-native<br/>workers, reactor, sockets"]
         tokio["turul-rt-tokio"]
         exec["turul-rt-executor<br/>first-party schedulers"]
+        wasm["turul-rt-wasm<br/>browser and WASI"]
     end
 
     subgraph turul-http
@@ -27,12 +28,15 @@ flowchart TD
     rt --> macros
     rt -. native .-> native
     rt -. tokio .-> tokio
+    rt -- wasm32 --> wasm
     native --> core
     tokio --> core
-    native -. candidates .-> exec
+    wasm --> core
+    native --> exec
     core -. executor .-> exec
     native --> aio[(async-io)]
-    native -. candidates .-> mio[(mio)]
+    native --> mio[(mio)]
+    wasm --> host[(js-sys, wstd)]
     native --> ae[(async-executor)]
     core -. reference-executor .-> ae
     tokio --> tk[(tokio)]
@@ -49,19 +53,19 @@ The two dashed arrows from `turul-rt-core` to scheduler crates let a backend's e
 ```mermaid
 sequenceDiagram
     participant K as Kernel
-    participant R as async-io reactor (driven by a worker or its helper thread)
+    participant R as Reactor (mio or async-io), driven by a worker
     participant S as Scheduler queues
     participant W as Worker
     participant H as Connection task (turul-http, hyper)
     K->>R: socket readable
     R->>S: wake the task
-    Note over R,S: reactor driver: shared queue, another worker woken<br/>reactor-home driver (experiment, first-party schedulers): the driving worker's queue
+    Note over R,S: default: the driving worker's queue, and another worker woken for what waits beyond one<br/>reactor driver: shared queue, another worker woken
     S->>W: take the task
     W->>H: poll
     H->>K: read, handle, write
-    H->>R: wait for the next request (re-arms the poller)
+    H->>R: wait for the next request (async-io re-arms its poller; mio is edge-triggered)
 ```
 
-The experimental `mio` drivers replace `async-io` for sockets with a reactor that the workers drive themselves; timers stay on `async-io` (ADR-009 D7).
+With worker threads on Unix the development default, `mio-few`, uses a `mio` reactor that the workers drive themselves for sockets; timers stay on `async-io` (ADR-009 D7, D10).
 
 The decisions behind the layout are [ADR-013](adr/ADR-013-runtime-facade-and-bootstrap.md) (facade and contract), [ADR-006](adr/ADR-006-native-reference-backend.md) (native backend) and [ADR-009](adr/ADR-009-executor-scheduling-policy.md) (scheduling).

@@ -437,3 +437,54 @@ fn a_task_woken_on_another_thread_during_shutdown_is_dropped_with_its_runtime() 
     );
     assert!(first.is_finished() && second.is_finished());
 }
+
+/// Runs `body` on a thread of its own, so that a hang fails the test.
+#[allow(clippy::disallowed_methods)]
+fn finishes(body: impl FnOnce() + Send + 'static) -> bool {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        body();
+        done.send(()).expect("the test waits");
+    });
+    finished.recv_timeout(Duration::from_secs(10)).is_ok()
+}
+
+/// A `block_on` inside another on the same current-thread runtime, entered once the outer one has slept.
+fn entered_again(scheduler: Scheduler) -> bool {
+    finishes(move || {
+        let runtime = Arc::new(Runtime::current_thread_with(scheduler).unwrap());
+        let inner = Arc::clone(&runtime);
+        let handle = runtime.handle();
+        runtime.block_on(async move {
+            handle
+                .sleep_until(handle.now() + Duration::from_millis(5))
+                .await;
+            inner.block_on(async move {
+                let sleeper = handle.clone();
+                let task = handle.spawn(async move {
+                    sleeper
+                        .sleep_until(sleeper.now() + Duration::from_millis(10))
+                        .await;
+                });
+                task.await.unwrap();
+            });
+        });
+    })
+}
+
+#[test]
+fn a_current_thread_runtime_entered_again_still_runs_its_tasks() {
+    assert!(
+        entered_again(Scheduler::Borrowed),
+        "the inner block_on never finished"
+    );
+}
+
+#[test]
+#[ignore = "the reference executor does not wake the inner block_on"]
+fn a_reference_runtime_entered_again_still_runs_its_tasks() {
+    assert!(
+        entered_again(Scheduler::Reference),
+        "the inner block_on never finished"
+    );
+}

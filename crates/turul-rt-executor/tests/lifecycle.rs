@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
+use std::time::{Duration, Instant};
 
 use turul_rt_executor::Executor;
 
@@ -409,34 +410,44 @@ macro_rules! suite {
             /// Threads that keep spawning must not keep shutdown running.
             #[test]
             fn shutdown_returns_while_other_threads_keep_spawning() {
-                const EACH: usize = if cfg!(miri) { 20 } else { 200_000 };
+                // What may queue before shutdown begins, so that what it has to drop is bounded.
+                const BEFORE: usize = if cfg!(miri) { 20 } else { 10_000 };
                 let executor = make(2);
                 let done = AtomicBool::new(false);
-                let exhausted = AtomicBool::new(false);
+                let gave_up = AtomicBool::new(false);
                 let spawned = AtomicUsize::new(0);
                 let drops = Drops::default();
                 thread::scope(|scope| {
                     for _ in 0..4 {
                         scope.spawn(|| {
-                            for _ in 0..EACH {
-                                if done.load(Ordering::SeqCst) {
+                            let began = Instant::now();
+                            // Spawning stops only once shutdown has returned.
+                            while !done.load(Ordering::SeqCst) {
+                                if began.elapsed() > Duration::from_secs(60) {
+                                    gave_up.store(true, Ordering::SeqCst);
                                     return;
+                                }
+                                if !executor.is_shut_down()
+                                    && spawned.load(Ordering::SeqCst) >= BEFORE
+                                {
+                                    thread::yield_now();
+                                    continue;
                                 }
                                 spawned.fetch_add(1, Ordering::SeqCst);
                                 executor.spawn(drops.waiting()).detach();
                             }
-                            exhausted.store(true, Ordering::SeqCst);
                         });
                     }
                     while spawned.load(Ordering::SeqCst) < 8 {
                         thread::yield_now();
                     }
                     executor.shutdown();
-                    // Miri may let a spawner finish before shutdown is scheduled at all.
-                    let starved = exhausted.load(Ordering::SeqCst) && !cfg!(miri);
                     done.store(true, Ordering::SeqCst);
-                    assert!(!starved, "shutdown ran until the spawning stopped");
                 });
+                assert!(
+                    !gave_up.load(Ordering::SeqCst),
+                    "shutdown did not return while the spawning went on"
+                );
                 assert_eq!(drops.count(), spawned.load(Ordering::SeqCst));
                 assert_eq!(executor.registered(), 0);
             }

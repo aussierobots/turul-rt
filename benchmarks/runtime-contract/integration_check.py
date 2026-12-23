@@ -19,6 +19,8 @@ import statistics
 import subprocess
 import sys
 
+import native_settings
+
 RUNS = int(os.environ.get("RUNS", "9"))
 # Seconds a process runs, recorded in every row of the output. A few processes of 0.8 seconds find a difference of tens of nanoseconds in a
 # quarter of the time of the default.
@@ -39,8 +41,8 @@ def interval(medians):
 def process_median(binary, series, site, shape, workers, tasks=None):
     """The median of one process's batches, in ns a task. `tasks` is how many tasks a round spawns, 1,000 if None."""
     series, _, candidate = series.partition("@")
-    env = {**os.environ, "SPAWN_SECONDS": SECONDS, **({"SPAWN_TASKS": str(tasks)} if tasks else {}),
-           **({"TURUL_RT_NATIVE_CANDIDATE": candidate} if candidate else {})}
+    env = native_settings.environment(candidate, {**os.environ, "SPAWN_SECONDS": SECONDS,
+                                                  **({"SPAWN_TASKS": str(tasks)} if tasks else {})})
     out = subprocess.run([binary, f"sched/{series}/{site}/immediate/{shape}", "mt", str(workers)], capture_output=True, text=True,
                          env=env, check=True).stdout
     return statistics.median(float(p[3]) for p in (line.split("\t") for line in out.splitlines()) if len(p) == 4 and p[2] == "ns_per_task")

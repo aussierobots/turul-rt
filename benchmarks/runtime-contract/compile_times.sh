@@ -41,8 +41,7 @@ else
   consumer streams "turul-rpc = { $rpc, features = [\"streams\"] }\n" "$use_id"
   consumer streams-tokio "turul-rpc = { $rpc, features = [\"streams\"] }\nturul-rt-tokio = { path = \"$repo/crates/turul-rt-tokio\" }\n" "$use_id let _ = turul_rt_tokio::Runtime::current_thread();"
   consumer streams-native "turul-rpc = { $rpc, features = [\"streams\"] }\nturul-rt-native = { path = \"$repo/crates/turul-rt-native\" }\n" "$use_id let _ = turul_rt_native::Runtime::current_thread();"
-  consumer streams-native-candidates "turul-rpc = { $rpc, features = [\"streams\"] }\nturul-rt-native = { path = \"$repo/crates/turul-rt-native\", features = [\"candidates\"] }\n" "$use_id let _ = turul_rt_native::Runtime::current_thread();"
-  names="core codec facade server streams streams-tokio streams-native streams-native-candidates"
+  names="core codec facade server streams streams-tokio streams-native"
   prefix=compile-times
 fi
 
