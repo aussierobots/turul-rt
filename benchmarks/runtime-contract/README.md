@@ -160,7 +160,14 @@ by run, with 95% bootstrap intervals of the median:
 | edge-triggered reads, `reactor-home` | 0.986 [0.968, 1.031] | 0.994 [0.984, 1.010] |
 
 Once the server is loaded, `reactor-home` gains nothing and edge-triggered reads bring native level with Tokio. The edge
-patch is macOS only as written and changes `async-io`; adopting it in any form is not decided.
+patch is macOS only as written and changes `async-io`; adopting it in any form is not decided. It goes with `turul-rt-native` as of
+6ed2e64 and earlier: later socket code relies on `async-io` arming the reactor anew at each wait, which the patch leaves
+out, and a server built with both can leave data unread.
+
+[`socket-wait.tsv`](socket-wait.tsv) is what a read that empties a socket then costs in echo, with the reference on
+`async-io` and five interleaved runs: asking `async-io` once or twice before waiting (`ask-once`, `ask-twice`), the code
+before either (`at-6ed2e64`), and Turul on Tokio. It is `SHAPES=1x4 RATES=50000,closed RUNS=5 serve_scaling.py` with
+those four servers.
 
 `serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
 directly, and through generic and macro forms.

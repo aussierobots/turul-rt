@@ -8,7 +8,7 @@ use std::pin::{Pin, pin};
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::task::{Context, Poll, ready};
+use std::task::{Context, Poll, Wake, Waker, ready};
 
 #[cfg(feature = "candidates")]
 use crate::driving::Source as _;
@@ -330,25 +330,60 @@ impl TcpListener {
 /// A connected TCP socket.
 pub struct TcpStream {
     socket: Connected,
-    /// The connection was accepted. One that is waits mostly for its peer's next request, so a read that empties it
+    /// Present on an accepted connection. One waits mostly for its peer's next request, so a read that empties it
     /// makes the next wait before it asks the operating system. A connection this process opened reads replies and
     /// streams that have often arrived already, which waiting would delay.
-    accepted: bool,
-    /// The next read waits to hear of more before it asks the operating system.
-    drained: bool,
+    report: Option<Arc<Report>>,
+    /// Where an accepted connection's next read stands.
+    next: Next,
     owner: Owner,
     /// Where a waiting read and a waiting write are woken from at shutdown.
     reading: Arc<AtomicWaker>,
     writing: Arc<AtomicWaker>,
 }
 
+/// What an accepted connection does for its next read.
+enum Next {
+    /// Asks the operating system.
+    Ask,
+    /// The last read emptied the socket: asks the reactor to report what arrives.
+    Listen,
+    /// Waits for that report.
+    Wait,
+}
+
+/// The reactor's report that a socket has something to read. It is taken from the waker being woken, not from asking
+/// `async-io`: that judges a report old when the wait in progress at registration made it, and a task that runs late
+/// registers during the next wait every time, so it would never read.
+struct Report {
+    made: AtomicBool,
+    reader: Arc<AtomicWaker>,
+}
+
+impl Wake for Report {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.made.store(true, Ordering::Release);
+        self.reader.wake();
+    }
+}
+
 impl TcpStream {
     fn new(socket: Connected, accepted: bool, owner: Owner) -> Self {
         let (reading, writing) = (owner.waiter(), owner.waiter());
+        let report = accepted.then(|| {
+            Arc::new(Report {
+                made: AtomicBool::new(false),
+                reader: Arc::clone(&reading),
+            })
+        });
         Self {
             socket,
-            accepted,
-            drained: false,
+            report,
+            next: Next::Ask,
             owner,
             reading,
             writing,
@@ -427,22 +462,43 @@ impl TcpStream {
             Connected::Async(socket) => socket,
         };
         loop {
-            if self.drained {
-                ready!(waiting.poll_readable(cx))?;
-                self.drained = false;
+            if let Some(report) = &self.report {
+                if let Next::Listen = self.next {
+                    report.made.store(false, Ordering::Relaxed);
+                    let waker = Waker::from(Arc::clone(report));
+                    let mut listening = Context::from_waker(&waker);
+                    // A first `Ready` can be for a report already acted on: asking again then arms the reactor, which
+                    // reports data that is there already.
+                    self.next = if waiting.poll_readable(&mut listening)?.is_ready()
+                        && waiting.poll_readable(&mut listening)?.is_ready()
+                    {
+                        Next::Ask
+                    } else {
+                        Next::Wait
+                    };
+                }
+                if let Next::Wait = self.next {
+                    // Registered before the look, so that a report made in between wakes it.
+                    self.reading.register(cx.waker());
+                    if !report.made.load(Ordering::Acquire) {
+                        return Poll::Pending;
+                    }
+                    self.next = Next::Ask;
+                }
             }
             let mut socket = waiting.get_ref();
             match socket.read(buf) {
                 Ok(read) => {
-                    // A read that did not fill the buffer took all there was. Waiting arms the poller, which reports
+                    // A read that did not fill the buffer took all there was. Listening arms the poller, which reports
                     // what has arrived since, so nothing is missed.
-                    let emptied = self.accepted && read > 0 && read < buf.len();
-                    self.drained = emptied;
+                    if self.report.is_some() && read > 0 && read < buf.len() {
+                        self.next = Next::Listen;
+                    }
                     return Poll::Ready(Ok(read));
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    if self.accepted {
-                        self.drained = true;
+                    if self.report.is_some() {
+                        self.next = Next::Listen;
                     } else {
                         ready!(waiting.poll_readable(cx))?;
                     }
