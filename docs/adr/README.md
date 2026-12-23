@@ -10,6 +10,7 @@ Files are `ADR-nnn-short-title.md`, numbered from ADR-001, the same convention a
 | [006](./ADR-006-native-reference-backend.md) | Native reference backend on async-executor and async-io | Proposed | 2026-12-20 | Accept |
 | [009](./ADR-009-executor-scheduling-policy.md) | A first-party executor for the native backend, with scheduling chosen at construction | Proposed | 2026-12-21 | The maintainer's call: its "Decisions for the maintainer" |
 | [013](./ADR-013-runtime-facade-and-bootstrap.md) | `turul-rt` is the application facade over `turul-rt-core` | Proposed | 2026-12-22 | Accept |
+| [014](./ADR-014-webassembly-backend.md) | WebAssembly backend for the browser and WASI | Proposed | 2026-12-24 | Review the design before building |
 
 Planned (see ADR-001, "Open questions and follow-on ADRs"):
 
