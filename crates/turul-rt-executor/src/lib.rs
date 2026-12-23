@@ -43,13 +43,14 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Waker};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_task::{Builder, Runnable, Schedule, ScheduleInfo, Task, WithInfo};
 
 use counts::{Counts, Event};
 use idle::Idle;
 use sync::{AtomicBool, Mutex, fence, lock};
+use turn::{Budget, Pace};
 use watch::{Look, Watch, Watcher};
 
 mod counts;
@@ -57,11 +58,9 @@ mod idle;
 #[cfg(all(test, loom))]
 mod model;
 mod sync;
+mod turn;
 mod watch;
 use concurrent_queue::{ConcurrentQueue, PopError, PushError};
-
-/// How many tasks a worker runs before it returns to its driver, so that a driver that also polls I/O does so.
-const TASKS_PER_TURN: usize = 200;
 
 /// How often a worker looks at the shared queue before its own, so that tasks queued from outside are not starved.
 const SHARED_QUEUE_INTERVAL: u32 = 61;
@@ -145,6 +144,10 @@ struct Core {
     /// worker runs before its queue and any worker may take.
     slots: Vec<ConcurrentQueue<Runnable>>,
     idle: Idle,
+    /// How long a worker's turn is.
+    budget: Budget,
+    /// A task woken while it ran lets one task of the shared queue onto its worker's queue ahead of it.
+    yields_admit_shared: bool,
     /// The watch over the workers' queues, under [`Policy::Watched`].
     watch: Option<Watch>,
     shards: Vec<Arc<Shard>>,
@@ -237,7 +240,7 @@ impl Core {
     /// `yielded` says that the task was woken while it ran.
     fn push(&self, runnable: Runnable, yielded: bool) {
         match self.own_index() {
-            Some(index) => match self.push_local(index, runnable, yielded) {
+            Some(index) => match self.push_local_after_shared(index, runnable, yielded) {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
                 Ok(()) => {
@@ -262,6 +265,25 @@ impl Core {
                 }
             },
         }
+    }
+
+    /// [`Core::push_local`], with a task of the shared queue ahead of one that yields, where that is asked for.
+    fn push_local_after_shared(
+        &self,
+        index: usize,
+        runnable: Runnable,
+        yielded: bool,
+    ) -> Result<(), PushError<Runnable>> {
+        if yielded
+            && self.yields_admit_shared
+            && let Ok(waiting) = self.queue.pop()
+            // On the queue and not the slot, so that it keeps its place ahead of the one that yielded.
+            && let Err(PushError::Closed(waiting) | PushError::Full(waiting)) =
+                self.push_local(index, waiting, true)
+        {
+            self.discard(waiting);
+        }
+        self.push_local(index, runnable, yielded)
     }
 
     /// Queues a task on worker `index`: in its slot when it has one and the slot is empty, else on its queue. A task
@@ -751,6 +773,8 @@ impl<F: Future> Future for Registered<F> {
     }
 }
 
+pub use turn::Turn;
+
 /// The executor. Dropping it shuts it down.
 pub struct Executor {
     core: Arc<Core>,
@@ -868,6 +892,42 @@ impl Executor {
         executor
     }
 
+    /// Sets how long each worker's turn is, with the clock a timed turn reads. A turn is 200 tasks unless set. This is
+    /// a scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If the executor already has workers or tasks.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_turns(mut self, turn: Turn, now: fn() -> Instant) -> Self {
+        let core =
+            Arc::get_mut(&mut self.core).expect("set before anything else holds the executor");
+        core.budget = Budget {
+            turn,
+            now: (!matches!(turn, Turn::Tasks(_))).then_some(now),
+        };
+        self
+    }
+
+    /// When a task woken while it ran, as one that yields is, goes back on its worker's queue, one task of the shared
+    /// queue goes on it first. A worker otherwise takes from the shared queue only every 61st task while its own holds
+    /// any, so what waits there behind a queue that never empties waits long. Tasks that wake one another without
+    /// yielding can keep a queue from emptying too, and this does nothing for that. It has no effect where tasks belong
+    /// to workers. This is a scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If the executor already has workers or tasks.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_yields_admitting_shared(mut self) -> Self {
+        let core =
+            Arc::get_mut(&mut self.core).expect("set before anything else holds the executor");
+        core.yields_admit_shared = true;
+        self
+    }
+
     fn build(shards: usize, local_queues: bool, slots: bool, policy: Policy) -> Self {
         assert!(shards > 0, "an executor has at least one registry shard");
         Self {
@@ -886,6 +946,8 @@ impl Executor {
                     Vec::new()
                 },
                 watch: None,
+                budget: Budget::default(),
+                yields_admit_shared: false,
                 idle: Idle::new(shards),
                 shards: (0..shards).map(|_| Arc::new(Shard::default())).collect(),
                 next_home: AtomicUsize::new(0),
@@ -977,6 +1039,7 @@ impl Executor {
             index,
             home: Arc::clone(&self.core.shards[index]),
             ticks: 0,
+            pace: Pace::default(),
             sleeping: 0,
             watcher: None,
         }
@@ -1040,6 +1103,7 @@ pub struct Run {
     index: usize,
     home: Arc<Shard>,
     ticks: u32,
+    pace: Pace,
     /// This worker's id among the sleepers, or zero while it is awake.
     sleeping: usize,
     /// Set while this worker is the watcher.
@@ -1076,7 +1140,7 @@ impl Future for Run {
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
         let this = self.get_mut();
         let _home = HomeGuard::enter(this.core.id, this.index, &this.home);
-        let mut ran = 0;
+        this.pace.start();
         // Set when this poll gave up a watch over nothing: claiming it again at once would keep the timer running.
         // A task queued since then has to be watched all the same, for a wake-up for it may have reached only this
         // worker.
@@ -1102,10 +1166,10 @@ impl Future for Run {
                         this.core.discard(runnable);
                     } else {
                         this.core.note(Event::Ran);
+                        this.pace.before(&this.core.budget);
                         runnable.run();
                     }
-                    ran += 1;
-                    if ran == TASKS_PER_TURN {
+                    if this.pace.after(&this.core.budget) {
                         cx.waker().wake_by_ref();
                         return Poll::Pending;
                     }

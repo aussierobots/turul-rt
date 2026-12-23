@@ -9,6 +9,7 @@ CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-
 PARKED="${PARKED:-reference worker-local worker-local-watched worker-local-selective}"
 HOME_DRIVEN="${HOME_DRIVEN:-worker-local worker-local-handoff worker-local-watched owned owned-lending}"
 MIO_DRIVEN="${MIO_DRIVEN:-reference worker-local-handoff}"
+SHORT_TURNS="${SHORT_TURNS:-worker-local-handoff worker-local-watched owned}"
 for candidate in $CANDIDATES; do
     echo "== candidate: $candidate"
     TURUL_RT_NATIVE_CANDIDATE="$candidate" cargo test --release -p turul-rt-native --features candidates
@@ -27,6 +28,16 @@ for candidate in $MIO_DRIVEN; do
     for driver in mio mio-per-worker mio-few; do
         echo "== candidate: $candidate, $driver driver"
         TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER="$driver" \
+            cargo test --release -p turul-rt-native --features candidates
+    done
+done
+# A worker's turn and admission from the shared queue at a yield are settings of the first-party executor.
+for candidate in $SHORT_TURNS; do
+    for turn in "elapsed:1000 reactor" "adaptive:1000 mio-few"; do
+        read -r budget driver <<<"$turn"
+        echo "== candidate: $candidate, $driver driver, turns of $budget, TURUL_RT_NATIVE_YIELDED=admit-shared"
+        TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER="$driver" \
+            TURUL_RT_NATIVE_TURN="$budget" TURUL_RT_NATIVE_YIELDED=admit-shared \
             cargo test --release -p turul-rt-native --features candidates
     done
 done

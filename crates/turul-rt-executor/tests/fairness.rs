@@ -833,3 +833,110 @@ fn selective_wakes_do_not_starve_an_outside_task() {
 fn selective_wakes_run_a_task_queued_behind_a_long_task() {
     a_task_queued_behind_a_long_task_runs_on_an_idle_worker(Executor::with_selective_wakes(2));
 }
+
+/// Holds its thread for `time` without yielding.
+fn compute(time: Duration) {
+    let began = Instant::now();
+    while began.elapsed() < time {
+        std::hint::spin_loop();
+    }
+}
+
+async fn yield_once() {
+    let mut yielded = false;
+    poll_fn(|cx| {
+        if yielded {
+            return Poll::Ready(());
+        }
+        yielded = true;
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await;
+}
+
+/// Tasks queued from outside while every worker's own queue holds tasks that yield run soon, not one in every few dozen
+/// turns of those. Counted in slices run by the yielding tasks, so that it does not depend on how fast the machine is.
+fn arrivals_are_not_held_behind_yielding_tasks(executor: Executor) {
+    let executor = Arc::new(executor);
+    const WORKERS: usize = 2;
+    const ARRIVALS: usize = 8;
+    let workers = workers(&executor, WORKERS);
+    let slices = Arc::new(AtomicUsize::new(0));
+    let done = Arc::new(AtomicBool::new(false));
+    // Spawned by a task, so that they start on a worker's own queue.
+    let (spawner, spawning) = (
+        Arc::clone(&executor),
+        (Arc::clone(&slices), Arc::clone(&done)),
+    );
+    let yielding = block_on(executor.spawn(async move {
+        (0..4 * WORKERS)
+            .map(|_| {
+                let (slices, done) = (Arc::clone(&spawning.0), Arc::clone(&spawning.1));
+                spawner.spawn(async move {
+                    while !done.load(Ordering::Acquire) {
+                        compute(Duration::from_micros(100));
+                        slices.fetch_add(1, Ordering::SeqCst);
+                        yield_once().await;
+                    }
+                })
+            })
+            .collect::<Vec<_>>()
+    }));
+    while slices.load(Ordering::SeqCst) < 100 {
+        thread::sleep(Duration::from_millis(1));
+    }
+    let arrivals: Vec<_> = (0..ARRIVALS)
+        .map(|_| {
+            let slices = Arc::clone(&slices);
+            executor.spawn(async move { slices.load(Ordering::SeqCst) })
+        })
+        .collect();
+    // Counted from the last spawn, so that a spawning thread that loses its processor does not add to the figure.
+    let before = slices.load(Ordering::SeqCst);
+    let last = arrivals.into_iter().map(block_on).max().expect("arrivals");
+    done.store(true, Ordering::Release);
+    for task in yielding {
+        block_on(task);
+    }
+    stop(&executor, workers);
+    let ran = last.saturating_sub(before);
+    assert!(
+        ran <= 100,
+        "{ran} slices of yielding tasks ran before the last arrival"
+    );
+}
+
+#[test]
+fn arrivals_are_not_held_behind_yields_local_queues() {
+    arrivals_are_not_held_behind_yielding_tasks(
+        Executor::with_local_queues(2).with_yields_admitting_shared(),
+    );
+}
+
+#[test]
+fn arrivals_are_not_held_behind_yields_queued_handoff() {
+    arrivals_are_not_held_behind_yielding_tasks(
+        Executor::with_queued_handoff(2).with_yields_admitting_shared(),
+    );
+}
+
+#[test]
+fn arrivals_are_not_held_behind_yields_selective_wakes() {
+    arrivals_are_not_held_behind_yielding_tasks(
+        Executor::with_selective_wakes(2).with_yields_admitting_shared(),
+    );
+}
+
+#[test]
+fn arrivals_are_not_held_behind_yields_stealable_slots() {
+    arrivals_are_not_held_behind_yielding_tasks(
+        Executor::with_stealable_slots(2).with_yields_admitting_shared(),
+    );
+}
+
+#[test]
+#[ignore = "open: unless asked, a yielding task stays ahead of the shared queue for up to 61 tasks"]
+fn arrivals_are_not_held_behind_yields_by_default() {
+    arrivals_are_not_held_behind_yielding_tasks(Executor::with_queued_handoff(2));
+}

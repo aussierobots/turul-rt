@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How a server's cost and throughput change with its workers, and with several one-worker servers in its place.
 
-`serve_scaling.py OUTPUT.tsv LOAD_BINARY LABEL=BINARY:SERIES[@CANDIDATE[+DRIVER]] ...`. `SHAPES` lists
+`serve_scaling.py OUTPUT.tsv LOAD_BINARY LABEL=BINARY:SERIES[@CANDIDATE[+DRIVER[+TURN[+YIELDED]]]] ...`. `SHAPES` lists
 `<processes>x<workers>`. The load is the same for every shape and series: `CLIENTS` load processes that share
 `CONNECTIONS` and, for a number in `RATES`, the offered requests a second; `closed` keeps one request outstanding on every
 connection. Client `i` connects to server `i modulo processes`. One line is written for each round, with the server
@@ -62,11 +62,16 @@ def counters(pid):
     return buffer[2 + 29], buffer[2 + 30], buffer[2 + 39]
 
 
+def native_environment(chosen):
+    """The environment of a server told `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`; an empty part leaves its setting alone."""
+    names = ["CANDIDATE", "DRIVER", "TURN", "YIELDED"]
+    parts = zip(names, chosen.split("+"))
+    return {**os.environ, **{f"TURUL_RT_NATIVE_{name}": value for name, value in parts if value}}
+
+
 def round_of(load_binary, binary, series, rate, processes, workers):
-    series, _, candidate = series.partition("@")
-    candidate, _, driver = candidate.partition("+")
-    env = {**os.environ, **({"TURUL_RT_NATIVE_CANDIDATE": candidate} if candidate else {}),
-           **({"TURUL_RT_NATIVE_DRIVER": driver} if driver else {})}
+    series, _, chosen = series.partition("@")
+    env = native_environment(chosen)
     servers = [subprocess.Popen([binary, f"serve/{series}", "mt", str(workers)], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
                for _ in range(processes)]

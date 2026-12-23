@@ -161,6 +161,8 @@ The semantics ADR-001 gives stand: `Control`, `User`, `Blocking`, `Cpu`, with du
 
 A task that loops on operations that are always ready never yields and starves its worker. Tokio's primitives are under tokio's budget; `turul-rt`'s are not. Today this is a documented gap on the tokio backend (runtime-contract.md, Known limits) and the native backend inherits it until decided. Nothing is decided here.
 
+This budget bounds one poll of one task. It is not the length of a worker's turn between looks at I/O (ADR-009 D7), which ends only between tasks and so does nothing against a task that never yields. The computing in the mixed-load measurements there completes no `turul-rt` operation, so a budget counted in operations would not act on it: those figures are no evidence for or against this budget.
+
 The proposal for Nick to approve or refuse, in one sentence: `turul-rt` owns a per-poll budget of 128 operations that `Body` resets before each poll, the bounded channel, `JoinHandle` and `CancelledFuture` spend one unit per completion, and an exhausted budget wakes the task and returns `Pending`, so the budget holds on every backend for turul primitives.
 
 What the proposal must still solve: the root future of `block_on` and `enter` never runs through a `Body`, so it would either be unbounded or, once spent, return `Pending` forever; tokio treats that case as unconstrained and so must this. The native backend has landed without it: the budget is deferred until a single-worker test shows the starvation and the maintainer approves it. None is built before then.
@@ -218,6 +220,7 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | Date | Change |
 | --- | --- |
 | 2026-12-23 | The two executor hooks and their order; feature and dependency ownership moved to `turul-rt-core`; where cancelled futures are destroyed; the reference named non-conforming at shutdown; budget deferred. |
+| 2026-12-23 | D10: told apart from the length of a worker's turn; still open. |
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass: scope of G stated against the scheduler milestone, D4 and D1 text corrected, D10 made an open question, `is_finished` fix for aborting a finished task, dependencies moved behind the `executor` feature |
 | 2026-12-20 | `ScopeHandle` (a non-owning spawn and cancellation handle, from `TaskScope::handle`), `RuntimeHandle::timeout` and `Elapsed` added for the HTTP contract (ADR-003 D4). |
 | 2026-12-20 | The executor-form tests moved to `turul-rt-native/tests`, so the contract's second form is proven by a shipped backend; two test-only executor backends remain in `turul-rt/tests` (`executor_form.rs`, which runs under Miri, and `executor_allocations.rs`, which is never driven). A shutdown that dropped the executor under the slot lock deadlocked a current-thread runtime whose task destructor spawned; the lock is now released first, and `turul-rt-native/tests/tasks.rs` covers it. |

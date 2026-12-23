@@ -30,7 +30,7 @@ use turul_rt_core::Lent;
 use turul_rt_core::testing::{TestOptions, TestRuntime};
 use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
 #[cfg(feature = "candidates")]
-use turul_rt_executor::Executor;
+use turul_rt_executor::{Executor, Turn};
 
 #[cfg(any(feature = "candidates", readiness_model))]
 mod driving;
@@ -126,20 +126,30 @@ impl Candidate {
         }
     }
 
-    fn engine(self, workers: usize) -> Engine {
+    fn engine(self, workers: usize) -> io::Result<Engine> {
+        Ok(self.engine_with(workers, Turns::from_env()?))
+    }
+
+    fn engine_with(self, workers: usize, turns: Turns) -> Engine {
         match self {
             Self::Reference => Engine::reference(),
-            Self::Borrowed => Engine::own(workers, false, Executor::with_local_queues),
-            Self::WorkerLocal => Engine::own(workers, true, Executor::with_local_queues),
-            Self::BorrowedSlots => Engine::own(workers, false, Executor::with_stealable_slots),
-            Self::WorkerLocalSlots => Engine::own(workers, true, Executor::with_stealable_slots),
-            Self::WorkerLocalHandoff => Engine::own(workers, true, Executor::with_queued_handoff),
-            Self::WorkerLocalWatched => Engine::own(workers, true, watched_executor),
-            Self::WorkerLocalSelective => {
-                Engine::own(workers, true, Executor::with_selective_wakes)
+            Self::Borrowed => Engine::own(workers, false, Executor::with_local_queues, turns),
+            Self::WorkerLocal => Engine::own(workers, true, Executor::with_local_queues, turns),
+            Self::BorrowedSlots => {
+                Engine::own(workers, false, Executor::with_stealable_slots, turns)
             }
-            Self::Owned => Engine::own(workers, true, Executor::with_owned_queues),
-            Self::OwnedLending => Engine::own(workers, true, Executor::with_lending_queues),
+            Self::WorkerLocalSlots => {
+                Engine::own(workers, true, Executor::with_stealable_slots, turns)
+            }
+            Self::WorkerLocalHandoff => {
+                Engine::own(workers, true, Executor::with_queued_handoff, turns)
+            }
+            Self::WorkerLocalWatched => Engine::own(workers, true, watched_executor, turns),
+            Self::WorkerLocalSelective => {
+                Engine::own(workers, true, Executor::with_selective_wakes, turns)
+            }
+            Self::Owned => Engine::own(workers, true, Executor::with_owned_queues, turns),
+            Self::OwnedLending => Engine::own(workers, true, Executor::with_lending_queues, turns),
         }
     }
 }
@@ -154,6 +164,76 @@ fn watched_executor(workers: usize) -> Executor {
     Executor::with_watched_queues(workers, WATCH_PERIOD, |period| async move {
         async_io::Timer::after(period).await;
     })
+}
+
+/// How a candidate's workers take turns. It is chosen apart from the scheduler, through the environment variables
+/// `TURUL_RT_NATIVE_TURN` and `TURUL_RT_NATIVE_YIELDED`, and leaves the reference as it is.
+#[cfg(feature = "candidates")]
+#[derive(Clone, Copy, Default)]
+struct Turns {
+    /// How long a turn is, where the executor's own 200 tasks are not wanted: `tasks:64`, or `elapsed:1000` and
+    /// `adaptive:1000` with the time in microseconds.
+    turn: Option<Turn>,
+    /// A yielding task lets one task of the shared queue go ahead of it: `admit-shared`, against `own`. It does nothing
+    /// on the reference, on the schedulers whose tasks belong to workers, or without worker threads.
+    admit_shared: bool,
+}
+
+#[cfg(feature = "candidates")]
+impl Turns {
+    fn from_env() -> io::Result<Self> {
+        let read = |name: &str| match std::env::var(name) {
+            Ok(value) => Ok(Some(value)),
+            Err(std::env::VarError::NotPresent) => Ok(None),
+            Err(error) => Err(io::Error::new(io::ErrorKind::InvalidInput, error)),
+        };
+        let refused = |name: &str, value: &str| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{name} is not understood: {value:?}"),
+            )
+        };
+        let turn = read("TURUL_RT_NATIVE_TURN")?
+            .map(|value| parse_turn(&value).ok_or_else(|| refused("TURUL_RT_NATIVE_TURN", &value)))
+            .transpose()?;
+        let admit_shared = match read("TURUL_RT_NATIVE_YIELDED")?.as_deref() {
+            None | Some("own") => false,
+            Some("admit-shared") => true,
+            Some(value) => return Err(refused("TURUL_RT_NATIVE_YIELDED", value)),
+        };
+        Ok(Self { turn, admit_shared })
+    }
+
+    fn apply(self, executor: Executor) -> Executor {
+        let executor = match self.turn {
+            Some(turn) => executor.with_turns(turn, turn_clock),
+            None => executor,
+        };
+        if self.admit_shared {
+            executor.with_yields_admitting_shared()
+        } else {
+            executor
+        }
+    }
+}
+
+#[cfg(feature = "candidates")]
+fn parse_turn(value: &str) -> Option<Turn> {
+    let (kind, count) = value.split_once(':')?;
+    let count: u32 = count.parse().ok().filter(|count| *count > 0)?;
+    let time = Duration::from_micros(u64::from(count));
+    match kind {
+        "tasks" => Some(Turn::Tasks(count)),
+        "elapsed" => Some(Turn::Elapsed(time)),
+        "adaptive" => Some(Turn::Adaptive(time)),
+        _ => None,
+    }
+}
+
+#[cfg(feature = "candidates")]
+#[allow(clippy::disallowed_methods)]
+fn turn_clock() -> Instant {
+    Instant::now()
 }
 
 /// How a worker thread waits while it has nothing to run. It is chosen apart from the scheduler, through the
@@ -290,13 +370,13 @@ impl Engine {
     /// The first-party executor, as `make` builds it for `workers` workers. With none, there is one shared queue: the
     /// thread in `block_on` is the only one that runs tasks.
     #[cfg(feature = "candidates")]
-    fn own(workers: usize, scoped: bool, make: fn(usize) -> Executor) -> Self {
+    fn own(workers: usize, scoped: bool, make: fn(usize) -> Executor, turns: Turns) -> Self {
         let executor = match workers {
             0 => Executor::new(1),
             _ => make(workers),
         };
         Self::Own {
-            executor: Arc::new(executor),
+            executor: Arc::new(turns.apply(executor)),
             scoped,
         }
     }
@@ -487,7 +567,7 @@ impl Runtime {
 
     #[cfg(feature = "candidates")]
     fn default_engine(workers: usize) -> io::Result<Engine> {
-        Ok(Candidate::from_env()?.engine(workers))
+        Candidate::from_env()?.engine(workers)
     }
 
     #[cfg(not(feature = "candidates"))]
@@ -511,13 +591,13 @@ impl Runtime {
     #[cfg(feature = "candidates")]
     pub fn multi_thread_with(candidate: Candidate, workers: usize) -> io::Result<Self> {
         let workers = at_least_one(workers)?;
-        Self::start(candidate.engine(workers), Driver::from_env()?, workers)
+        Self::start(candidate.engine(workers)?, Driver::from_env()?, workers)
     }
 
     /// A current-thread runtime on the scheduler `candidate`.
     #[cfg(feature = "candidates")]
     pub fn current_thread_with(candidate: Candidate) -> io::Result<Self> {
-        Self::start(candidate.engine(0), Driver::from_env()?, 0)
+        Self::start(candidate.engine(0)?, Driver::from_env()?, 0)
     }
 
     pub fn handle(&self) -> RuntimeHandle {

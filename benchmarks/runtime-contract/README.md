@@ -169,5 +169,12 @@ out, and a server built with both can leave data unread.
 before either (`at-6ed2e64`), and Turul on Tokio. It is `SHAPES=1x4 RATES=50000,closed RUNS=5 serve_scaling.py` with
 those four servers.
 
+[`socket-delay.tsv`](socket-delay.tsv) counts, rather than times, how long a byte sent to a server with both workers
+computing waits to be read: compute slices of 200 µs that ran before the reading task was woken, after it, and in all, for
+each turn length, placement of yielding tasks and reactor driver, as the median and largest of twenty sends in each of
+three runs. It is printed by `cargo test --release -p turul-rt-native --features candidates --lib
+slices_before_a_read_under_each_setting -- --ignored --nocapture`. In `serve_scaling.py` and `mixed.py` a native server's
+settings are named after its binary, as `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`.
+
 `serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
 directly, and through generic and macro forms.

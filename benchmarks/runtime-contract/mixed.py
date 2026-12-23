@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Latency by kind of request while long computations and cancellations run, with what the server cost and held.
 
-`mixed.py OUTPUT.tsv LOAD_BINARY LABEL=BINARY[@CANDIDATE[+DRIVER]] ...`. `MIXES` lists
+`mixed.py OUTPUT.tsv LOAD_BINARY LABEL=BINARY[@CANDIDATE[+DRIVER[+TURN[+YIELDED]]]] ...`. `MIXES` lists
 `<requests a second>:<heavy microseconds>,<heavy per thousand>,<cancellable per thousand>`, separated by spaces. Each
 round starts a `serve/mixed` server of `WORKERS` workers, measures its processor time while idle, offers the load over
 `CONNECTIONS` connections for `LOAD_SECONDS`, and writes the percentiles the load reports with the server's processor
@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 
-from serve_scaling import thread_ns
+from serve_scaling import native_environment, thread_ns
 
 RUNS = int(os.environ.get("RUNS", "3"))
 SECONDS = int(os.environ.get("LOAD_SECONDS", "8"))
@@ -30,10 +30,9 @@ LATENCIES = [f"{kind}_{percentile}_us" for kind in KINDS for percentile in ("p50
 COLUMNS = ["mix", "series", "run", "sent", *LATENCIES, "cpu_us_per_request", "idle_cpu_us_per_s", "peak_rss_kib"]
 
 
-def round_of(load_binary, binary, candidate, driver, mix):
+def round_of(load_binary, binary, chosen, mix):
     rate, shape = mix.split(":")
-    env = {**os.environ, **({"TURUL_RT_NATIVE_CANDIDATE": candidate} if candidate else {}),
-           **({"TURUL_RT_NATIVE_DRIVER": driver} if driver else {})}
+    env = native_environment(chosen)
     server = subprocess.Popen([binary, "serve/mixed", "mt", WORKERS], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
     port = int(server.stdout.readline())
@@ -66,17 +65,16 @@ def main():
     for arg in sys.argv[3:]:
         label, rest = arg.split("=", 1)
         binary, _, chosen = rest.partition("@")
-        candidate, _, driver = chosen.partition("+")
-        series.append((label, binary, candidate, driver))
+        series.append((label, binary, chosen))
     rows = []
     with open(target, "w") as out:
         out.write("\t".join(COLUMNS) + "\n")
         for mix in MIXES:
             for run in range(RUNS):
                 turn = run % len(series)
-                for label, binary, candidate, driver in series[turn:] + series[:turn]:
+                for label, binary, chosen in series[turn:] + series[:turn]:
                     row = {"mix": mix, "series": label, "run": str(run),
-                           **round_of(load_binary, binary, candidate, driver, mix)}
+                           **round_of(load_binary, binary, chosen, mix)}
                     rows.append(row)
                     out.write("\t".join(row[column] for column in COLUMNS) + "\n")
                     out.flush()
