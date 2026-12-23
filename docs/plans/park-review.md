@@ -96,8 +96,8 @@ The passes in this section are measurements from before the `mio` reactors and t
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | A backend that runs tasks, timers and cancellation in a browser | rt | through `turul-rt` in headless Chrome, an aborted task's timer cleared (`scripts/check-wasm.sh`, run here); hosted CI has not run it |
-| UNVERIFIED | A backend that runs tasks, timers and cancellation on a WASI host | rt | through `turul-rt` under Wasmtime, an aborted task's timer released, three examples run as commands (`scripts/check-wasm.sh`, run here); hosted CI has not run it |
+| PASS | A backend that runs tasks, timers and cancellation in a browser | rt | through `turul-rt` in headless Chrome, an aborted task's timer cleared (`scripts/check-wasm.sh`, in hosted CI at `f2e48d8`) |
+| PASS | A backend that runs tasks, timers and cancellation on a WASI host | rt | through `turul-rt` under Wasmtime, an aborted task's timer released, three examples run as commands (`scripts/check-wasm.sh`, in hosted CI at `f2e48d8`) |
 | UNVERIFIED | HTTP on those hosts: outgoing requests from the browser, and serving and calling over `wasi:http` | http | `turul-http` reports its `fetch` client passing in headless Chrome and a `wasi:http` adapter run under Wasmtime (2026-12-24); neither is shown through `turul-rt` or in hosted CI |
 
 ## Packaging and release readiness
