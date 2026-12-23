@@ -2,7 +2,7 @@
 // A build with no backend still compiles, so that the choice can be checked in one; there is then nothing to start, and
 // what would start it is unreachable.
 #![cfg_attr(
-    not(any(feature = "native", feature = "tokio")),
+    not(any(native_backend, tokio_backend, target_arch = "wasm32")),
     allow(
         dead_code,
         unused_variables,
@@ -18,6 +18,9 @@
 //! runtime runs on is chosen when it is built, by [`Builder::backend`] or else the environment variable [`BACKEND`]. A
 //! program holds a [`Runtime`] and a `RuntimeHandle` and names no backend type. [`macro@main`] builds one through the
 //! same [`Builder`]. A library depends on the contract, not on this crate.
+//!
+//! On `wasm32` there is one backend, `wasm`, which the host's event loop drives; a build for it needs no other manifest
+//! line and no other import. It has no worker threads, scheduler or sockets, and in a browser no [`Runtime::block_on`].
 
 // The attributes expand to `::turul_rt`, which this crate's own tests must resolve.
 #[cfg(test)]
@@ -25,6 +28,7 @@ extern crate self as turul_rt;
 
 pub mod net;
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::future::Future;
 use std::io;
 
@@ -41,7 +45,7 @@ pub mod prelude {
 }
 
 /// What only the native backend takes, for [`Builder::native`]. It is experimental.
-#[cfg(feature = "native")]
+#[cfg(native_backend)]
 pub mod native {
     pub use turul_rt_native::{Driver, Options, Scheduler, Turn};
 }
@@ -50,7 +54,11 @@ pub mod native {
 pub const BACKEND: &str = "TURUL_BACKEND";
 
 /// The backend a runtime starts on when none is named.
-const DEFAULT: &str = "native";
+const DEFAULT: &str = if cfg!(target_arch = "wasm32") {
+    "wasm"
+} else {
+    "native"
+};
 
 /// What a backend is asked to start.
 struct Settings {
@@ -59,7 +67,7 @@ struct Settings {
     /// The name of one of the backend's schedulers, when one is asked for.
     scheduler: Option<String>,
     /// What only the native backend takes.
-    #[cfg(feature = "native")]
+    #[cfg(native_backend)]
     native: Option<turul_rt_native::Options>,
 }
 
@@ -67,13 +75,40 @@ type Start = fn(&Settings) -> io::Result<Inner>;
 
 /// Every backend this build contains, by name. The order says nothing: none has precedence over another.
 const BACKENDS: &[(&str, Start)] = &[
-    #[cfg(feature = "native")]
+    #[cfg(native_backend)]
     ("native", start_native),
-    #[cfg(feature = "tokio")]
+    #[cfg(tokio_backend)]
     ("tokio", start_tokio),
+    #[cfg(target_arch = "wasm32")]
+    ("wasm", start_wasm),
 ];
 
-#[cfg(feature = "native")]
+#[cfg(target_arch = "wasm32")]
+fn start_wasm(settings: &Settings) -> io::Result<Inner> {
+    if let Some(name) = &settings.scheduler {
+        return Err(unsupported(format!(
+            "wasm has no scheduler to choose, so not {name:?}"
+        )));
+    }
+    if settings.workers.is_some() {
+        return Err(unsupported("wasm has no worker threads".to_owned()));
+    }
+    Ok(Inner::Wasm(turul_rt_wasm::Runtime::new()))
+}
+
+/// The workers of a multi-thread runtime when none are asked for; `None` on `wasm32`, which has no threads.
+#[cfg(not(target_arch = "wasm32"))]
+fn default_workers() -> io::Result<Option<usize>> {
+    Ok(Some(std::thread::available_parallelism()?.get()))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[allow(clippy::unnecessary_wraps)]
+fn default_workers() -> io::Result<Option<usize>> {
+    Ok(None)
+}
+
+#[cfg(native_backend)]
 fn start_native(settings: &Settings) -> io::Result<Inner> {
     let mut options = settings.native.unwrap_or_default();
     if let Some(name) = &settings.scheduler {
@@ -92,7 +127,7 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
     }))
 }
 
-#[cfg(feature = "tokio")]
+#[cfg(tokio_backend)]
 fn start_tokio(settings: &Settings) -> io::Result<Inner> {
     if let Some(name) = &settings.scheduler {
         return Err(unsupported(format!(
@@ -140,20 +175,24 @@ fn choose<'a>(asked: Option<&str>, available: &[&'a str]) -> io::Result<&'a str>
 /// Which backend something belongs to, without the runtime.
 #[derive(Clone, Copy, Debug)]
 enum Kind {
-    #[cfg(feature = "native")]
+    #[cfg(native_backend)]
     Native,
-    #[cfg(feature = "tokio")]
+    #[cfg(tokio_backend)]
     Tokio,
+    /// It has no sockets; a runtime still says which backend it is on.
+    #[cfg(target_arch = "wasm32")]
+    Wasm,
 }
 
 impl Kind {
     /// The backend `handle` belongs to, if this build has its sockets.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     fn of(handle: &RuntimeHandle) -> io::Result<Self> {
-        #[cfg(feature = "native")]
+        #[cfg(native_backend)]
         if turul_rt_native::is_backend_of(handle) {
             return Ok(Self::Native);
         }
-        #[cfg(feature = "tokio")]
+        #[cfg(tokio_backend)]
         if turul_rt_tokio::is_backend_of(handle) {
             return Ok(Self::Tokio);
         }
@@ -164,10 +203,12 @@ impl Kind {
 }
 
 enum Inner {
-    #[cfg(feature = "native")]
+    #[cfg(native_backend)]
     Native(turul_rt_native::Runtime),
-    #[cfg(feature = "tokio")]
+    #[cfg(tokio_backend)]
     Tokio(turul_rt_tokio::Runtime),
+    #[cfg(target_arch = "wasm32")]
+    Wasm(turul_rt_wasm::Runtime),
 }
 
 /// Sets up a [`Runtime`]. Unset, it is a multi-thread runtime with a worker for each processor, on the backend
@@ -179,7 +220,7 @@ pub struct Builder {
     scheduler: Option<String>,
     worker_threads: Option<usize>,
     current_thread: bool,
-    #[cfg(feature = "native")]
+    #[cfg(native_backend)]
     native: Option<native::Options>,
 }
 
@@ -199,7 +240,7 @@ impl Builder {
 
     /// Sets what only the native backend takes: its scheduler, driver and turns. They are experimental. A runtime
     /// that is to run on another backend refuses them.
-    #[cfg(feature = "native")]
+    #[cfg(native_backend)]
     pub fn native(mut self, options: native::Options) -> Self {
         self.native = Some(options);
         self
@@ -229,7 +270,7 @@ impl Builder {
             .iter()
             .find(|(backend, _)| *backend == name)
             .expect("chosen from the backends listed");
-        #[cfg(feature = "native")]
+        #[cfg(native_backend)]
         if self.native.is_some() && name != "native" {
             return Err(unsupported(format!(
                 "the native backend's settings do not apply to {name}"
@@ -241,12 +282,12 @@ impl Builder {
             }
             (true, None) => None,
             (false, Some(workers)) => Some(workers),
-            (false, None) => Some(std::thread::available_parallelism()?.get()),
+            (false, None) => default_workers()?,
         };
         start(&Settings {
             workers,
             scheduler: self.scheduler,
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             native: self.native,
         })
         .map(Runtime)
@@ -269,10 +310,12 @@ pub struct Runtime(Inner);
 macro_rules! on_backend {
     ($self:ident, $runtime:ident => $call:expr) => {
         match $self.0 {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Inner::Native(ref $runtime) => $call,
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Inner::Tokio(ref $runtime) => $call,
+            #[cfg(target_arch = "wasm32")]
+            Inner::Wasm(ref $runtime) => $call,
         }
     };
 }
@@ -288,17 +331,21 @@ impl Runtime {
         on_backend!(self, runtime => runtime.handle())
     }
 
-    /// Drives `future` on the calling thread until it completes, with this runtime current.
+    /// Drives `future` on the calling thread until it completes, with this runtime current. A browser thread cannot
+    /// wait, so there is none there.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
         on_backend!(self, runtime => runtime.block_on(future))
     }
 
     fn kind(&self) -> Kind {
         match self.0 {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Inner::Native(_) => Kind::Native,
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Inner::Tokio(_) => Kind::Tokio,
+            #[cfg(target_arch = "wasm32")]
+            Inner::Wasm(_) => Kind::Wasm,
         }
     }
 
@@ -306,10 +353,12 @@ impl Runtime {
     #[must_use]
     pub fn backend(&self) -> &'static str {
         match self.kind() {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Kind::Native => "native",
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Kind::Tokio => "tokio",
+            #[cfg(target_arch = "wasm32")]
+            Kind::Wasm => "wasm",
         }
     }
 
@@ -324,12 +373,14 @@ impl Runtime {
     #[must_use]
     pub fn counts(&self) -> Vec<(&'static str, u64)> {
         match self.0 {
-            #[cfg(all(feature = "native", feature = "counters"))]
+            #[cfg(all(native_backend, feature = "counters"))]
             Inner::Native(ref runtime) => runtime.counts(),
-            #[cfg(all(feature = "native", not(feature = "counters")))]
+            #[cfg(all(native_backend, not(feature = "counters")))]
             Inner::Native(_) => Vec::new(),
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Inner::Tokio(_) => Vec::new(),
+            #[cfg(target_arch = "wasm32")]
+            Inner::Wasm(_) => Vec::new(),
         }
     }
 
@@ -338,13 +389,78 @@ impl Runtime {
     #[must_use]
     pub fn wake_ups(&self) -> Option<usize> {
         match self.0 {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Inner::Native(ref runtime) => runtime.wake_ups(),
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Inner::Tokio(_) => None,
+            #[cfg(target_arch = "wasm32")]
+            Inner::Wasm(_) => None,
         }
     }
 }
 
-#[cfg(test)]
+/// What `#[turul_rt::main]` calls. Not part of the interface.
+#[doc(hidden)]
+pub mod __private {
+    use std::future::Future;
+
+    use crate::Runtime;
+
+    /// Runs the body of `main` to its end.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn run<F: Future>(runtime: Runtime, future: F) -> F::Output {
+        runtime.block_on(future)
+    }
+
+    /// Starts the body of `main` and returns. The browser runs it afterwards, on a runtime kept for the page's life,
+    /// so an error it returns is reported as one that nothing is left to take.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    pub fn run<F>(runtime: Runtime, future: F) -> F::Output
+    where
+        F: Future + 'static,
+        F::Output: Returned + 'static,
+    {
+        drop(
+            runtime
+                .handle()
+                .spawn(async move { future.await.finished() }),
+        );
+        std::mem::forget(runtime);
+        F::Output::started()
+    }
+
+    /// What a browser's `main` may return.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    #[diagnostic::on_unimplemented(
+        message = "a browser's `main` returns before its body has run, so it can return only `()` or `Result<(), _>`"
+    )]
+    pub trait Returned {
+        /// What `main` hands back before its body has run.
+        fn started() -> Self;
+        /// What becomes of what the body returned.
+        fn finished(self);
+    }
+
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    impl Returned for () {
+        fn started() {}
+        fn finished(self) {}
+    }
+
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    impl<E: std::fmt::Debug> Returned for Result<(), E> {
+        fn started() -> Self {
+            Ok(())
+        }
+
+        fn finished(self) {
+            if let Err(error) = self {
+                turul_rt_wasm::report_error(&format!("Error: {error:?}"));
+            }
+        }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;

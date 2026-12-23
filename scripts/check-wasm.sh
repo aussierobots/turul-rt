@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs the WebAssembly backend's tests on both of its targets: under Wasmtime for WASI, and in a headless browser.
+# Runs the tests of the WebAssembly backend and of the facade on both targets: under Wasmtime for WASI, and in a
+# headless browser.
 # Needs `wasmtime`, `wasm-bindgen-test-runner` of the version of `wasm-bindgen` in Cargo.lock, and a ChromeDriver that
 # matches the installed Chrome, named by CHROMEDRIVER, or in CHROMEWEBDRIVER, or on the path.
 set -euo pipefail
@@ -18,11 +19,21 @@ if [[ ! -x "$driver" ]]; then
   exit 1
 fi
 
+packages=(-p turul-rt-wasm -p turul-rt)
 CARGO_TARGET_WASM32_WASIP2_RUNNER="wasmtime run" \
-  cargo test --locked -p turul-rt-wasm --target wasm32-wasip2
+  cargo test --locked "${packages[@]}" --target wasm32-wasip2
 CHROMEDRIVER="$driver" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
-  cargo test --locked -p turul-rt-wasm --target wasm32-unknown-unknown
+  cargo test --locked "${packages[@]}" --target wasm32-unknown-unknown
+# The examples build unchanged for both targets, but for the one that uses Tokio's own clock. Those that set nothing the
+# targets refuse are run as WASI commands.
+examples=(mpsc-pipeline scope-cancellation spawn-and-join timeouts-and-intervals token-trees)
 for target in wasm32-wasip2 wasm32-unknown-unknown; do
-  cargo clippy --locked -p turul-rt-wasm --target "$target" --all-targets -- -D warnings
-  cargo "+$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" check --locked -p turul-rt-wasm --target "$target"
+  cargo build --locked "${examples[@]/#/-pexample-}" --target "$target"
+done
+for example in scope-cancellation timeouts-and-intervals token-trees; do
+  CARGO_TARGET_WASM32_WASIP2_RUNNER="wasmtime run" cargo run --locked -p "example-$example" --target wasm32-wasip2
+done
+for target in wasm32-wasip2 wasm32-unknown-unknown; do
+  cargo clippy --locked "${packages[@]}" --target "$target" --all-targets -- -D warnings
+  cargo "+$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" check --locked "${packages[@]}" --target "$target"
 done

@@ -17,7 +17,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A multi-thread runtime with no worker threads is refused by both backends; the native one gave it a worker and the tokio one panicked.
 - Dependencies updated, among them tokio 1.55.0.
 - Verification is tiered: `scripts/verify.sh` checks what a change can affect, a gate passed on the same code and tools is not run again, and the README shows the line coverage of `main`.
-- `turul-rt-wasm`: a backend for the browser and WASI preview 2, not yet in the facade. Its tests run under Wasmtime and in headless Chrome (`scripts/check-wasm.sh`).
+- `turul-rt-wasm`: a backend for the browser and WASI preview 2. Its tests and the facade's run under Wasmtime and in headless Chrome (`scripts/check-wasm.sh`).
+- `turul-rt` builds for `wasm32` from the same manifest line and imports, on the backend `wasm`: `#[turul_rt::main]` runs its body under `block_on` on WASI, and in a browser starts it and returns, reporting an `Err` as an unhandled rejection. Worker threads and schedulers are refused there, and there are no sockets.
 - `deny.toml` lets `anyhow` through only as a dependency of `wstd`.
 - The native backend's development default is `worker-local-handoff` with adaptive turns of a millisecond, admission from the shared queue and the `mio-few` driver (`reactor` without workers, off Unix or with the `reference` scheduler). It was the reference on `async-executor`, which `TURUL_RT_NATIVE_CANDIDATE=reference` restores.
 - `turul_rt::native::{Options, Scheduler, Driver, Turn}` and `Builder::native`: typed, experimental settings. Code comes before the `TURUL_RT_NATIVE_*` variables; combinations that cannot apply are refused.

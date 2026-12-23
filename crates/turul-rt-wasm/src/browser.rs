@@ -45,6 +45,12 @@ impl Drop for Runtime {
     }
 }
 
+/// Reports an error that no caller is left to take, as a rejected promise that nothing handles: a browser writes it
+/// to its console, and Node ends the process with it.
+pub fn report_error(message: &str) {
+    drop(js_sys::Promise::reject(&js_sys::Error::new(message)));
+}
+
 struct Browser {
     tasks: Rc<Tasks>,
 }

@@ -13,7 +13,7 @@ mod tasks;
 #[cfg(target_os = "unknown")]
 mod browser;
 #[cfg(target_os = "unknown")]
-pub use browser::Runtime;
+pub use browser::{Runtime, report_error};
 
 #[cfg(target_env = "p2")]
 mod wasi;

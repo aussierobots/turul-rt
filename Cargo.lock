@@ -1247,11 +1247,15 @@ name = "turul-rt"
 version = "0.0.1"
 dependencies = [
  "futures-io",
+ "gloo-timers",
+ "js-sys",
  "trybuild",
  "turul-rt-core",
  "turul-rt-macros",
  "turul-rt-native",
  "turul-rt-tokio",
+ "turul-rt-wasm",
+ "wasm-bindgen-test",
 ]
 
 [[package]]

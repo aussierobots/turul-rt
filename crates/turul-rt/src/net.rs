@@ -1,15 +1,21 @@
 //! TCP sockets on a runtime's backend, without naming it. A socket belongs to the runtime that made it, whoever polls
 //! it. [`Listener`] and [`Connect`] are what a transport is written against.
 
+// A wasm build has no sockets: the socket types have no values there, and what would use one is unreachable.
+#![cfg_attr(
+    target_arch = "wasm32",
+    allow(unreachable_code, unused_variables, unused_mut)
+)]
+
 use std::fmt;
-#[cfg(any(feature = "native", feature = "tokio"))]
+#[cfg(any(native_backend, tokio_backend))]
 use std::future::Future;
-#[cfg(feature = "native")]
+#[cfg(native_backend)]
 use std::future::poll_fn;
 use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
-#[cfg(feature = "native")]
+#[cfg(native_backend)]
 use std::pin::pin;
 use std::task::{Context, Poll};
 
@@ -55,7 +61,7 @@ impl Net {
     /// Runs `making` as a task of this runtime, which Tokio needs: it registers a socket with the runtime whose task
     /// makes it. A caller that gives up drops the scope, which cancels the task. A native socket is registered with no
     /// runtime's reactor, so it is made where it is asked for.
-    #[cfg(feature = "tokio")]
+    #[cfg(tokio_backend)]
     async fn on_runtime<T: Send + 'static>(
         &self,
         making: impl Future<Output = io::Result<T>> + Send + 'static,
@@ -69,7 +75,7 @@ impl Net {
 
     /// Polls `making` with this runtime current, so that a native socket is noted as this runtime's. It is registered
     /// with no runtime's reactor, so no task is needed.
-    #[cfg(feature = "native")]
+    #[cfg(native_backend)]
     async fn entered<T>(&self, making: impl Future<Output = T>) -> T {
         let mut making = pin!(making);
         poll_fn(|cx| {
@@ -82,16 +88,18 @@ impl Net {
     /// Binds to `addr`. Port 0 picks a free port, which [`TcpListener::local_addr`] reports.
     pub async fn bind(&self, addr: SocketAddr) -> io::Result<TcpListener> {
         let socket = match self.kind {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Kind::Native => self
                 .entered(turul_rt_native::net::TcpListener::bind(addr))
                 .await
                 .map(Listening::Native)?,
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Kind::Tokio => self
                 .on_runtime(turul_rt_tokio::net::TcpListener::bind(addr))
                 .await
                 .map(Listening::Tokio)?,
+            #[cfg(target_arch = "wasm32")]
+            Kind::Wasm => return Err(no_sockets()),
         };
         Ok(TcpListener {
             socket,
@@ -102,12 +110,12 @@ impl Net {
     /// Resolves `host` and connects to the first address that accepts.
     pub async fn connect(&self, host: &str, port: u16) -> io::Result<TcpStream> {
         let socket = match self.kind {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Kind::Native => self
                 .entered(turul_rt_native::net::TcpStream::connect(host, port))
                 .await
                 .map(Connected::Native)?,
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Kind::Tokio => self
                 .on_runtime({
                     let host = host.to_owned();
@@ -115,9 +123,16 @@ impl Net {
                 })
                 .await
                 .map(Connected::Tokio)?,
+            #[cfg(target_arch = "wasm32")]
+            Kind::Wasm => return Err(no_sockets()),
         };
         Ok(TcpStream(socket))
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn no_sockets() -> io::Error {
+    crate::unsupported("wasm gives this backend no sockets".to_owned())
 }
 
 impl Connect for Net {
@@ -134,9 +149,9 @@ impl Connect for Net {
 }
 
 enum Listening {
-    #[cfg(feature = "native")]
+    #[cfg(native_backend)]
     Native(turul_rt_native::net::TcpListener),
-    #[cfg(feature = "tokio")]
+    #[cfg(tokio_backend)]
     Tokio(turul_rt_tokio::net::TcpListener),
 }
 
@@ -155,12 +170,12 @@ impl TcpListener {
     /// Waits for the next connection.
     pub async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
         match self.socket {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Listening::Native(ref listener) => listener
                 .accept()
                 .await
                 .map(|(stream, peer)| (TcpStream(Connected::Native(stream)), peer)),
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Listening::Tokio(ref listener) => listener
                 .accept()
                 .await
@@ -171,9 +186,9 @@ impl TcpListener {
     /// The address listened on.
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         match self.socket {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Listening::Native(ref listener) => listener.local_addr(),
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Listening::Tokio(ref listener) => listener.local_addr(),
         }
     }
@@ -196,9 +211,9 @@ impl Listener for TcpListener {
 }
 
 enum Connected {
-    #[cfg(feature = "native")]
+    #[cfg(native_backend)]
     Native(turul_rt_native::net::TcpStream),
-    #[cfg(feature = "tokio")]
+    #[cfg(tokio_backend)]
     Tokio(turul_rt_tokio::net::TcpStream),
 }
 
@@ -214,9 +229,9 @@ impl TcpStream {
     /// The address of the other end.
     pub fn peer_addr(&self) -> io::Result<SocketAddr> {
         match self.0 {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Connected::Native(ref stream) => stream.peer_addr(),
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Connected::Tokio(ref stream) => stream.peer_addr(),
         }
     }
@@ -226,9 +241,9 @@ impl TcpStream {
 macro_rules! forward {
     ($self:ident, $method:ident($($argument:expr),*)) => {
         match $self.0 {
-            #[cfg(feature = "native")]
+            #[cfg(native_backend)]
             Connected::Native(ref mut stream) => Pin::new(stream).$method($($argument),*),
-            #[cfg(feature = "tokio")]
+            #[cfg(tokio_backend)]
             Connected::Tokio(ref mut stream) => Pin::new(stream).$method($($argument),*),
         }
     };

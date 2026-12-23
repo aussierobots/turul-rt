@@ -4,15 +4,17 @@
 #   - the runtime contract names no backend, transport or protocol crate, and no tokio;
 #   - the native backend names no tokio and no other backend;
 #   - the executor crate names no tokio, runtime, backend, transport or protocol crate;
+#   - on wasm32 the facade reaches no tokio and no native backend;
 #   - no library source names a protocol (A2A, MCP).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 fail=0
+# TARGET narrows a check to one platform.
 absent() { # $1 = description, $2 = pattern, rest = cargo tree arguments
   local what="$1" pattern="$2" tree names; shift 2
   # A tree that cannot be read proves nothing, so it fails the check.
-  if ! tree=$(cargo tree "$@" --all-features --target all -e normal --prefix none 2>&1); then
+  if ! tree=$(cargo tree "$@" --all-features --target "${TARGET:-all}" -e normal --prefix none 2>&1); then
     echo "FAIL: $what: cargo tree $* failed"; echo "$tree"; fail=1; return
   fi
   names=$(sed 's/ (\*)//; s/ (proc-macro)//; s/ v[0-9].*//' <<< "$tree" | sort -u)
@@ -50,6 +52,10 @@ done
 absent "the tokio backend does not depend on the facade or the native backend" "^turul-rt$|^turul-rt-native$|$protocols" -p turul-rt-tokio
 absent "the wasm backend names no tokio and no other backend" "^tokio$|^turul-rt$|^turul-rt-(tokio|native)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-wasm
 absent "the executor names no tokio, runtime contract, backend, transport or protocol crate" "^tokio$|^turul-rt$|^turul-rt-(core|tokio|native|wasm|macros|fixtures)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-executor
+
+for target in wasm32-unknown-unknown wasm32-wasip2; do
+  TARGET=$target absent "the facade on $target reaches no tokio and no native backend" "^tokio$|^mio$|^turul-rt-(tokio|native|executor)$" -p turul-rt
+done
 
 grep -rniE 'a2a|mcp' crates/turul-rt/src crates/turul-rt-core/src crates/turul-rt-native/src crates/turul-rt-tokio/src > /dev/null
 case $? in

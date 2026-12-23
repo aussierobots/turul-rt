@@ -236,7 +236,7 @@ fn expand_main(
                 #current_thread
                 .build()
                 .expect("the runtime could not be started");
-            runtime.block_on(__turul_main())
+            #facade::__private::run(runtime, __turul_main())
         }
     })
 }

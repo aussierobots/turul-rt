@@ -1,5 +1,7 @@
 //! `#[turul_rt::test]` and `TestRuntime`, on a runtime that records how it was built.
 
+#![cfg(not(target_arch = "wasm32"))]
+
 use std::cell::RefCell;
 use std::future::Future;
 use std::io;

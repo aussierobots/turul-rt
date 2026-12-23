@@ -46,6 +46,14 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
+## WebAssembly
+
+The same manifest line and imports build for the browser (`wasm32-unknown-unknown`) and WASI preview 2 (`wasm32-wasip2`), on the backend `wasm`, with no feature to set. There the host's event loop runs everything:
+
+- There are no worker threads, scheduler or sockets. Asking for one of the first two is an error when the runtime is built, and binding or connecting a socket fails.
+- In a browser `main` returns before its body has run, and there is no `block_on`. An `Err` from `main` is reported as an unhandled rejection.
+- A panic in a task ends the program; no join reports it.
+
 Libraries and backends depend on `turul-rt-core`, not on this crate.
 
 Part of [turul-rt](https://github.com/aussierobots/turul-rt/blob/main/README.md). Design: [ADR-013](https://github.com/aussierobots/turul-rt/blob/main/docs/adr/ADR-013-runtime-facade-and-bootstrap.md). Pre-release; not published (`publish = false`).

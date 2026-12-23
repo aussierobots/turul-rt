@@ -67,8 +67,8 @@ if [[ -n "$packages" ]]; then
   fi
 fi
 
-touches '^crates/turul-rt-wasm/|^crates/turul-rt-core/src/|^scripts/check-wasm\.sh$' &&
-  run "wasm backend, under wasmtime and in a headless browser" scripts/check-wasm.sh
+touches '^crates/turul-rt(-wasm|-macros)?/|^crates/turul-rt-core/src/|^scripts/check-wasm\.sh$' &&
+  run "WebAssembly backend and facade, under wasmtime and in a headless browser" scripts/check-wasm.sh
 
 # Whether anything the contract or the executor is built from has changed: a version in the lock file, or a feature
 # list in the workspace manifest.

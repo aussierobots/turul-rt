@@ -80,6 +80,7 @@ Errors:
 
 - `turul-rt` is the application facade and `turul-rt-core` the contract. Backends and libraries depend on core only; applications, examples and binaries on the facade.
 - A feature makes a backend available and never chooses it. The application selects one for each runtime at bootstrap, with native the intended default and no precedence between features; no backend stands in for one that is absent.
+- On `wasm32` the host's event loop is the only backend and no feature chooses it; the facade's build script decides which backends a target has.
 - Public preludes are backend-independent and the same under every feature set.
 - Scheduling is configured per backend. Design for any number of backends and policies.
 - Consumers hold no selection logic: no `#[cfg]` on a backend, feature list or backend test in a binary or example. Only a harness that measures one backend's internals, or an example of one backend's own facility, names it.

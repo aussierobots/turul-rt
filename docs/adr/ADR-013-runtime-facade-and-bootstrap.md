@@ -71,7 +71,7 @@ Nothing but an application has a normal dependency on the facade. Integration te
 
 **D3. Selection.** For each runtime: the name given to the builder or the macro, else the environment variable `TURUL_BACKEND`, else native. A named backend that is not in the build is an error. With none named, a build without native is an error. No other backend stands in: a fallback to "whatever is there" would change which backend a program runs on once another dependency turned native on. Runtimes in one process may be on different backends.
 
-This covers native targets. On `wasm32` a Cargo default cannot vary with the target and a `main` cannot block, so selection and bootstrap there are decided with `turul-rt-wasm`.
+This covers native targets. On `wasm32` the only backend is `wasm`, the default there, and a browser's `main` cannot block: [ADR-014](./ADR-014-webassembly-backend.md) D5 and D6 decide selection and bootstrap.
 
 **D4. Features.**
 
@@ -81,7 +81,7 @@ This covers native targets. On `wasm32` a Cargo default cannot vary with the tar
 | `tokio` | the Tokio backend is available |
 | `counters` | what the first-party native schedulers count (`turul-rt-native?/counters`: it does not by itself make native available) |
 
-Features add to one another. Enabling one never changes which backend a runtime that names one, or that relies on the default, runs on; enabling `native` where it was absent turns an error into a start. The facade is for native targets and its backend dependencies are not target-gated: a `wasm32` build with a backend feature on does not compile, and libraries, which depend on core, do build there. Gating arrives with `turul-rt-wasm` (D3). The workspace declares the facade once, with `default-features = false` and `features = ["native"]`, so no member lists a feature for it. The facade is application-facing and is the one crate of this repository that enables a backend by default.
+Features add to one another. Enabling one never changes which backend a runtime that names one, or that relies on the default, runs on; enabling `native` where it was absent turns an error into a start. The native and Tokio backends are dependencies of targets other than `wasm32`, so their features add nothing there; `turul-rt-wasm` is a dependency of `wasm32` builds with no feature (ADR-014 D5). The workspace declares the facade once, with `default-features = false` and `features = ["native"]`, so no member lists a feature for it. The facade is application-facing and is the one crate of this repository that enables a backend by default.
 
 The rule that `turul-rt` never reaches Tokio becomes a rule about `turul-rt-core`. The facade reaches it only through `turul-rt-tokio`, under `tokio`. `CLAUDE.md`, ADR-001's criteria, `deny.toml` and `check-tokio.sh` change with the implementation.
 
@@ -190,6 +190,7 @@ Implementation is approved. The ADR stays Proposed.
 | Date | Change |
 | --- | --- |
 | 2026-12-24 | D4, D7, D11: the native backend's settings are typed builder options, code comes before variables, and combinations that cannot apply are refused; the `candidates` feature is gone. The maintainer's approval. |
+| 2026-12-24 | D3, D4: selection on `wasm32` is ADR-014's, and the backend dependencies are gated by target. |
 | 2026-12-24 | D11: the native settings that are ignored; D12: the WebAssembly crate. |
 | 2026-12-23 | D12: why the executor is a crate, and what is proposed for the first release, moved here from the publication review. |
 | 2026-12-23 | Shutdown guarantee for sockets narrowed to the operations held to it; experimental environment variables stated; stale evidence corrected; diagram linked. |

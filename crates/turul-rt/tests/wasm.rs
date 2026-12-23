@@ -1,0 +1,130 @@
+//! The facade on each WebAssembly target, from the same imports as anywhere else.
+
+#![cfg(target_arch = "wasm32")]
+
+use std::cell::Cell;
+use std::io;
+use std::net::{Ipv4Addr, SocketAddr};
+
+use turul_rt::prelude::*;
+
+/// Every way of building a runtime that has a meaning here, and what each refusal names.
+fn settings() {
+    for builder in [
+        Runtime::builder(),
+        Runtime::builder().backend("wasm"),
+        Runtime::builder().current_thread(),
+    ] {
+        assert_eq!(builder.build().map(|r| r.backend()).ok(), Some("wasm"));
+    }
+    for (builder, named) in [
+        (Runtime::builder().backend("native"), "native"),
+        (Runtime::builder().backend("tokio"), "tokio"),
+        (Runtime::builder().scheduler("reference"), "scheduler"),
+        (Runtime::builder().worker_threads(2), "worker threads"),
+    ] {
+        let error = builder.build().map(|_| ()).expect_err(named);
+        assert!(error.to_string().contains(named), "{error}");
+    }
+}
+
+async fn there_are_no_sockets(runtime: &Runtime) {
+    let error = runtime
+        .net()
+        .bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        .await
+        .map(|_| ())
+        .expect_err("a socket");
+    assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+}
+
+thread_local! {
+    /// How far the body of the `main` below has got.
+    static STAGE: Cell<u32> = const { Cell::new(0) };
+}
+
+mod application {
+    use turul_rt::prelude::*;
+
+    #[turul_rt::main]
+    pub async fn main() {
+        let handle = RuntimeHandle::current();
+        handle
+            .sleep_until(handle.now() + Duration::from_millis(10))
+            .await;
+        let spawned = RuntimeHandle::current().spawn(async { 2 });
+        super::STAGE.set(spawned.await.expect("joined"));
+    }
+}
+
+#[cfg(target_os = "unknown")]
+mod failing {
+    #[turul_rt::main]
+    pub async fn main() -> Result<(), String> {
+        Err("this main failed".to_owned())
+    }
+}
+
+#[cfg(target_env = "p2")]
+mod wasi {
+    use super::*;
+
+    #[test]
+    fn a_setting_without_a_meaning_is_refused() {
+        settings();
+        let runtime = Runtime::builder().build().expect("a runtime");
+        runtime.block_on(there_are_no_sockets(&runtime));
+    }
+
+    #[test]
+    fn main_runs_its_body_to_the_end() {
+        application::main();
+        assert_eq!(STAGE.get(), 2);
+    }
+}
+
+#[cfg(target_os = "unknown")]
+mod browser {
+    use super::*;
+    use gloo_timers::future::TimeoutFuture;
+    use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
+
+    wasm_bindgen_test_configure!(run_in_browser);
+
+    #[wasm_bindgen_test]
+    async fn a_setting_without_a_meaning_is_refused() {
+        settings();
+        let runtime = Runtime::builder().build().expect("a runtime");
+        there_are_no_sockets(&runtime).await;
+    }
+
+    /// Keeps what nothing else handles, so that the test can read it and the runner does not see it.
+    const KEEP_REJECTIONS: &str = "globalThis.rejected = ''; \
+        globalThis.addEventListener('unhandledrejection', \
+        event => { globalThis.rejected += event.reason.message; event.preventDefault(); });";
+
+    #[wasm_bindgen_test]
+    async fn an_error_from_main_is_reported() {
+        js_sys::Function::new_no_args(KEEP_REJECTIONS)
+            .call0(&js_sys::global())
+            .expect("listening");
+        assert!(
+            failing::main().is_ok(),
+            "it returns before its body has run"
+        );
+        TimeoutFuture::new(200).await;
+        let rejected = js_sys::Reflect::get(&js_sys::global(), &"rejected".into())
+            .expect("readable")
+            .as_string()
+            .expect("a string");
+        assert_eq!(rejected, "Error: \"this main failed\"");
+    }
+
+    #[wasm_bindgen_test]
+    async fn main_returns_first_and_its_body_runs_on() {
+        application::main();
+        assert_eq!(STAGE.get(), 0);
+        TimeoutFuture::new(200).await;
+        assert_eq!(STAGE.get(), 2);
+    }
+}

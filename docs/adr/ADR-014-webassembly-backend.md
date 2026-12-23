@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. The backend crate is written and tested on both targets; its place in the facade, startup and HTTP are not built.
+Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. The backend crate and its place in the facade (D5 to D6a) are built and tested on both targets; HTTP is built in `turul-http` and not yet shown through the facade.
 
 ## Context
 
@@ -37,11 +37,11 @@ Proposed:
 - **D2. It implements `Backend` through the wrapped form**: spawn, sleep, monotonic and wall time. Dropping the runtime cancels its tasks, so the backend keeps the set of those that are running. It implements no socket traits: neither host gives this backend sockets here.
 - **D3. The browser engine** is the futures support of `js-sys` (which `wasm-bindgen-futures` only re-exports, adding a Tokio entry to the dependency graph) and `gloo-timers`, with `web-time` for the clocks. A timer is cleared when its sleep is dropped. There is no `block_on`: a browser thread cannot block.
 - **D4. The WASI engine** is `wstd` 0.6 (option A).
-- **D5. The target selects the dependencies, and a consumer configures nothing.** In the facade, `turul-rt-native` and `turul-rt-tokio` stay optional dependencies under their features, declared for targets other than `wasm32`; `turul-rt-wasm` is a dependency of `wasm32` builds with no feature. A Cargo default cannot vary with the target, and need not: `default = ["native"]` adds nothing on `wasm32`. The same manifest line and the same imports build everywhere, and on `wasm32` the default backend, and the only one, is `wasm`. This amends ADR-013, where a feature alone makes a backend available.
+- **D5. The target selects the dependencies, and a consumer configures nothing.** In the facade, `turul-rt-native` and `turul-rt-tokio` stay optional dependencies under their features, declared for targets other than `wasm32`; `turul-rt-wasm` is a dependency of `wasm32` builds with no feature. A build script derives which backends the facade has from the feature and the target together. A Cargo default cannot vary with the target, and need not: `default = ["native"]` adds nothing on `wasm32`. The same manifest line and the same imports build everywhere, and on `wasm32` the default backend, and the only one, is `wasm`. This amends ADR-013, where a feature alone makes a backend available.
 - **D6. Startup and ownership.** `#[turul_rt::main]` keeps its form.
   - *WASI command* (`wasi:cli/run`): the function runs under `block_on`.
   - *WASI HTTP handler*: there is no `main`. Each invocation builds a runtime and runs the handler under one `block_on`; the adapter does not also use a macro of `wstd` that starts its own loop, so no event loop is nested. Tasks still running when the invocation's `block_on` returns are cancelled.
-  - *Browser*: an exported start function creates the runtime, stores it for the life of the page, spawns the function and returns. `Runtime::block_on` does not exist there, which a build reports.
+  - *Browser*: `main`, which `wasm-bindgen` runs as a binary's start function, creates the runtime, spawns the function, keeps the runtime for the life of the page and returns. It may return `()` or a `Result<(), E>`, as anywhere: an `Err` from the body is reported as a rejected promise that nothing handles. `Runtime::block_on` does not exist there, which a build reports.
 - **D6a. Settings that have no meaning are errors.** A scheduler, worker threads or a backend name other than `wasm` fails at startup with a message naming the setting. The preludes are the same on every target.
 - **D7. HTTP is in `turul-http`**: `fetch` in the browser and `wasi:http` both ways, as its ADR-001 names them. The WASI adapter uses the same `wstd` version as the backend, whose reactor is the thread's, so there is one event loop and no new seam in `turul-rt-core`. Two `wstd` versions in one build would be two loops; both repositories pin one and a gate in each checks it. The adapter names no crate of this repository but core, and still works only under a runtime that drives `wstd`'s reactor, which is this backend. What it takes from the backend: spawn and sleep on a `RuntimeHandle` with futures that are not `Send`; inside an invocation, the handle of the runtime that `block_on` drives; and tasks that live until that `block_on` future returns, which a server's does only once the response body is written.
 
@@ -49,7 +49,7 @@ Proposed:
 
 - A2A and MCP servers can run on a `wasi:http` host; in the browser only clients do.
 - Scheduler, reactor and socket settings have no meaning on `wasm32` and are refused there.
-- Task destructors run on cancellation, but a panic aborts on `wasm32-unknown-unknown` (ADR-001).
+- Task destructors run on cancellation, but a panic ends the program on both targets, which are built to abort on one: no `JoinError::Panicked` is seen there (ADR-001, ADR-002).
 - Nothing here says how fast either target is. No performance claim is made for them.
 
 ## To settle before building
@@ -64,7 +64,11 @@ Proposed:
 - A `wasi:http` handler exported by hand under one `wstd::runtime::block_on`, served by Wasmtime 52.0.1, ran a spawned task and a timer, did not run a dropped task, and answered in about 25 ms.
 - In headless Chrome 159 a `wasm-bindgen` start export returned before its task ran, the task then ran, and an aborted one did not.
 
-Not shown: outgoing `wasi:http`, streaming bodies, a WASI command, that cancellation releases the host's timer or request, the conformance suite, and the facade itself.
+Not shown then: outgoing `wasi:http`, streaming bodies, a WASI command, that cancellation releases the host's timer or request, the conformance suite, and the facade itself.
+
+**Shown through the facade** (2026-12-24, `scripts/check-wasm.sh`, Wasmtime 52.0.1, headless Chrome 159): a runtime built and settings without a meaning refused on both targets; `#[turul_rt::main]` running its body under `block_on` on WASI, and on the browser returning before the body runs, which then runs, with an `Err` reported; the examples that use no sockets and no Tokio building unchanged for both targets, and three of them run as WASI commands. The other two ask for worker threads, which is refused.
+
+Not shown: `wasi:http` and `fetch` through the facade, streaming bodies, that cancellation releases the host's timer or request, and the conformance suite.
 
 Read from `wstd` 0.6.8's source and not observed, both bearing on D6: its `block_on` returns only when no pollable is pending, so the backend has to cancel detached tasks itself once the root future completes; and it panics, where one would expect it to wait, if the root future is pending with nothing ready and no pollable outstanding.
 
@@ -76,5 +80,6 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | D5 to D6a built: the facade reaches the backend on `wasm32`; a browser's `main` may return a `Result`. |
 | 2026-12-24 | D3: `js-sys` directly. `wstd` needs `anyhow` and a licence exception, both scoped to it in `deny.toml`; the browser test runner declares Tokio for Emscripten only, allowed for its parent alone. |
 | 2026-12-24 | Proposed, before implementation. |

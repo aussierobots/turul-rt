@@ -27,11 +27,23 @@ counters = ["turul-rt-native?/counters"]
 turul-rt-core = { workspace = true }
 turul-rt-macros = { workspace = true }
 futures-io = { workspace = true }
+
+# A feature makes one of these available off `wasm32`, where neither builds.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 turul-rt-native = { workspace = true, optional = true }
 turul-rt-tokio = { workspace = true, optional = true }
 
-[dev-dependencies]
+# The only backend on `wasm32`, with no feature.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+turul-rt-wasm = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 trybuild = { workspace = true }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+gloo-timers = { workspace = true }
+js-sys = { workspace = true }
+wasm-bindgen-test = { workspace = true }
 
 [lints]
 workspace = true
