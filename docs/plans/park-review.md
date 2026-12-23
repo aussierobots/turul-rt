@@ -100,7 +100,7 @@ The passes in this section are measurements from before the `mio` reactors and t
 | PASS | Six runtime packages: offline gate, extracted-package tests, downstream app, native, Tokio and both | rt | `scripts/check-package.sh`, `6706ed0` |
 | PASS | Two transport packages and their downstream app | http | `turul-http` `check-package.sh` against turul-rt `6706ed0`, at `345a7cb` |
 | PASS | Clean and incremental compile costs | rt | [scheduler-results.md](scheduler-results.md): clean, and after touching the consumer's own `main.rs`, for no, one and both backends; macOS only, other processes running. A change inside a dependency is not measured |
-| UNVERIFIED | Licences, metadata and README links | both | `check-package.sh` here checks licences and the packaged tests and application, not README links |
+| PASS | Licences, metadata and README links | both | `check-package.sh` checks licences, the packaged tests and application, and that relative links resolve inside each package (`d57bf7a`); web links are not fetched. `turul-http` keeps its own status |
 | PASS | Nothing published; versions 0.0.1 | rt | `publish = false` everywhere |
 
 ## Repository and CI
