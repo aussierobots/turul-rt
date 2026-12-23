@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::task::{Context, Poll, Waker, ready};
 use std::time::Duration;
 
@@ -43,6 +43,11 @@ pub(crate) struct Reactor {
     /// Keys for sockets and for accepts, never reused, so that an event fetched for a socket since dropped finds no
     /// other.
     next: AtomicUsize,
+    /// Why no more events will be fetched, once that is so.
+    failure: OnceLock<String>,
+    /// Makes the next wait report a failure.
+    #[cfg(test)]
+    pub(crate) break_next_wait: std::sync::atomic::AtomicBool,
 }
 
 /// A reactor and the workers' turns at driving it.
@@ -58,6 +63,9 @@ impl Reactor {
             interrupt,
             sockets: Mutex::default(),
             next: AtomicUsize::new(ONLY + 1),
+            failure: OnceLock::new(),
+            #[cfg(test)]
+            break_next_wait: std::sync::atomic::AtomicBool::new(false),
         };
         let polled = Polled {
             poll,
@@ -69,15 +77,33 @@ impl Reactor {
     fn key(&self) -> usize {
         self.next.fetch_add(1, Ordering::Relaxed)
     }
+
+    /// The error every operation on the reactor's sockets gets once it has failed.
+    fn failure(&self) -> Option<io::Error> {
+        let why = self.failure.get()?;
+        Some(io::Error::other(format!(
+            "the socket reactor has failed: {why}"
+        )))
+    }
+
+    /// No more events will come, so whoever waits is woken to find that out.
+    fn fail(&self, error: &io::Error, wake: &mut Vec<Waker>) {
+        // Recorded first: a waiter listed after its socket is passed over below then sees it.
+        let _ = self.failure.set(error.to_string());
+        for socket in lock(&self.sockets).values() {
+            socket.read.event(true, wake);
+            socket.write.event(true, wake);
+        }
+    }
 }
 
 /// Whether a wait for events ran to its end. An interrupted one is taken up again by the next turn. After any other
-/// failure the sockets cannot be served, and carrying on would only spin, so the worker that sees it panics.
-fn waited(result: io::Result<()>) -> bool {
+/// failure the sockets cannot be served.
+fn waited(result: io::Result<()>) -> io::Result<bool> {
     match result {
-        Ok(()) => true,
-        Err(error) if error.kind() == io::ErrorKind::Interrupted => false,
-        Err(error) => panic!("the socket reactor could not wait for events: {error}"),
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -85,8 +111,17 @@ impl driving::Source for Reactor {
     type Polled = Polled;
 
     fn turn(&self, polled: &mut Polled, timeout: Option<Duration>, wake: &mut Vec<Waker>) {
-        if !waited(polled.poll.poll(&mut polled.events, timeout)) {
-            return;
+        let result = polled.poll.poll(&mut polled.events, timeout);
+        #[cfg(test)]
+        let result = if self.break_next_wait.swap(false, Ordering::SeqCst) {
+            Err(io::Error::other("broken by a test"))
+        } else {
+            result
+        };
+        match waited(result) {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(error) => return self.fail(&error, wake),
         }
         let sockets = lock(&self.sockets);
         for event in &polled.events {
@@ -101,6 +136,10 @@ impl driving::Source for Reactor {
                 socket.write.event(event.is_write_closed() || failed, wake);
             }
         }
+    }
+
+    fn failed(&self) -> bool {
+        self.failure.get().is_some()
     }
 
     fn interrupt(&self) {
@@ -132,7 +171,12 @@ impl Driving<Reactor> {
             key,
             driven: self.clone(),
         };
-        registered.map(|()| registered_io)
+        registered?;
+        // Looked at after it is listed: a failure since then finds it listed and wakes whoever waits.
+        match reactor.failure() {
+            Some(failure) => Err(failure),
+            None => Ok(registered_io),
+        }
     }
 }
 
@@ -151,24 +195,6 @@ fn exhausted(done: usize, wanted: usize) -> bool {
     )) && 0 < done
         && done < wanted
         && done < 1 << 30
-}
-
-/// Runs `operation` whenever `direction` may be ready, until it does not report that it would block, waiting as
-/// `waiter` meanwhile. Returns also the events seen before it ran.
-fn poll_io<T>(
-    direction: &Readiness,
-    waiter: usize,
-    cx: &mut Context<'_>,
-    mut operation: impl FnMut() -> io::Result<T>,
-) -> Poll<(u64, io::Result<T>)> {
-    loop {
-        let seen = ready!(direction.poll_ready(waiter, cx));
-        match operation() {
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => direction.would_block(seen),
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            result => return Poll::Ready((seen, result)),
-        }
-    }
 }
 
 /// A socket of one reactor.
@@ -198,6 +224,37 @@ impl<S: Source> Registered<S> {
     pub(crate) fn driven(&self) -> &Arc<Driven> {
         &self.driven
     }
+
+    /// Runs `operation` whenever `direction` may be ready, until it does not report that it would block, waiting as
+    /// `waiter` meanwhile. Returns also the events seen before it ran. Fails once the reactor has.
+    fn poll_io<T>(
+        &self,
+        direction: &Readiness,
+        waiter: usize,
+        cx: &mut Context<'_>,
+        mut operation: impl FnMut() -> io::Result<T>,
+    ) -> Poll<(u64, io::Result<T>)> {
+        let reactor = self.driven.source();
+        loop {
+            if let Some(failure) = reactor.failure() {
+                return Poll::Ready((0, Err(failure)));
+            }
+            let Poll::Ready(seen) = direction.poll_ready(waiter, cx) else {
+                // Looked at again: the reactor may have failed before this waiter was listed.
+                return match reactor.failure() {
+                    Some(failure) => Poll::Ready((0, Err(failure))),
+                    None => Poll::Pending,
+                };
+            };
+            match operation() {
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    direction.would_block(seen);
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                result => return Poll::Ready((seen, result)),
+            }
+        }
+    }
 }
 
 impl Registered<mio::net::TcpListener> {
@@ -222,10 +279,11 @@ impl Accepting<'_> {
         cx: &mut Context<'_>,
     ) -> Poll<io::Result<(mio::net::TcpStream, std::net::SocketAddr)>> {
         let listener = self.listener;
-        poll_io(&listener.socket.read, self.waiter, cx, || {
-            listener.io.accept()
-        })
-        .map(|(_, result)| result)
+        listener
+            .poll_io(&listener.socket.read, self.waiter, cx, || {
+                listener.io.accept()
+            })
+            .map(|(_, result)| result)
     }
 }
 
@@ -241,7 +299,8 @@ impl Registered<mio::net::TcpStream> {
         cx: &mut Context<'_>,
         buf: &mut [u8],
     ) -> Poll<io::Result<usize>> {
-        let (seen, result) = ready!(poll_io(&self.socket.read, ONLY, cx, || (&self.io).read(buf)));
+        let (seen, result) =
+            ready!(self.poll_io(&self.socket.read, ONLY, cx, || (&self.io).read(buf)));
         if let Ok(read) = result
             && exhausted(read, buf.len())
         {
@@ -252,7 +311,7 @@ impl Registered<mio::net::TcpStream> {
 
     pub(crate) fn poll_write(&self, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
         let (seen, result) =
-            ready!(poll_io(&self.socket.write, ONLY, cx, || (&self.io).write(buf)));
+            ready!(self.poll_io(&self.socket.write, ONLY, cx, || (&self.io).write(buf)));
         if let Ok(written) = result
             && exhausted(written, buf.len())
         {
@@ -263,7 +322,7 @@ impl Registered<mio::net::TcpStream> {
 
     /// Ready once a connection being made is up, or has failed.
     pub(crate) fn poll_connected(&self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        poll_io(&self.socket.write, ONLY, cx, || {
+        self.poll_io(&self.socket.write, ONLY, cx, || {
             if let Some(error) = self.io.take_error()? {
                 return Err(error);
             }
@@ -305,13 +364,9 @@ mod tests {
 
     #[test]
     fn an_interrupted_wait_is_not_a_failure() {
-        assert!(!waited(Err(io::ErrorKind::Interrupted.into())));
-    }
-
-    #[test]
-    #[should_panic(expected = "could not wait for events")]
-    fn any_other_failure_of_a_wait_is_not_passed_over() {
-        waited(Err(io::Error::other("broken")));
+        let interrupted = waited(Err(io::ErrorKind::Interrupted.into()));
+        assert!(!interrupted.unwrap());
+        assert!(waited(Err(io::Error::other("broken"))).is_err());
     }
 
     /// A driver woken for work of its own, not by a socket, leaves another worker to serve the sockets while it runs it.

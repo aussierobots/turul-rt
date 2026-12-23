@@ -229,6 +229,9 @@ pub(crate) trait Source: Send + Sync + 'static {
     /// Waits up to `timeout` for events, records them and collects in `wake` whoever waited for them.
     fn turn(&self, polled: &mut Self::Polled, timeout: Option<Duration>, wake: &mut Vec<Waker>);
 
+    /// No more events will come: nobody is to drive.
+    fn failed(&self) -> bool;
+
     /// Ends the wait of the turn in progress, or of the next one.
     fn interrupt(&self);
 }
@@ -352,6 +355,9 @@ impl<S: Source> Driving<S> {
     }
 
     fn try_polled(&self) -> Option<Guard<'_, S::Polled>> {
+        if self.source.failed() {
+            return None;
+        }
         self.polled.try_hold()
     }
 
@@ -578,6 +584,10 @@ mod model {
             }
             inbox.interrupted = false;
             wake.append(&mut inbox.events);
+        }
+
+        fn failed(&self) -> bool {
+            false
         }
 
         fn interrupt(&self) {

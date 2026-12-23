@@ -10,6 +10,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::task::{Context, Poll, ready};
 
+#[cfg(feature = "candidates")]
+use crate::driving::Source as _;
+
 use async_io::Async;
 use atomic_waker::AtomicWaker;
 use turul_rt_core::RuntimeHandle;
@@ -166,10 +169,19 @@ impl Sockets {
         None
     }
 
-    /// The reactor for the next socket: each in turn.
+    /// The reactor for the next socket: each in turn that has not failed, or a failed one when all have, which then
+    /// refuses the socket.
     #[cfg(feature = "candidates")]
     fn place(&self) -> Option<Arc<Driven>> {
-        self.reactor_of(self.placed.fetch_add(1, Ordering::Relaxed))
+        let next = || self.reactor_of(self.placed.fetch_add(1, Ordering::Relaxed));
+        (1..self.reactors.len())
+            .map(|_| next())
+            .find(|reactor| {
+                reactor
+                    .as_ref()
+                    .is_some_and(|reactor| !reactor.source().failed())
+            })
+            .unwrap_or_else(next)
     }
 
     pub(crate) fn close(&self) {

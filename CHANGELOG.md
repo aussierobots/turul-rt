@@ -50,7 +50,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Experimental socket reactors on `mio` (`candidates` feature, `TURUL_RT_NATIVE_DRIVER=mio|mio-per-worker|mio-few`), edge-triggered and driven by idle workers; timers stay on `async-io`. None is a default. Loom models of a socket's readiness and of the reactor's hand-over between workers.
+- Experimental socket reactors on `mio` (`candidates` feature, `TURUL_RT_NATIVE_DRIVER=mio|mio-per-worker|mio-few`), edge-triggered and driven by idle workers; timers stay on `async-io`. None is a default. Loom models of a socket's readiness and of the reactor's hand-over between workers. A reactor that can no longer wait for events fails the operations on its sockets with the reason, and its workers go on running tasks. A mixed load with cancellation and a runtime reclamation workload in the benchmark harness.
 - Experimental scheduler candidate `worker-local-selective` (`candidates` feature, not a default): a worker asks to wake another only while work is still queued, and a lone task that yields wakes nobody. Unmeasured.
 - `turul-rt` is now the application facade ([ADR-013](docs/adr/ADR-013-runtime-facade-and-bootstrap.md)): `#[turul_rt::main]`, `Runtime::builder()`, sockets from `runtime.net()`, a backend-independent `turul_rt::prelude`, and the choice of backend when a runtime is built (`TURUL_BACKEND`, native by default).
 - `Listener` and `Connect` in `turul_rt_core::net`, for transports that name no backend.
