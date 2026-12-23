@@ -65,6 +65,25 @@ done
 printf '[workspace]\nresolver = "3"\nmembers = [%s]\n\n%s\n' "$members" "$patch" > "$out/crates/Cargo.toml"
 cp Cargo.lock "$out/crates/Cargo.lock"
 
+# A relative link in a packaged document has to resolve inside its package: a consumer has nothing else.
+python3 -I - "$out/crates" <<'EOF'
+import pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1]).resolve()
+broken = []
+for document in sorted(root.glob("*/**/*.md")):
+    package = root / document.relative_to(root).parts[0]
+    for link in re.findall(r"\]\(\s*<?([^)>\s]+)", document.read_text()):
+        path = link.split("#")[0]
+        if not path or re.match(r"[a-z][a-z0-9+.-]*:", path, re.I):
+            continue
+        target = (document.parent / path).resolve()
+        if not target.is_relative_to(package) or not target.exists():
+            broken.append(f"{document.relative_to(root)}: {link}")
+if broken:
+    sys.exit("FAIL: links that do not resolve inside their package:\n  " + "\n  ".join(broken))
+EOF
+
 export CARGO_TARGET_DIR="$target/package-check-build"
 # A packaged file carries a fixed old date whatever it holds, so Cargo would take an earlier build of the same version
 # as current.
