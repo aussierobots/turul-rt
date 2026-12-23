@@ -3,17 +3,29 @@
 //! messages and, on a runtime whose tasks have owners, both tasks stay with the connection's worker.
 //!
 //! A frame is `FRAME` bytes: the microseconds of computing it asks for and its kind, both `u32`, and eight bytes the
-//! client chooses. The answer is the frame itself.
+//! client chooses. The answer is the frame itself. Only `mixed` looks at the kind.
 
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::sites::Rt;
+use turul_rt_core::CancellationToken;
+
+use crate::sites::{Rt, yield_now};
 
 pub const FRAME: usize = 16;
+pub const SHORT: u32 = 0;
+pub const HEAVY: u32 = 1;
+pub const CONTROL: u32 = 2;
+/// Asks for computing on a task of its own, which the next `CANCEL` on the connection ends.
+pub const CANCELLABLE: u32 = 3;
+pub const CANCEL: u32 = 4;
+
+/// How long a cancellable computation runs between two looks at its token.
+const SLICE: Duration = Duration::from_micros(100);
 
 pub trait Stream: Send + 'static {
     /// Fills `frame`; false once the peer has finished or gone.
@@ -22,12 +34,56 @@ pub trait Stream: Send + 'static {
     fn write_frame(&mut self, frame: &[u8; FRAME]) -> impl Future<Output = bool> + Send;
 }
 
-/// Computes, without yielding, for as long as the frame asks.
-fn work(frame: &[u8; FRAME]) {
-    let microseconds = u32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
-    let until = Instant::now() + Duration::from_micros(u64::from(microseconds));
+/// Computes, without yielding, for `time`.
+fn spin(time: Duration) {
+    let until = Instant::now() + time;
     while Instant::now() < until {
         std::hint::spin_loop();
+    }
+}
+
+fn asked_for(frame: &[u8; FRAME]) -> Duration {
+    let microseconds = u32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
+    Duration::from_micros(u64::from(microseconds))
+}
+
+/// Computes, without yielding, for as long as the frame asks.
+fn work(frame: &[u8; FRAME]) {
+    spin(asked_for(frame));
+}
+
+/// Computes for `time` unless cancelled, a slice at a time, letting other tasks run between.
+async fn cancellable(token: CancellationToken, time: Duration) {
+    let until = Instant::now() + time;
+    while !token.is_cancelled() && Instant::now() < until {
+        spin(SLICE);
+        yield_now().await;
+    }
+}
+
+/// `echo_work`, with cancellable requests: each computes on a task of its own. A cancel ends the oldest still running
+/// on its connection, and is answered once that task has stopped.
+pub async fn mixed<R: Rt, S: Stream>(rt: R, mut stream: S) {
+    let mut frame = [0; FRAME];
+    let mut running = VecDeque::new();
+    while stream.read_frame(&mut frame).await {
+        match u32::from_le_bytes([frame[4], frame[5], frame[6], frame[7]]) {
+            CANCELLABLE => {
+                let token = CancellationToken::new();
+                let computing = cancellable(token.clone(), asked_for(&frame));
+                running.push_back((token, rt.spawn(computing)));
+            }
+            CANCEL => {
+                if let Some((token, computing)) = running.pop_front() {
+                    token.cancel();
+                    computing.await;
+                }
+            }
+            _ => work(&frame),
+        }
+        if !stream.write_frame(&frame).await {
+            break;
+        }
     }
 }
 

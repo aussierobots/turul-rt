@@ -18,7 +18,8 @@ struct State {
     /// The peer or the socket has closed this direction: it stays worth trying, since no further event may come.
     closed: bool,
     events: u64,
-    waiting: Vec<Waker>,
+    /// Who waits, each under a key of its own.
+    waiting: Vec<(usize, Waker)>,
 }
 
 pub(crate) struct Readiness(Mutex<State>);
@@ -38,18 +39,34 @@ impl Readiness {
         with(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// The events seen so far once the operation is worth trying; until then `cx` is woken by the next one. Every
-    /// distinct waiter is kept, since several may accept on one listener and any of them may be dropped.
-    pub(crate) fn poll_ready(&self, cx: &mut Context<'_>) -> Poll<u64> {
-        self.state(|state| {
+    /// The events seen so far once the operation is worth trying; until then `cx` is woken by the next one. A waker
+    /// replaces the one kept under the same `waiter`: a stream has one reader and one writer at a time, while several
+    /// may accept on a listener, each under its own.
+    pub(crate) fn poll_ready(&self, waiter: usize, cx: &mut Context<'_>) -> Poll<u64> {
+        let mut replaced = None;
+        let polled = self.state(|state| {
             if state.ready || state.closed {
                 return Poll::Ready(state.events);
             }
-            if !state.waiting.iter().any(|w| w.will_wake(cx.waker())) {
-                state.waiting.push(cx.waker().clone());
+            match state.waiting.iter_mut().find(|(key, _)| *key == waiter) {
+                Some((_, waker)) if waker.will_wake(cx.waker()) => {}
+                Some((_, waker)) => replaced = Some(std::mem::replace(waker, cx.waker().clone())),
+                None => state.waiting.push((waiter, cx.waker().clone())),
             }
             Poll::Pending
-        })
+        });
+        // Outside the lock: the last waker of a task may run its destructor.
+        drop(replaced);
+        polled
+    }
+
+    /// `waiter` waits no longer.
+    pub(crate) fn forget(&self, waiter: usize) {
+        let forgotten = self.state(|state| {
+            let at = state.waiting.iter().position(|(key, _)| *key == waiter)?;
+            Some(state.waiting.swap_remove(at))
+        });
+        drop(forgotten);
     }
 
     /// A transfer after `seen` events took all there was.
@@ -77,7 +94,7 @@ impl Readiness {
             state.ready = true;
             state.closed |= closed;
             state.events += 1;
-            wake.append(&mut state.waiting);
+            wake.extend(state.waiting.drain(..).map(|(_, waker)| waker));
         });
     }
 }
@@ -120,7 +137,7 @@ mod model {
             let waker = Waker::from(flag.clone());
             let mut cx = Context::from_waker(&waker);
             let taken = loop {
-                let Poll::Ready(seen) = readiness.poll_ready(&mut cx) else {
+                let Poll::Ready(seen) = readiness.poll_ready(0, &mut cx) else {
                     break false;
                 };
                 if data.load(Ordering::SeqCst) {
@@ -139,7 +156,21 @@ mod tests {
     use super::*;
 
     fn poll(readiness: &Readiness) -> Poll<u64> {
-        readiness.poll_ready(&mut Context::from_waker(Waker::noop()))
+        readiness.poll_ready(0, &mut Context::from_waker(Waker::noop()))
+    }
+
+    #[test]
+    fn a_waiter_that_is_forgotten_is_not_woken_or_kept() {
+        let readiness = Readiness::new();
+        let Poll::Ready(seen) = poll(&readiness) else {
+            panic!("a new direction is tried at once")
+        };
+        readiness.would_block(seen);
+        assert!(poll(&readiness).is_pending());
+        readiness.forget(0);
+        let mut wake = Vec::new();
+        readiness.event(false, &mut wake);
+        assert!(wake.is_empty());
     }
 
     #[test]

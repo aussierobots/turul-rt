@@ -16,11 +16,13 @@ use turul_rt_core::RuntimeHandle;
 
 use crate::Driver;
 #[cfg(feature = "candidates")]
-use crate::reactor::{Reactor, Registered};
+use crate::driving::JoinHandle;
+#[cfg(feature = "candidates")]
+use crate::reactor::{Driven, Reactor, Registered};
 
 /// The reactor a runtime has of its own. A build without the candidates has none.
 #[cfg(not(feature = "candidates"))]
-type Reactor = ();
+type Driven = ();
 
 /// What a listener waits on.
 enum Listening {
@@ -31,7 +33,7 @@ enum Listening {
 
 impl Listening {
     #[cfg_attr(not(feature = "candidates"), allow(unused_variables))]
-    fn bind(addr: SocketAddr, reactor: Option<Arc<Reactor>>) -> io::Result<Self> {
+    fn bind(addr: SocketAddr, reactor: Option<Arc<Driven>>) -> io::Result<Self> {
         #[cfg(feature = "candidates")]
         if let Some(reactor) = reactor {
             // Bound as `async-io` binds it, so that both have the same socket options.
@@ -55,7 +57,7 @@ enum Connected {
 
 impl Connected {
     #[cfg_attr(not(feature = "candidates"), allow(unused_variables))]
-    async fn connect(address: SocketAddr, reactor: Option<&Arc<Reactor>>) -> io::Result<Self> {
+    async fn connect(address: SocketAddr, reactor: Option<&Arc<Driven>>) -> io::Result<Self> {
         #[cfg(feature = "candidates")]
         if let Some(reactor) = reactor {
             let socket = mio::net::TcpStream::connect(address)?;
@@ -112,7 +114,10 @@ pub(crate) struct Sockets {
     waiting: Mutex<Vec<Weak<AtomicWaker>>>,
     /// The runtime's own reactors: none, one that its workers drive in turn, or one for each worker.
     #[cfg(feature = "candidates")]
-    reactors: Vec<Arc<Reactor>>,
+    reactors: Vec<Arc<Driven>>,
+    /// The threads that watch them.
+    #[cfg(feature = "candidates")]
+    watchers: Mutex<Vec<JoinHandle<()>>>,
     /// The sockets given a reactor so far.
     #[cfg(feature = "candidates")]
     placed: AtomicUsize,
@@ -133,33 +138,37 @@ impl Sockets {
                 Driver::MioPerWorker => workers,
                 _ => 0,
             })
-                .map(|_| Reactor::new())
+                .map(|_| Reactor::driven(driver == Driver::MioFew))
                 .collect::<io::Result<_>>()?,
             ..Self::default()
         };
         #[cfg(feature = "candidates")]
         if driver == Driver::MioFew {
-            sockets.reactors.iter().try_for_each(Reactor::watch)?;
+            let watchers = sockets.reactors.iter().map(Driven::watch);
+            *sockets
+                .watchers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = watchers.collect::<io::Result<_>>()?;
         }
         Ok(sockets)
     }
 
     /// The reactor that worker `index` serves.
     #[cfg(feature = "candidates")]
-    pub(crate) fn reactor_of(&self, index: usize) -> Option<Arc<Reactor>> {
+    pub(crate) fn reactor_of(&self, index: usize) -> Option<Arc<Driven>> {
         let count = self.reactors.len();
         (count > 0).then(|| self.reactors[index % count].clone())
     }
 
     #[cfg(not(feature = "candidates"))]
     #[allow(clippy::unused_self)]
-    pub(crate) fn reactor_of(&self, _index: usize) -> Option<Reactor> {
+    pub(crate) fn reactor_of(&self, _index: usize) -> Option<Driven> {
         None
     }
 
     /// The reactor for the next socket: each in turn.
     #[cfg(feature = "candidates")]
-    fn place(&self) -> Option<Arc<Reactor>> {
+    fn place(&self) -> Option<Arc<Driven>> {
         self.reactor_of(self.placed.fetch_add(1, Ordering::Relaxed))
     }
 
@@ -169,6 +178,16 @@ impl Sockets {
             std::mem::take(&mut *self.waiting.lock().unwrap_or_else(PoisonError::into_inner));
         for waker in waiting.iter().filter_map(Weak::upgrade) {
             waker.wake();
+        }
+        #[cfg(feature = "candidates")]
+        {
+            self.reactors.iter().for_each(|reactor| reactor.stop());
+            let watchers =
+                std::mem::take(&mut *self.watchers.lock().unwrap_or_else(PoisonError::into_inner));
+            for watcher in watchers {
+                // One that panicked has already reported it.
+                let _ = watcher.join();
+            }
         }
     }
 }
@@ -183,7 +202,7 @@ impl Owner {
         Self(RuntimeHandle::try_current().and_then(|handle| crate::sockets_of(&handle)))
     }
 
-    fn reactor(&self) -> Option<Arc<Reactor>> {
+    fn reactor(&self) -> Option<Arc<Driven>> {
         #[cfg(feature = "candidates")]
         return self.0.as_ref().and_then(|sockets| sockets.place());
         #[cfg(not(feature = "candidates"))]
@@ -270,13 +289,13 @@ impl TcpListener {
             }
             #[cfg(feature = "candidates")]
             Listening::Own(listener) => {
+                let accepting = listener.accepting();
                 let (stream, peer) =
-                    poll_fn(|cx| self.owner.poll(&waiter, cx, |cx| listener.poll_accept(cx)))
-                        .await?;
+                    poll_fn(|cx| self.owner.poll(&waiter, cx, |cx| accepting.poll(cx))).await?;
                 let home = self.owner.reactor();
                 let stream = home
                     .as_ref()
-                    .unwrap_or_else(|| listener.reactor())
+                    .unwrap_or_else(|| listener.driven())
                     .register(stream, BOTH)?;
                 (Connected::Own(stream), peer)
             }
@@ -339,7 +358,7 @@ impl TcpStream {
     async fn connect_socket(
         host: &str,
         port: u16,
-        reactor: Option<&Arc<Reactor>>,
+        reactor: Option<&Arc<Driven>>,
     ) -> io::Result<Connected> {
         let addresses = match host.parse::<std::net::IpAddr>() {
             Ok(ip) => vec![SocketAddr::new(ip, port)],

@@ -293,14 +293,22 @@ pub fn closed(spec: &str, flavour: &str, workers: usize) -> bool {
     true
 }
 
-/// Runs `serve/turul`, `serve/echo` or `serve/echo-timed` on this build's backend until standard input closes. Connections are spawned from the thread in
+/// Runs `serve/turul`, `serve/echo`, `serve/mixed` or another echo series on this build's backend until standard input closes. Connections are spawned from the thread in
 /// `block_on`, which is no worker, so a runtime whose tasks have owners gives them out in turn.
 pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
     #[cfg(feature = "native")]
     if series == "echo-direct" {
         return echo_direct(flavour, workers);
     }
-    if !["turul", "echo", "echo-counted", "echo-timed", "echo-work"].contains(&series) {
+    let known = [
+        "turul",
+        "echo",
+        "echo-counted",
+        "echo-timed",
+        "echo-work",
+        "mixed",
+    ];
+    if !known.contains(&series) {
         return false;
     }
     let runtime = crate::runtime(flavour, workers);
@@ -316,6 +324,7 @@ pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
                 "echo" => drop(handle.spawn(serve::echo(stream))),
                 "echo-counted" => drop(handle.spawn(serve::echo_counted(stream))),
                 "echo-work" => drop(handle.spawn(serve::echo_work(stream))),
+                "mixed" => drop(handle.spawn(serve::mixed(Turul(handle.clone()), stream))),
                 "echo-timed" => drop(handle.spawn(echo_timed(handle.clone(), stream))),
                 _ => drop(handle.spawn(serve::connection(Turul(handle.clone()), stream))),
             }

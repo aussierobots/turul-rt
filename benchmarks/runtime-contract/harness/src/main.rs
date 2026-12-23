@@ -68,6 +68,18 @@ fn resident_kib() -> u64 {
         .unwrap_or(0)
 }
 
+/// The threads of this process, the calling one included (macOS).
+fn threads() -> usize {
+    let out = std::process::Command::new("ps")
+        .args(["-M", "-p", &std::process::id().to_string()])
+        .output()
+        .expect("ps runs");
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .count()
+        .saturating_sub(1)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (workload, flavour) = (args[1].as_str(), args[2].as_str());
@@ -84,6 +96,30 @@ fn main() {
             let built = runtime(flavour, workers);
             emit(workload, flavour, "us", start.elapsed().as_secs_f64() * 1e6);
             drop(built);
+        }
+        return;
+    }
+
+    // What is left behind by runtimes that have been made and dropped.
+    if workload == "reclaim" {
+        for round in 1..=1000 {
+            let built = runtime(flavour, workers);
+            built.block_on(async {});
+            drop(built);
+            if [1, 10, 100, 1000].contains(&round) {
+                emit(
+                    workload,
+                    flavour,
+                    &format!("threads_after_{round}"),
+                    threads() as f64,
+                );
+                emit(
+                    workload,
+                    flavour,
+                    &format!("kib_after_{round}"),
+                    resident_kib() as f64,
+                );
+            }
         }
         return;
     }

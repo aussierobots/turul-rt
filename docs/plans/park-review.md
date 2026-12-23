@@ -49,6 +49,8 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 
 Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput row is two three-run sessions on turul-rt `d2e7305` over every scheduler (in the second, one file of this tree was uncommitted: the `turul-http` pin). Other rows cite its earlier runs.
 
+**Saturated requests a second do not rank servers on this host.** What caps them is the macOS loopback path (`turul-http` `3298b81`, `docs/plans/performance.md`, "What caps throughput"). The throughput target cannot be judged on one machine: servers are compared here by CPU a request at a fixed offered load, and capacity needs a load generator on a second machine. The saturated ratios below may be capped by that ceiling and do not measure capacity, so the throughput half of the first row is not judged.
+
 | Status | Measure | Result | Target |
 | --- | --- | --- | --- |
 | FAIL | Requests a second and CPU a request | at 1,000 clients, against Turul on Tokio in the same session: throughput 0.90× to 0.97× across nine native schedulers (`owned` 0.67×), CPU a request at saturation 1.04× to 1.17× (`owned` 0.44×, about one core busy) (`turul-http` C2, C4) | ≥ 1.00× and ≤ 1.00× |

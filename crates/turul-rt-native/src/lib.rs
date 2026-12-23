@@ -32,11 +32,15 @@ use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, Syst
 #[cfg(feature = "candidates")]
 use turul_rt_executor::Executor;
 
+#[cfg(any(feature = "candidates", readiness_model))]
+mod driving;
 pub mod net;
 #[cfg(feature = "candidates")]
 mod reactor;
 #[cfg(any(feature = "candidates", readiness_model))]
 mod readiness;
+#[cfg(all(test, feature = "candidates", not(readiness_model)))]
+mod tests;
 
 /// The reference executor behind its backend. Shutdown takes it away, which cancels every task still pending.
 type Slot = Mutex<Option<Arc<ReferenceExecutor<'static>>>>;
@@ -170,8 +174,9 @@ pub enum Driver {
     /// reactor wakes is queued on its worker, from where an idle worker may take it. A worker that does not return
     /// to its reactor delays the connections there.
     MioPerWorker,
-    /// As `Mio`, and what the driving worker wakes is queued on it. It wakes another worker to drive only when a turn
-    /// woke several tasks, so that light load stays on few workers. A task that runs long delays the sockets.
+    /// As `Mio`, and on the first-party schedulers what the driving worker wakes is queued on it. It wakes another
+    /// worker to drive at once only when a turn woke several tasks, so that light load stays on few workers; a watcher
+    /// thread wakes one when nobody has looked at the sockets for a millisecond or two.
     MioFew,
 }
 
@@ -214,15 +219,13 @@ impl Driver {
         }
     }
 
-    /// Drives `future` to completion on this worker thread. `reactor` is the runtime's own, which only `Mio` has.
-    fn run<F: Future>(self, reactor: Option<&Arc<reactor::Reactor>>, future: F) -> F::Output {
-        match (self, reactor) {
-            (Self::Mio | Self::MioPerWorker, Some(reactor)) => {
-                reactor::block_on(reactor, 1, future)
-            }
-            (Self::MioFew, Some(reactor)) => reactor::block_on(reactor, 2, future),
-            (Self::Park, _) => park_on(future),
-            _ => async_io::block_on(future),
+    /// Drives `future` to completion on this worker thread. `reactor` is the runtime's own, which only the `mio`
+    /// drivers have.
+    fn run<F: Future>(self, reactor: Option<&Arc<reactor::Driven>>, future: F) -> F::Output {
+        match (reactor, self) {
+            (Some(reactor), _) => driving::block_on(reactor, future),
+            (None, Self::Park) => park_on(future),
+            (None, _) => async_io::block_on(future),
         }
     }
 }
@@ -454,8 +457,7 @@ pub struct Runtime {
 impl Runtime {
     /// A runtime with `workers` threads. Zero workers is the current-thread form.
     #[allow(clippy::disallowed_methods)]
-    fn start(engine: Engine, workers: usize) -> io::Result<Self> {
-        let driver = Driver::from_env()?;
+    fn start(engine: Engine, driver: Driver, workers: usize) -> io::Result<Self> {
         let sockets = Arc::new(net::Sockets::new(driver, workers)?);
         let handle = RuntimeHandle::new(NativeBackend(engine.clone(), sockets.clone()));
         let (stop, stopped) = async_channel::bounded::<()>(1);
@@ -470,8 +472,9 @@ impl Runtime {
                     &sockets,
                     index,
                     stopped.clone(),
-                ))?;
-            threads.push(thread);
+                ));
+            // Without all its workers there is no runtime, and nothing would end a watcher.
+            threads.push(thread.inspect_err(|_| sockets.close())?);
         }
         Ok(Self {
             sockets,
@@ -496,25 +499,25 @@ impl Runtime {
     /// A runtime on `workers` threads (at least one).
     pub fn multi_thread(workers: usize) -> io::Result<Self> {
         let workers = at_least_one(workers)?;
-        Self::start(Self::default_engine(workers)?, workers)
+        Self::start(Self::default_engine(workers)?, Driver::from_env()?, workers)
     }
 
     /// A runtime whose tasks run on the thread that calls [`Runtime::block_on`], while it is blocked there.
     pub fn current_thread() -> io::Result<Self> {
-        Self::start(Self::default_engine(0)?, 0)
+        Self::start(Self::default_engine(0)?, Driver::from_env()?, 0)
     }
 
     /// A runtime on `workers` threads (at least one) on the scheduler `candidate`.
     #[cfg(feature = "candidates")]
     pub fn multi_thread_with(candidate: Candidate, workers: usize) -> io::Result<Self> {
         let workers = at_least_one(workers)?;
-        Self::start(candidate.engine(workers), workers)
+        Self::start(candidate.engine(workers), Driver::from_env()?, workers)
     }
 
     /// A current-thread runtime on the scheduler `candidate`.
     #[cfg(feature = "candidates")]
     pub fn current_thread_with(candidate: Candidate) -> io::Result<Self> {
-        Self::start(candidate.engine(0), 0)
+        Self::start(candidate.engine(0), Driver::from_env()?, 0)
     }
 
     pub fn handle(&self) -> RuntimeHandle {
@@ -548,6 +551,14 @@ impl Runtime {
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
         let _entered = self.handle.enter();
         if !self.workers.is_empty() {
+            // Called by a task, this is a worker that may be the only one to serve a reactor of the runtime's own.
+            #[cfg(feature = "candidates")]
+            if let Some(reactor) = self
+                .own_worker()
+                .and_then(|index| self.sockets.reactor_of(index))
+            {
+                return driving::block_on(&reactor, future);
+            }
             return async_io::block_on(future);
         }
         match &self.engine {
@@ -581,7 +592,7 @@ impl Runtime {
     /// The reference scheduler has one gap: a task that another thread wakes while the executor is being dropped can be
     /// left queued for ever, so that its future is not dropped and its handle does not resolve.
     pub fn shutdown(&mut self) {
-        if self.on_own_worker() {
+        if self.own_worker().is_some() {
             // Dropping a join handle detaches its thread.
             self.workers.clear();
         }
@@ -608,11 +619,12 @@ impl Runtime {
         self.sockets.close();
     }
 
-    fn on_own_worker(&self) -> bool {
+    /// Which of its workers the calling thread is, if any.
+    fn own_worker(&self) -> Option<usize> {
         let current = thread::current().id();
         self.workers
             .iter()
-            .any(|worker| worker.thread().id() == current)
+            .position(|worker| worker.thread().id() == current)
     }
 
     fn join_workers(&mut self) {

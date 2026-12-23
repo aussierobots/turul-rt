@@ -22,6 +22,10 @@ fn a_task_that_runs_long_does_not_delay_the_sockets_of_others() {
     if std::env::var("TURUL_RT_NATIVE_CANDIDATE").is_ok_and(|name| name.starts_with("owned")) {
         return;
     }
+    // Nor has a socket whose reactor only that worker serves.
+    if std::env::var("TURUL_RT_NATIVE_DRIVER").is_ok_and(|name| name == "mio-per-worker") {
+        return;
+    }
     let runtime = Runtime::multi_thread(4).unwrap();
     let handle = runtime.handle();
     let (told, port) = std::sync::mpsc::channel();

@@ -28,7 +28,9 @@ for model in "${models[@]}"; do
       LOOM_MAX_PREEMPTIONS=3 RUSTFLAGS="--cfg loom ${RUSTFLAGS:-}" cargo test --release -p turul-rt-executor --lib model
       ;;
     reactor)
-      # A socket's readiness: an event that races an operation that would block is not lost.
+      # A socket's readiness (an event that races an operation that would block is not lost) and the hand-over of the
+      # reactor between workers (the sockets are served while workers compute, every wake-up arrives, and all end). Each
+      # hand-over model sets its own pre-emption bound.
       RUSTFLAGS="--cfg readiness_model ${RUSTFLAGS:-}" cargo test --release -p turul-rt-native --features candidates --lib model
       ;;
     *)

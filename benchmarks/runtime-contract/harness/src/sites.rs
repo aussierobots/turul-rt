@@ -265,7 +265,7 @@ async fn join2(first: impl Future<Output = usize>, second: impl Future<Output = 
     .await
 }
 
-async fn yield_now() {
+pub async fn yield_now() {
     let mut yielded = false;
     poll_fn(move |cx| {
         if yielded {
