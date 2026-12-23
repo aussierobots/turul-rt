@@ -7,6 +7,7 @@ members = [
   "crates/turul-rt-native",
   "crates/turul-rt-executor",
   "crates/turul-rt-tokio",
+  "crates/turul-rt-wasm",
   "crates/turul-rt-fixtures",
   "examples/spawn-and-join",
   "examples/scope-cancellation",
@@ -72,6 +73,12 @@ web-time = { version = "1", default-features = false }
 futures-io = { version = "0.3", default-features = false, features = ["std"] }
 # The stream trait, for the streaming RPC benchmark.
 futures-core = { version = "0.3", default-features = false, features = ["std"] }
+# The WebAssembly backend's engines, each declared for its own target: the browser's event loop and timers, and on
+# WASI an executor and reactor over `wasi:io`. One `wstd` version, since two would be two event loops.
+wasm-bindgen-futures = { version = "0.4", default-features = false, features = ["std"] }
+gloo-timers = { version = "0.4", default-features = false, features = ["futures"] }
+wasm-bindgen-test = "0.3"
+wstd = { version = "=0.6.8", default-features = false }
 # Only turul-rt-tokio depends on tokio. `net` is what lets its runtimes enable the I/O driver.
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }
 
