@@ -93,6 +93,8 @@ The rows come from [`turn-factors-mixed.tsv`](../../benchmarks/runtime-contract/
 
 Over HTTP `turul-http` ran the criteria on agent-shaped load (its `docs/plans/performance.md`, `ea24dac`, 10 paired runs, on this repository's `381e9e4`). With the default turn, native's control p99 beside handlers that do not yield was 0.19 to 0.30 of stable Tokio's, with about one worker computing, and 1.77 times that of Tokio with its unstable hand-off (95% interval 1.34 to 2.34); CPU a request was 1.00 to 1.03 times. One run at the heavier load had 29 failed cancellations and 3 connection errors, their kinds not recorded, with no handler or task left on the server; 15 further runs had none, while stably tuned Tokio had 27 resets and errors in three of its 15.
 
+**Computation on separate workers removes native's lead.** `turul-http` ran the computing calls on a second runtime of the same backend, in the benchmark application only (its `docs/plans/performance.md`, `3bc4f54`, three runs, no interval). Control p99 beside 10 ms handlers that do not yield, inline and then with four computing workers: native 2.36 and 1.31 ms, stably tuned Tokio 3.42 and 1.39, unstable 1.25 and 0.57; at the heavier load 74 and 2.1, 1277 (overloaded) and 2.2, 4.1 and 1.7. Keeping computation off the workers that serve does more for every server than any scheduler or setting here, and leaves native no lead over stable Tokio. It costs processor time on some loads, and the computing workers must be sized for the load.
+
 **What adapting the turn could give.** Taking the better of native's two turns at each load gives 2.9 ms and 31 ms, level with Tokio's unstable hand-off. On these figures, adapting the turn alone can make one configuration as good as the best fixed turn, and not better than that Tokio. It is not started.
 
 The measurements that follow are earlier ones and explain how the results above were reached.
@@ -199,6 +201,7 @@ The slice that selects a default retains another policy only if all of these hol
 
 | Date | Change |
 | --- | --- |
+| 2026-12-24 | D7: computation on separate workers, measured over HTTP. |
 | 2026-12-24 | D7: current results gathered in one table, ahead of the earlier measurements; overtaken conclusions removed; what adapting the turn could give. |
 | 2026-12-23 | D7: computing that never yields measured against Tokio at defaults, stably tuned and with its unstable settings, at two compute loads. |
 | 2026-12-23 | D7: what each reactor driver has shown and which are recommended. D3: the slot's effect on yields corrected from the current comparison. C6, C7, C8, D10: evidence cited from the current reports and the result files, since the older comparison and status documents are deleted. No decision changes. |
