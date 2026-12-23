@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-24). Nothing here is built.
+Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. Nothing here is built.
 
 ## Context
 
@@ -37,8 +37,12 @@ Proposed:
 - **D2. It implements `Backend` through the wrapped form**: spawn, sleep, monotonic and wall time. Dropping the runtime cancels its tasks, so the backend keeps the set of those that are running. It implements no socket traits: neither host gives this backend sockets here.
 - **D3. The browser engine** is `wasm-bindgen-futures` and `gloo-timers`, with `web-time` for the clocks. A timer is cleared when its sleep is dropped. There is no `block_on`: a browser thread cannot block.
 - **D4. The WASI engine** is `wstd` 0.6 (option A).
-- **D5. The facade gates backends by target.** `turul-rt-native` and `turul-rt-tokio` are dependencies off `wasm32` only, `turul-rt-wasm` on `wasm32` only, under a `wasm` feature. The default backend is `wasm` there and `native` elsewhere. The preludes are the same.
-- **D6. Startup.** `#[turul_rt::main]` keeps its form. On WASI it runs the function under `block_on`. In the browser it exports a start function that spawns it and returns. `Runtime::block_on` does not exist in the browser, which a build reports.
+- **D5. The target selects the dependencies, and a consumer configures nothing.** In the facade, `turul-rt-native` and `turul-rt-tokio` stay optional dependencies under their features, declared for targets other than `wasm32`; `turul-rt-wasm` is a dependency of `wasm32` builds with no feature. A Cargo default cannot vary with the target, and need not: `default = ["native"]` adds nothing on `wasm32`. The same manifest line and the same imports build everywhere, and on `wasm32` the default backend, and the only one, is `wasm`. This amends ADR-013, where a feature alone makes a backend available.
+- **D6. Startup and ownership.** `#[turul_rt::main]` keeps its form.
+  - *WASI command* (`wasi:cli/run`): the function runs under `block_on`.
+  - *WASI HTTP handler*: there is no `main`. Each invocation builds a runtime and runs the handler under one `block_on`; the adapter does not also use a macro of `wstd` that starts its own loop, so no event loop is nested. Tasks still running when the invocation's `block_on` returns are cancelled.
+  - *Browser*: an exported start function creates the runtime, stores it for the life of the page, spawns the function and returns. `Runtime::block_on` does not exist there, which a build reports.
+- **D6a. Settings that have no meaning are errors.** A scheduler, worker threads or a backend name other than `wasm` fails at startup with a message naming the setting. The preludes are the same on every target.
 - **D7. HTTP is in `turul-http`**: `fetch` in the browser and `wasi:http` both ways, as its ADR-001 names them. The WASI adapter uses the same `wstd` version as the backend, whose reactor is the thread's, so there is one event loop and no new seam in `turul-rt-core`. Two `wstd` versions in one build would be two loops; a gate checks for one.
 
 ## Consequences
@@ -50,13 +54,14 @@ Proposed:
 
 ## To settle before building
 
-1. That `wstd` 0.6 supports spawning, timers and `wasi:http` inside an incoming-handler export on the toolchain used here. Read from its documentation only.
-2. That the `wasm-bindgen` start export compiles in a crate with `unsafe_code = "forbid"`, as every member here has.
-3. How much of the conformance suite of `turul-rt-core` runs without threads.
+1. That `wstd` 0.6 supports spawning, timers and `wasi:http` inside an incoming-handler export on the toolchain used here, without a nested loop. Read from its documentation only.
+2. That the `wasm-bindgen` start export compiles in a crate with `unsafe_code = "forbid"`, as every member here has, and that the runtime and its tasks live on after it returns.
+3. That the whole dependency graph of both targets builds with Rust 1.94.
+4. How much of the conformance suite of `turul-rt-core` runs without threads.
 
 ## Confirmation
 
-On each target, run and not only compiled: spawn and join, sleep and timeout, cancellation and scopes, drop of the runtime; on WASI under `wasmtime`, including a `wasi:http` request served and one made; in the browser under `wasm-bindgen-test` in a headless browser, including a `fetch`. CI runs them. `scripts/check-independence.sh` shows neither target reaching tokio or a native crate.
+On each target, run and not only compiled: spawn and join, sleep and timeout, cancellation and scopes, drop of the runtime; cancellation releasing timers, tasks, HTTP requests and streaming bodies, observed and not assumed; unsupported settings refused; tasks alive after the browser start function returns. A WASI command and a `wasi:http` handler are shown separately. On WASI under `wasmtime`, including a `wasi:http` request served and one made; in the browser under `wasm-bindgen-test` in a headless browser, including a `fetch`. CI runs them, and checks both targets with Rust 1.94. `scripts/check-independence.sh` shows neither target reaching tokio or a native crate.
 
 ## Revision log
 
