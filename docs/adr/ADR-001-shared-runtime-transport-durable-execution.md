@@ -273,7 +273,7 @@ Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
 6. Responsiveness target: cancellation and status latency under saturating CPU-heavy user load is a benchmark gate, not a hope.
 7. Lambda mode: one worker plus the reserved `Control` lane, no extra threads, no work stealing.
 
-ADR-009 and ADR-006 D8 amend this section. A backend is made available by dependency and chosen by the application (Backends and their selection; the defaults are under Runtime defaults), and the native backend's schedulers are candidates that run side by side: the reference on `async-executor` is the default, and the first-party executor (`turul-rt-executor`, a crate under `crates/`) is selectable behind the `candidates` feature of `turul-rt-native` until a comparison on the same workloads selects a default (`docs/plans/candidate-matrix.md`). The slice that selects a default deletes every candidate that ADR-009 D10 does not retain, the selector if none is retained, and `async-executor` if the reference is neither the default nor retained. Requirements 2, 4 and 5 below still stand before the default can flip to the first-party scheduler; the first-party candidates meet none of them, nor the cooperative budget of requirement 3.
+ADR-009 and ADR-006 D8 amend this section. A backend is made available by dependency and chosen by the application (Backends and their selection; the defaults are under Runtime defaults), and the native backend's schedulers are candidates that run side by side: the reference on `async-executor` is the default, and the first-party executor (`turul-rt-executor`, a crate under `crates/`) is selectable behind the `candidates` feature of `turul-rt-native` until a comparison on the same workloads selects a default (`docs/plans/scheduler-results.md`). The slice that selects a default deletes every candidate that ADR-009 D10 does not retain, the selector if none is retained, and `async-executor` if the reference is neither the default nor retained. Requirements 2, 4 and 5 below still stand before the default can flip to the first-party scheduler; the first-party candidates meet none of them, nor the cooperative budget of requirement 3.
 
 Three choices are separate and are made by different people at different times:
 
@@ -323,7 +323,7 @@ ADR-003 amends this section: the I/O seam is `futures-io` plus `Listener` and `C
 
 Rules:
 
-1. HTTP parsing, TLS and cryptography come from maintained crates (hyper, rustls, a rustls crypto provider). Turul writes adapters, never parsers or crypto.
+1. HTTP parsing, TLS and cryptography come from maintained crates (hyper, rustls, a rustls crypto provider). Turul writes adapters, never parsers or crypto. TLS is staged: it is not built until the A2A port needs direct TLS (the shape is ADR-001 D6 of the `turul-http` repository).
 2. Message limits (header size, body size, SSE event size) are enforced in `turul-http`, the same on every host.
 3. `turul-sse` holds the SSE encoder and the io-free decoder (from `turul-a2a-client/src/sse.rs`, which already parses events split across chunks). The decoder is fed the chunks of any HTTP response body, whatever the request method (the published MCP and A2A streaming operations are all POST), and it never uses the browser `EventSource` API, which can only issue GET. It is shared by both frameworks and all hosts; the stream it rides on is host-specific.
 4. Each SSE stream has a bounded send buffer. A client that stays behind past a grace period is disconnected, which under MCP 2026-07-28 cancels that request; a `subscriptions/listen` client reconnects, a tasks client polls `tasks/get`, and an A2A client re-subscribes and reads events from the task store.
@@ -598,6 +598,41 @@ Open questions for the deciders:
 - [ ] Should CPU-heavy tools and executors be marked by their authors (attribute or builder flag), or should the framework move long-polling handlers to the CPU pool automatically?
 - [ ] When is the 2025-11-25 lane reviewed for deprecation, and against which interoperability evidence?
 - [ ] Should MCP adopt the A2A minimum Rust version (1.94) now, or at M1?
+- [ ] Who owns `Interval`, tracing, `RuntimeMetrics` and the logging of a `Control` panic? None is built and no follow-on ADR has them. Recommended: `Interval` to the time ADR (ADR-008) and the rest to ADR-012, or drop them from the 1.0 surface.
+- [ ] Are these corrections to this ADR accepted? Each is recommended and none is applied:
+  - Dependency policy, criterion 2: tokio's empty `default` feature, which hyper enables, is allowed beside `sync`. `scripts/check-tokio.sh` already works so, and fails if that feature stops being empty.
+  - Native runtime table and the DNS row: say that native resolves a name on a thread per lookup, with no bound, until `spawn_blocking` lands (ADR-002 D9, ADR-006). Bounding it sooner is a new control and a separate yes.
+  - Mark what is described and not built: rustls, `HostCapabilities`, execution classes, native as the frameworks' default.
+  - Give each repeated rule one owner and link to it from the rest: this ADR for the tokio rule, ADR-002 D3 for the task table, `conformance::CHECKS` for the check list.
+- [ ] Is the amendment below accepted, in whole or in part, with which thresholds, and where do raw archives live?
+
+### Proposed amendment: performance qualification, soak tiers, evidence retention
+
+Proposed 2026-12-20, not decided, and nothing above is changed by it. Recommended: accept all three.
+
+**A. Core performance qualification.** A milestone between the native backend and the framework ports, which wait for it. It requires a measured advantage over tokio on representative workloads, not parity alone, and decides whether native is sound enough to build on. M7's gate is unchanged and still decides the default backend. Figures are medians of at least five independent processes against the Turul tokio backend and plain tokio. Proposed thresholds:
+
+| Check | Threshold |
+| --- | --- |
+| Spawn and join, 1 to 8 workers, three spawn sites | Within 1.25× of the Turul tokio backend at every worker count |
+| HTTP in separate processes at 100, 500 and 1,000 active clients: immediate, JSON, CPU, event streams | p99 no more than 5% worse than the tokio backend; no throughput gate |
+| Burst of 4,500 one-request clients in separate processes, at least nine runs a server | Failure rate not above an independent control server's, within the spread of the runs |
+| The same burst on a server with 500 open event streams, and on one that also makes outbound calls | No more failures than the tokio backend; event lateness p99 no more than 5% worse |
+| Skewed open-loop load (5% heavy, 1% control) | Control p99 no worse than the tokio backend |
+| Timers only, 100 to 8,000 tasks | Lateness and throughput no worse than the tokio backend |
+| Harness validity | Each harness fails on a wrong status, wrong body, short echo and broken stream |
+
+**B. Soak tiers** in place of one 24-hour soak for every gate. Each run samples memory, connections, handlers and errors, and fails on an unexplained error, memory growth above a stated bound, a live handler left, or a missing reading.
+
+| Tier | When | Length |
+| --- | --- | --- |
+| Development change | A runtime or transport crate changes | 2 to 5 minutes |
+| Performance investigation | Before and after an experiment | 10 to 15 minutes |
+| Milestone | Closing one, per backend, one at a time | 30 to 60 minutes |
+| Pre-release | A tagged release | 2 to 4 hours |
+| Production readiness | The M7 gate | 24 hours |
+
+**C. Evidence retention** in place of "raw results kept in the repository". Summaries, scripts, environment files and a manifest are committed. Raw samples and logs are archived outside git under a content-hash name; the manifest gives each archive's hash, revision, whether the tree was dirty, host and command, and a published figure cites its entry. Raw archives are on the development host's external volume today and need a durable home. Raw samples committed earlier stay in git history.
 
 Follow-on ADRs, each one decision:
 
@@ -625,6 +660,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-23 | Open questions gain the unapplied corrections and the proposed amendment on performance qualification, soak tiers and evidence retention, which stood in separate documents. TLS stated as staged until the A2A port needs direct TLS. Nothing else is decided. |
 | 2026-12-23 | Benchmark strategy: agent workloads, including skills and the AI catalog, designed in a plan document. |
 | 2026-12-23 | Performance target stated beside the framework-default gate. |
 | 2026-12-22 | Brought into line with ADR-013: no backend features in framework libraries, selection at bootstrap, socket traits in core. |

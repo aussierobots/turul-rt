@@ -134,6 +134,15 @@ What an application configures comes in independent parts: the backend; current-
 
 **D12. Publication.** Proposed; nothing is published. Six crates are publishable: `turul-rt-macros`, `turul-rt-executor`, `turul-rt-core`, `turul-rt-tokio`, `turul-rt-native` and `turul-rt`, in that order of publishing, with one shared version until 1.0. Fixtures, examples and harnesses are never published. The executor stays a crate while core's API names its type. No published crate depends on the facade, so the workspace declares it for development use without a version. `scripts/check-package.sh` verifies it: the packages are tested beside each other only, and an application is built on their public API, native only, Tokio only and both.
 
+Core has to name a concrete executor: a spawn allocates once because the handle passes the future, by its own type, to the executor that allocates the task, and `dyn Backend` cannot take any future type. So `turul-rt-executor` cannot be a module of native, which depends on core, and `reference_executor` ties core's versions to `async-executor`'s. The way out, core allocating with `async-task` and handing each runnable to the backend, adds an unmeasured virtual call to every schedule and cannot serve `async-executor`. It is revisited when ADR-009 D10 picks a default; until then the `executor` and `reference-executor` features are unstable and for backend authors.
+
+Proposed for when publication is near, none of it decided or built:
+
+- Requirements between the six become exact (`=x.y.z`) from 0.1, so that a mixed set cannot resolve.
+- A tag builds the release: the gates on that commit, a check that tag, version and changelog agree, then `cargo publish --workspace` through trusted publishing. Each crate's first release needs a token by hand.
+- `turul-http` publishes after these. At the first published 0.1.0 its path dependencies and the two pins (`ci/turul-http.rev` here, `ci/turul-rt.rev` there) give way to version requirements, and a separate CI job builds both `main` branches together. The pins stay until then.
+- On 2026-12-19 four of the six names were unclaimed on crates.io ([evidence](../plans/adr-001-evidence.md)); `turul-rt-core` and `turul-rt-executor` have not been checked.
+
 The crates and their dependencies are drawn in [`docs/architecture.md`](../architecture.md).
 
 ## Consequences
@@ -180,6 +189,7 @@ Implementation is approved. The ADR stays Proposed.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-23 | D12: why the executor is a crate, and what is proposed for the first release, moved here from the publication review. |
 | 2026-12-23 | Shutdown guarantee for sockets narrowed to the operations held to it; experimental environment variables stated; stale evidence corrected; diagram linked. |
 | 2026-12-22 | Proposed, before implementation. Reviewed by a separate pass and by the `turul-http` session: the socket traits written out, `Net` carrying its runtime, `wasm32` left to `turul-rt-wasm`, the tokio rules moved to core, and the frameworks' features stated. |
 | 2026-12-22 | Approved for implementation with amendments: a named connector adapter in place of a blanket implementation; a socket stays on its runtime and a listener reports it; `crate =` on the macros and no process-wide state; shared builder conventions. |

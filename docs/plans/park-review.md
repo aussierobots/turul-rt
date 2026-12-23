@@ -29,7 +29,7 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | PASS | Public preludes backend-independent | both | rt `6706ed0`; http `703f5f7` |
 | PASS | Builders, macros and selection follow one convention | both | ADR-013 confirmation rows and `check-independence.sh` here; `tests/two_runtimes.rs` in `turul-http` at `345a7cb` |
 | PASS | No backend selection repeated in examples or consumers | both | rt `6706ed0`; http `703f5f7` |
-| PASS | No unnecessary crates, abstractions or dependencies | rt | six publishable crates, each justified in [publication-review.md](publication-review.md); placeholders removed (`6706ed0`); `cargo deny`, `check-independence.sh` and `check-tokio.sh` pass |
+| PASS | No unnecessary crates, abstractions or dependencies | rt | six publishable crates (ADR-013 D12); placeholders removed (`6706ed0`); `cargo deny`, `check-independence.sh` and `check-tokio.sh` pass |
 | PASS | First-party safe Rust throughout | both | rt `6706ed0`; http `703f5f7` |
 | PASS | Tests derived from ADR requirements | both | clause by clause in `adr-traceability.md` in both repositories, which lists what is partial or unverified |
 
@@ -43,7 +43,7 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | UNVERIFIED | No lost wake-ups, stranded tasks or unresolved join handles | rt | the first-party schedulers pass the foreign-wake-against-shutdown race in tests on every policy and in loom models of the shared, owned and lending queues; the released reference strands a task (row above) |
 | PASS | Runtime ownership, socket lifecycle and shutdown semantics | rt | ADR-013 D5 and its tests, `897b9c1`, macOS and hosted Linux |
 | PASS | Scheduler fairness and self-wake behaviour | rt | `fairness.rs`, `897b9c1` |
-| PASS | Miri, loom, stress and lifecycle tests | rt | full gates `897b9c1`; no covered source has changed since |
+| PASS | Miri, loom, stress and lifecycle tests | rt | full gates `897b9c1`; covered sources have changed since, and hosted Loom passes at `0f65aa0` |
 
 ## HTTP at 1,000 clients and 4 workers (priority)
 
@@ -63,6 +63,9 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 | PASS | Memory at saturation | rt | live memory is 27.9 MB in every sample; the higher peaks are freed pages the macOS allocator keeps (`turul-http` H5, M2 at `710dd7b`). Why only some runs keep them is unknown; Linux not measured |
 | UNVERIFIED | Tail latency of Turul on Tokio | rt | lock waits on one cancellation token's child list are a lead. Splitting the list moved context switches but no throughput, and was not adopted (`benchmarks/rpc/results/token-shards.tsv` in turul-http) |
 | PASS | Overload recovery | http | its O1 |
+| UNVERIFIED | CPU cost of open event streams | rt | 1.3× to 1.9× Tokio's an event on the reference, across one to eight workers ([performance-investigation.md](performance-investigation.md)); timers alone do not explain it. Next: a profile that separates the reactor, the wake-up and writing |
+| UNVERIFIED | Burst of connections on a server already carrying 500 event streams | rt | at 4,500 clients native lost a median of 438 against 17 for Tokio, whose runs span 0 to 439; an idle server shows no native-specific loss. The shared reactor and the scheduling path are the suspects (`turul-http` `docs/plans/connection-burst-investigation.md`) |
+| UNVERIFIED | Capacity | both | needs a second machine to generate load: the macOS loopback path caps saturated throughput |
 | UNVERIFIED | Throughput and CPU deficit, and why scheduler choice barely moves it | rt | scheduler choice moves CPU: at saturation the first-party forms other than `owned` and `owned-lending` take 21.4 to 21.8 µs a request, the reference 22.3 to 24.1, Tokio 20.4 to 20.6 (`turul-http` C2, C4). Except for `owned`, it moves throughput little. Native re-arms its poller once a write (Y1) and costs about twice the CPU a fired timer ([scheduler-results.md](scheduler-results.md)); that these cause the remaining gap is not shown by experiment |
 
 | Status | Item | Who | Evidence |
@@ -104,11 +107,11 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| PASS | All local gates pass on the final revisions, hosted CI green, pins resolve | both | all 20 gates fresh at `d2e7305` (crate sources unchanged since); six hosted workflows green at `b068138`, including `turul-http`'s gates against that tree; `turul-http` 24/24 gates and five workflows at `6f36f09`, pinning `d451e1e` |
+| UNVERIFIED | All local gates pass on the final revisions, hosted CI green, pins resolve | both | crate sources have changed since the last full local run, all 20 gates fresh at `d2e7305`; six hosted workflows green at `b068138`, including `turul-http`'s gates against that tree; `turul-http` 24/24 gates and five workflows at `6f36f09`, pinning `d451e1e` |
 | PASS | README badges reflect real verification, including coverage | rt | all render from `main` and hosted results at `4240eef`; coverage 59.0% of lines |
-| PASS | Documents aligned; final architecture and correctness review | both | Opus review of both repositories applied in `3c17549`; no crate source has changed since, and the later report was reviewed. The maintainer's own review is separate |
+| UNVERIFIED | Documents aligned; final architecture and correctness review | both | Opus review of both repositories applied in `3c17549`; crate sources have changed since, so it is repeated at the freeze. The maintainer's own review is separate |
 | PASS | Main pushed and working trees clean | both | both mains pushed and clean on 2026-12-23 |
-| PASS | Outstanding decisions documented with owners | rt | [decisions-for-nick.md](decisions-for-nick.md): every open item there is the maintainer's; unfinished checks carry their owner in this file |
+| PASS | Outstanding decisions documented with owners | rt | each open question is the maintainer's and is in the ADR it belongs to ([index](../adr/README.md)); unfinished checks carry their owner in this file |
 
 ## After parking, before framework migration
 

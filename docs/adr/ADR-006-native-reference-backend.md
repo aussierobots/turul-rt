@@ -58,7 +58,7 @@ One gap is the reference's and is not closed here. A task that another thread wa
 - `Runtime::shutdown` and `Drop` join the workers, so a task that never yields blocks them, except where the caller is itself one of those workers (D6).
 - ADR-001 names the `blocking` crate for blocking work; name resolution here uses its own thread per lookup instead, a second blocking mechanism with no bound on threads. Replacing it waits for `spawn_blocking` (ADR-002 D9).
 - `async-io` runs one reactor for the process, driven by whichever thread is blocked in `async_io::block_on` and by its helper thread. Two runtimes in one process share it.
-- Name resolution costs a thread per lookup of a name. A resolver cache or pool is not built; nothing breaks without it.
+- Name resolution costs a thread per lookup of a name. A resolver cache or pool is not built; nothing breaks without it. Whether to bound concurrent lookups before `spawn_blocking` lands is open and the maintainer's: it is a new control (ADR-001, Open questions).
 - The backend adds `async-executor`, `async-io`, `async-channel`, `parking_lot` (through `turul-rt`'s `reference-executor` feature) and their dependencies, 34 crates besides itself, none of them tokio (`cargo tree -p turul-rt-native -e normal`).
 
 ## Confirmation
@@ -83,6 +83,7 @@ A runtime dropped by its own tasks is held to `crates/turul-rt-core/tests/common
 
 | Date | Change |
 | --- | --- |
+| 2026-12-23 | Consequences: bounding name lookups is stated as open. |
 | 2026-12-23 | D6: socket failure after shutdown is as ADR-013 D5 states. |
 | 2026-12-22 | Brought into line with the facade, and with sockets failing after shutdown. |
 | 2026-12-22 | D8: `worker-local-selective` added. |
@@ -91,7 +92,7 @@ A runtime dropped by its own tasks is held to `crates/turul-rt-core/tests/common
 | 2026-12-20 | Unsafe policy of ADR-001 applied. The consequence about HTTP and tokio no longer calls the criterion open: hyper's `sync` use is allowlisted by ADR-001. The transport row no longer carries a count. |
 | 2026-12-20 | The slot mutex was measured and is about 4% of a spawn; the gap to tokio is the executor's own cost (Consequences). |
 | 2026-12-20 | The executor's own cost was attributed: its task registry, one lock on every spawn and completion, held across the push to the run queue and the wake-up of a sleeping worker (598 ns directly and 116 ns on its static form, which has no registry and no shared reference count, six workers, outside spawner), and a further cost in its scheduling path that is not separated. `performance-investigation.md`. |
-| 2026-12-21 | Refined: with only the ordinary executor's structure (one lock held across the spawn and taken again at the end, two shared reference counts) the static executor costs 576 ns against 591 for `async-executor`, so the lock is the cost and the counts add 13 to 24 ns. A registry sharded by the first-polling worker costs 151 ns; the first model's spawner-chosen shard had inflated the sites where one worker spawns. A reclaimable executor of our own was prototyped (now `crates/turul-rt-executor`; 123 ns outside at six workers) and is not used by this backend; using it changes the executor type that `Backend::executor` lends (`native-executor-design.md`). The decision is the maintainer's. |
+| 2026-12-21 | Refined: with only the ordinary executor's structure (one lock held across the spawn and taken again at the end, two shared reference counts) the static executor costs 576 ns against 591 for `async-executor`, so the lock is the cost and the counts add 13 to 24 ns. A registry sharded by the first-polling worker costs 151 ns; the first model's spawner-chosen shard had inflated the sites where one worker spawns. A reclaimable executor of our own was prototyped (now `crates/turul-rt-executor`; 123 ns outside at six workers) and is not used by this backend; using it changes the executor type that `Backend::executor` lends. The decision is the maintainer's. |
 | 2026-12-21 | D1 and the consequences name the `reference-executor` feature; D6 states the shutdown order of the candidates as well as the reference's. |
 | 2026-12-21 | The backend is the reference on `async-executor` again and the first-party executor is a set of candidates behind the feature `candidates` (D8); an earlier edit that consolidated the backend onto the first-party executor was reverted before any default was selected. `Backend::executor` of D2 is now `Backend::reference_executor` (ADR-002 D1). |
 | 2026-12-21 | D6: shutdown from one of the runtime's own workers, and the reference's gap under a wake during the executor's drop. D8: three scheduling policies and the wait driver as candidates. Confirmation: the shared socket and destruction suites. |

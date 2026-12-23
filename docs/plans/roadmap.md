@@ -4,7 +4,7 @@ The milestones and their exit criteria are in [ADR-001](../adr/ADR-001-shared-ru
 
 | Order | Stage | State |
 | --- | --- | --- |
-| 1 | Current research and development: the native backend and its candidate schedulers, HTTP and SSE | in progress |
+| 1 | Current research and development: the native backend and its candidate schedulers, HTTP and SSE. The work now is performance: the target is in ADR-001, Confirmation | in progress |
 | 2 | Park Turul RT and Turul HTTP | not started |
 | 3 | Linux ARM64 validation (below) | recorded, deferred |
 | 4 | Turul A2A, then Turul MCP Framework migration | not started; waits for 3 |

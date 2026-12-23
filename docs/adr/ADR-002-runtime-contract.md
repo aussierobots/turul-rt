@@ -153,6 +153,7 @@ The semantics ADR-001 gives stand: `Control`, `User`, `Blocking`, `Cpu`, with du
 
 - `TaskClass` (`Control`, `User`, `Blocking`, `Cpu`), `RuntimeHandle::task() -> TaskBuilder` with `.class(..)` and `.name(..)`, `RuntimeHandle::spawn_blocking`, and `capabilities() -> &HostCapabilities` (types owned by ADR-004).
 - None of these is built yet. No consumer calls them, the reference backends do not schedule by class, and an unused class would be a feature without a user. They land with their first consumer (the framework port that assigns classes, or the scheduler ADR-009), each with a test on every backend. Until then every task is `User`, and `spawn` is the whole spawn API.
+- What has been measured, in a design investigation only: at 0.7 of capacity, keeping heavy work on its own workers and lending it idle ones held short and control p99 at 0.2 ms (0.9 and 1.1 ms on the shared executor), with the heavy class's median at 1.5 ms against 312.2 under a fixed split. Three runs a cell; the dispatcher knew each request's class in advance and the policy was not tuned ([`performance-investigation.md`](../plans/performance-investigation.md)). A design that works without that knowledge is not built.
 - `spawn_local` follows the same rule. `Executor` is `Send`-only, so a local spawn uses `async_executor::LocalExecutor` (a second lent type) or the wrapped form; the first consumer decides. `shutdown(grace)` follows the same rule.
 - `TaskScope` is cancel-only today (no join, no drain) and the lifetimes table in ADR-001 belongs to the frameworks that own those lifetimes; no further decision is taken for them here.
 - Today the tokio backend stops by dropping its runtime, and the executor backend by emptying its executor: each cancels pending tasks and drops their futures, and no backend drains. Cancelling every pending task and dropping its future is required of every backend. The released reference does not meet it for a task woken while its executor is dropped (ADR-006 D6, smol-rs/async-executor#167): it is a known non-conforming development implementation, not eligible as a final default (ADR-009 D10).
@@ -163,9 +164,12 @@ A task that loops on operations that are always ready never yields and starves i
 
 This budget bounds one poll of one task. It is not the length of a worker's turn between looks at I/O (ADR-009 D7), which ends only between tasks and so does nothing against a task that never yields. The computing in the mixed-load measurements there completes no `turul-rt` operation, so a budget counted in operations would not act on it: those figures are no evidence for or against this budget.
 
-The proposal for Nick to approve or refuse, in one sentence: `turul-rt` owns a per-poll budget of 128 operations that `Body` resets before each poll, the bounded channel, `JoinHandle` and `CancelledFuture` spend one unit per completion, and an exhausted budget wakes the task and returns `Pending`, so the budget holds on every backend for turul primitives.
+**One question is open: does the first contract have a budget?** Two recommendations have been made and neither is chosen:
 
-What the proposal must still solve: the root future of `block_on` and `enter` never runs through a `Body`, so it would either be unbounded or, once spent, return `Pending` forever; tokio treats that case as unconstrained and so must this. The native backend has landed without it: the budget is deferred until a single-worker test shows the starvation and the maintainer approves it. None is built before then.
+- **A budget of 128 operations.** `turul-rt` owns a per-poll budget of 128 operations that `Body` resets before each poll, the bounded channel, `JoinHandle` and `CancelledFuture` spend one unit per completion, and an exhausted budget wakes the task and returns `Pending`, so the budget holds on every backend for turul primitives.
+- **No budget in the first contract.** Document that a caller keeps long CPU work off the runtime, and decide with execution classes (D9) once a workload shows starvation.
+
+What the first must still solve: the root future of `block_on` and `enter` never runs through a `Body`, so it would either be unbounded or, once spent, return `Pending` forever; tokio treats that case as unconstrained and so must this. The native backend has landed without it: the budget is deferred until a single-worker test shows the starvation and the maintainer approves it. None is built before then.
 
 ## Consequences
 
@@ -219,6 +223,7 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 
 | Date | Change |
 | --- | --- |
+| 2026-12-23 | D10: the two recommendations put as one open question. D9: the lending measurement recorded. |
 | 2026-12-23 | The two executor hooks and their order; feature and dependency ownership moved to `turul-rt-core`; where cancelled futures are destroyed; the reference named non-conforming at shutdown; budget deferred. |
 | 2026-12-23 | D10: told apart from the length of a worker's turn; still open. |
 | 2026-12-20 | Proposed. Reviewed by a separate Opus pass: scope of G stated against the scheduler milestone, D4 and D1 text corrected, D10 made an open question, `is_finished` fix for aborting a finished task, dependencies moved behind the `executor` feature |

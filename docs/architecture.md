@@ -32,6 +32,7 @@ flowchart TD
     native -. candidates .-> exec
     core -. executor .-> exec
     native --> aio[(async-io)]
+    native -. candidates .-> mio[(mio)]
     native --> ae[(async-executor)]
     core -. reference-executor .-> ae
     tokio --> tk[(tokio)]
@@ -60,5 +61,7 @@ sequenceDiagram
     H->>K: read, handle, write
     H->>R: wait for the next request (re-arms the poller)
 ```
+
+The experimental `mio` drivers replace `async-io` for sockets with a reactor that the workers drive themselves; timers stay on `async-io` (ADR-009 D7).
 
 The decisions behind the layout are [ADR-013](adr/ADR-013-runtime-facade-and-bootstrap.md) (facade and contract), [ADR-006](adr/ADR-006-native-reference-backend.md) (native backend) and [ADR-009](adr/ADR-009-executor-scheduling-policy.md) (scheduling).

@@ -22,7 +22,7 @@ Four foundations, kept separate; durable execution and host integration have no 
 
 ## Status
 
-Research and development: ADRs Proposed, version 0.0.1, nothing published. The current work is performance, not parking: HTTP at 1,000 clients and 4 server workers is to reach at least Turul on Tokio's throughput with no more CPU a request and p99 within 5%, without loss of correctness. Alternative reactor and timer designs may be built where measurements justify them, in safe Rust. What is open before a later parking review is in [`park-review.md`](docs/plans/park-review.md); history is in [`status-history.md`](docs/plans/status-history.md). Keep this section to the current state.
+Research and development: ADRs Proposed, version 0.0.1, nothing published. The current work is performance, not parking: HTTP at 1,000 clients and 4 server workers is to reach at least Turul on Tokio's throughput with no more CPU a request and p99 within 5%, without loss of correctness. Alternative reactor and timer designs may be built where measurements justify them, in safe Rust. What is open before a later parking review is in [`park-review.md`](docs/plans/park-review.md); history is in git and `CHANGELOG.md`. Keep this section to the current state.
 
 - Order (maintainer): no framework work until `turul-rt-native` works; do not touch turul-a2a or turul-mcp-framework until the report on the native backend is approved. A Linux ARM64 validation in a Lima VM follows parking and precedes any framework migration (`docs/plans/roadmap.md`); no VM before then.
 - The native backend's development default is the reference on `async-executor`, which is not eligible as a final default (a known task-losing defect, ADR-009 D10). The first-party candidates sit behind the `candidates` feature; `worker-local-watched` and `worker-local-handoff` lead and `worker-local` is the baseline. No default is selected before the maintainer approves, and no candidate is deleted before the Linux validation.
@@ -48,7 +48,7 @@ Prefer a module. A new crate needs one of these, stated when it is proposed:
 - a consumer that must not depend on the owning crate;
 - examples, fixtures and harnesses, which are `publish = false` for good.
 
-A crate is added with its first implementation: no placeholders, and no crate to reserve a name. A new crate says whether it is published, where it comes in the publishing order and who depends on it. The publishable set and what packaging still needs are in `docs/plans/publication-review.md`.
+A crate is added with its first implementation: no placeholders, and no crate to reserve a name. A new crate says whether it is published, where it comes in the publishing order and who depends on it. The publishable set and what publication still needs are in ADR-013 D12.
 
 ## Workspace conventions
 
@@ -97,6 +97,15 @@ Errors:
 - Accepted ADRs are not rewritten; a new ADR supersedes them. Planned follow-ons are ADR-002 to ADR-012 (listed in ADR-001).
 - Reference framework ADRs as "A2A ADR-029" or "MCP ADR-041" to avoid clashing with this repo's numbers.
 
+## Documentation
+
+A document changes in the same commit as what it describes, not in a later tidy-up. Each subject has one owner, listed in [`docs/README.md`](docs/README.md), and a superseded document is deleted, links to it included.
+
+- State lives in `docs/plans/park-review.md`, open decisions in the ADRs, history in git and `CHANGELOG.md`.
+- The root `README.md` carries no figures, scheduler names or list of reports.
+- A report names the revision it measured and never calls itself current; a rerun replaces it.
+- Before deleting or renaming a file, `git grep` its name and fix every hit in the same commit.
+
 ## Verification
 
 | When | Run |
@@ -125,6 +134,6 @@ scripts/run-examples.sh       # runs every example under examples/
 scripts/check-package.sh      # packages the publishable crates, tests them outside the workspace and builds an application on them
 ```
 
-## Verification
+## Checking claims
 
 Verify claims against code: this repo, turul-a2a, turul-mcp-framework and crate sources at locked versions. Say what was not verified rather than guessing. Use Australian English in docs.

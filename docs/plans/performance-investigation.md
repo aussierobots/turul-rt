@@ -15,7 +15,7 @@ Diagnosis done for spawn and join, connection bursts, timers and HTTP workloads;
 - **The lock is the cost. The reference counts are not, and a registry need not be.** The static executor given only `async-executor`'s structure (one lock held across the spawn and taken again at the end, two shared reference counts) costs 576, 566 and 597 ns at six workers, 94% to 101% of `async-executor` (591, 600, 590); the static executor costs 117, 133 and 135, and the two counts alone add 13 to 24 ns. A sharded registry that lists a task in the shard of the worker that first polls it costs 151, 139 and 165 ns and no acquisition finds its lock held. The first model chose the spawning worker's shard, which sends one worker's thousand tasks to one shard: it read 304 and 304 on a worker and with four spawners, as slow as a single lock (298, 324), and the projection built on it was wrong. *(high)*
 
 - **A reclaimable executor in safe Rust runs at the static executor's speed and shuts down.** At six workers it costs 123, 142 and 123 ns (static 118, 134, 134; `async-executor` 600, 593, 589) and allocates once per spawn. Dropped, it drops every task whether never polled, waiting, detached or held by a waker elsewhere, and its memory does not grow over 400 create-and-drop cycles; the static executor drops 0% of the futures and grows 97 KiB a cycle. An earlier idle-worker wait built on the `event-listener` crate was several times slower on message pairs at twelve workers; that run was replaced and is not kept. *(high for the measurement; medium for the semantics: the idle protocol has a loom model, which cannot show that one of its fences is needed)*
-- **Per-worker queues with stealing cut the scheduling cost, without unsafe code.** Tasks that yield cost 386 ns and message pairs 851 at twelve workers, against 826 and 1,375 on the static executor and 258 and 382 on plain tokio; trivial tasks from four spawners cost 91 ns against 830 on `async-executor`. Connected to the native backend from a patched tree at revision 45a6451 (the candidates of `turul-rt-native` now replace the patch) and measured in one session, one process of each series in turn (9 processes each), a trivial task at six workers costs 194, 142 and 125 ns outside the runtime, on a worker and with four producers (95% intervals 172 to 196, 133 to 143 and 116 to 127), against 829, 814 and 898 on the native backend now, 448, 315 and 189 on the Turul tokio backend and 209, 205 and 147 on plain tokio. The layer adds 72, 49 and 42 ns to the executor alone, against 190, 256 and 307 on `async-executor`. Yields and message pairs at twelve workers cost 381 and 868 ns, against 386 and 490 on the Turul tokio backend and 259 and 382 on plain tokio. On trivial tasks the native backend is ahead of both at all three spawn sites; on yields it is level with the Turul tokio backend and behind plain tokio, and on message pairs it is behind both. The conformance, stress and allocation suites of the native backend pass on it; the other gates and the HTTP studies were not run. *(medium: one machine, and one shape of trivial task)*
+- **Per-worker queues with stealing cut the scheduling cost, without unsafe code.** Tasks that yield cost 386 ns and message pairs 851 at twelve workers, against 826 and 1,375 on the static executor and 258 and 382 on plain tokio; trivial tasks from four spawners cost 91 ns against 830 on `async-executor`. Connected to the native backend from a patched tree at revision 20f71cf (the candidates of `turul-rt-native` now replace the patch) and measured in one session, one process of each series in turn (9 processes each), a trivial task at six workers costs 194, 142 and 125 ns outside the runtime, on a worker and with four producers (95% intervals 172 to 196, 133 to 143 and 116 to 127), against 829, 814 and 898 on the native backend now, 448, 315 and 189 on the Turul tokio backend and 209, 205 and 147 on plain tokio. The layer adds 72, 49 and 42 ns to the executor alone, against 190, 256 and 307 on `async-executor`. Yields and message pairs at twelve workers cost 381 and 868 ns, against 386 and 490 on the Turul tokio backend and 259 and 382 on plain tokio. On trivial tasks the native backend is ahead of both at all three spawn sites; on yields it is level with the Turul tokio backend and behind plain tokio, and on message pairs it is behind both. The conformance, stress and allocation suites of the native backend pass on it; the other gates and the HTTP studies were not run. *(medium: one machine, and one shape of trivial task)*
 
 - **A second cost remains in the executor's scheduling path.** Tasks that yield four times, and pairs of tasks that trade messages, take 1,074 and 1,703 ns on native at twelve workers, 4.2× and 4.5× the 258 and 382 ns of tokio. The static executor, which has no registry, lowers them by only 23% and 19% (824 and 1,377). What remains is the shared run queue and the wake-up of sleeping workers; its own source carries the note "TODO: If possible, push into the current local queue". The registry is not part of it. A queue for each worker removes most of it (below). *(high for the measurement, low for which part)*
 - **The Turul layer adds 190 ns (24% of the native backend's cost) over `async-executor` with an outside spawner at six workers, 256 ns (31%) on a worker and 307 ns (34%) with four producers.** On the tokio backend the same layer costs 290, 111 and 47 ns. It is the join handle, the slot mutex and the handle installed on every poll. With one outside spawner on the first harness the slot mutex was about 4%; with one producer on the first-party executor it was 17 of 181 ns, and with four producers it was most of the layer: on the first-party executor the layer cost 311 ns with the mutex, 141 with the mutex removed and 126 with the executor borrowed instead of cloned, against 85 for the executor alone (process medians, 7 processes of 1.0 seconds each, `producer-scaling.tsv`). Of the 41 ns that remain with four producers, 26 are the runtime handle cloned into each task, 4 its installation around each poll, 0 the panic catch and 11 the join handle and cancellation state. *(high)*
@@ -162,7 +162,7 @@ The reclaimable executor (`crates/turul-rt-executor`) is one shared queue of `as
 
 400 cycles, each creating an executor, spawning 1,000 tasks that wait for ever, polling 500 of them and dropping the executor. Growth is measured after 100 cycles of warm-up.
 
-The static executor cannot be dropped: its queue, its waiting tasks' futures and its state last for the life of the process, so each runtime created leaks them. The reclaimable executor's design, its requirements, the tests that check them and what is not verified are in `docs/plans/native-executor-design.md`.
+The static executor cannot be dropped: its queue, its waiting tasks' futures and its state last for the life of the process, so each runtime created leaks them. The reclaimable executor's design is in the documentation of `crates/turul-rt-executor`; the tests that check it and what is not verified are in ADR-009, Confirmation.
 
 ### Lending idle workers to heavy requests
 
@@ -267,7 +267,7 @@ With four workers native on the first-party executor uses 1.30× tokio's CPU for
 
 ## The candidates, compared (2026-12-21)
 
-The first-party executor lives in `crates/turul-rt-executor`, and the native backend offers it, behind the `candidates` feature, in four forms beside the reference: `borrowed`, `worker-local` (the runtime made current once for each worker, so a task carries no handle) and each of those with a stealable slot for one task per worker. `candidate-matrix.md` is generated from one session's measurements of every candidate against plain Tokio and the Turul tokio backend, and it owns every figure: spawn, yield and message-pair cost, producers, workers, burst size, timers, cancellation, memory, tail latency under skew, HTTP requests and open event streams, with a table that names the leader of each workload. What it adds to this document:
+The first-party executor lives in `crates/turul-rt-executor`, and the native backend offers it, behind the `candidates` feature, as `borrowed`, `worker-local` (the runtime made current once for each worker, so a task carries no handle), each of those with a stealable slot for one task per worker, and the policies added since (ADR-009 D3). Scheduler figures for every candidate are in `docs/plans/scheduler-results.md`. One session over the first four forms, whose HTTP and event-stream files are `benchmarks/concurrency/candidates.tsv`, `candidates-threads.tsv`, `timer-notify.tsv` and `timer-notify-threads.tsv`, showed:
 
 - The worker-local handle lowers the cost of a spawn at every site and does not change yields or message pairs. A stealable slot lowers yields and message pairs and costs spawning at four producers or more.
 - Under the skewed load every first-party candidate cuts the tail at 0.7 of capacity and none differs at 0.4; the median of the heavy requests does not move.
@@ -484,9 +484,7 @@ Native costs 1.30× tokio's CPU per event on one worker, 1.49× on two, 1.86× o
 
 ## Compile-time specialisation
 
-Whether generics or macro-generated code would remove the cost of reaching a backend through the contract (2026-12-23,
-[`specialisation.tsv`](../../benchmarks/runtime-contract/specialisation.tsv), Apple M5 Max, shared machine). Calling the backend
-directly is the most either technique can recover, so that gap was measured first.
+Whether generics or macro-generated code would remove the cost of reaching a backend through the contract (2026-12-23, `benchmarks/runtime-contract/specialisation.tsv`, Apple M5 Max, shared machine). Calling the backend directly is the most either technique can recover, so that gap was measured first.
 
 | Operation | Through the contract | Direct, generic or macro form | Note |
 | --- | --- | --- | --- |
@@ -495,14 +493,9 @@ directly is the most either technique can recover, so that gap was measured firs
 | Spawn and join inside a worker, reference | 790 ns | 616 ns | the same file |
 | Echo, saturated, raw `async-io` against the contract's sockets | 240,400 requests/s, 4.63 µs CPU | 231,000, 4.46 µs | 5 runs; no cost visible |
 
-The contract's sleep is a boxed future behind a virtual call. The spawn gaps are mostly what the wrapper does; the share of
-the virtual call was not separated. The facade's sockets add a match on the backend, which was not measured. A build with one
-backend carries no code of the other: the `spawn-and-join` example is 672 KB stripped with native alone and 963 KB with both.
-Compile times are in `facade-compile-times.tsv`.
+The contract's sleep is a boxed future behind a virtual call. The spawn gaps are mostly what the wrapper does; the share of the virtual call was not separated. The facade's sockets add a match on the backend, which was not measured. A build with one backend carries no code of the other: the `spawn-and-join` example is 672 KB stripped with native alone and 963 KB with both. Compile times are in `facade-compile-times.tsv`.
 
-No specialised design is recommended. What it could remove is some 10 to 20 ns a sleep (two runs; the file holds the second), and `turul-http` now arms one shared timer a
-connection rather than one a request. A runtime handle generic over its backend would put the backend into every library
-signature. If the sleep's allocation comes to matter, a timer that can be reset removes it without generics.
+No specialised design is recommended. What it could remove is some 10 to 20 ns a sleep (two runs; the file holds the second), and `turul-http` now arms one shared timer a connection rather than one a request. A runtime handle generic over its backend would put the backend into every library signature. If the sleep's allocation comes to matter, a timer that can be reset removes it without generics.
 
 ## What has been built
 
@@ -523,40 +516,40 @@ The corrected connection figures are in `docs/plans/connection-burst-investigati
 
 ## Decisions needed and what is not done
 
-- **The executor is a set of candidates, not the default.** `turul-rt-native` offers it in four forms beside the reference on `async-executor` (`candidates` feature, `TURUL_RT_NATIVE_CANDIDATE`); which one becomes the default, and the deletion of the rest, is decided by the rule in ADR-009 D10 and is yours to approve. The comparison is `candidate-matrix.md`; options for the contract's executor type are in `docs/plans/native-executor-design.md`.
-- **The ADR-001 amendment** (qualify core performance before the framework ports; soak tiers; evidence retention) is written, revised so that core qualification needs a measured advantage over tokio and not only parity, and waits for a yes or edits.
+- **The executor is a set of candidates, not the default.** `turul-rt-native` offers it beside the reference on `async-executor` (`candidates` feature, `TURUL_RT_NATIVE_CANDIDATE`); which one becomes the default, and the deletion of the rest, is decided by the rule in ADR-009 D10 and is yours to approve. The comparison is `docs/plans/scheduler-results.md`; the contract's executor type is ADR-009 D5.
+- **The ADR-001 amendment** (qualify core performance before the framework ports; soak tiers; evidence retention) is written out under ADR-001, Open questions, and waits for a yes or edits.
 
 - Not run: allocator swaps (new dependencies), Linux (no host), packet capture and kernel settings (root, not planned), cancellation responsiveness under a burst, a profile of where the Turul layer's time goes.
 - Limits: one host; 3 to 12 runs a cell for bursts, 5 to 10 for the microbenchmarks, 3 to 7 for skew; the skew study has run-to-run spread that hides the order of its middle policies; the old and new harnesses differ on the same question (see Spawn and join); the published thread-per-core figures are unreproduced.
 
 ## Reproduce
 
-All commands run from the repository root on a quiet machine.
+The commands run from the repository root on a quiet machine. The server and load harnesses are in the `turul-http` repository, so the
+lines marked `turul-http` run from its root; the result files the document is built from are kept here under the same paths.
 
 ```bash
 # Spawn and join, completions, shapes, wake, skew (benchmarks/runtime-contract)
 RUNS=5 RUNS_SKEW=3 benchmarks/runtime-contract/run_scheduler.sh            # every tier; or name tiers
-# Connection bursts (benchmarks/listen-control; needs the binaries named in its README)
+# turul-http: connection bursts (needs the binaries named in the README there)
 benchmarks/listen-control/run.sh pairs|backlog|drain|colocation|busy|sharedbusy
-# Timers, HTTP matrix, pruning control, tokens (benchmarks/concurrency)
-benchmarks/concurrency/run.sh timers|matrix|prune|token|eventworkers
+# turul-http: timers, HTTP matrix, tokens, candidates
+benchmarks/concurrency/run.sh timers|matrix|token|eventworkers|candidates
 benchmarks/concurrency/sample_events.sh BINARY_DIR OUT_DIR   # one macOS stack sample of each server under 1,000 event streams; tops.tsv is kept as events-sample-tops.tsv
 # Producer scaling, burst size and executor variants (benchmarks/runtime-contract; the binaries are built as its README says)
 python3 benchmarks/runtime-contract/producer_scaling.py producer-scaling.tsv LABEL=BINARY:SERIES ...
 SITES=producers2,producers4 PER_PRODUCER=64,128,250,256,257,512,1024 python3 benchmarks/runtime-contract/producer_scaling.py queue-size-sweep.tsv LABEL=BINARY:SERIES ...
 python3 benchmarks/runtime-contract/build_variants.py TREE OUT_DIR TARGET_DIR VARIANT...
-benchmarks/concurrency/run.sh candidates   # every native candidate and tokio, on immediate requests and open event streams
 # This document and the report page
 benchmarks/report/render.sh
 ```
 
-`prune` needs a build with pruning removed: `git apply -p1 benchmarks/concurrency/no-pruning.patch` to a scratch copy, build
-`turul-rt-concurrency` for each backend, and point `NOPRUNE_DIR` at the two binaries. The accept trace is built the same way from
-`benchmarks/listen-control/accept-trace.patch`. Neither patch is committed to the crates.
+The pruning control (`prune.tsv`) used builds of the harness with `benchmarks/concurrency/no-pruning.patch` applied to a scratch copy, and the
+accept trace used `benchmarks/listen-control/accept-trace.patch` of `turul-http` the same way. `turul-http`'s script no longer has the
+`prune` study. Neither patch is applied to the crates.
 
 ## Raw evidence
 
 Per-run sample files are git-ignored (`benchmarks/runtime-contract/scheduler-samples.tsv`); the summaries and the environment
 files (`*.env`: revision, whether the tree was dirty, host settings) are committed. The per-run logs of the connection studies
 are in `/Volumes/u01msm2tb/builds/evidence/listen-control/<timestamp>-<study>/` on fig. A durable home for them is a decision for
-the maintainer ([ADR-001 amendment proposal](adr-001-amendment-proposal.md), amendment C). The two stack samples are kept in `/Volumes/u01msm2tb/builds/evidence/events-profile/`.
+the maintainer ([ADR-001](../adr/ADR-001-shared-runtime-transport-durable-execution.md), Open questions). The two stack samples are kept in `/Volumes/u01msm2tb/builds/evidence/events-profile/`.
