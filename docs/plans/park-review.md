@@ -22,7 +22,7 @@ Stopped: chasing saturated loopback throughput, full gates during experiments, n
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | ADRs of both repositories consistent with each other | rt | reviewed at `3c17549`; ADRs of both repositories have been amended since |
+| PASS | ADRs of both repositories consistent with each other | rt | reviewed 2026-12-24 against code; the stale statements found are corrected here (`ddc1cb1`) and in `turul-http` (`5142920`) |
 | PASS | Facade and core dependency separation | rt | `check-independence.sh`, `6706ed0` |
 | PASS | Public preludes backend-independent | both | rt `6706ed0`; http `703f5f7` |
 | PASS | Builders, macros and selection follow one convention | both | ADR-013 confirmation rows and `check-independence.sh` here; `tests/two_runtimes.rs` in `turul-http` at `345a7cb` |
