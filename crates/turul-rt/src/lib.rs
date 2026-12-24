@@ -41,7 +41,7 @@ pub mod prelude {
     pub use turul_rt_core::prelude::*;
 
     pub use crate::Runtime;
-    pub use crate::net::Net;
+    pub use crate::net::{Net, TcpListener, TcpStream};
 }
 
 /// What only the native backend takes, for [`Builder::native`]. It is experimental.

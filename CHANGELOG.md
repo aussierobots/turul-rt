@@ -59,6 +59,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `TcpListener` and `TcpStream` are in `turul_rt::prelude`, on every target and feature set.
 - `#[turul_rt::main]` and `Runtime::builder()` set the native driver, turn and admission from the shared queue by name (`driver`, `turn`, `admit_shared`). Experimental.
 - An example, `native-scheduling`, sets the native backend's workers and scheduling in code. `mpsc-pipeline` and `spawn-and-join` set nothing, so they need no change to build for another target.
 - Settings for the first-party candidates, apart from the choice of scheduler, to be measured: how long a worker runs tasks before its driver looks at I/O (`TURUL_RT_NATIVE_TURN=tasks:N`, `elapsed:µs` or `adaptive:µs`; the default is `adaptive:1000`), and whether a yielding task lets one task of the shared queue go ahead of it (`TURUL_RT_NATIVE_YIELDED=admit-shared`).

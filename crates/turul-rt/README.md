@@ -3,7 +3,6 @@
 The runtime an application starts and uses. It re-exports the contract (`turul-rt-core`), and adds `Runtime::builder()`, `#[turul_rt::main]`, sockets and the choice among backends.
 
 ```rust
-use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
 #[turul_rt::main(worker_threads = 4)]

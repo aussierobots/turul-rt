@@ -127,9 +127,11 @@ fn facade_path(given: Option<Path>) -> proc_macro2::TokenStream {
 /// Runs an async `main` on a runtime built by `turul_rt::Runtime::builder`.
 ///
 /// ```ignore
+/// use turul_rt::prelude::*;
+///
 /// #[turul_rt::main(worker_threads = 8)]
 /// async fn main() {
-///     let listener = turul_rt::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await;
+///     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await;
 /// }
 /// ```
 ///
