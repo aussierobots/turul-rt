@@ -221,3 +221,57 @@ confirms each connection before the next.
 
 `serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
 directly, and through generic and macro forms.
+
+## Linux: the runtime without HTTP, by placement
+
+The native development default against Turul on Tokio as it comes and with `event_interval` 31 and 7, on an AMD
+Ryzen 9 9900X ([`linux-env.tsv`](linux-env.tsv)), at ba8858d: `linux-<placement>-cpu.tsv` (echo, 7 runs) and
+`linux-<placement>-mixed.tsv` (20,000 requests a second, 5 runs), 4 workers. The load runs on the second core complex
+die throughout. The server is on a mask of four cores of the first (`mask`), anywhere (`unpinned`), or on that mask with
+each worker on a core of its own (`one-per-core`). Figures are native over Tokio, run by run: the median and its 95% bootstrap
+interval; below 1, native is lower.
+
+Against Tokio with `event_interval` 7, the better of the two tuned settings on every mixed p99:
+
+| Load, measure | Mask | Unpinned | One per core |
+| --- | --- | --- | --- |
+| echo at 50,000/s, CPU a request | 1.00 [1.00, 1.01] | 1.05 [1.04, 1.06] | 1.00 [0.98, 1.01] |
+| echo at 100,000/s, CPU a request | 1.01 [0.99, 1.02] | 1.06 [1.06, 1.07] | 1.01 [1.01, 1.02] |
+| about one worker computing, short p99 | 1.98 [1.64, 2.01] | 1.65 [1.59, 1.79] | 1.70 [1.67, 1.79] |
+| about one worker computing, control p99 | 2.01 [1.54, 2.01] | 1.68 [1.47, 2.10] | 1.95 [1.74, 2.05] |
+| about three, cancellable, short p99 | 1.94 [1.74, 2.08] | 1.75 [1.73, 1.84] | 1.82 [1.78, 1.85] |
+| about three, cancellable, control p99 | 1.90 [1.66, 2.35] | 1.77 [1.74, 2.14] | 1.86 [1.79, 2.03] |
+| about three, cancellable, cancel p99 | 1.95 [1.73, 2.35] | 1.83 [1.78, 2.08] | 1.83 [1.78, 1.92] |
+| about three, fixed, short p99 | 1.34 [1.33, 1.52] | 1.36 [1.33, 1.41] | 1.37 [1.26, 1.50] |
+| about three, fixed, control p99 | 1.40 [1.25, 1.51] | 1.32 [1.22, 1.46] | 1.37 [1.28, 1.58] |
+
+Against Tokio as it comes:
+
+| Load, measure | Mask | Unpinned | One per core |
+| --- | --- | --- | --- |
+| echo at 50,000/s, CPU a request | 1.02 [1.01, 1.06] | 1.08 [1.06, 1.10] | 1.01 [0.97, 1.01] |
+| echo at 100,000/s, CPU a request | 1.02 [1.00, 1.03] | 1.08 [1.07, 1.08] | 1.02 [1.02, 1.06] |
+| about one worker computing, short p99 | 0.49 [0.45, 0.55] | 0.43 [0.42, 0.44] | 0.43 [0.41, 0.45] |
+| about one worker computing, control p99 | 0.47 [0.30, 0.56] | 0.36 [0.33, 0.55] | 0.43 [0.35, 0.48] |
+| about three, cancellable, short p99 | 0.32 [0.31, 0.37] | 0.28 [0.27, 0.29] | 0.28 [0.26, 0.30] |
+| about three, cancellable, control p99 | 0.29 [0.26, 0.43] | 0.29 [0.22, 0.29] | 0.27 [0.25, 0.29] |
+| about three, cancellable, cancel p99 | 0.37 [0.34, 0.55] | 0.31 [0.30, 0.33] | 0.31 [0.27, 0.32] |
+| about three, fixed, short p99 | 0.49 [0.46, 0.58] | 0.47 [0.44, 0.49] | 0.46 [0.44, 0.51] |
+| about three, fixed, control p99 | 0.49 [0.46, 0.55] | 0.43 [0.40, 0.47] | 0.43 [0.42, 0.50] |
+
+- Native is well ahead of default Tokio on tail latency beside computing, and ahead of `event_interval` 31, and well behind
+  `event_interval` 7 in every mix and placement. Against that setting it does not meet the p99 criterion of ADR-001
+  (no more than 1.05 times).
+- The median echo CPU a request is within the 1.03 criterion when the server is pinned, though some intervals cross it,
+  and over it when it is not. p99 in echo
+  is 12 to 19 µs for every server at medians, too close to the 1 µs it is recorded in to rank them.
+- CPU a request in the mixes is level (0.98 to 1.01) but is nearly all the computing asked for, so it does not show what
+  a runtime costs.
+- Unpinned, every server used less CPU a request in echo (4.4 to 4.9 µs against 6.1 to 6.5). The server may then share
+  the load's die and its cache; that was not tested.
+- With one worker to a core Tokio all but stops migrating and native, whose watcher and reactor threads stay on the mask,
+  still does a little. Neither pinning changes which server is ahead.
+
+Limits: Tokio had three settings here and native only its default, so this is not yet the equal tuning budget the criteria ask for.
+The placements ran one after another, so a difference between them may include drift; compare servers within one. The
+load is held to a mask, not thread by thread, and desktop processes were not kept off any core. It is not an HTTP result.
