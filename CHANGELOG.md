@@ -59,6 +59,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- An example, `native-scheduling`, sets the native backend's workers and scheduling in code. `mpsc-pipeline` and `spawn-and-join` set nothing, so they need no change to build for another target.
 - Settings for the first-party candidates, apart from the choice of scheduler, to be measured: how long a worker runs tasks before its driver looks at I/O (`TURUL_RT_NATIVE_TURN=tasks:N`, `elapsed:µs` or `adaptive:µs`; the default is `adaptive:1000`), and whether a yielding task lets one task of the shared queue go ahead of it (`TURUL_RT_NATIVE_YIELDED=admit-shared`).
 - A `tuning` feature of `turul-rt-tokio`, off by default, for measurement: it reads Tokio's `event_interval` and `global_queue_interval` from `TURUL_RT_TOKIO_EVENT_INTERVAL` and `TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL`. Neither changes a default. A build with `--cfg tokio_unstable` also reads switches for eager hand-off of the I/O driver and for the LIFO slot.
 - Experimental socket reactors on `mio` (`TURUL_RT_NATIVE_DRIVER=mio|mio-per-worker|mio-few`), edge-triggered and driven by idle workers; timers stay on `async-io`. Loom models of a socket's readiness and of the reactor's hand-over between workers. A reactor that can no longer wait for events fails the operations on its sockets with the reason, and its workers go on running tasks. A mixed load with cancellation and a runtime reclamation workload in the benchmark harness.

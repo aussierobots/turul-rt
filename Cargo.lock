@@ -263,6 +263,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-native-scheduling"
+version = "0.0.1"
+dependencies = [
+ "turul-rt",
+]
+
+[[package]]
 name = "example-paused-clock-test"
 version = "0.0.1"
 dependencies = [

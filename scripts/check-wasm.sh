@@ -30,7 +30,7 @@ examples=(mpsc-pipeline scope-cancellation spawn-and-join timeouts-and-intervals
 for target in wasm32-wasip2 wasm32-unknown-unknown; do
   cargo build --locked "${examples[@]/#/-pexample-}" --target "$target"
 done
-for example in scope-cancellation timeouts-and-intervals token-trees; do
+for example in mpsc-pipeline scope-cancellation timeouts-and-intervals token-trees; do
   CARGO_TARGET_WASM32_WASIP2_RUNNER="wasmtime run" cargo run --locked -p "example-$example" --target wasm32-wasip2
 done
 for target in wasm32-wasip2 wasm32-unknown-unknown; do

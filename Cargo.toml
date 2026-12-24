@@ -14,6 +14,7 @@ members = [
   "examples/token-trees",
   "examples/timeouts-and-intervals",
   "examples/mpsc-pipeline",
+  "examples/native-scheduling",
   "examples/paused-clock-test",
   "benchmarks/runtime-contract/harness",
 ]

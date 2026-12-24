@@ -30,7 +30,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Native turn | `native::Options::turn` | `TURUL_RT_NATIVE_TURN` (`adaptive:1000`, `elapsed:1000`, `tasks:200`) | adaptive, one millisecond |
 | Native admission from the shared queue | `native::Options::admit_shared` | `TURUL_RT_NATIVE_YIELDED` (`admit-shared`, `own`) | on wherever it applies |
 
-The native settings are experimental. The `reference` scheduler takes no turn or admission setting and uses the `reactor` driver unless told otherwise.
+The native settings are experimental. The `reference` scheduler takes no turn or admission setting and uses the `reactor` driver unless told otherwise. The [`native-scheduling`](https://github.com/aussierobots/turul-rt/blob/main/examples/native-scheduling/src/main.rs) example runs what follows with more of them set.
 
 ```rust
 use turul_rt::native::{Driver, Options, Turn};

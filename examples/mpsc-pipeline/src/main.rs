@@ -3,7 +3,7 @@
 
 use turul_rt::prelude::*;
 
-#[turul_rt::main(worker_threads = 2)]
+#[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let handle = RuntimeHandle::current();
 

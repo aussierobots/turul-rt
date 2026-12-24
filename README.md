@@ -95,6 +95,7 @@ The other crates support these two. For HTTP and server-sent events, see [turul-
 | [`timeouts-and-intervals`](examples/timeouts-and-intervals) | Deadlines and repeated work |
 | [`mpsc-pipeline`](examples/mpsc-pipeline) | A bounded channel between tasks |
 | [`paused-clock-test`](examples/paused-clock-test) | Testing time without waiting, on the Tokio backend |
+| [`native-scheduling`](examples/native-scheduling) | Setting the native backend's workers and scheduling in code |
 
 ## Status
 
