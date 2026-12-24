@@ -142,7 +142,7 @@ fn facade_path(given: Option<Path>) -> proc_macro2::TokenStream {
 /// - `driver = "<name>"`, `turn = "adaptive:<microseconds>"` (or `elapsed:`, or `tasks:<n>`) and
 ///   `admit_shared = <bool>`: the native backend's experimental settings, as the builder's methods of those names take
 ///   them.
-/// - `watch_period_us = <n>` and `summon_for_woken = <bool>`: the native backend's experimental `mio-few` settings.
+/// - `watch_period_us = <n>` and `summon = "never"` (or `"several"`, `"any"`): the native backend's experimental `mio-few` settings.
 /// - `worker_threads = <n>`: the workers of a multi-thread runtime.
 /// - `current_thread`: tasks run on the main thread.
 /// - `crate = <path>`: where `turul-rt` is, for a dependency renamed in `Cargo.toml`.
@@ -174,7 +174,7 @@ fn expand_main(
     let mut turn: Option<LitStr> = None;
     let mut admit_shared: Option<LitBool> = None;
     let mut watch_period: Option<syn::LitInt> = None;
-    let mut summon_for_woken: Option<LitBool> = None;
+    let mut summon: Option<LitStr> = None;
     let mut worker_threads: Option<usize> = None;
     let mut current_thread = false;
     syn::meta::parser(|argument| {
@@ -199,9 +199,9 @@ fn expand_main(
         } else if argument.path.is_ident("watch_period_us") {
             once(&argument, watch_period.is_some())?;
             watch_period = Some(argument.value()?.parse()?);
-        } else if argument.path.is_ident("summon_for_woken") {
-            once(&argument, summon_for_woken.is_some())?;
-            summon_for_woken = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("summon") {
+            once(&argument, summon.is_some())?;
+            summon = Some(name(&argument)?);
         } else if argument.path.is_ident("worker_threads") {
             once(&argument, worker_threads.is_some())?;
             worker_threads = Some(workers(&argument)?);
@@ -210,7 +210,7 @@ fn expand_main(
             current_thread = true;
         } else {
             return Err(argument.error(
-                "unknown argument; expected `backend`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon_for_woken`, `worker_threads`, `current_thread` or `crate`",
+                "unknown argument; expected `backend`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon`, `worker_threads`, `current_thread` or `crate`",
             ));
         }
         if current_thread && worker_threads.is_some() {
@@ -253,7 +253,7 @@ fn expand_main(
     let admit_shared = admit_shared.map(|admit| quote!(.admit_shared(#admit)));
     let watch_period = watch_period
         .map(|period| quote!(.watch_period(::core::time::Duration::from_micros(#period))));
-    let summon_for_woken = summon_for_woken.map(|summon| quote!(.summon_for_woken(#summon)));
+    let summon = summon.map(|summon| quote!(.summon(#summon)));
     let worker_threads = worker_threads.map(|workers| quote!(.worker_threads(#workers)));
     let current_thread = current_thread.then(|| quote!(.current_thread()));
 
@@ -268,7 +268,7 @@ fn expand_main(
                 #turn
                 #admit_shared
                 #watch_period
-                #summon_for_woken
+                #summon
                 #worker_threads
                 #current_thread
                 .build()

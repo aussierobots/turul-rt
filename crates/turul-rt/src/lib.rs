@@ -76,7 +76,7 @@ struct Settings {
     #[cfg(native_backend)]
     watch_period: Option<std::time::Duration>,
     #[cfg(native_backend)]
-    summon_for_woken: Option<bool>,
+    summon: Option<String>,
     /// What only the native backend takes.
     #[cfg(native_backend)]
     native: Option<turul_rt_native::Options>,
@@ -155,11 +155,13 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
         }
         options = options.watch_period(period);
     }
-    if let Some(summon) = settings.summon_for_woken {
-        if options.named_summon_for_woken().is_some() {
+    if let Some(name) = &settings.summon {
+        if options.named_summon().is_some() {
             return Err(twice("second wake-up"));
         }
-        options = options.summon_for_woken(summon);
+        let summon = turul_rt_native::Summon::parse(name)
+            .ok_or_else(|| unsupported(format!("native has no choice of summons {name:?}")))?;
+        options = options.summon(summon);
     }
     Ok(Inner::Native(match settings.workers {
         Some(workers) => turul_rt_native::Runtime::multi_thread_with(options, workers)?,
@@ -264,7 +266,7 @@ pub struct Builder {
     turn: Option<String>,
     admit_shared: Option<bool>,
     watch_period: Option<std::time::Duration>,
-    summon_for_woken: Option<bool>,
+    summon: Option<String>,
     worker_threads: Option<usize>,
     current_thread: bool,
     #[cfg(native_backend)]
@@ -310,10 +312,10 @@ impl Builder {
         self
     }
 
-    /// Whether a turn of native's `mio-few` driver that woke several tasks summons a second worker. Experimental, and
+    /// Which turns of native's `mio-few` driver summon a second worker: `never`, `several` or `any`. Experimental, and
     /// native's alone.
-    pub fn summon_for_woken(mut self, summon: bool) -> Self {
-        self.summon_for_woken = Some(summon);
+    pub fn summon(mut self, summon: impl Into<String>) -> Self {
+        self.summon = Some(summon.into());
         self
     }
 
@@ -370,7 +372,7 @@ impl Builder {
             #[cfg(native_backend)]
             watch_period: self.watch_period,
             #[cfg(native_backend)]
-            summon_for_woken: self.summon_for_woken,
+            summon: self.summon,
             #[cfg(native_backend)]
             native: self.native,
         })

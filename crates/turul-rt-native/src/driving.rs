@@ -202,22 +202,64 @@ mod parker {
     }
 }
 
+/// Which turns of a watched reactor's driver summon another worker to drive, when it leaves with work of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Summon {
+    /// None: the watcher sees to it.
+    Never,
+    /// Those that woke two tasks or more.
+    #[default]
+    Several,
+    /// Those that woke any task.
+    Any,
+}
+
+impl Summon {
+    /// The names in the order of the variants, as the environment variable spells them.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Never => "never",
+            Self::Several => "several",
+            Self::Any => "any",
+        }
+    }
+
+    /// The choice called `name`.
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        [Self::Never, Self::Several, Self::Any]
+            .into_iter()
+            .find(|summon| summon.name() == name)
+    }
+
+    /// Whether a turn that woke `woken` tasks summons.
+    pub(crate) fn after(self, woken: usize) -> bool {
+        match self {
+            Self::Never => false,
+            Self::Several => woken >= 2,
+            Self::Any => woken >= 1,
+        }
+    }
+}
+
 /// How a watched reactor's drivers and watcher behave.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Tuning {
     /// The watcher's period. While a worker stands by and none drives, the sockets wait at most about two of these for
     /// a look.
     pub(crate) watch_period: Duration,
-    /// A driver that leaves with work of its own after waking several tasks summons another worker to drive at once,
-    /// instead of leaving that to the watcher.
-    pub(crate) summon_for_woken: bool,
+    /// Which turns have a driver that leaves with work of its own summon another worker to drive at once, instead of
+    /// leaving that to the watcher.
+    pub(crate) summon: Summon,
 }
 
 impl Default for Tuning {
     fn default() -> Self {
         Self {
             watch_period: Duration::from_millis(1),
-            summon_for_woken: true,
+            summon: Summon::default(),
         }
     }
 }
@@ -452,8 +494,7 @@ impl<S: Source> Driving<S> {
             wake_all(wake);
             // With nothing of its own to run, it drives again.
             if signal.state.load(Ordering::SeqCst) == NOTIFIED {
-                let several = self.tuning.summon_for_woken && woken >= 2;
-                self.let_go(!self.watched || several || summoned);
+                self.let_go(!self.watched || self.tuning.summon.after(woken) || summoned);
                 return;
             }
         }

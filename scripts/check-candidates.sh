@@ -53,6 +53,8 @@ for driver in mio-few mio; do
     echo "== the default scheduler, $driver driver, turns of adaptive:250"
     TURUL_RT_NATIVE_DRIVER="$driver" TURUL_RT_NATIVE_TURN=adaptive:250 cargo test --release -p turul-rt-native
 done
+echo "== the default scheduler, mio-few driver, a second wake-up after any woken task"
+TURUL_RT_NATIVE_SUMMON=any cargo test --release -p turul-rt-native
 # The schedulers' counters are off in every other build; this keeps them compiling and lint-free.
 cargo clippy -p turul-rt-executor -p turul-rt-native --all-targets \
     --features turul-rt-executor/counters,turul-rt-native/counters -- -D warnings

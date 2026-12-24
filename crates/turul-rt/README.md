@@ -29,7 +29,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Native turn | `turn("adaptive:250")`, or `native::Options::turn` | `TURUL_RT_NATIVE_TURN` (`adaptive:1000`, `elapsed:1000`, `tasks:200`) | adaptive, one millisecond |
 | Native admission from the shared queue | `admit_shared(false)`, or `native::Options::admit_shared` | `TURUL_RT_NATIVE_YIELDED` (`admit-shared`, `own`) | on wherever it applies |
 | Native `mio-few` watcher period | `native::Options::watch_period` | `TURUL_RT_NATIVE_WATCH` (microseconds) | one millisecond |
-| Native `mio-few` second wake-up | `native::Options::summon_for_woken` | `TURUL_RT_NATIVE_SUMMON` (`on`, `off`) | on |
+| Native `mio-few` second wake-up | `summon("any")`, or `native::Options::summon` | `TURUL_RT_NATIVE_SUMMON` (`never`, `several`, `any`) | `several` |
 
 `#[turul_rt::main]` takes every one of these under the method's name, such as `#[turul_rt::main(turn = "adaptive:250")]` (the watcher period is `watch_period_us`). The native settings are experimental. The `reference` scheduler takes no turn or admission setting and uses the `reactor` driver unless told otherwise. The [`native-scheduling`](https://github.com/aussierobots/turul-rt/blob/main/examples/native-scheduling/src/main.rs) example runs what follows with more of them set.
 

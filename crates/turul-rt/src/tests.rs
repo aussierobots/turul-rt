@@ -126,7 +126,7 @@ fn another_backends_settings_are_ignored() {
                 .turn("tasks:64")
                 .admit_shared(false)
                 .watch_period(std::time::Duration::from_millis(2))
-                .summon_for_woken(false)
+                .summon("any")
                 .native(Options::new().driver(Driver::Reactor))
                 .worker_threads(2)
                 .build()

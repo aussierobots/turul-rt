@@ -15,7 +15,7 @@ use futures_io::AsyncRead;
 use crate::driving::{Source, Tuning};
 
 use crate::net::TcpListener;
-use crate::{Driver, Options, Runtime, Scheduler, Settled, Turn, Turns};
+use crate::{Driver, Options, Runtime, Scheduler, Settled, Summon, Turn, Turns};
 
 /// Counted by who still holds it, which `Waker::noop` cannot be.
 struct Woken;
@@ -648,19 +648,19 @@ fn the_watcher_period_and_the_second_wake_up_are_set_in_code_or_by_variable() {
     assert_eq!(tuning(few(Options::new()), &[]), Tuning::default());
     let set: &[_] = &[
         ("TURUL_RT_NATIVE_WATCH", "250"),
-        ("TURUL_RT_NATIVE_SUMMON", "off"),
+        ("TURUL_RT_NATIVE_SUMMON", "never"),
     ];
     let chosen = tuning(few(Options::new()), set);
     assert_eq!(chosen.watch_period, Duration::from_micros(250));
-    assert!(!chosen.summon_for_woken);
+    assert_eq!(chosen.summon, Summon::Never);
     let code = few(Options::new())
         .watch_period(Duration::from_millis(2))
-        .summon_for_woken(true);
+        .summon(Summon::Any);
     let chosen = tuning(code, set);
     assert_eq!(chosen.watch_period, Duration::from_millis(2));
-    assert!(chosen.summon_for_woken);
+    assert_eq!(chosen.summon, Summon::Any);
     assert!(settled(few(Options::new()).watch_period(Duration::ZERO), &[]).is_err());
-    let other = Options::new().driver(Driver::Mio).summon_for_woken(false);
+    let other = Options::new().driver(Driver::Mio).summon(Summon::Never);
     assert!(settled(other, &[]).is_err());
     // A variable is for every runtime of the process: where code chose another driver it is passed over, and variables
     // that contradict each other are an error, as is one not understood.
@@ -683,4 +683,21 @@ fn a_long_watcher_period_does_not_hold_up_shutdown() {
     // Long enough for a watcher to be in its period.
     runtime.block_on(async { async_io::Timer::after(Duration::from_millis(50)).await });
     drop(runtime);
+}
+
+#[test]
+fn a_turn_summons_by_how_many_tasks_it_woke() {
+    for (summon, woken) in [
+        (Summon::Never, [false, false, false]),
+        (Summon::Several, [false, false, true]),
+        (Summon::Any, [false, true, true]),
+    ] {
+        assert_eq!(
+            [0, 1, 2].map(|n| summon.after(n)),
+            woken,
+            "{}",
+            summon.name()
+        );
+        assert_eq!(Summon::parse(summon.name()), Some(summon));
+    }
 }

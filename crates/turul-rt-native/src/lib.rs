@@ -27,6 +27,8 @@ use turul_rt_executor::Executor;
 
 use crate::driving::Tuning;
 
+pub use crate::driving::Summon;
+
 pub use turul_rt_executor::Turn;
 
 mod driving;
@@ -201,7 +203,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | turn | [`turn`](Self::turn) | `TURUL_RT_NATIVE_TURN`: `tasks:64`, `elapsed:1000` or `adaptive:1000`, in microseconds | adaptive, a millisecond; the reference has none |
 /// | admission from the shared queue | [`admit_shared`](Self::admit_shared) | `TURUL_RT_NATIVE_YIELDED`: `admit-shared` or `own` | on wherever it applies |
 /// | watcher period | [`watch_period`](Self::watch_period) | `TURUL_RT_NATIVE_WATCH`, in microseconds | a millisecond; [`Driver::MioFew`] only |
-/// | second wake-up after several | [`summon_for_woken`](Self::summon_for_woken) | `TURUL_RT_NATIVE_SUMMON`: `on` or `off` | on; [`Driver::MioFew`] only |
+/// | second wake-up | [`summon`](Self::summon) | `TURUL_RT_NATIVE_SUMMON`: `never`, `several` or `any` | [`Summon::Several`]; [`Driver::MioFew`] only |
 ///
 /// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
 /// apply together. A variable is for every runtime of the process: it is passed over where code chose a scheduler it
@@ -213,7 +215,7 @@ pub struct Options {
     turn: Option<Turn>,
     admit_shared: Option<bool>,
     watch_period: Option<Duration>,
-    summon_for_woken: Option<bool>,
+    summon: Option<Summon>,
 }
 
 impl From<Scheduler> for Options {
@@ -266,11 +268,11 @@ impl Options {
         self
     }
 
-    /// Whether a driver of [`Driver::MioFew`] that leaves with work of its own, having woken several tasks, summons
-    /// another worker to drive at once or leaves that to the watcher.
+    /// Which turns have a driver of [`Driver::MioFew`] that leaves with work of its own summon another worker to drive
+    /// at once; the watcher sees to the others.
     #[must_use]
-    pub fn summon_for_woken(mut self, summon: bool) -> Self {
-        self.summon_for_woken = Some(summon);
+    pub fn summon(mut self, summon: Summon) -> Self {
+        self.summon = Some(summon);
         self
     }
 
@@ -300,8 +302,8 @@ impl Options {
 
     /// The choice of a second wake-up set in code, if it was.
     #[must_use]
-    pub fn named_summon_for_woken(&self) -> Option<bool> {
-        self.summon_for_woken
+    pub fn named_summon(&self) -> Option<Summon> {
+        self.summon
     }
 
     /// The admission from the shared queue set in code, if it was.
@@ -403,7 +405,7 @@ impl Options {
         };
 
         let watched = driver == Driver::MioFew;
-        if !watched && (self.watch_period.is_some() || self.summon_for_woken.is_some()) {
+        if !watched && (self.watch_period.is_some() || self.summon.is_some()) {
             return Err(inapplicable(format!(
                 "the watcher period and the second wake-up are settings of mio-few, and the driver is {}",
                 driver.name()
@@ -413,9 +415,9 @@ impl Options {
             Some(period) => Some(period),
             None => named(variable, WATCH, parse_watch)?,
         };
-        let summon = match self.summon_for_woken {
+        let summon = match self.summon {
             Some(summon) => Some(summon),
-            None => named(variable, SUMMON, parse_switch)?,
+            None => named(variable, SUMMON, Summon::parse)?,
         };
         if period.is_some_and(|period| period.is_zero()) {
             return Err(inapplicable("a watcher period must not be zero".to_owned()));
@@ -437,7 +439,7 @@ impl Options {
             tuning.watch_period = period;
         }
         if let Some(summon) = summon {
-            tuning.summon_for_woken = summon;
+            tuning.summon = summon;
         }
 
         Ok(Settled {
@@ -460,14 +462,6 @@ struct Settled {
 
 fn parse_watch(value: &str) -> Option<Duration> {
     value.parse().ok().map(Duration::from_micros)
-}
-
-fn parse_switch(value: &str) -> Option<bool> {
-    match value {
-        "on" => Some(true),
-        "off" => Some(false),
-        _ => None,
-    }
 }
 
 fn inapplicable(why: String) -> io::Error {
