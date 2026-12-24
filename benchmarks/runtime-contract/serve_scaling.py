@@ -7,10 +7,15 @@
 connection. Client `i` connects to server `i modulo processes`. One line is written for each round, with the server
 processes added together; the worst client's p99; the processor time of each busy server thread over an interval inside
 the run; and, for `echo-counted`, what each thread served and how often a connection moved to it (macOS only).
+
+`SERVER_CPUS` and `LOAD_CPUS` (Linux) keep the servers and the load on those processors, as `taskset -c` takes them;
+unset, the scheduler places them. On Linux `perf stat` counts each server's instructions, cycles, cache misses and
+migrations while the load runs; on macOS the last two columns are empty.
 """
 import ctypes
 import ctypes.util
 import os
+import signal
 import statistics
 import subprocess
 import sys
@@ -25,7 +30,9 @@ CLIENT_WORKERS = int(os.environ.get("CLIENT_WORKERS", "8"))
 SHAPES = [tuple(map(int, shape.split("x"))) for shape in os.environ.get("SHAPES", "1x1,1x2,1x3,1x4,4x1").split(",")]
 RATES = os.environ.get("RATES", "closed,75000").split(",")
 COLUMNS = ["load", "series", "shape", "run", "rps", "p99_us", "user_us", "system_us", "kinstructions", "kcycles",
-           "pcycle_share", "switches", "cores", "thread_ms", "placement"]
+           "pcycle_share", "switches", "cores", "thread_ms", "placement", "cache_misses", "migrations"]
+LINUX = sys.platform == "linux"
+EVENTS = ["instructions", "cycles", "cache-misses", "cpu-migrations"]
 
 
 class ThreadInfo(ctypes.Structure):
@@ -37,16 +44,35 @@ class ThreadInfo(ctypes.Structure):
     ]
 
 
-LIBPROC = ctypes.CDLL(ctypes.util.find_library("proc"), use_errno=True)
-LIBPROC.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
-LIBPROC.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+if not LINUX:
+    LIBPROC = ctypes.CDLL(ctypes.util.find_library("proc"), use_errno=True)
+    LIBPROC.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_int]
+    LIBPROC.proc_pid_rusage.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+
+
+def pinned(variable, argv):
+    """`argv`, kept to the processors the environment variable names, if it names any."""
+    cpus = os.environ.get(variable)
+    if not cpus:
+        return argv
+    if not LINUX:
+        sys.exit(f"{variable} needs Linux")
+    return ["taskset", "-c", cpus, *argv]
 
 
 def thread_ns(pid):
     """Processor nanoseconds of each thread, by thread identifier."""
+    threads = {}
+    if LINUX:
+        for tid in os.listdir(f"/proc/{pid}/task"):
+            try:
+                with open(f"/proc/{pid}/task/{tid}/schedstat") as stat:
+                    threads[(pid, int(tid))] = int(stat.read().split()[0])
+            except FileNotFoundError:
+                pass  # The thread ended meanwhile.
+        return threads
     ids = (ctypes.c_uint64 * 512)()
     used = LIBPROC.proc_pidinfo(pid, 6, 0, ctypes.byref(ids), ctypes.sizeof(ids))
-    threads = {}
     for tid in ids[: max(used, 0) // 8]:
         info = ThreadInfo()
         if LIBPROC.proc_pidinfo(pid, 5, tid, ctypes.byref(info), ctypes.sizeof(info)) == ctypes.sizeof(info):
@@ -54,13 +80,36 @@ def thread_ns(pid):
     return threads
 
 
-def counters(pid):
-    """Instructions, cycles and performance-level cycles so far (`rusage_info_v6`)."""
-    buffer = (ctypes.c_uint64 * 64)()
-    if LIBPROC.proc_pid_rusage(pid, 6, ctypes.byref(buffer)) != 0:
-        sys.exit(f"no resource usage for {pid}: errno {ctypes.get_errno()}")
-    # Two words of identifier precede the counts.
-    return buffer[2 + 29], buffer[2 + 30], buffer[2 + 39]
+class Counters:
+    """A server's hardware and scheduler counts: on Linux from when this is made until [`Counters.read`], on macOS
+    since the process started."""
+
+    def __init__(self, pid):
+        self.pid = pid
+        if LINUX:
+            self.perf = subprocess.Popen(["perf", "stat", "-x", ";", "-e", ",".join(EVENTS), "-p", str(pid)],
+                                         stderr=subprocess.PIPE, text=True)
+
+    def read(self):
+        """Instructions, cycles, performance-level cycles, cache misses and migrations. What the platform does not
+        count is `None`."""
+        if LINUX:
+            self.perf.send_signal(signal.SIGINT)
+            report = self.perf.communicate(timeout=30)[1]
+            counts = {}
+            for fields in (line.split(";") for line in report.splitlines()):
+                if len(fields) > 2 and fields[0].isdigit():
+                    # A modifier such as `:u` says that only user space was counted.
+                    counts[fields[2].split(":")[0]] = int(fields[0])
+            if any(event not in counts for event in EVENTS):
+                sys.exit(f"perf stat did not count every event:\n{report}")
+            instructions, cycles, misses, migrations = (counts[event] for event in EVENTS)
+            return instructions, cycles, None, misses, migrations
+        buffer = (ctypes.c_uint64 * 64)()
+        # `rusage_info_v6`; two words of identifier precede the counts.
+        if LIBPROC.proc_pid_rusage(self.pid, 6, ctypes.byref(buffer)) != 0:
+            sys.exit(f"no resource usage for {self.pid}: errno {ctypes.get_errno()}")
+        return buffer[2 + 29], buffer[2 + 30], buffer[2 + 39], None, None
 
 
 def native_environment(chosen):
@@ -79,17 +128,19 @@ def native_environment(chosen):
 def round_of(load_binary, binary, series, rate, processes, workers):
     series, _, chosen = series.partition("@")
     env = native_environment(chosen)
-    servers = [subprocess.Popen([binary, f"serve/{series}", "mt", str(workers)], stdin=subprocess.PIPE,
+    servers = [subprocess.Popen(pinned("SERVER_CPUS", [binary, f"serve/{series}", "mt", str(workers)]), stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
                for _ in range(processes)]
     ports = [int(server.stdout.readline()) for server in servers]
+    counting = [Counters(server.pid) for server in servers]
     connections, threads = CONNECTIONS // CLIENTS, str(max(1, CLIENT_WORKERS // CLIENTS))
     clients = []
     for i in range(CLIENTS):
         port = ports[i % processes]
         spec = (f"closed/{port}/{connections}/{SECONDS}" if rate == "closed"
                 else f"load/{port}/{float(rate) / CLIENTS:.0f}/{connections}/{SECONDS}")
-        clients.append(subprocess.Popen([load_binary, spec, "mt", threads], stdout=subprocess.PIPE, text=True))
+        clients.append(subprocess.Popen(pinned("LOAD_CPUS", [load_binary, spec, "mt", threads]), stdout=subprocess.PIPE,
+                                        text=True))
     time.sleep(1.5)
     began = time.monotonic()
     before = {}
@@ -107,11 +158,14 @@ def round_of(load_binary, binary, series, rate, processes, workers):
             sys.exit(f"the load on {series} at {rate} ended with {client.returncode}")
         results.append({p[1]: float(p[2]) for p in (line.split("\t") for line in out.splitlines()) if len(p) == 3})
     sent = sum(r["sent"] for r in results)
-    user = system = switches = instructions = cycles = pcycles = 0
+    user = system = switches = instructions = cycles = pcycles = misses = migrations = 0
     placement = []
-    for server in servers:
-        i, c, p = counters(server.pid)
-        instructions, cycles, pcycles = instructions + i, cycles + c, pcycles + p
+    for server, counted in zip(servers, counting):
+        i, c, p, m, g = counted.read()
+        instructions, cycles = instructions + i, cycles + c
+        pcycles = None if p is None else pcycles + p
+        misses = None if m is None else misses + m
+        migrations = None if g is None else migrations + g
         server.stdin.close()
         errors = server.stderr.read()
         _, status, usage = os.wait4(server.pid, 0)
@@ -127,11 +181,13 @@ def round_of(load_binary, binary, series, rate, processes, workers):
         "system_us": f"{system * 1e6 / sent:.2f}",
         "kinstructions": f"{instructions / sent / 1e3:.1f}",
         "kcycles": f"{cycles / sent / 1e3:.1f}",
-        "pcycle_share": f"{pcycles / max(cycles, 1):.2f}",
+        "pcycle_share": "" if pcycles is None else f"{pcycles / max(cycles, 1):.2f}",
         "switches": f"{switches / sent:.3f}",
         "cores": f"{sum(busy) / 1e3 / interval:.2f}",
         "thread_ms": ",".join(f"{ms:.0f}" for ms in busy if ms >= 5),
         "placement": ";".join(placement),
+        "cache_misses": "" if misses is None else f"{misses / sent:.2f}",
+        "migrations": "" if migrations is None else f"{migrations / sent:.5f}",
     }
 
 

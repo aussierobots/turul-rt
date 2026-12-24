@@ -6,7 +6,8 @@
 separated by spaces. A server may also be `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`. Each
 round starts a `serve/mixed` server of `WORKERS` workers, measures its processor time while idle, offers the load over
 `CONNECTIONS` connections for `LOAD_SECONDS`, and writes the percentiles the load reports with the server's processor
-time and peak resident memory (macOS only). The labels take turns at going first, so that each sees the same conditions.
+time, context switches, hardware counts (as `serve_scaling.py` takes them) and peak resident memory. `SERVER_CPUS`
+and `LOAD_CPUS` keep the two on processors of their own (Linux). The labels take turns at going first, so that each sees the same conditions.
 
 Processor time a request is mostly the computing the requests ask for, so it does not show what a runtime costs. A
 percentile rests on few requests where a kind is rare: of some 160 cancels, the 99.9th is the slowest. A kind the mix
@@ -18,7 +19,7 @@ import subprocess
 import sys
 import time
 
-from serve_scaling import native_environment, thread_ns
+from serve_scaling import LINUX, Counters, native_environment, pinned, thread_ns
 
 RUNS = int(os.environ.get("RUNS", "3"))
 SECONDS = int(os.environ.get("LOAD_SECONDS", "8"))
@@ -28,13 +29,14 @@ IDLE_SECONDS = float(os.environ.get("IDLE_SECONDS", "5"))
 MIXES = os.environ.get("MIXES", "20000:10000,5,1 20000:10000,15,1").split()
 KINDS = ["short", "control", "cancel", "heavy", "client_late"]
 LATENCIES = [f"{kind}_{percentile}_us" for kind in KINDS for percentile in ("p50", "p99", "p999")]
-COLUMNS = ["mix", "series", "run", "sent", *LATENCIES, "cpu_us_per_request", "idle_cpu_us_per_s", "peak_rss_kib"]
+COLUMNS = ["mix", "series", "run", "sent", *LATENCIES, "cpu_us_per_request", "idle_cpu_us_per_s", "peak_rss_kib",
+           "switches_per_request", "kinstructions", "kcycles", "cache_misses", "migrations"]
 
 
 def round_of(load_binary, binary, chosen, mix):
     rate, shape = mix.split(":")
     env = native_environment(chosen)
-    server = subprocess.Popen([binary, "serve/mixed", "mt", WORKERS], stdin=subprocess.PIPE,
+    server = subprocess.Popen(pinned("SERVER_CPUS", [binary, "serve/mixed", "mt", WORKERS]), stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
     port = int(server.stdout.readline())
     time.sleep(1)
@@ -42,9 +44,11 @@ def round_of(load_binary, binary, chosen, mix):
     time.sleep(IDLE_SECONDS)
     idle = (sum(thread_ns(server.pid).values()) - before) / 1e3 / IDLE_SECONDS
     spec = f"load/{port}/{rate}/{CONNECTIONS}/{SECONDS}/{shape}"
-    out = subprocess.run([load_binary, spec, "mt", "1"], capture_output=True, text=True, check=True,
+    counting = Counters(server.pid)
+    out = subprocess.run(pinned("LOAD_CPUS", [load_binary, spec, "mt", "1"]), capture_output=True, text=True, check=True,
                          timeout=SECONDS + 60).stdout
     figures = {p[1]: float(p[2]) for p in (line.split("\t") for line in out.splitlines()) if len(p) == 3}
+    instructions, cycles, _, misses, migrations = counting.read()
     server.stdin.close()
     _, status, usage = os.wait4(server.pid, 0)
     server.returncode = os.waitstatus_to_exitcode(status)
@@ -56,7 +60,13 @@ def round_of(load_binary, binary, chosen, mix):
         **{name: f"{figures[name]:.0f}" if name in figures else "" for name in LATENCIES},
         "cpu_us_per_request": f"{cpu:.2f}",
         "idle_cpu_us_per_s": f"{idle:.0f}",
-        "peak_rss_kib": f"{usage.ru_maxrss / 1024:.0f}",
+        # Kibibytes on Linux, bytes on macOS.
+        "peak_rss_kib": f"{usage.ru_maxrss / (1 if LINUX else 1024):.0f}",
+        "switches_per_request": f"{(usage.ru_nvcsw + usage.ru_nivcsw) / figures['sent']:.3f}",
+        "kinstructions": f"{instructions / figures['sent'] / 1e3:.1f}",
+        "kcycles": f"{cycles / figures['sent'] / 1e3:.1f}",
+        "cache_misses": "" if misses is None else f"{misses / figures['sent']:.2f}",
+        "migrations": "" if migrations is None else f"{migrations / figures['sent']:.5f}",
     }
 
 

@@ -27,7 +27,11 @@ the output format match the baseline harness, so one analysis serves both.
 
 ## Reproduce
 
-Quiet machine assumed. From the repository root:
+Quiet machine assumed. `serve_scaling.py` and `mixed.py` run on Linux and macOS. On Linux they need `taskset` and
+`perf` (`perf_event_paranoid` low enough to count one's own processes), and `SERVER_CPUS` and `LOAD_CPUS` keep the
+server and the load on processors of their own: give the server one processor of each of as many physical cores as it
+has workers, all sharing a last-level cache, and the load processors that share neither. Run once with both unset for
+the unpinned comparison. From the repository root:
 
 ```bash
 RUNS=5 WORKERS=6 benchmarks/runtime-contract/run_micro.sh   # both sample files, both summaries, comparison.tsv, env.tsv

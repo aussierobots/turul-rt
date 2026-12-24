@@ -68,8 +68,15 @@ fn resident_kib() -> u64 {
         .unwrap_or(0)
 }
 
-/// The threads of this process, the calling one included (macOS).
+/// The threads of this process, the calling one included (Linux and macOS).
 fn threads() -> usize {
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        return status
+            .lines()
+            .find_map(|line| line.strip_prefix("Threads:"))
+            .and_then(|count| count.trim().parse().ok())
+            .unwrap_or(0);
+    }
     let out = std::process::Command::new("ps")
         .args(["-M", "-p", &std::process::id().to_string()])
         .output()
