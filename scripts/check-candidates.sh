@@ -48,6 +48,11 @@ for candidate in $SHORT_TURNS; do
             cargo test --release -p turul-rt-native
     done
 done
+# Turns of 250 µs, the leading alternative, on the drivers it is measured with.
+for driver in mio-few mio; do
+    echo "== the default scheduler, $driver driver, turns of adaptive:250"
+    TURUL_RT_NATIVE_DRIVER="$driver" TURUL_RT_NATIVE_TURN=adaptive:250 cargo test --release -p turul-rt-native
+done
 # The schedulers' counters are off in every other build; this keeps them compiling and lint-free.
 cargo clippy -p turul-rt-executor -p turul-rt-native --all-targets \
     --features turul-rt-executor/counters,turul-rt-native/counters -- -D warnings
