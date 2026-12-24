@@ -19,11 +19,11 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 
 No ADR is accepted and no default changes in this phase.
 
-Where it stands on 2026-12-25, over HTTP on Linux (`turul-http` `30269dd`, `docs/plans/performance.md`, 10 paired runs, server threads held to a set of four CPUs and not pinned a core each). `mcp-long` is tool calls that compute for 10 ms without yielding.
+Where it stands on 2026-12-25, over HTTP on Linux (`turul-http` `e852430`, `docs/plans/performance.md`, "Linux, default and profiles", measured at `turul-rt` `be68808`, 10 paired runs, 4 server workers on 4 chosen processors, pinned a core each and unpinned). `mcp-long` is tool calls that compute for 10 ms without yielding.
 
-- **Default against default Tokio:** A2A fails. Stream p50 is 2.3 times, poll p50 1.6 to 1.8 times and control p99 1.4 to 1.5 times, at 1.01 times the CPU. `mcp-long` is within limits except control p50 at 60,000 a second (1.52 times).
-- **MCP against tuned stable Tokio:** ahead. With a second wake-up after any woken task (`summon` `any`), every p50 and p99 is at or under 0.99 times at 1.00 times the CPU, and control p99 is 0.07 times (0.71 ms against 9.5 ms). Not yet independently confirmed. Against Tokio's unstable eager hand-off the same setting is behind (control p99 1.29 times). `worker-local` with 200-task turns is also within limits at both loads; without HTTP, turns that long do badly beside computing that yields.
-- **A2A against tuned stable Tokio:** behind. No existing native setting passes.
+- **Default against default Tokio:** fails on the combined workload (p50 of short requests to 1.48 times, control p50 1.85 times and held-stream delivery p99 3.4 to 4.8 times at 100,000 a second) and on A2A; it passes `mcp-long`. Its request p99s on the combined workload are far below Tokio's (control p99 0.08 times at 50,000, unpinned).
+- **MCP against tuned stable Tokio:** passes, unpinned too, with `worker-local-slots` and `adaptive:50` turns: control p99 0.092 times at 60,000 a second unpinned, at 1.01 times the CPU. Behind Tokio's unstable eager hand-off in the screen. The `mixed-compute` preset is another setting and has not been screened against this one.
+- **A2A against tuned stable Tokio:** fails. The screen's choice is worse unpinned than the native default (stream p99 2.35 times at 100,000). No setting passes.
 - **Without HTTP** (`benchmarks/runtime-contract/README.md`): 250 µs turns do not win against `event_interval` 3, and p50 is 4 to 5 times beside fixed computing, where woken requests wait behind computations that have yielded (`performance-investigation.md`). Task 2 is aimed at that wait. It does not explain the A2A gap.
 
 Stopped: chasing saturated loopback throughput, full gates during experiments, new subsystems, and explaining superseded results. Scheduling by execution class waits.
@@ -32,9 +32,9 @@ Stopped: chasing saturated loopback throughput, full gates during experiments, n
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | Default against default Tokio on the combined workload | http | the workload is defined (A2A and MCP on one server, half the load each, yielding and non-yielding tools, persistent streams) and not yet run |
-| FAIL | Default within limits on each single workload against default Tokio | rt, http | A2A behind; `mcp-long` over on control p50 at 60,000 a second only (`linux-compare.tsv`) |
-| UNVERIFIED | `mixed-compute` profile beats tuned stable Tokio | rt, http | two candidates, `summon` `any` and `worker-local` with 200-task turns; screen, then fresh paired runs, pinned and unpinned |
+| FAIL | Default against default Tokio on the combined workload | http | 15 ratios over unpinned and 14 pinned, 10 of each with the interval above 1 (`turul-http` `e852430`) |
+| FAIL | Default within limits on each single workload against default Tokio | rt, http | A2A over; `mcp-long` within (`turul-http` `e852430`) |
+| UNVERIFIED | `mixed-compute` profile beats tuned stable Tokio | rt, http | the preset (`summon` `any`) is not yet screened against `worker-local-slots` with `adaptive:50`, which passed pinned and unpinned |
 | FAIL | `io-responsive` profile beats tuned stable Tokio | rt, http | no existing setting passes A2A; tasks 2 and 3 are candidate ingredients, neither measured |
 | PASS | Profiles settable by builder, macro and environment, with precedence and errors on other backends | rt | built and tested: `native/src/tests.rs`, `turul-rt/src/tests.rs`; ADR-013 D7 and D11 |
 
@@ -42,7 +42,7 @@ Stopped: chasing saturated loopback throughput, full gates during experiments, n
 
 | Waiting for | Rows | Owner |
 | --- | --- | --- |
-| A Linux run | combined workload; `mixed-compute`; failed requests in a connection burst; CPU of open event streams; a burst onto 500 streams; every retained candidate with a plain hyper baseline | http, with rt for the profile |
+| A Linux run | `mixed-compute`; failed requests in a connection burst; CPU of open event streams; a burst onto 500 streams; every retained candidate with a plain hyper baseline | http, with rt for the profile |
 | Work at the desk, possible now | gaps in the tests traced to ADRs; lost wake-ups, where some policies have no concurrency model; revisions and intervals in the reports | rt, with http for its own |
 | The freeze | unnecessary abstractions (a review's judgement); documents aligned and final review; main pushed and trees clean | rt, http |
 
@@ -143,7 +143,7 @@ The passes in this section are measurements from before the `mio` reactors and t
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| FAIL | All local gates pass on the final revisions, hosted CI green, pins resolve | both | hosted CI and Clippy are red on `be68808`: Rust 1.101 added a lint that eight lines of four unchanged test files trip. Fix queued |
+| UNVERIFIED | All local gates pass on the final revisions, hosted CI green, pins resolve | both | `turul-rt` `11c7e17`: hosted CI, Clippy, Loom, Safe Rust and Coverage green. Final revisions and pins are checked at the freeze |
 | PASS | README badges reflect real verification, including coverage | rt | all read `main`; line coverage 61.4% at `94590cf` |
 | UNVERIFIED | Documents aligned; final architecture and correctness review | both | Opus review of both repositories applied in `3c17549`; crate sources have changed since, so it is repeated at the freeze. The maintainer's own review is separate |
 | UNVERIFIED | Main pushed and working trees clean | both | checked at the freeze |
