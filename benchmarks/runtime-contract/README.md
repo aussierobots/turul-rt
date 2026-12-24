@@ -365,3 +365,18 @@ yields and is where the cancel columns come from:
   rounds by up to a third, so smaller differences there say nothing.
 - No setting is dropped by this screen: that needs the same result over HTTP. Three or seven rounds give a range, not
   an interval.
+
+### Paired runs of 250 µs turns: what is judged
+
+Fixed before the runs, and after the screen above, which is why the screen's rows do not count towards it. Native
+default, native with 250 µs turns and Tokio with `event_interval` 7, on the screen's binaries (d53b29c), one worker to a
+core, 10 paired runs. Tokio with `event_interval` 3 runs beside them and is reported, since the screen had it lower than
+7 on p99 beside yielding computing. Figures are 250 µs turns over Tokio with `event_interval` 7, run by run: the median
+and its 95% bootstrap interval, judged at the median.
+
+- Primary: p99 of control requests in `20000:10000,0,15` (cancellable computing that yields). A win is 0.95 or lower.
+- Limits: p50 and p99 of short, control and cancel requests in that mix, `20000:10000,0,0,15`, `20000:10000,5,1` and
+  `20000:10000,15,1` at most 1.05; CPU a request at most 1.03 in each mix and in echo at 50,000 and 100,000 a second;
+  echo p99 at most 1.05, which is recorded in whole microseconds. The echo rows have no p50.
+- The mixes that never yield run 30 s a load instead of 8, so that the cancel p99 rests on some 600 cancels.
+- Not covered: streaming, HTTP, and the heavy requests' own latency.
