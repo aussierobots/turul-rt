@@ -16,6 +16,8 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | 2 | Show or disprove a mixed-workload advantage: HTTP, RPC and SSE, with runtime-only controls; 3 screening runs, then 7 to 10 paired runs of what is promising | http, rt | **not met** on the first agent-shaped validation (`turul-http` `ea24dac`): ahead of stable Tokio, behind its unstable hand-off with about one worker computing |
 | 3 | Consolidate: this review, ADR-009 D7 and the READMEs; historical figures apart from current ones | rt, http | the outcome and any blocker are written down |
 
+Since 2026-12-24 (maintainer): work goes to measured HTTP, streaming and cancellation bottlenecks on A2A and MCP workloads; no further runtime-only optimisation without evidence that it helps an application.
+
 Stopped: chasing saturated loopback throughput, full gates during experiments, new subsystems, and explaining superseded results. Scheduling by execution class waits for these three.
 
 ## Architecture and Rust practice
