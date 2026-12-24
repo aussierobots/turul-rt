@@ -553,3 +553,23 @@ Per-run sample files are git-ignored (`benchmarks/runtime-contract/scheduler-sam
 files (`*.env`: revision, whether the tree was dirty, host settings) are committed. The per-run logs of the connection studies
 are in `/Volumes/u01msm2tb/builds/evidence/listen-control/<timestamp>-<study>/` on fig. A durable home for them is a decision for
 the maintainer ([ADR-001](../adr/ADR-001-shared-runtime-transport-durable-execution.md), Open questions). The two stack samples are kept in `/Volumes/u01msm2tb/builds/evidence/events-profile/`.
+
+## Wake and lock calls under A2A load
+
+One system trace of each server with call stacks (2.3 to 2.4 s each), 2026-12-24: the `turul-http` `a2a-50k` load (1,000 connections, 4 workers), servers built at `227777f` with `turul-http` `565701a`, tuned Tokio with `event_interval` 7. Calls a second; one trace each, so differences of a tenth mean nothing.
+
+| Calls | Native | Tokio | From |
+| --- | --- | --- | --- |
+| Worker wake-ups (semaphore on native, condition variable on Tokio) | 10,500 | 8,800 | native: about half the reactor driver summoning a standby worker, the rest the executor queuing work |
+| `kevent`, all | 40,700 | 45,600 | mostly the reactor poll; interrupts and timer wake-ups are 7,100 native and 6,700 Tokio |
+| `ulock` wait and wake | 12,800 | 4,300 | allocator locks below the application's JSON, header and buffer code; native's was 12,800 and 37,400 in two builds with the same code there |
+| Mutex waits | 1,800 | 320 | native: 1,110 on the executor's list of sleeping workers |
+| Timers on `async-io`'s thread | 4,700 | none | the thread's own `kevent` and timed waits (3,100), and the workers notifying it (1,550), beside the `mio-few` driver; the `kevent` among them are in the row above |
+
+A socket's next read or write was on another worker for 37.5% of calls on both runtimes, which is what a read and write on one worker and each new request on any of four gives: migration does not tell them apart.
+
+The wake-up change of `wake-one-*.tsv` (a commit on `227777f` that is not in this history) removes the driver's summons, and the executor's own wake-ups take their place (10,500 and 11,200 a second). Over 10 paired runs on `7a86038` with `turul-http` `2f99701` it had no established effect on CPU or p99 (`turul-http` `a584b2b`, `benchmarks/rpc/results/a2a-paired.*`).
+
+In the same runs native against tuned Tokio was level on CPU (1.00 at 50,000 requests a second, 0.99 at 100,000) and not told apart on p99 at 50,000. At 100,000 it is behind: poll p99 1.10 (1.01 to 1.18), and medians of control 254 µs against 81 (3.16 times), poll 570 against 320 (1.61) and stream 520 against 420 (1.23). The traces, taken at 50,000, do not explain that.
+
+The investigation of calls stops here: the one change tried had no effect on the application, and nothing shows that the others cost it. The contention on the sleeping-worker list and the timer thread have not been tried.
