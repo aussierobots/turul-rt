@@ -369,10 +369,10 @@ yields and is where the cancel columns come from:
 ### Paired runs of 250 µs turns: what is judged
 
 Fixed before the runs, and after the screen above, which is why the screen's rows do not count towards it. Native
-default, native with 250 µs turns and Tokio with `event_interval` 7, on the screen's binaries (d53b29c), one worker to a
-core, 10 paired runs. Tokio with `event_interval` 3 runs beside them and is reported, since the screen had it lower than
-7 on p99 beside yielding computing. Figures are 250 µs turns over Tokio with `event_interval` 7, run by run: the median
-and its 95% bootstrap interval, judged at the median.
+default, native with 250 µs turns and Tokio with `event_interval` 3 and 7, on the screen's binaries (d53b29c), one worker
+to a core, 10 paired runs. The tuned baseline is `event_interval` 3, which the screen had at or below 7 on p99 beside
+yielding computing; 7 is reported beside it and decides nothing. Figures are 250 µs turns over the baseline, run by run:
+the median and its 95% bootstrap interval, judged at the median.
 
 - Primary: p99 of control requests in `20000:10000,0,15` (cancellable computing that yields). A win is 0.95 or lower.
 - Limits: p50 and p99 of short, control and cancel requests in that mix, `20000:10000,0,0,15`, `20000:10000,5,1` and
