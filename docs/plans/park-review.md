@@ -18,6 +18,8 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 
 Since 2026-12-24 (maintainer): work goes to measured HTTP, streaming and cancellation bottlenecks on A2A and MCP workloads; no further runtime-only optimisation without evidence that it helps an application.
 
+Performance is now measured on bare-metal Linux x86_64 (`roadmap.md`), by sessions on that machine; no results yet. The open finding it starts from: under the `a2a` load at 100,000 requests a second on macOS, native is level with tuned Tokio on CPU and near it on p99, but its median control latency is 3.16 times Tokio's (254 µs against 81) and poll 1.61 times (`turul-http` `a584b2b`; wake and lock calls in `performance-investigation.md`).
+
 Stopped: chasing saturated loopback throughput, full gates during experiments, new subsystems, and explaining superseded results. Scheduling by execution class waits for these three.
 
 ## Architecture and Rust practice
