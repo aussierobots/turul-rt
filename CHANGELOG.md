@@ -59,6 +59,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The native backend's `worker-local-handoff` scheduler can run woken tasks ahead of a worker's yielded ones, the oldest of which runs once a set number have gone ahead of it (`native::Options::fresh_first`, or `TURUL_RT_NATIVE_FRESH_FIRST`). Experimental and off by default.
 - A runtime ignores the settings that belong to a backend other than its own, the scheduler and `native::Options` included, instead of refusing to start.
 - The native backend's `Scheduler` and `Driver` and the executor's `Turn` are `#[non_exhaustive]`, so that one can be added without breaking an application that matches on them.
 - The native backend's `mio-few` driver takes its watcher's period and which turns summon a second worker, none, those that woke several tasks (the default) or any that woke one (`native::Options::watch_period` and `summon`, or `TURUL_RT_NATIVE_WATCH` and `TURUL_RT_NATIVE_SUMMON`). Experimental; the defaults are as before.

@@ -74,6 +74,8 @@ struct Settings {
     #[cfg(native_backend)]
     admit_shared: Option<bool>,
     #[cfg(native_backend)]
+    fresh_first: Option<usize>,
+    #[cfg(native_backend)]
     watch_period: Option<std::time::Duration>,
     #[cfg(native_backend)]
     summon: Option<String>,
@@ -148,6 +150,12 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
             return Err(twice("admission from the shared queue"));
         }
         options = options.admit_shared(admit);
+    }
+    if let Some(waits) = settings.fresh_first {
+        if options.named_fresh_first().is_some() {
+            return Err(twice("bound on woken tasks ahead of yielded ones"));
+        }
+        options = options.fresh_first(waits);
     }
     if let Some(period) = settings.watch_period {
         if options.named_watch_period().is_some() {
@@ -265,6 +273,7 @@ pub struct Builder {
     driver: Option<String>,
     turn: Option<String>,
     admit_shared: Option<bool>,
+    fresh_first: Option<usize>,
     watch_period: Option<std::time::Duration>,
     summon: Option<String>,
     worker_threads: Option<usize>,
@@ -309,6 +318,13 @@ impl Builder {
     /// How often the watcher of native's `mio-few` driver looks for a driver. Experimental, and native's alone.
     pub fn watch_period(mut self, period: std::time::Duration) -> Self {
         self.watch_period = Some(period);
+        self
+    }
+
+    /// Has a worker of native's `worker-local-handoff` run woken tasks ahead of its yielded ones, the oldest of which
+    /// runs once `waits` others have gone ahead of it. Experimental, and native's alone.
+    pub fn fresh_first(mut self, waits: usize) -> Self {
+        self.fresh_first = Some(waits);
         self
     }
 
@@ -369,6 +385,8 @@ impl Builder {
             turn: self.turn,
             #[cfg(native_backend)]
             admit_shared: self.admit_shared,
+            #[cfg(native_backend)]
+            fresh_first: self.fresh_first,
             #[cfg(native_backend)]
             watch_period: self.watch_period,
             #[cfg(native_backend)]

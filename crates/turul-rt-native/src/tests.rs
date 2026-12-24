@@ -380,6 +380,7 @@ fn short_turns() -> Turns {
     Turns {
         turn: Some(Turn::Adaptive(Duration::from_millis(1))),
         admit_shared: true,
+        fresh_first: None,
     }
 }
 
@@ -434,7 +435,11 @@ fn slices_before_a_read_under_each_setting() {
     for (name, turn) in turns {
         for admit_shared in [false, true] {
             for driver in [Driver::Reactor, Driver::Mio, Driver::MioFew] {
-                let settings = Turns { turn, admit_shared };
+                let settings = Turns {
+                    turn,
+                    admit_shared,
+                    fresh_first: None,
+                };
                 let delays = slices_before_a_read(&runtime_taking(driver, 2, settings));
                 let yielded = if admit_shared { "admit-shared" } else { "own" };
                 let mut line = format!("{name}\t{yielded}\t{}", driver.name());
@@ -488,7 +493,9 @@ fn choices(
     set: &[(&str, &str)],
 ) -> (Scheduler, Driver, Option<Turn>, bool) {
     let chosen = settled(options, workers, set).expect("they apply together");
-    let Turns { turn, admit_shared } = chosen.turns;
+    let Turns {
+        turn, admit_shared, ..
+    } = chosen.turns;
     (chosen.scheduler, chosen.driver, turn, admit_shared)
 }
 
@@ -700,4 +707,31 @@ fn a_turn_summons_by_how_many_tasks_it_woke() {
         );
         assert_eq!(Summon::parse(summon.name()), Some(summon));
     }
+}
+
+#[test]
+fn woken_ahead_of_yielded_is_set_in_code_or_by_variable_and_only_for_the_hand_off() {
+    let settled = |options: Options, set: &'static [(&str, &str)]| {
+        options.settle(2, &move |name| {
+            Ok(set
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| (*v).to_owned()))
+        })
+    };
+    let waits = |options, set| settled(options, set).unwrap().turns.fresh_first;
+    let set: &[_] = &[("TURUL_RT_NATIVE_FRESH_FIRST", "4")];
+    assert_eq!(waits(Options::new(), &[]), None);
+    assert_eq!(waits(Options::new(), set), Some(4));
+    assert_eq!(waits(Options::new().fresh_first(7), set), Some(7));
+    assert!(settled(Options::new().fresh_first(0), &[]).is_err());
+    assert!(settled(Options::new(), &[("TURUL_RT_NATIVE_FRESH_FIRST", "0")]).is_err());
+    let other = Options::new().scheduler(Scheduler::WorkerLocal);
+    assert!(settled(other.fresh_first(2), &[]).is_err());
+    assert_eq!(waits(other, set), None);
+    let both: &[_] = &[
+        ("TURUL_RT_NATIVE_CANDIDATE", "worker-local"),
+        ("TURUL_RT_NATIVE_FRESH_FIRST", "4"),
+    ];
+    assert!(settled(Options::new(), both).is_err());
 }

@@ -28,6 +28,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Native reactor driver | `driver("reactor")`, or `native::Options::driver` | `TURUL_RT_NATIVE_DRIVER` | `mio-few` with worker threads on Unix, otherwise `reactor` |
 | Native turn | `turn("adaptive:250")`, or `native::Options::turn` | `TURUL_RT_NATIVE_TURN` (`adaptive:1000`, `elapsed:1000`, `tasks:200`) | adaptive, one millisecond |
 | Native admission from the shared queue | `admit_shared(false)`, or `native::Options::admit_shared` | `TURUL_RT_NATIVE_YIELDED` (`admit-shared`, `own`) | on wherever it applies |
+| Native woken tasks ahead of yielded ones | `fresh_first(8)`, or `native::Options::fresh_first` | `TURUL_RT_NATIVE_FRESH_FIRST` (how many) | none: a worker takes its tasks in turn; `worker-local-handoff` only |
 | Native `mio-few` watcher period | `native::Options::watch_period` | `TURUL_RT_NATIVE_WATCH` (microseconds) | one millisecond |
 | Native `mio-few` second wake-up | `summon("any")`, or `native::Options::summon` | `TURUL_RT_NATIVE_SUMMON` (`never`, `several`, `any`) | `several` |
 

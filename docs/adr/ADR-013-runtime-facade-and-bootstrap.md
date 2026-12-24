@@ -66,7 +66,7 @@ Nothing but an application has a normal dependency on the facade. Integration te
 
 - Core's public items at the same paths (`turul_rt::RuntimeHandle`, `turul_rt::sync`, `turul_rt::testing`, the `Backend` trait), so code written against `turul_rt` keeps its imports.
 - `turul_rt_core::prelude`: the everyday items of the contract, without the traits a backend or a transport implements. `turul_rt::prelude`: the same items, `Runtime`, `Net`, `TcpListener` and `TcpStream`. The socket types are there on every target and under every feature set; where the backend has no sockets, making one returns an error. Neither prelude has a `#[cfg]`, so each is identical under every feature set.
-- `Runtime::builder()` with `backend(name)`, `scheduler(name)`, `driver(name)`, `turn(text)`, `admit_shared(bool)`, `watch_period(Duration)`, `summon(name)`, `worker_threads(n)`, `current_thread()`, `native(native::Options)` where the native backend is available, and `build()`; `Runtime::handle`, `block_on`, `net` (D5) and `backend` (the chosen name, for reports).
+- `Runtime::builder()` with `backend(name)`, `scheduler(name)`, `driver(name)`, `turn(text)`, `admit_shared(bool)`, `watch_period(Duration)`, `summon(name)`, `fresh_first(n)`, `worker_threads(n)`, `current_thread()`, `native(native::Options)` where the native backend is available, and `build()`; `Runtime::handle`, `block_on`, `net` (D5) and `backend` (the chosen name, for reports).
 - `Runtime` is one type whatever is compiled in: a public struct over a private enum with a variant for each backend, matched statically.
 - Neither `build()` nor `#[turul_rt::main]` sets anything for the whole process. `RuntimeHandle::current()` answers inside `block_on` and in tasks; a thread outside them is given a handle, or the application calls `set_default` itself.
 
@@ -213,3 +213,4 @@ Implementation is approved. The ADR stays Proposed.
 | 2026-12-24 | D2, D6, D7: the watcher period and second wake-up of `mio-few` can be set by name, in the builder and the macro. |
 | 2026-12-24 | D7, D11: a backend ignores the settings that belong to another, the scheduler included. The maintainer's decision. |
 | 2026-12-24 | D2, D6, D7: the second wake-up of `mio-few` is a choice of `never`, `several` or `any` (`summon`). |
+| 2026-12-25 | D2, D6, D7: `fresh_first` is set by name like the other native settings. |

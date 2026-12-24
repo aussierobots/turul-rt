@@ -166,12 +166,18 @@ struct Turns {
     turn: Option<Turn>,
     /// Whether a yielding task lets one task of the shared queue go ahead of it.
     admit_shared: bool,
+    /// How many woken tasks may go ahead of one that yielded; with none, a worker takes its tasks in turn.
+    fresh_first: Option<usize>,
 }
 
 impl Turns {
     fn apply(self, executor: Executor) -> Executor {
         let executor = match self.turn {
             Some(turn) => executor.with_turns(turn, turn_clock),
+            None => executor,
+        };
+        let executor = match self.fresh_first {
+            Some(waits) => executor.with_yielded_waiting(waits),
             None => executor,
         };
         if self.admit_shared {
@@ -188,6 +194,7 @@ const TURN: &str = "TURUL_RT_NATIVE_TURN";
 const YIELDED: &str = "TURUL_RT_NATIVE_YIELDED";
 const WATCH: &str = "TURUL_RT_NATIVE_WATCH";
 const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
+const FRESH: &str = "TURUL_RT_NATIVE_FRESH_FIRST";
 
 /// The turn a first-party scheduler takes when none is asked for: short, so that sockets and timers are looked at
 /// soon beside tasks that yield.
@@ -203,6 +210,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | turn | [`turn`](Self::turn) | `TURUL_RT_NATIVE_TURN`: `tasks:64`, `elapsed:1000` or `adaptive:1000`, in microseconds | adaptive, a millisecond; the reference has none |
 /// | admission from the shared queue | [`admit_shared`](Self::admit_shared) | `TURUL_RT_NATIVE_YIELDED`: `admit-shared` or `own` | on wherever it applies |
 /// | watcher period | [`watch_period`](Self::watch_period) | `TURUL_RT_NATIVE_WATCH`, in microseconds | a millisecond; [`Driver::MioFew`] only |
+/// | woken tasks ahead of yielded ones | [`fresh_first`](Self::fresh_first) | `TURUL_RT_NATIVE_FRESH_FIRST`: how many | none; [`Scheduler::WorkerLocalHandoff`] only |
 /// | second wake-up | [`summon`](Self::summon) | `TURUL_RT_NATIVE_SUMMON`: `never`, `several` or `any` | [`Summon::Several`]; [`Driver::MioFew`] only |
 ///
 /// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
@@ -214,6 +222,7 @@ pub struct Options {
     driver: Option<Driver>,
     turn: Option<Turn>,
     admit_shared: Option<bool>,
+    fresh_first: Option<usize>,
     watch_period: Option<Duration>,
     summon: Option<Summon>,
 }
@@ -274,6 +283,20 @@ impl Options {
     pub fn summon(mut self, summon: Summon) -> Self {
         self.summon = Some(summon);
         self
+    }
+
+    /// Has a worker run tasks woken from elsewhere, such as by a socket or a timer, ahead of its tasks that yielded; the
+    /// oldest of those runs once `waits` others have gone ahead of it. A task woken while it ran counts as yielded. It applies to [`Scheduler::WorkerLocalHandoff`] with worker threads.
+    #[must_use]
+    pub fn fresh_first(mut self, waits: usize) -> Self {
+        self.fresh_first = Some(waits);
+        self
+    }
+
+    /// The bound on woken tasks ahead of a yielded one set in code, if it was.
+    #[must_use]
+    pub fn named_fresh_first(&self) -> Option<usize> {
+        self.fresh_first
     }
 
     /// The scheduler named in code, if one was.
@@ -442,10 +465,44 @@ impl Options {
             tuning.summon = summon;
         }
 
+        let handoff = scheduler == Scheduler::WorkerLocalHandoff && has_workers;
+        if self.fresh_first == Some(0) {
+            return Err(inapplicable(
+                "a yielded task waits behind at least one other".to_owned(),
+            ));
+        }
+        if self.fresh_first.is_some() && !handoff {
+            return Err(inapplicable(format!(
+                "fresh_first is a setting of worker-local-handoff with worker threads, not of {}",
+                scheduler.name()
+            )));
+        }
+        let fresh_first = match self.fresh_first {
+            Some(waits) => Some(waits),
+            None => match named(variable, FRESH, |value| {
+                value.parse().ok().filter(|waits| *waits > 0)
+            })? {
+                Some(waits) if handoff => Some(waits),
+                // For every runtime of the process: passed over where code chose a scheduler it does not fit.
+                Some(_) if self.scheduler.is_some() || !has_workers => None,
+                Some(_) => {
+                    return Err(inapplicable(format!(
+                        "{FRESH} is a setting of worker-local-handoff, and the scheduler is {}",
+                        scheduler.name()
+                    )));
+                }
+                None => None,
+            },
+        };
+
         Ok(Settled {
             scheduler,
             driver,
-            turns: Turns { turn, admit_shared },
+            turns: Turns {
+                turn,
+                admit_shared,
+                fresh_first,
+            },
             tuning,
         })
     }

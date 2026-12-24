@@ -134,6 +134,13 @@ impl Shard {
     }
 }
 
+/// A worker's tasks that yielded, where those woken from elsewhere run ahead of them.
+struct Yielded {
+    queue: ConcurrentQueue<Runnable>,
+    /// How many other tasks the worker has taken while one waited here.
+    passed_over: AtomicUsize,
+}
+
 struct Core {
     id: usize,
     policy: Policy,
@@ -143,6 +150,10 @@ struct Core {
     /// One slot for each worker, or none: the task a running task spawned or woke while the slot was empty, which the
     /// worker runs before its queue and any worker may take.
     slots: Vec<ConcurrentQueue<Runnable>>,
+    /// One for each worker, or none: with them, the oldest task that yielded waits until the worker's queue and slot are
+    /// empty, or until `yielded_waits` tasks have gone ahead of it.
+    yielded: Vec<Yielded>,
+    yielded_waits: usize,
     idle: Idle,
     /// How long a worker's turn is.
     budget: Budget,
@@ -274,7 +285,17 @@ impl Core {
 
     /// How many tasks worker `index` has in its slot and its queue.
     fn waiting_for(&self, index: usize) -> usize {
-        self.locals[index].len() + self.slots.get(index).map_or(0, ConcurrentQueue::len)
+        self.locals[index].len()
+            + self.slots.get(index).map_or(0, ConcurrentQueue::len)
+            + self.yielded.get(index).map_or(0, |later| later.queue.len())
+    }
+
+    /// Every queue that holds tasks of one worker.
+    fn worker_queues(&self) -> impl Iterator<Item = &ConcurrentQueue<Runnable>> {
+        self.locals
+            .iter()
+            .chain(&self.slots)
+            .chain(self.yielded.iter().map(|later| &later.queue))
     }
 
     /// [`Core::push_local`], with a task of the shared queue ahead of one that yields, where that is asked for.
@@ -287,9 +308,11 @@ impl Core {
         if yielded
             && self.yields_admit_shared
             && let Ok(waiting) = self.queue.pop()
-            // On the queue and not the slot, so that it keeps its place ahead of the one that yielded.
-            && let Err(PushError::Closed(waiting) | PushError::Full(waiting)) =
-                self.push_local(index, waiting, true)
+            // On the queue and not the slot, so that it keeps its place ahead of the one that yielded. It has not
+            // yielded itself, and so is not kept among those that have.
+            && let Err(PushError::Closed(waiting) | PushError::Full(waiting)) = self.locals[index]
+                .push(waiting)
+                .inspect(|()| self.note(Event::QueuedLocally))
         {
             self.discard(waiting);
         }
@@ -304,6 +327,12 @@ impl Core {
         runnable: Runnable,
         yielded: bool,
     ) -> Result<(), PushError<Runnable>> {
+        if yielded && let Some(later) = self.yielded.get(index) {
+            return later
+                .queue
+                .push(runnable)
+                .inspect(|()| self.note(Event::QueuedLocally));
+        }
         let runnable = match self.slots.get(index).filter(|_| !yielded) {
             Some(slot) => match slot.push(runnable) {
                 Err(PushError::Full(runnable)) => runnable,
@@ -343,11 +372,17 @@ impl Core {
                     own.is_none() || self.watch.is_none() || self.locals[*victim].len() >= LENDABLE
                 })
                 .find_map(|victim| {
-                    take(&self.locals[victim], &mut closed).or_else(|| {
-                        self.slots
-                            .get(victim)
-                            .and_then(|slot| take(slot, &mut closed))
-                    })
+                    take(&self.locals[victim], &mut closed)
+                        .or_else(|| {
+                            self.slots
+                                .get(victim)
+                                .and_then(|slot| take(slot, &mut closed))
+                        })
+                        .or_else(|| {
+                            self.yielded
+                                .get(victim)
+                                .and_then(|later| take(&later.queue, &mut closed))
+                        })
                 })
                 .inspect(|_| self.counts.note(own, Event::Stole))
         });
@@ -380,12 +415,7 @@ impl Core {
             }
             Policy::QueuedHandoff => self.idle.wake_up_and_hand_on(sleeping, index, || {
                 self.asks_to_hand_on(
-                    !self.queue.is_empty()
-                        || self
-                            .locals
-                            .iter()
-                            .chain(&self.slots)
-                            .any(|queue| !queue.is_empty()),
+                    !self.queue.is_empty() || self.worker_queues().any(|queue| !queue.is_empty()),
                 )
             }),
             Policy::Selective => {
@@ -475,6 +505,28 @@ impl Core {
     /// A task from worker `own`'s slot and queue. The slot comes first on three turns in four, so that a task parked in
     /// it runs soon and the queue behind it is not held up for long.
     fn take_own(&self, own: usize, tick: u32, closed: &mut bool) -> Option<Runnable> {
+        let Some(later) = self.yielded.get(own) else {
+            return self.take_woken(own, tick, closed);
+        };
+        if later.passed_over.load(Ordering::Relaxed) >= self.yielded_waits
+            && let Some(runnable) = take(&later.queue, closed)
+        {
+            later.passed_over.store(0, Ordering::Relaxed);
+            return Some(runnable);
+        }
+        let woken = self.take_woken(own, tick, closed);
+        if woken.is_some() && !later.queue.is_empty() {
+            later.passed_over.fetch_add(1, Ordering::Relaxed);
+            return woken;
+        }
+        woken.or_else(|| {
+            later.passed_over.store(0, Ordering::Relaxed);
+            take(&later.queue, closed)
+        })
+    }
+
+    /// The part of [`Core::take_own`] that is not the yielded tasks.
+    fn take_woken(&self, own: usize, tick: u32, closed: &mut bool) -> Option<Runnable> {
         match self.slots.get(own) {
             Some(slot) if !tick.is_multiple_of(SLOT_INTERVAL) => {
                 take(slot, closed).or_else(|| take(&self.locals[own], closed))
@@ -534,7 +586,7 @@ impl Core {
         }
         self.destroy_all(&destroying);
         self.queue.close();
-        for local in self.locals.iter().chain(&self.slots) {
+        for local in self.worker_queues() {
             local.close();
         }
         // What was queued while the queues were closing.
@@ -545,8 +597,7 @@ impl Core {
     fn destroy_all(&self, destroying: &Destroying) {
         while let Some(runnable) = destroying.next().or_else(|| {
             std::iter::once(&self.queue)
-                .chain(&self.locals)
-                .chain(&self.slots)
+                .chain(self.worker_queues())
                 .find_map(|queue| queue.pop().ok())
         }) {
             self.destroy(runnable);
@@ -938,6 +989,34 @@ impl Executor {
         self
     }
 
+    /// Makes tasks woken from elsewhere run ahead of a worker's tasks that yielded. Those that yielded keep their order,
+    /// and the next of them runs once `waits` others have gone ahead of it. A task woken while it ran counts as one that
+    /// yielded. It is for the queued hand-off.
+    ///
+    /// # Panics
+    ///
+    /// If `waits` is zero, the executor is not one of [`Executor::with_queued_handoff`], or it already has workers or
+    /// tasks.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_yielded_waiting(mut self, waits: usize) -> Self {
+        let core =
+            Arc::get_mut(&mut self.core).expect("set before anything else holds the executor");
+        assert!(waits > 0, "a yielded task waits behind at least one other");
+        assert!(
+            core.policy == Policy::QueuedHandoff,
+            "yielded tasks wait only under the queued hand-off"
+        );
+        core.yielded = (0..core.locals.len())
+            .map(|_| Yielded {
+                queue: ConcurrentQueue::unbounded(),
+                passed_over: AtomicUsize::new(0),
+            })
+            .collect();
+        core.yielded_waits = waits;
+        self
+    }
+
     fn build(shards: usize, local_queues: bool, slots: bool, policy: Policy) -> Self {
         assert!(shards > 0, "an executor has at least one registry shard");
         Self {
@@ -958,6 +1037,8 @@ impl Executor {
                 watch: None,
                 budget: Budget::default(),
                 yields_admit_shared: false,
+                yielded: Vec::new(),
+                yielded_waits: 0,
                 idle: Idle::new(shards),
                 shards: (0..shards).map(|_| Arc::new(Shard::default())).collect(),
                 next_home: AtomicUsize::new(0),
@@ -1129,12 +1210,7 @@ impl Run {
         let core = &self.core;
         core.idle
             .wake_up_and_hand_on(&mut self.sleeping, self.index, || {
-                !core.queue.is_empty()
-                    || core
-                        .locals
-                        .iter()
-                        .chain(&core.slots)
-                        .any(|queue| !queue.is_empty())
+                !core.queue.is_empty() || core.worker_queues().any(|queue| !queue.is_empty())
             });
     }
 
@@ -1237,6 +1313,78 @@ mod tests {
     use super::*;
 
     struct Flag(Arc<AtomicBool>);
+
+    /// The order in which worker 0 takes what was queued on it: one task that yielded, then three woken.
+    fn taken_in_turn(executor: &Executor) -> Vec<usize> {
+        let order = Arc::new(Mutex::new(Vec::new()));
+        for task in 0..4 {
+            let order = Arc::clone(&order);
+            let (runnable, handle) =
+                async_task::spawn(async move { lock(&order).push(task) }, |_: Runnable| {});
+            handle.detach();
+            assert!(executor.core.push_local(0, runnable, task == 0).is_ok());
+        }
+        let mut closed = false;
+        let mut tick = 1;
+        while let Some(runnable) = executor.core.take_own(0, tick, &mut closed) {
+            runnable.run();
+            tick += 1;
+        }
+        lock(&order).clone()
+    }
+
+    /// A runnable that notes `task` when it runs.
+    fn noting(order: &Arc<Mutex<Vec<usize>>>, task: usize) -> Runnable {
+        let order = Arc::clone(order);
+        let (runnable, handle) =
+            async_task::spawn(async move { lock(&order).push(task) }, |_: Runnable| {});
+        handle.detach();
+        runnable
+    }
+
+    #[test]
+    fn a_task_admitted_at_a_yield_is_not_held_with_those_that_yielded() {
+        let executor = Executor::with_queued_handoff(1)
+            .with_yielded_waiting(8)
+            .with_yields_admitting_shared();
+        let order = Arc::new(Mutex::new(Vec::new()));
+        assert!(executor.core.push_local(0, noting(&order, 0), true).is_ok());
+        assert!(executor.core.queue.push(noting(&order, 1)).is_ok());
+        let second = noting(&order, 2);
+        assert!(
+            executor
+                .core
+                .push_local_after_shared(0, second, true)
+                .is_ok()
+        );
+        let mut closed = false;
+        while let Some(runnable) = executor.core.take_own(0, 1, &mut closed) {
+            runnable.run();
+        }
+        assert_eq!(*lock(&order), [1, 0, 2]);
+    }
+
+    #[test]
+    fn a_worker_takes_what_another_holds_among_its_yielded_tasks() {
+        let executor = Executor::with_queued_handoff(2).with_yielded_waiting(8);
+        let order = Arc::new(Mutex::new(Vec::new()));
+        assert!(executor.core.push_local(0, noting(&order, 0), true).is_ok());
+        let Found::Task(runnable) = executor.core.find(Some(1), 1) else {
+            panic!("nothing to steal");
+        };
+        runnable.run();
+        assert_eq!(*lock(&order), [0]);
+    }
+
+    #[test]
+    fn woken_tasks_go_ahead_of_a_yielded_one_only_so_far() {
+        let plain = Executor::with_queued_handoff(1);
+        assert_eq!(taken_in_turn(&plain), [0, 1, 2, 3]);
+        for (waits, order) in [(1, [1, 0, 2, 3]), (2, [1, 2, 0, 3]), (8, [1, 2, 3, 0])] {
+            let executor = Executor::with_queued_handoff(1).with_yielded_waiting(waits);
+            assert_eq!(taken_in_turn(&executor), order, "behind at most {waits}");
+        }
+    }
 
     impl Drop for Flag {
         fn drop(&mut self) {

@@ -245,3 +245,4 @@ The late delivery above shows in every first-party scheduler probed, so it does 
 | 2026-12-24 | D10: the 250 µs turn on Linux recorded; no default changes. |
 | 2026-12-24 | D7: the watcher's period and the summons after a turn that woke several tasks are settings of `mio-few`, so that what was measured and not adopted can be measured again; defaults unchanged. |
 | 2026-12-24 | D7: `mio-few`'s second wake-up can be asked for after any woken task, the nearest it has to Tokio's eager hand-off of its driver, so that the hand-off can be measured by itself; the default is unchanged. |
+| 2026-12-25 | D7: an experiment approved by the maintainer: under the queued hand-off a worker may take woken tasks ahead of its yielded ones, the oldest of which runs once a set number have gone ahead of it (a task woken while it ran counts as yielded, whatever woke it), so that requests do not wait behind computations that yield. Off by default. |

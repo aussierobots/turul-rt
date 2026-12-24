@@ -55,6 +55,10 @@ for driver in mio-few mio; do
 done
 echo "== the default scheduler, mio-few driver, a second wake-up after any woken task"
 TURUL_RT_NATIVE_SUMMON=any cargo test --release -p turul-rt-native
+for waits in 1 8; do
+    echo "== the default scheduler, woken tasks ahead of yielded ones, at most $waits"
+    TURUL_RT_NATIVE_FRESH_FIRST="$waits" cargo test --release -p turul-rt-native
+done
 # The schedulers' counters are off in every other build; this keeps them compiling and lint-free.
 cargo clippy -p turul-rt-executor -p turul-rt-native --all-targets \
     --features turul-rt-executor/counters,turul-rt-native/counters -- -D warnings

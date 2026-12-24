@@ -882,6 +882,9 @@ suite!(shared_queue, Executor::new);
 suite!(local_queues, Executor::with_local_queues);
 suite!(stealable_slots, Executor::with_stealable_slots);
 suite!(queued_handoff, Executor::with_queued_handoff);
+suite!(queued_handoff_with_yielded_waiting, |workers| {
+    Executor::with_queued_handoff(workers).with_yielded_waiting(2)
+});
 suite!(owned_queues, Executor::with_owned_queues);
 suite!(lending_queues, Executor::with_lending_queues);
 suite!(watched_queues, watched);
