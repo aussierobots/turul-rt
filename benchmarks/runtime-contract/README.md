@@ -380,3 +380,54 @@ the median and its 95% bootstrap interval, judged at the median.
   echo p99 at most 1.05, which is recorded in whole microseconds. The echo rows have no p50.
 - The mixes that never yield run 30 s a load instead of 8, so that the cancel p99 rests on some 600 cancels.
 - Not covered: streaming, HTTP, and the heavy requests' own latency.
+
+### Paired runs of 250 µs turns: the result
+
+**250 µs turns do not win and do not meet the limits.** The primary, control p99 in the cancellable mix, is 1.20
+[1.11, 1.30] of the baseline where a win is 0.95 or lower, and 8 of the 30 measures, the primary among them, are over
+their limit. The rows are `linux-paired-{yielding,heavy,cpu}.tsv` and every ratio, 250 µs over default native included,
+is in [`linux-paired-summary.tsv`](linux-paired-summary.tsv); run 2026-12-25, 01:59 to 03:17 AEST, on the machine and
+binaries of [`linux-screen-env.tsv`](linux-screen-env.tsv). Median of 10 paired runs and its 95% bootstrap interval;
+below 1, native is lower.
+
+| Load, measure | 250 µs over `event_interval` 3 | over 7 | Default over 3 |
+| --- | --- | --- | --- |
+| cancellable, yields, short p50 | 1.03 [1.00, 1.03] | 1.02 [1.00, 1.03] | 1.03 [1.03, 1.03] |
+| cancellable, yields, short p99 | 1.15 [1.13, 1.20] | 0.74 [0.72, 0.75] | 2.81 [2.76, 2.92] |
+| cancellable, yields, control p50 | 1.00 [1.00, 1.04] | 1.00 [1.00, 1.04] | 1.04 [1.00, 1.07] |
+| cancellable, yields, control p99 | 1.20 [1.11, 1.30] | 0.74 [0.69, 0.80] | 2.95 [2.80, 3.23] |
+| cancellable, yields, cancel p50 | 0.93 [0.92, 0.95] | 0.99 [0.98, 1.02] | 0.92 [0.89, 0.92] |
+| cancellable, yields, cancel p99 | 1.26 [1.22, 1.31] | 0.90 [0.86, 0.93] | 2.66 [2.49, 2.76] |
+| cancellable, yields, CPU a request | 1.00 [1.00, 1.00] | 1.00 [1.00, 1.00] | 1.01 [1.01, 1.01] |
+| fixed, yields, short p50 | 3.99 [3.97, 4.01] | 1.21 [1.20, 1.22] | 7.24 [7.19, 7.29] |
+| fixed, yields, short p99 | 1.19 [1.16, 1.23] | 0.95 [0.94, 0.99] | 1.66 [1.62, 1.70] |
+| fixed, yields, control p50 | 5.18 [5.03, 5.29] | 1.29 [1.27, 1.39] | 9.86 [9.54, 10.20] |
+| fixed, yields, control p99 | 1.21 [1.12, 1.28] | 0.99 [0.91, 1.00] | 1.67 [1.59, 1.76] |
+| fixed, yields, CPU a request | 1.00 [1.00, 1.00] | 1.00 [1.00, 1.00] | 1.00 [1.00, 1.00] |
+| never yields, 5‰, short p50 | 0.81 [0.81, 0.81] | 0.79 [0.79, 0.79] | 0.81 [0.81, 0.81] |
+| never yields, 5‰, short p99 | 0.18 [0.18, 0.18] | 0.18 [0.18, 0.19] | 0.18 [0.18, 0.18] |
+| never yields, 5‰, control p50 | 0.60 [0.60, 0.62] | 0.59 [0.58, 0.60] | 0.60 [0.60, 0.62] |
+| never yields, 5‰, control p99 | 0.17 [0.17, 0.18] | 0.17 [0.17, 0.18] | 0.17 [0.17, 0.18] |
+| never yields, 5‰, cancel p50 | 0.79 [0.78, 0.81] | 0.87 [0.86, 0.89] | 0.76 [0.74, 0.78] |
+| never yields, 5‰, cancel p99 | 0.41 [0.40, 0.43] | 0.44 [0.41, 0.45] | 0.43 [0.42, 0.45] |
+| never yields, 5‰, CPU a request | 1.02 [1.02, 1.02] | 1.02 [1.02, 1.02] | 1.02 [1.02, 1.02] |
+| never yields, 15‰, short p50 | 0.48 [0.48, 0.50] | 0.50 [0.49, 0.51] | 0.51 [0.50, 0.52] |
+| never yields, 15‰, short p99 | 0.85 [0.80, 0.87] | 0.93 [0.90, 0.96] | 0.79 [0.75, 0.85] |
+| never yields, 15‰, control p50 | 0.48 [0.45, 0.50] | 0.48 [0.47, 0.50] | 0.53 [0.52, 0.54] |
+| never yields, 15‰, control p99 | 0.84 [0.82, 0.91] | 0.93 [0.91, 1.01] | 0.82 [0.75, 0.88] |
+| never yields, 15‰, cancel p50 | 0.99 [0.91, 1.04] | 0.93 [0.91, 1.07] | 0.99 [0.93, 1.07] |
+| never yields, 15‰, cancel p99 | 1.66 [1.34, 1.75] | 1.96 [1.37, 2.13] | 1.45 [1.31, 1.57] |
+| never yields, 15‰, CPU a request | 1.01 [1.00, 1.01] | 1.01 [1.00, 1.01] | 1.01 [1.01, 1.01] |
+| echo 50,000/s, CPU a request | 0.99 [0.97, 1.00] | 1.00 [0.97, 1.02] | 0.99 [0.97, 1.00] |
+| echo 50,000/s, p99 | 0.95 [0.95, 0.97] | 0.95 [0.90, 0.97] | 0.95 [0.92, 0.97] |
+| echo 100,000/s, CPU a request | 1.00 [0.99, 1.00] | 1.01 [1.01, 1.03] | 1.00 [0.99, 1.04] |
+| echo 100,000/s, p99 | 0.95 [0.92, 0.95] | 0.95 [0.92, 0.97] | 0.95 [0.92, 1.00] |
+
+- Beside computing that yields, native with either turn is behind `event_interval` 3 on p99, and beside fixed computing
+  far behind on p50: 4.0 times for short requests and 5.2 for control with 250 µs turns, 7.2 and 9.9 with the default.
+- Beside computing that never yields, the median latency of 250 µs turns is below both Tokio settings on every measure
+  but the cancel p99 with about three workers computing (1.66 over 3, 1.96 over 7), though some intervals reach 1, at up
+  to 1.02 of their CPU a request. With about one worker computing, the short and control p99 are under a fifth of the
+  baseline's. The default has most of this already.
+- At the median, CPU a request of 250 µs turns is within 1.03 of the baseline everywhere, and echo p99 within 1.05.
+- The load average was 1.9 as the runs began, just after another benchmark on the machine ended, which may account for it.
