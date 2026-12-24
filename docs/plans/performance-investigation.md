@@ -611,7 +611,7 @@ Nothing in the crates or a default changed. Next, in order: `turul-http` measure
 
 A diagnostic with no verdict, on `oats` with one worker to a core: why native's p50 beside fixed computing that yields
 (`20000:10000,0,0,15`, about three of four workers) is several times that of Tokio with `event_interval` 3. A clone at
-278dcaa (not in this repository's history) stamped each request with the wall-clock time it was due, noted in the
+278dcaa, with instrumentation that is not in this repository, stamped each request with the wall-clock time it was due, noted in the
 server's connection task when its waker was woken and when it was next polled, and counted the computing slices that the
 polling thread ran in between. 3 runs a series. For the default, 50 µs turns and Tokio, the instrumented client p50 is
 within 8 µs of uninstrumented builds ([`linux-waits-traced-client.tsv`](../../benchmarks/runtime-contract/linux-waits-traced-client.tsv)).
