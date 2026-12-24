@@ -48,8 +48,9 @@ fn what_is_asked_for_and_absent_is_refused_by_name() {
             }
         )
     );
-    for backend in available() {
-        assert!(refused(builder().backend(backend).scheduler("absent")).contains("absent"));
+    // A scheduler belongs to its backend: the one that has schedulers refuses a name it does not know.
+    if cfg!(feature = "native") {
+        assert!(refused(builder().backend("native").scheduler("absent")).contains("absent"));
     }
 }
 
@@ -82,11 +83,6 @@ fn the_native_settings_are_taken_by_native_alone() {
     assert!(refused(no_workers).contains("serves worker threads"));
     let nothing_shared = native(Options::new().admit_shared(true)).current_thread();
     assert!(refused(nothing_shared).contains("admission"));
-    for backend in available() {
-        if backend != "native" {
-            assert!(refused(builder().backend(backend)).contains("do not apply"));
-        }
-    }
 }
 
 /// The settings the builder takes by name are read as the environment's are, and refused where they do not apply.
@@ -113,10 +109,29 @@ fn the_named_settings_are_checked_by_the_builder() {
         .native(Options::new().driver(Driver::Reactor));
     assert!(refused(again).contains("set twice"));
     assert!(refused(native().current_thread().driver("mio-few")).contains("worker"));
+}
+
+/// What one backend alone takes is passed over by the others, so that a program tuned for it runs on them.
+#[cfg(feature = "native")]
+#[test]
+fn another_backends_settings_are_ignored() {
+    use crate::native::{Driver, Options};
+
     for backend in available() {
         if backend != "native" {
-            let other = Runtime::builder().backend(backend).turn("tasks:64");
-            assert!(refused(other).contains("no turn"));
+            let runtime = Runtime::builder()
+                .backend(backend)
+                .scheduler("worker-local")
+                .driver("mio-few")
+                .turn("tasks:64")
+                .admit_shared(false)
+                .watch_period(std::time::Duration::from_millis(2))
+                .summon_for_woken(false)
+                .native(Options::new().driver(Driver::Reactor))
+                .worker_threads(2)
+                .build()
+                .expect("ignored");
+            assert_eq!(runtime.block_on(async { 1 }), 1);
         }
     }
 }

@@ -14,13 +14,18 @@ fn settings() {
         Runtime::builder(),
         Runtime::builder().backend("wasm"),
         Runtime::builder().current_thread(),
+        // Another backend's settings, passed over here so that a program tuned for it runs.
+        Runtime::builder()
+            .scheduler("worker-local")
+            .driver("mio-few")
+            .turn("tasks:64")
+            .admit_shared(false),
     ] {
         assert_eq!(builder.build().map(|r| r.backend()).ok(), Some("wasm"));
     }
     for (builder, named) in [
         (Runtime::builder().backend("native"), "native"),
         (Runtime::builder().backend("tokio"), "tokio"),
-        (Runtime::builder().scheduler("reference"), "scheduler"),
         (Runtime::builder().worker_threads(2), "worker threads"),
     ] {
         let error = builder.build().map(|_| ()).expect_err(named);
@@ -70,7 +75,7 @@ mod wasi {
     use super::*;
 
     #[test]
-    fn a_setting_without_a_meaning_is_refused() {
+    fn settings_are_refused_or_passed_over() {
         settings();
         let runtime = Runtime::builder().build().expect("a runtime");
         runtime.block_on(there_are_no_sockets(&runtime));
@@ -92,7 +97,7 @@ mod browser {
     wasm_bindgen_test_configure!(run_in_browser);
 
     #[wasm_bindgen_test]
-    async fn a_setting_without_a_meaning_is_refused() {
+    async fn settings_are_refused_or_passed_over() {
         settings();
         let runtime = Runtime::builder().build().expect("a runtime");
         there_are_no_sockets(&runtime).await;

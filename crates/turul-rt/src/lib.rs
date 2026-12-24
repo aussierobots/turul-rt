@@ -65,6 +65,7 @@ struct Settings {
     /// `None` for a current-thread runtime.
     workers: Option<usize>,
     /// The name of one of the backend's schedulers, when one is asked for.
+    #[cfg(native_backend)]
     scheduler: Option<String>,
     #[cfg(native_backend)]
     driver: Option<String>,
@@ -95,11 +96,6 @@ const BACKENDS: &[(&str, Start)] = &[
 
 #[cfg(target_arch = "wasm32")]
 fn start_wasm(settings: &Settings) -> io::Result<Inner> {
-    if let Some(name) = &settings.scheduler {
-        return Err(unsupported(format!(
-            "wasm has no scheduler to choose, so not {name:?}"
-        )));
-    }
     if settings.workers.is_some() {
         return Err(unsupported("wasm has no worker threads".to_owned()));
     }
@@ -180,11 +176,6 @@ fn twice(setting: &str) -> io::Error {
 
 #[cfg(tokio_backend)]
 fn start_tokio(settings: &Settings) -> io::Result<Inner> {
-    if let Some(name) = &settings.scheduler {
-        return Err(unsupported(format!(
-            "tokio has no scheduler to choose, so not {name:?}"
-        )));
-    }
     Ok(Inner::Tokio(match settings.workers {
         Some(workers) => turul_rt_tokio::Runtime::multi_thread(workers)?,
         None => turul_rt_tokio::Runtime::current_thread()?,
@@ -327,7 +318,7 @@ impl Builder {
     }
 
     /// Sets what only the native backend takes: its scheduler, driver and turns. They are experimental. A runtime
-    /// that is to run on another backend refuses them.
+    /// that runs on another backend ignores them.
     #[cfg(native_backend)]
     pub fn native(mut self, options: native::Options) -> Self {
         self.native = Some(options);
@@ -358,24 +349,6 @@ impl Builder {
             .iter()
             .find(|(backend, _)| *backend == name)
             .expect("chosen from the backends listed");
-        #[cfg(native_backend)]
-        if self.native.is_some() && name != "native" {
-            return Err(unsupported(format!(
-                "the native backend's settings do not apply to {name}"
-            )));
-        }
-        if name != "native" {
-            let given = [
-                ("driver", self.driver.is_some()),
-                ("turn", self.turn.is_some()),
-                ("admission from a shared queue", self.admit_shared.is_some()),
-                ("watcher period", self.watch_period.is_some()),
-                ("second wake-up", self.summon_for_woken.is_some()),
-            ];
-            if let Some((setting, _)) = given.iter().find(|(_, set)| *set) {
-                return Err(unsupported(format!("{name} has no {setting} to set")));
-            }
-        }
         let workers = match (self.current_thread, self.worker_threads) {
             (true, Some(_)) => {
                 return Err(invalid("a current-thread runtime has no worker threads"));
@@ -386,6 +359,7 @@ impl Builder {
         };
         start(&Settings {
             workers,
+            #[cfg(native_backend)]
             scheduler: self.scheduler,
             #[cfg(native_backend)]
             driver: self.driver,

@@ -18,7 +18,7 @@ async fn main() -> std::io::Result<()> {
 
 Nothing has to be configured: `#[turul_rt::main]` starts Turul Native with a worker for each processor.
 
-Features make backends available (`native`, on by default, and `tokio`); they add to one another and choose nothing. What code says comes first, then the environment, then the default. A setting that cannot apply is an error.
+Features make backends available (`native`, on by default, and `tokio`); they add to one another and choose nothing. What code says comes first, then the environment, then the default. A setting of the backend in use that cannot apply is an error. One that only another backend takes (a scheduler, driver, turn and the like, or `native::Options`) is ignored, so that a program tuned for native runs on the others, WebAssembly included.
 
 | Setting | In code | From the environment | Default |
 |---|---|---|---|
@@ -51,7 +51,7 @@ fn main() -> std::io::Result<()> {
 
 The same manifest line and imports build for the browser (`wasm32-unknown-unknown`) and WASI preview 2 (`wasm32-wasip2`), on the backend `wasm`, with no feature to set. There the host's event loop runs everything:
 
-- There are no worker threads, scheduler or sockets. Asking for one of the first two is an error when the runtime is built, and binding or connecting a socket fails.
+- There are no worker threads, scheduler or sockets. Asking for worker threads is an error when the runtime is built, a scheduler or other setting of another backend is ignored, and binding or connecting a socket fails.
 - In a browser `main` returns before its body has run, and there is no `block_on`. An `Err` from `main` is reported as an unhandled rejection.
 - A panic in a task ends the program; no join reports it.
 - A WASI build depends on `wstd` and `wstd-macro`, offered only under `Apache-2.0 WITH LLVM-exception`. A licence check such as `cargo deny` needs to allow it for those two.

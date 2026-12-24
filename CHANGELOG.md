@@ -59,6 +59,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A runtime ignores the settings that belong to a backend other than its own, the scheduler and `native::Options` included, instead of refusing to start.
 - The native backend's `Scheduler` and `Driver` and the executor's `Turn` are `#[non_exhaustive]`, so that one can be added without breaking an application that matches on them.
 - The native backend's `mio-few` driver takes its watcher's period and whether a turn that woke several tasks summons a second worker (`native::Options::watch_period` and `summon_for_woken`, or `TURUL_RT_NATIVE_WATCH` and `TURUL_RT_NATIVE_SUMMON`). Experimental; the defaults are as before.
 - `TcpListener` and `TcpStream` are in `turul_rt::prelude`, on every target and feature set.

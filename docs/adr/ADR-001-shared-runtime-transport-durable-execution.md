@@ -550,13 +550,13 @@ The native backend becomes a framework’s default only when it passes this benc
 | Overload (2× saturation for 10 minutes) | Memory bounded, no crash, recovers within 30 s |
 | Soak (24 h mixed load) | No leak, hang or unexplained error |
 
-The current performance work has its own criteria, ahead of this gate and not replacing it. Servers are compared at fixed offered rates, with identical completed work, against Turul on Tokio both at its defaults and tuned with the same experimental budget as native; settings that Tokio offers only to unstable builds are reported separately.
+The current performance work has its own criteria, ahead of this gate and not replacing it. Servers are compared at fixed offered rates, with identical completed work, against Turul on Tokio both at its defaults and tuned with the same experimental budget as native; settings that Tokio offers only to unstable builds are reported separately and native is not required to beat them. Each ratio is judged as measured, with its confidence interval reported beside it.
 
 | Criterion | Against equally tuned Tokio |
 | --- | --- |
 | Correctness | No error, and no leaked or stranded task |
 | CPU per completed request | No more than 1.03 times |
-| p99 of short requests, control, cancellation and streaming | Each no more than 1.05 times |
+| p50 and p99 of short requests, control, cancellation and streaming | Each no more than 1.05 times |
 | A win | At least one representative workload metric, chosen before the validation runs, at least 5% better with statistical support |
 
 Meeting the first three is parity; only the fourth is a performance advantage. Each runtime keeps one frozen configuration across both load levels, about one and about three of four workers computing, and may adapt itself within it. Capacity (requests a second) is validated on an independent load machine, since one machine's loopback path caps it.
@@ -681,5 +681,6 @@ Follow-on ADRs, each one decision:
 | 2026-12-22 | Backends and their selection: any number of backends and policies, chosen by the application and never by a feature; ADR-013 proposed for the facade and core. |
 | 2026-12-22 | Linux ARM64 validation added as a milestone between parking and framework migration; recorded and deferred. |
 | 2026-12-22 | Runtime defaults: Turul Native is the intended default of the application-facing A2A and MCP crates, subject to the gate; shared and protocol libraries enable no backend; nothing switches before the gate passes. |
+| 2026-12-24 | Confirmation: p50 joins p99, ratios are judged as measured with their intervals, and Tokio's unstable settings are not part of the gate. The maintainer's decision. |
 | 2026-12-22 | Native runtime: backend, scheduler candidate and retained policy are set apart, and what a selected default deletes follows ADR-009 D10. |
 | 2026-12-21 | The transport foundation (`turul-http`, `turul-sse`, the hyper adapter and ADR-003) is owned by the `turul-http` repository, which depends on this repository's runtime crates. The dependency directions and rules stated here for HTTP and SSE are unchanged and are gated there. |

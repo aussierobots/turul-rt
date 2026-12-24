@@ -48,7 +48,7 @@ Proposed:
 ## Consequences
 
 - A2A and MCP servers can run on a `wasi:http` host; in the browser only clients do.
-- Scheduler, reactor and socket settings have no meaning on `wasm32` and are refused there.
+- Another backend's settings (scheduler, reactor, turn and the like) have no meaning on `wasm32` and are ignored there, so that a tuned program runs unchanged; worker threads and sockets asked for are refused.
 - Task destructors run on cancellation, but a panic ends the program on both targets, which are built to abort on one: no `JoinError::Panicked` is seen there (ADR-001, ADR-002).
 - Nothing here says how fast either target is. No performance claim is made for them.
 
@@ -86,3 +86,4 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 | 2026-12-24 | D5 to D6a built: the facade reaches the backend on `wasm32`; a browser's `main` may return a `Result`. |
 | 2026-12-24 | D3: `js-sys` directly. `wstd` needs `anyhow` and a licence exception, both scoped to it in `deny.toml`; the browser test runner declares Tokio for Emscripten only, allowed for its parent alone. |
 | 2026-12-24 | Proposed, before implementation. |
+| 2026-12-24 | Other backends' settings are ignored on `wasm32` rather than refused. The maintainer's decision. |
