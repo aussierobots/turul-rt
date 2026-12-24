@@ -1,0 +1,29 @@
+key	value
+revision	d53b29c72d62d8fe18c19a378077d8beabb5722f2d43afdfc5f090cfaacec041
+dirty_files	0
+kernel	Linux 7.0.0-2018-nvidia-bos x86_64
+hostname	oats
+os	Ubuntu 26.04.1 LTS
+cpu	AMD Ryzen 9 9900X 12-Core Processor
+logical_cpus	24
+smt_siblings	0,12 1,13 2,14 3,15 4,16 5,17 6,18 7,19 8,20 9,21 10,22 11,23
+l3_domains	0-5,12-17 6-11,18-23
+memory_bytes	130117525504
+scaling_driver	amd-pstate-epp
+governor	performance
+energy_preference	performance
+power_profile	performance
+boost	1
+perf_event_paranoid	1
+rustc_stable	rustc 1.100.1 (20ddd0171 2026-11-25)
+rustc_nightly	rustc 1.103.0-nightly (9431e4e32 2026-12-23)
+cargo_stable	cargo 1.100.1 (3acc79c0c 2026-11-05)
+placement	one-per-core: server 0-3 with worker i on processor i, load 6-11,18-23
+when	2026-12-24 23:46 to 2026-12-25 01:14 AEST
+builds	native: --no-default-features --features native; tokio and load: --features tokio-tuning; tokio-unstable: the same with --cfg tokio_unstable
+command	mixed.py RUNS=3 MIXES="20000:10000,0,15 20000:10000,0,0,15 20000:10000,5,1 20000:10000,15,1"; serve_scaling.py SHAPES=1x4 RATES=50000,100000 RUNS=3 (summon rows RUNS=7); shapes rows SHAPES=1x4,4x1 RUNS=7
+summon_any	the native binary with TURUL_RT_NATIVE_SUMMON=any
+sha256_load	20cd91f1b51350c89f89593a95a4fcf0adaa13cb94b7327612a4308aca06afb8
+sha256_native	8cc9ad37c0bd01289c6efb0e4f0af2ca7be65e5727dc7c326f7c787b30a5c0ff
+sha256_tokio	20cd91f1b51350c89f89593a95a4fcf0adaa13cb94b7327612a4308aca06afb8
+sha256_tokio-unstable	20eb47dbe516bf63e4e9c771fd554e5860981e271bb83952d74f7e2c9a9aef47

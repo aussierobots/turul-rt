@@ -239,9 +239,9 @@ Against Tokio with `event_interval` 7, the better of the two tuned settings on e
 | echo at 100,000/s, CPU a request | 1.01 [0.99, 1.02] | 1.06 [1.06, 1.07] | 1.01 [1.01, 1.02] |
 | about one worker computing, short p99 | 1.98 [1.64, 2.01] | 1.65 [1.59, 1.79] | 1.70 [1.67, 1.79] |
 | about one worker computing, control p99 | 2.01 [1.54, 2.01] | 1.68 [1.47, 2.10] | 1.95 [1.74, 2.05] |
-| about three, cancellable, short p99 | 1.94 [1.74, 2.08] | 1.75 [1.73, 1.84] | 1.82 [1.78, 1.85] |
-| about three, cancellable, control p99 | 1.90 [1.66, 2.35] | 1.77 [1.74, 2.14] | 1.86 [1.79, 2.03] |
-| about three, cancellable, cancel p99 | 1.95 [1.73, 2.35] | 1.83 [1.78, 2.08] | 1.83 [1.78, 1.92] |
+| about one and a half, cancellable, short p99 | 1.94 [1.74, 2.08] | 1.75 [1.73, 1.84] | 1.82 [1.78, 1.85] |
+| about one and a half, cancellable, control p99 | 1.90 [1.66, 2.35] | 1.77 [1.74, 2.14] | 1.86 [1.79, 2.03] |
+| about one and a half, cancellable, cancel p99 | 1.95 [1.73, 2.35] | 1.83 [1.78, 2.08] | 1.83 [1.78, 1.92] |
 | about three, fixed, short p99 | 1.34 [1.33, 1.52] | 1.36 [1.33, 1.41] | 1.37 [1.26, 1.50] |
 | about three, fixed, control p99 | 1.40 [1.25, 1.51] | 1.32 [1.22, 1.46] | 1.37 [1.28, 1.58] |
 
@@ -253,9 +253,9 @@ Against Tokio as it comes:
 | echo at 100,000/s, CPU a request | 1.02 [1.00, 1.03] | 1.08 [1.07, 1.08] | 1.02 [1.02, 1.06] |
 | about one worker computing, short p99 | 0.49 [0.45, 0.55] | 0.43 [0.42, 0.44] | 0.43 [0.41, 0.45] |
 | about one worker computing, control p99 | 0.47 [0.30, 0.56] | 0.36 [0.33, 0.55] | 0.43 [0.35, 0.48] |
-| about three, cancellable, short p99 | 0.32 [0.31, 0.37] | 0.28 [0.27, 0.29] | 0.28 [0.26, 0.30] |
-| about three, cancellable, control p99 | 0.29 [0.26, 0.43] | 0.29 [0.22, 0.29] | 0.27 [0.25, 0.29] |
-| about three, cancellable, cancel p99 | 0.37 [0.34, 0.55] | 0.31 [0.30, 0.33] | 0.31 [0.27, 0.32] |
+| about one and a half, cancellable, short p99 | 0.32 [0.31, 0.37] | 0.28 [0.27, 0.29] | 0.28 [0.26, 0.30] |
+| about one and a half, cancellable, control p99 | 0.29 [0.26, 0.43] | 0.29 [0.22, 0.29] | 0.27 [0.25, 0.29] |
+| about one and a half, cancellable, cancel p99 | 0.37 [0.34, 0.55] | 0.31 [0.30, 0.33] | 0.31 [0.27, 0.32] |
 | about three, fixed, short p99 | 0.49 [0.46, 0.58] | 0.47 [0.44, 0.49] | 0.46 [0.44, 0.51] |
 | about three, fixed, control p99 | 0.49 [0.46, 0.55] | 0.43 [0.40, 0.47] | 0.43 [0.42, 0.50] |
 
@@ -286,9 +286,9 @@ one worker to a core:
 | --- | --- | --- | --- |
 | about one worker computing, short p99 | 0.81 [0.75, 0.83] | 1.73 [1.65, 1.80] | 0.46 [0.46, 0.47] |
 | about one worker computing, control p99 | 0.89 [0.79, 0.91] | 1.90 [1.49, 1.93] | 0.47 [0.47, 0.53] |
-| about three, cancellable, short p99 | 0.73 [0.70, 0.74] | 1.84 [1.75, 1.90] | 0.40 [0.38, 0.40] |
-| about three, cancellable, control p99 | 0.70 [0.62, 0.74] | 1.80 [1.72, 2.02] | 0.39 [0.35, 0.39] |
-| about three, cancellable, cancel p99 | 0.87 [0.85, 0.94] | 1.89 [1.82, 1.93] | 0.48 [0.45, 0.49] |
+| about one and a half, cancellable, short p99 | 0.73 [0.70, 0.74] | 1.84 [1.75, 1.90] | 0.40 [0.38, 0.40] |
+| about one and a half, cancellable, control p99 | 0.70 [0.62, 0.74] | 1.80 [1.72, 2.02] | 0.39 [0.35, 0.39] |
+| about one and a half, cancellable, cancel p99 | 0.87 [0.85, 0.94] | 1.89 [1.82, 1.93] | 0.48 [0.45, 0.49] |
 | about three, fixed, short p99 | 1.03 [1.00, 1.07] | 1.35 [1.31, 1.38] | 0.76 [0.75, 0.79] |
 | about three, fixed, control p99 | 1.02 [0.87, 1.14] | 1.36 [1.23, 1.43] | 0.78 [0.71, 0.80] |
 | echo at 50,000/s, CPU a request | 1.00 [0.99, 1.01] | 1.00 [1.00, 1.01] | 1.00 [0.97, 1.05] |
@@ -299,4 +299,69 @@ one worker to a core:
   parity there is likely and not established.
 - Echo CPU a request does not change with the shorter turn.
 - This is not a win by ADR-001's terms: the metric was not chosen beforehand. The computing here yields; computing that
-  never does was not run on Linux, nor was HTTP with this setting.
+  never does is in the screen below; HTTP with this setting is not in this repository.
+
+### A screen of the other settings
+
+At d53b29c ([`linux-screen-env.tsv`](linux-screen-env.tsv)), runtime-only, one worker to a core: each setting against the
+native default in the same rounds, 3 rounds a mix and an echo rate (7 for the echo rows of the second wake-up). The rows are `linux-screen-{mixed,cpu,shapes}.tsv`
+and, for the choice of second wake-up, run afterwards with its own default rounds, `linux-summon-{mixed,cpu}.tsv`.
+[`linux-screen-summary.tsv`](linux-screen-summary.tsv) has every ratio, p50 included, over default native and over
+Tokio with `event_interval` 7, with its lowest and highest round. Below: the median round over default native; below 1,
+the setting is lower. In the first table, the first three p99 columns are about one and a half workers of cancellable
+computing and the last two about three of fixed computing; both yield.
+
+| Setting | echo CPU 50k | echo CPU 100k | cancellable short p99 | control p99 | cancel p99 | fixed short p99 | control p99 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 250 µs turns | 1.00 | 1.00 | 0.40 | 0.38 | 0.47 | 0.73 | 0.70 |
+| `mio`, 250 µs | 1.27 | 1.23 | 0.35 | 0.34 | 0.40 | 0.66 | 0.61 |
+| `mio` | 1.27 | 1.22 | 1.03 | 0.98 | 0.98 | 0.94 | 0.92 |
+| `reactor` | 1.27 | 1.29 | 1.05 | 1.06 | 0.94 | 0.92 | 0.93 |
+| 200-task turns | 0.99 | 0.99 | 21.78 | 22.37 | 18.08 | 9.83 | 9.71 |
+| `worker-local-watched` | 1.07 | 1.01 | 0.98 | 0.97 | 0.97 | 0.97 | 0.96 |
+| `worker-local-selective` | 1.00 | 1.00 | 1.02 | 1.05 | 1.04 | 1.01 | 0.97 |
+| `worker-local-slots` | 1.32 | 1.28 | 1.02 | 1.00 | 1.01 | 1.04 | 0.96 |
+| `worker-local`, elapsed 250 µs | 1.33 | 1.29 | 0.35 | 0.35 | 0.46 | 0.75 | 0.70 |
+| summon `any` | 1.28 | 1.23 | 1.00 | 0.99 | 0.99 | 0.94 | 0.97 |
+| summon `any`, 250 µs | 1.28 | 1.23 | 0.41 | 0.37 | 0.47 | 0.74 | 0.71 |
+| default, repeated | 1.00 | 1.00 | 0.99 | 1.01 | 1.00 | 1.00 | 0.98 |
+| Tokio, `event_interval` 7 | 0.98 | 0.99 | 0.56 | 0.56 | 0.53 | 0.73 | 0.68 |
+| Tokio, `event_interval` 3 | 1.00 | 1.00 | 0.35 | 0.33 | 0.38 | 0.59 | 0.59 |
+| Tokio unstable, eager hand-off | 1.27 | 1.19 | 3.62 | 3.68 | 3.14 | 2.12 | 2.15 |
+
+Computing that never yields, 10 ms, in 5 and in 15 requests of a thousand (about one and three workers), p99. Both mixes also carry one request in a thousand of cancellable computing, which
+yields and is where the cancel columns come from:
+
+| Setting | 5‰ short | control | cancel | 15‰ short | control | cancel |
+| --- | --- | --- | --- | --- | --- | --- |
+| 250 µs turns | 0.99 | 1.29 | 0.67 | 1.10 | 1.14 | 0.85 |
+| `mio`, 250 µs | 1.01 | 1.11 | 1.17 | 0.61 | 0.61 | 0.35 |
+| `mio` | 1.02 | 1.08 | 1.15 | 0.60 | 0.64 | 0.34 |
+| `reactor` | 1.20 | 1.39 | 0.99 | 0.60 | 0.61 | 0.50 |
+| 200-task turns | 1.50 | 1.59 | 3.09 | 0.67 | 0.69 | 0.51 |
+| `worker-local-watched` | 1.15 | 1.74 | 2.95 | 0.99 | 1.00 | 0.95 |
+| `worker-local-selective` | 1.00 | 1.23 | 1.27 | 1.00 | 1.07 | 1.13 |
+| `worker-local-slots` | 0.96 | 0.93 | 1.17 | 1.02 | 1.02 | 0.54 |
+| `worker-local`, elapsed 250 µs | 0.96 | 1.07 | 0.67 | 1.16 | 1.17 | 0.98 |
+| summon `any` | 0.95 | 0.82 | 1.41 | 0.91 | 1.00 | 1.12 |
+| summon `any`, 250 µs | 0.95 | 0.96 | 0.81 | 1.01 | 0.97 | 1.14 |
+| default, repeated | 1.00 | 1.02 | 1.02 | 1.00 | 1.04 | 1.09 |
+| Tokio, `event_interval` 7 | 5.58 | 4.96 | 4.78 | 1.22 | 1.18 | 0.72 |
+| Tokio, `event_interval` 3 | 6.20 | 5.14 | 4.79 | 1.28 | 1.18 | 0.81 |
+| Tokio unstable, eager hand-off | 1.23 | 1.10 | 1.87 | 0.70 | 0.74 | 0.42 |
+
+- 250 µs turns are the only native setting here whose median p99 beside yielding computing is lower by a quarter or
+  more while echo CPU a request stays at the default's. Beside computing that never yields it is mixed: with about one
+  worker computing, control p99 is 1.29 and cancel p99 0.67. Both are weak evidence: the default rows' own rounds differ
+  by as much on control, and a run has only some 160 cancels.
+- `mio`, `reactor`, `worker-local-slots`, elapsed 250 µs turns on `worker-local` and summon `any` take 1.22 to 1.33
+  times the default's echo CPU a request in one server process of four workers, and 1.25 to 1.34 times that of Tokio
+  with `event_interval` 7, over the 1.03 of ADR-001. As four processes of one worker each, `mio` takes 0.98 of the
+  default's (`linux-screen-shapes.tsv`, 7 rounds). `worker-local-watched` takes 1.07 at 50,000 a second and 1.01 at
+  100,000.
+- 200-task turns, which these scripts give a series that names a scheduler unless the turn is given, are far worse beside
+  yielding computing and take 1.33 times the CPU a request in the cancellable mix.
+- Where computing never yields, the two default rows' medians differ by up to about a fifth on some p99, and single
+  rounds by up to a third, so smaller differences there say nothing.
+- No setting is dropped by this screen: that needs the same result over HTTP. Three or seven rounds give a range, not
+  an interval.
