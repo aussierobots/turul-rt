@@ -15,7 +15,7 @@ use futures_io::AsyncRead;
 use crate::driving::Source;
 
 use crate::net::TcpListener;
-use crate::{Driver, Options, Runtime, Scheduler, Settled, Turn, Turns, parse_turn};
+use crate::{Driver, Options, Runtime, Scheduler, Settled, Turn, Turns};
 
 /// Counted by who still holds it, which `Waker::noop` cannot be.
 struct Woken;
@@ -450,10 +450,13 @@ fn slices_before_a_read_under_each_setting() {
 #[test]
 fn a_turn_is_named_by_its_kind_and_a_count() {
     let millisecond = Duration::from_millis(1);
-    assert_eq!(parse_turn("tasks:64"), Some(Turn::Tasks(64)));
-    assert_eq!(parse_turn("elapsed:1000"), Some(Turn::Elapsed(millisecond)));
+    assert_eq!(Turn::parse("tasks:64"), Some(Turn::Tasks(64)));
     assert_eq!(
-        parse_turn("adaptive:1000"),
+        Turn::parse("elapsed:1000"),
+        Some(Turn::Elapsed(millisecond))
+    );
+    assert_eq!(
+        Turn::parse("adaptive:1000"),
         Some(Turn::Adaptive(millisecond))
     );
     for refused in [
@@ -464,7 +467,7 @@ fn a_turn_is_named_by_its_kind_and_a_count() {
         "slices:4",
         "",
     ] {
-        assert_eq!(parse_turn(refused), None, "{refused:?}");
+        assert_eq!(Turn::parse(refused), None, "{refused:?}");
     }
 }
 

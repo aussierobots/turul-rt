@@ -199,7 +199,7 @@ The late delivery above shows in every first-party scheduler probed, so it does 
 1. Decided 2026-12-24: the development default, and that selecting a default deletes nothing (D10). A final default is open.
 2. The contract: `Backend::executor` lends `Option<Lent>` (a borrow with the `scoped` flag), as implemented behind the `executor` feature (D5).
 3. Decided by ADR-013: the builder and `#[turul_rt::main]` are in the facade.
-4. Decided 2026-12-24: the choice is public and experimental, through `native::Options` (D10).
+4. Decided 2026-12-24: the choice is public and experimental, through `native::Options` (D10). The driver, turn and admission are also settable by name on the facade's builder and `#[turul_rt::main]` ([ADR-013](ADR-013-runtime-facade-and-bootstrap.md) D7).
 5. Whether worker affinity or adaptive placement and class-aware scheduling are built, and in which order (D3); neither exists today.
 6. Decided 2026-12-23: the reactor wake-up experiment and alternative reactor designs go ahead (D7).
 7. Decided 2026-12-24: requirements 2, 4 and 5 do not gate the development default; a final selection needs D10 and requirements 2 to 6 (D10).
@@ -238,3 +238,4 @@ The late delivery above shows in every first-party scheduler probed, so it does 
 | 2026-12-22 | C9: the proposed fix for the reference may be tried as an experiment, without a fork being carried; the released reference stays barred by D10. |
 | 2026-12-23 | D7: experimental `mio` reactor drivers added for measurement. |
 | 2026-12-23 | D7: a worker's turn and admission from the shared queue as experimental settings; two delays of socket events established; latency under mixed load measured, the settings giving no advantage over a tuned Tokio on work that yields; the earlier comparison of turn lengths between schedulers withdrawn. D10: reactor drivers and settings retained with the schedulers. |
+| 2026-12-24 | Driver, turn and admission are also settable by name on the facade's builder and `main` attribute. No default changed. |

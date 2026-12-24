@@ -184,6 +184,21 @@ pub fn percentiles(name: &str, mut nanoseconds: Vec<u64>) {
     }
 }
 
+/// Sends one request that asks for no work and waits for its answer, so that the server has taken the connection before
+/// the next is made and before anything is timed. A thousand connections made at once can lose one, which is not what
+/// this load measures.
+fn confirm(mut stream: TcpStream) -> TcpStream {
+    let mut frame = [0; FRAME];
+    frame[4..8].copy_from_slice(&SHORT.to_le_bytes());
+    stream
+        .write_all(&frame)
+        .expect("the server takes the connection");
+    stream
+        .read_exact(&mut frame)
+        .expect("the server answers on a new connection");
+    stream
+}
+
 /// Runs the workload named `spec` (the part after `load/`) and prints a `load<TAB>unit<TAB>value` line for each figure.
 pub fn run(spec: &str) -> bool {
     let parts: Vec<&str> = spec.split('/').collect();
@@ -208,7 +223,7 @@ pub fn run(spec: &str) -> bool {
         .map(|_| {
             let stream = TcpStream::connect(("127.0.0.1", port)).expect("the server accepts");
             stream.set_nodelay(true).expect("nodelay");
-            stream
+            confirm(stream)
         })
         .collect();
     let began = Instant::now() + Duration::from_millis(200);

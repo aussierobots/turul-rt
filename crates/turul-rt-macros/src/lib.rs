@@ -7,7 +7,7 @@ use proc_macro::TokenStream;
 use quote::quote;
 use syn::meta::ParseNestedMeta;
 use syn::parse::Parser;
-use syn::{Error, ItemFn, LitInt, LitStr, Path, ReturnType, parse_macro_input};
+use syn::{Error, ItemFn, LitBool, LitInt, LitStr, Path, ReturnType, parse_macro_input};
 
 /// Runs an async test function on a runtime the test names.
 ///
@@ -137,6 +137,9 @@ fn facade_path(given: Option<Path>) -> proc_macro2::TokenStream {
 ///
 /// - `backend = "<name>"`: the backend, whatever `TURUL_BACKEND` says.
 /// - `scheduler = "<name>"`: one of that backend's schedulers.
+/// - `driver = "<name>"`, `turn = "adaptive:<microseconds>"` (or `elapsed:`, or `tasks:<n>`) and
+///   `admit_shared = <bool>`: the native backend's experimental settings, as the builder's methods of those names take
+///   them.
 /// - `worker_threads = <n>`: the workers of a multi-thread runtime.
 /// - `current_thread`: tasks run on the main thread.
 /// - `crate = <path>`: where `turul-rt` is, for a dependency renamed in `Cargo.toml`.
@@ -164,6 +167,9 @@ fn expand_main(
     let mut facade: Option<Path> = None;
     let mut backend: Option<LitStr> = None;
     let mut scheduler: Option<LitStr> = None;
+    let mut driver: Option<LitStr> = None;
+    let mut turn: Option<LitStr> = None;
+    let mut admit_shared: Option<LitBool> = None;
     let mut worker_threads: Option<usize> = None;
     let mut current_thread = false;
     syn::meta::parser(|argument| {
@@ -176,6 +182,15 @@ fn expand_main(
         } else if argument.path.is_ident("scheduler") {
             once(&argument, scheduler.is_some())?;
             scheduler = Some(name(&argument)?);
+        } else if argument.path.is_ident("driver") {
+            once(&argument, driver.is_some())?;
+            driver = Some(name(&argument)?);
+        } else if argument.path.is_ident("turn") {
+            once(&argument, turn.is_some())?;
+            turn = Some(name(&argument)?);
+        } else if argument.path.is_ident("admit_shared") {
+            once(&argument, admit_shared.is_some())?;
+            admit_shared = Some(argument.value()?.parse()?);
         } else if argument.path.is_ident("worker_threads") {
             once(&argument, worker_threads.is_some())?;
             worker_threads = Some(workers(&argument)?);
@@ -184,7 +199,7 @@ fn expand_main(
             current_thread = true;
         } else {
             return Err(argument.error(
-                "unknown argument; expected `backend`, `scheduler`, `worker_threads`, `current_thread` or `crate`",
+                "unknown argument; expected `backend`, `scheduler`, `driver`, `turn`, `admit_shared`, `worker_threads`, `current_thread` or `crate`",
             ));
         }
         if current_thread && worker_threads.is_some() {
@@ -222,6 +237,9 @@ fn expand_main(
     let facade = facade_path(facade);
     let backend = backend.map(|backend| quote!(.backend(#backend)));
     let scheduler = scheduler.map(|scheduler| quote!(.scheduler(#scheduler)));
+    let driver = driver.map(|driver| quote!(.driver(#driver)));
+    let turn = turn.map(|turn| quote!(.turn(#turn)));
+    let admit_shared = admit_shared.map(|admit| quote!(.admit_shared(#admit)));
     let worker_threads = worker_threads.map(|workers| quote!(.worker_threads(#workers)));
     let current_thread = current_thread.then(|| quote!(.current_thread()));
 
@@ -232,6 +250,9 @@ fn expand_main(
             let runtime = #facade::Runtime::builder()
                 #backend
                 #scheduler
+                #driver
+                #turn
+                #admit_shared
                 #worker_threads
                 #current_thread
                 .build()

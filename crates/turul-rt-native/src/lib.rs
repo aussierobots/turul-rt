@@ -256,6 +256,24 @@ impl Options {
         self.scheduler
     }
 
+    /// The driver named in code, if one was.
+    #[must_use]
+    pub fn named_driver(&self) -> Option<Driver> {
+        self.driver
+    }
+
+    /// The turn set in code, if one was.
+    #[must_use]
+    pub fn named_turn(&self) -> Option<Turn> {
+        self.turn
+    }
+
+    /// The admission from the shared queue set in code, if it was.
+    #[must_use]
+    pub fn named_admit_shared(&self) -> Option<bool> {
+        self.admit_shared
+    }
+
     /// Every setting decided for a runtime of `workers` threads, with `variable` standing for the environment.
     fn settle(
         self,
@@ -288,7 +306,7 @@ impl Options {
                 )));
             }
             Some(turn) => Some(turn),
-            None => match named(variable, TURN, parse_turn)? {
+            None => match named(variable, TURN, Turn::parse)? {
                 Some(turn) if first_party => Some(turn),
                 Some(_) if self.scheduler.is_none() => {
                     return Err(inapplicable(format!(
@@ -403,18 +421,6 @@ fn is_empty(turn: Turn) -> bool {
     match turn {
         Turn::Tasks(tasks) => tasks == 0,
         Turn::Elapsed(time) | Turn::Adaptive(time) => time.is_zero(),
-    }
-}
-
-fn parse_turn(value: &str) -> Option<Turn> {
-    let (kind, count) = value.split_once(':')?;
-    let count: u32 = count.parse().ok().filter(|count| *count > 0)?;
-    let time = Duration::from_micros(u64::from(count));
-    match kind {
-        "tasks" => Some(Turn::Tasks(count)),
-        "elapsed" => Some(Turn::Elapsed(time)),
-        "adaptive" => Some(Turn::Adaptive(time)),
-        _ => None,
     }
 }
 

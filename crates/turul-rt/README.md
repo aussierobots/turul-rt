@@ -26,11 +26,11 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Backend | `backend("tokio")`, `#[turul_rt::main(backend = "tokio")]` | `TURUL_BACKEND` | `native`; a backend that is not in the build is an error, and none stands in for it |
 | Worker threads | `worker_threads(4)`, or `current_thread()` | | one for each processor |
 | Native scheduler | `scheduler("worker-local")`, or `native::Options::scheduler` | `TURUL_RT_NATIVE_CANDIDATE` | `worker-local-handoff` |
-| Native reactor driver | `native::Options::driver` | `TURUL_RT_NATIVE_DRIVER` | `mio-few` with worker threads on Unix, otherwise `reactor` |
-| Native turn | `native::Options::turn` | `TURUL_RT_NATIVE_TURN` (`adaptive:1000`, `elapsed:1000`, `tasks:200`) | adaptive, one millisecond |
-| Native admission from the shared queue | `native::Options::admit_shared` | `TURUL_RT_NATIVE_YIELDED` (`admit-shared`, `own`) | on wherever it applies |
+| Native reactor driver | `driver("reactor")`, or `native::Options::driver` | `TURUL_RT_NATIVE_DRIVER` | `mio-few` with worker threads on Unix, otherwise `reactor` |
+| Native turn | `turn("adaptive:250")`, or `native::Options::turn` | `TURUL_RT_NATIVE_TURN` (`adaptive:1000`, `elapsed:1000`, `tasks:200`) | adaptive, one millisecond |
+| Native admission from the shared queue | `admit_shared(false)`, or `native::Options::admit_shared` | `TURUL_RT_NATIVE_YIELDED` (`admit-shared`, `own`) | on wherever it applies |
 
-The native settings are experimental. The `reference` scheduler takes no turn or admission setting and uses the `reactor` driver unless told otherwise. The [`native-scheduling`](https://github.com/aussierobots/turul-rt/blob/main/examples/native-scheduling/src/main.rs) example runs what follows with more of them set.
+`#[turul_rt::main]` takes every one of these under the method's name, such as `#[turul_rt::main(turn = "adaptive:250")]`. The native settings are experimental. The `reference` scheduler takes no turn or admission setting and uses the `reactor` driver unless told otherwise. The [`native-scheduling`](https://github.com/aussierobots/turul-rt/blob/main/examples/native-scheduling/src/main.rs) example runs what follows with more of them set.
 
 ```rust
 use turul_rt::native::{Driver, Options, Turn};

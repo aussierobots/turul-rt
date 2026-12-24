@@ -22,6 +22,23 @@ pub enum Turn {
     Adaptive(Duration),
 }
 
+impl Turn {
+    /// The turn `text` names: `tasks:64`, `elapsed:1000` or `adaptive:1000`, the times in microseconds. A turn that
+    /// allows nothing is none.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let (kind, count) = text.split_once(':')?;
+        let count: u32 = count.parse().ok().filter(|count| *count > 0)?;
+        let time = Duration::from_micros(u64::from(count));
+        match kind {
+            "tasks" => Some(Self::Tasks(count)),
+            "elapsed" => Some(Self::Elapsed(time)),
+            "adaptive" => Some(Self::Adaptive(time)),
+            _ => None,
+        }
+    }
+}
+
 /// The turn each worker takes, and the clock a timed one reads.
 #[derive(Clone, Copy)]
 pub(crate) struct Budget {

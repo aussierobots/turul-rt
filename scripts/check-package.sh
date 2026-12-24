@@ -50,6 +50,12 @@ done
 flags=()
 for c in "${publishable[@]}"; do flags+=(-p "$c"); done
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+# Cargo unpacks a package it verifies against into its cache and keeps it under the name and version, which stay the
+# same while the sources change. Those of these crates from local registries are removed, so that the packages just made
+# are what gets built.
+for c in "${publishable[@]}"; do
+  rm -rf -- "${CARGO_HOME:-$HOME/.cargo}"/registry/src/-*/"$c-$version"
+done
 (cd "$out/source" && CARGO_TARGET_DIR="$target/package-check-package" cargo package --offline --allow-dirty --quiet "${flags[@]}")
 
 patch="[patch.crates-io]"

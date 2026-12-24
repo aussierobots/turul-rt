@@ -89,6 +89,58 @@ fn the_native_settings_are_taken_by_native_alone() {
     }
 }
 
+/// The settings the builder takes by name are read as the environment's are, and refused where they do not apply.
+#[cfg(feature = "native")]
+#[test]
+fn the_named_settings_are_checked_by_the_builder() {
+    use crate::native::{Driver, Options};
+
+    let native = || Runtime::builder().backend("native").worker_threads(2);
+    let runtime = native()
+        .driver("reactor")
+        .turn("adaptive:250")
+        .admit_shared(false)
+        .build()
+        .expect("native takes them");
+    assert_eq!(runtime.block_on(async { 1 }), 1);
+
+    let refused = |builder: Builder| builder.build().err().expect("refused").to_string();
+    assert!(refused(native().driver("absent")).contains("absent"));
+    assert!(refused(native().turn("adaptive")).contains("no turn"));
+    assert!(refused(native().turn("tasks:0")).contains("no turn"));
+    let again = native()
+        .driver("reactor")
+        .native(Options::new().driver(Driver::Reactor));
+    assert!(refused(again).contains("set twice"));
+    assert!(refused(native().current_thread().driver("mio-few")).contains("worker"));
+    for backend in available() {
+        if backend != "native" {
+            let other = Runtime::builder().backend(backend).turn("tasks:64");
+            assert!(refused(other).contains("no turn"));
+        }
+    }
+}
+
+/// The attribute passes the native settings to the builder.
+#[test]
+#[cfg_attr(not(feature = "native"), ignore = "names settings of native")]
+fn the_attribute_sets_the_native_settings() {
+    #[turul_rt::main(
+        backend = "native",
+        driver = "reactor",
+        turn = "tasks:64",
+        admit_shared = false,
+        worker_threads = 2
+    )]
+    async fn set() -> u32 {
+        7
+    }
+    #[turul_rt::main(backend = "native", turn = "soon")]
+    async fn unread() {}
+    assert_eq!(set(), 7);
+    assert!(std::panic::catch_unwind(unread).is_err());
+}
+
 /// No backend starts a multi-thread runtime with no workers.
 #[test]
 fn a_runtime_with_no_workers_is_refused_by_every_backend() {

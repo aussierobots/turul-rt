@@ -66,6 +66,12 @@ struct Settings {
     workers: Option<usize>,
     /// The name of one of the backend's schedulers, when one is asked for.
     scheduler: Option<String>,
+    #[cfg(native_backend)]
+    driver: Option<String>,
+    #[cfg(native_backend)]
+    turn: Option<String>,
+    #[cfg(native_backend)]
+    admit_shared: Option<bool>,
     /// What only the native backend takes.
     #[cfg(native_backend)]
     native: Option<turul_rt_native::Options>,
@@ -121,10 +127,39 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
             .ok_or_else(|| unsupported(format!("native has no scheduler {name:?}")))?;
         options = options.scheduler(scheduler);
     }
+    if let Some(name) = &settings.driver {
+        if options.named_driver().is_some() {
+            return Err(twice("driver"));
+        }
+        let driver = turul_rt_native::Driver::parse(name)
+            .ok_or_else(|| unsupported(format!("native has no driver {name:?}")))?;
+        options = options.driver(driver);
+    }
+    if let Some(text) = &settings.turn {
+        if options.named_turn().is_some() {
+            return Err(twice("turn"));
+        }
+        let turn = turul_rt_native::Turn::parse(text)
+            .ok_or_else(|| unsupported(format!("native has no turn {text:?}")))?;
+        options = options.turn(turn);
+    }
+    if let Some(admit) = settings.admit_shared {
+        if options.named_admit_shared().is_some() {
+            return Err(twice("admission from the shared queue"));
+        }
+        options = options.admit_shared(admit);
+    }
     Ok(Inner::Native(match settings.workers {
         Some(workers) => turul_rt_native::Runtime::multi_thread_with(options, workers)?,
         None => turul_rt_native::Runtime::current_thread_with(options)?,
     }))
+}
+
+#[cfg(native_backend)]
+fn twice(setting: &str) -> io::Error {
+    invalid(&format!(
+        "the {setting} is set twice, by the builder and by the native options"
+    ))
 }
 
 #[cfg(tokio_backend)]
@@ -218,6 +253,9 @@ enum Inner {
 pub struct Builder {
     backend: Option<String>,
     scheduler: Option<String>,
+    driver: Option<String>,
+    turn: Option<String>,
+    admit_shared: Option<bool>,
     worker_threads: Option<usize>,
     current_thread: bool,
     #[cfg(native_backend)]
@@ -235,6 +273,25 @@ impl Builder {
     /// backend has a choice.
     pub fn scheduler(mut self, name: impl Into<String>) -> Self {
         self.scheduler = Some(name.into());
+        self
+    }
+
+    /// Waits and serves sockets with the backend's driver called `name`, such as native's `mio-few`. Experimental.
+    pub fn driver(mut self, name: impl Into<String>) -> Self {
+        self.driver = Some(name.into());
+        self
+    }
+
+    /// How long a worker runs tasks before it looks for sockets and timers, as `tasks:64`, `elapsed:1000` or
+    /// `adaptive:1000`, the times in microseconds. Experimental, and native's alone.
+    pub fn turn(mut self, turn: impl Into<String>) -> Self {
+        self.turn = Some(turn.into());
+        self
+    }
+
+    /// Whether a task that yields lets one task of the shared queue go ahead of it. Experimental, and native's alone.
+    pub fn admit_shared(mut self, admit: bool) -> Self {
+        self.admit_shared = Some(admit);
         self
     }
 
@@ -276,6 +333,16 @@ impl Builder {
                 "the native backend's settings do not apply to {name}"
             )));
         }
+        if name != "native" {
+            let given = [
+                ("driver", self.driver.is_some()),
+                ("turn", self.turn.is_some()),
+                ("admission from a shared queue", self.admit_shared.is_some()),
+            ];
+            if let Some((setting, _)) = given.iter().find(|(_, set)| *set) {
+                return Err(unsupported(format!("{name} has no {setting} to set")));
+            }
+        }
         let workers = match (self.current_thread, self.worker_threads) {
             (true, Some(_)) => {
                 return Err(invalid("a current-thread runtime has no worker threads"));
@@ -287,6 +354,12 @@ impl Builder {
         start(&Settings {
             workers,
             scheduler: self.scheduler,
+            #[cfg(native_backend)]
+            driver: self.driver,
+            #[cfg(native_backend)]
+            turn: self.turn,
+            #[cfg(native_backend)]
+            admit_shared: self.admit_shared,
             #[cfg(native_backend)]
             native: self.native,
         })
