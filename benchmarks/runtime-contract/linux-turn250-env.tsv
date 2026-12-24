@@ -1,0 +1,24 @@
+key	value
+revision	8129b5b08d7ace65686e4930e569ba43109a96e1d587cf1b94f45902c7a8a61b
+dirty_files	0
+kernel	Linux 7.0.0-2018-nvidia-bos x86_64
+hostname	oats
+os	Ubuntu 26.04.1 LTS
+cpu	AMD Ryzen 9 9900X 12-Core Processor
+logical_cpus	24
+smt_siblings	0,12 1,13 2,14 3,15 4,16 5,17 6,18 7,19 8,20 9,21 10,22 11,23
+l3_domains	0-5,12-17 6-11,18-23
+memory_bytes	130117525504
+scaling_driver	amd-pstate-epp
+governor	performance
+energy_preference	performance
+power_profile	performance
+boost	1
+perf_event_paranoid	1
+rustc_stable	rustc 1.100.1 (20ddd0171 2026-11-25)
+rustc_nightly	rustc 1.103.0-nightly (9431e4e32 2026-12-23)
+cargo_stable	cargo 1.100.1 (3acc79c0c 2026-11-05)
+builds	the binaries of linux-env.tsv
+placement	one-per-core: server 0-3 with worker i on processor i, load 6-11,18-23
+when	2026-12-24 16:54 to 17:20 AEST
+command	as in linux-env.tsv, with native-250us=native@++adaptive:250 (mixed first, then echo)

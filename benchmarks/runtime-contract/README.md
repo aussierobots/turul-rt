@@ -275,3 +275,28 @@ Against Tokio as it comes:
 Limits: Tokio had three settings here and native only its default, so this is not yet the equal tuning budget the criteria ask for.
 The placements ran one after another, so a difference between them may include drift; compare servers within one. The
 load is held to a mask, not thread by thread, and desktop processes were not kept off any core. It is not an HTTP result.
+
+### With 250 µs turns
+
+`linux-turn250-mixed.tsv` and `linux-turn250-cpu.tsv` ([`linux-turn250-env.tsv`](linux-turn250-env.tsv), at 8129b5b) add
+native with `TURUL_RT_NATIVE_TURN=adaptive:250`, all else at its default, to the same servers and loads in the same rounds,
+one worker to a core:
+
+| Load, measure | 250 µs over `event_interval` 7 | Default over `event_interval` 7 | 250 µs over default native |
+| --- | --- | --- | --- |
+| about one worker computing, short p99 | 0.81 [0.75, 0.83] | 1.73 [1.65, 1.80] | 0.46 [0.46, 0.47] |
+| about one worker computing, control p99 | 0.89 [0.79, 0.91] | 1.90 [1.49, 1.93] | 0.47 [0.47, 0.53] |
+| about three, cancellable, short p99 | 0.73 [0.70, 0.74] | 1.84 [1.75, 1.90] | 0.40 [0.38, 0.40] |
+| about three, cancellable, control p99 | 0.70 [0.62, 0.74] | 1.80 [1.72, 2.02] | 0.39 [0.35, 0.39] |
+| about three, cancellable, cancel p99 | 0.87 [0.85, 0.94] | 1.89 [1.82, 1.93] | 0.48 [0.45, 0.49] |
+| about three, fixed, short p99 | 1.03 [1.00, 1.07] | 1.35 [1.31, 1.38] | 0.76 [0.75, 0.79] |
+| about three, fixed, control p99 | 1.02 [0.87, 1.14] | 1.36 [1.23, 1.43] | 0.78 [0.71, 0.80] |
+| echo at 50,000/s, CPU a request | 1.00 [0.99, 1.01] | 1.00 [1.00, 1.01] | 1.00 [0.97, 1.05] |
+| echo at 100,000/s, CPU a request | 1.01 [0.99, 1.02] | 1.01 [1.00, 1.01] | 1.00 [0.99, 1.01] |
+
+- The gap to `event_interval` 7 closes. Native is ahead with about one worker computing and beside cancellable computing,
+  and level at the median beside about three workers of fixed computing, where the intervals reach past the 1.05 of ADR-001:
+  parity there is likely and not established.
+- Echo CPU a request does not change with the shorter turn.
+- This is not a win by ADR-001's terms: the metric was not chosen beforehand. The computing here yields; computing that
+  never does was not run on Linux, nor was HTTP with this setting.
