@@ -136,18 +136,27 @@ impl Sockets {
         (count > 0).then(|| self.reactors[index % count].clone())
     }
 
-    /// The reactor for the next socket: each in turn that has not failed, or a failed one when all have, which then
-    /// refuses the socket.
-    fn place(&self) -> Option<Arc<Driven>> {
-        let next = || self.reactor_of(self.placed.fetch_add(1, Ordering::Relaxed));
+    /// The reactor for the next socket and the worker that serves it where each has its own: each in turn that has not
+    /// failed, or a failed one when all have, which then refuses the socket.
+    fn place(&self) -> Option<(usize, Arc<Driven>)> {
+        let next = || {
+            let at = self.placed.fetch_add(1, Ordering::Relaxed);
+            let index = at.checked_rem(self.reactors.len())?;
+            Some((index, self.reactors[index].clone()))
+        };
         (1..self.reactors.len())
             .map(|_| next())
-            .find(|reactor| {
-                reactor
+            .find(|placed| {
+                placed
                     .as_ref()
-                    .is_some_and(|reactor| !reactor.source().failed())
+                    .is_some_and(|(_, reactor)| !reactor.source().failed())
             })
             .unwrap_or_else(next)
+    }
+
+    /// Whether the runtime has more than one reactor, so that which has a socket says where its task is best run.
+    fn has_several_reactors(&self) -> bool {
+        self.reactors.len() > 1
     }
 
     pub(crate) fn close(&self) {
@@ -180,7 +189,24 @@ impl Owner {
     }
 
     fn reactor(&self) -> Option<Arc<Driven>> {
+        self.place().map(|(_, reactor)| reactor)
+    }
+
+    /// As [`Owner::reactor`], with the worker that serves it.
+    fn place(&self) -> Option<(usize, Arc<Driven>)> {
         self.0.as_ref().and_then(|sockets| sockets.place())
+    }
+
+    /// Asks that the tasks spawned next on this thread belong to `worker`, where the runtime's workers each have a
+    /// reactor. Only a scheduler whose tasks have owners heeds it.
+    fn keep_with(&self, worker: Option<usize>) {
+        if self
+            .0
+            .as_ref()
+            .is_some_and(|sockets| sockets.has_several_reactors())
+        {
+            turul_rt_executor::place_next(worker);
+        }
     }
 
     /// A place for one waiting operation to be woken from when the runtime shuts down.
@@ -248,7 +274,11 @@ impl TcpListener {
     }
 
     /// Waits for the next connection.
+    ///
+    /// Where each worker has a reactor and tasks belong to workers, what is spawned next by the accepting task, before
+    /// it next waits, belongs to the worker whose reactor has the connection.
     pub async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
+        self.owner.keep_with(None);
         // A place of its own for each accept, since several may wait on one listener.
         let waiter = self.owner.waiter();
         let (stream, peer) = match &self.socket {
@@ -265,11 +295,12 @@ impl TcpListener {
                 let accepting = listener.accepting();
                 let (stream, peer) =
                     poll_fn(|cx| self.owner.poll(&waiter, cx, |cx| accepting.poll(cx))).await?;
-                let home = self.owner.reactor();
+                let home = self.owner.place();
                 let stream = home
                     .as_ref()
-                    .unwrap_or_else(|| listener.driven())
+                    .map_or_else(|| listener.driven(), |(_, reactor)| reactor)
                     .register(stream, BOTH)?;
+                self.owner.keep_with(home.map(|(worker, _)| worker));
                 (Connected::Own(stream), peer)
             }
         };
@@ -332,6 +363,15 @@ impl Wake for Report {
 }
 
 impl TcpStream {
+    /// The runtime's own reactor that reports this socket, if one does.
+    #[cfg(test)]
+    pub(crate) fn reactor(&self) -> Option<&Arc<Driven>> {
+        match &self.socket {
+            Connected::Own(socket) => Some(socket.driven()),
+            Connected::Async(_) => None,
+        }
+    }
+
     fn new(socket: Connected, accepted: bool, owner: Owner) -> Self {
         let (reading, writing) = (owner.waiter(), owner.waiter());
         let report = accepted.then(|| {

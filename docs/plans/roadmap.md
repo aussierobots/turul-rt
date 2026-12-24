@@ -19,7 +19,7 @@ The milestones and their exit criteria are in [ADR-001](../adr/ADR-001-shared-ru
 
 ## Bare-metal Linux performance validation
 
-Requested 2026-12-24, ahead of parking: the performance work moves to a Linux x86_64 machine with an AMD 9900X, where processors can be chosen. No further speculative optimisation is done on macOS until its results are in. Configurations and the criteria of ADR-001 (Confirmation) are unchanged.
+Requested 2026-12-24, ahead of parking: the performance work moves to a Linux x86_64 machine with an AMD 9900X, where processors can be chosen. No further speculative optimisation is done on macOS until its results are in. Configurations are unchanged, and the criteria are those of ADR-001 (Confirmation).
 
 1. Record the processor topology, SMT siblings, cache domains, kernel, governor and boost.
 2. Four server workers on separate physical cores of one core complex die; the load on the other die.

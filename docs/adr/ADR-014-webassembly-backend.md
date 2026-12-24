@@ -42,13 +42,13 @@ Proposed:
   - *WASI command* (`wasi:cli/run`): the function runs under `block_on`.
   - *WASI HTTP handler*: there is no `main`. Each invocation builds a runtime and runs the handler under one `block_on`; the adapter does not also use a macro of `wstd` that starts its own loop, so no event loop is nested. Tasks still running when the invocation's `block_on` returns are cancelled.
   - *Browser*: `main`, which `wasm-bindgen` runs as a binary's start function, creates the runtime, spawns the function, keeps the runtime for the life of the page and returns. It may return `()` or a `Result<(), E>`, as anywhere: an `Err` from the body is reported as a rejected promise that nothing handles. `Runtime::block_on` does not exist there, which a build reports.
-- **D6a. Settings that have no meaning are errors.** Worker threads or a backend name other than `wasm` fails at startup with a message naming the setting; another backend's settings, a scheduler's name included, are ignored. The preludes are the same on every target.
+- **D6a. Settings that have no meaning are errors.** Worker threads or a backend name other than `wasm` fails at startup with a message naming the setting; another backend's settings, a scheduler's name included, are ignored, except that a native profile named in code fails at startup in the same way (ADR-013 D7). The preludes are the same on every target.
 - **D7. HTTP is in `turul-http`**: `fetch` in the browser and `wasi:http` both ways, as its ADR-001 names them. The WASI adapter uses the same `wstd` version as the backend, whose reactor is the thread's, so there is one event loop and no new seam in `turul-rt-core`. Two `wstd` versions in one build would be two loops; both repositories pin one and a gate in each checks it. The adapter names no crate of this repository but core, and still works only under a runtime that drives `wstd`'s reactor, which is this backend. What it takes from the backend: spawn and sleep on a `RuntimeHandle` with futures that are not `Send`; inside an invocation, the handle of the runtime that `block_on` drives; and tasks that live until that `block_on` future returns, which a server's does only once the response body is written.
 
 ## Consequences
 
 - A2A and MCP servers can run on a `wasi:http` host; in the browser only clients do.
-- Another backend's settings (scheduler, reactor, turn and the like) have no meaning on `wasm32` and are ignored there, so that a tuned program runs unchanged; worker threads and sockets asked for are refused.
+- Another backend's settings (scheduler, reactor, turn and the like) have no meaning on `wasm32` and are ignored there, a profile named in code excepted (D6a), so that a tuned program runs unchanged; worker threads and sockets asked for are refused.
 - Task destructors run on cancellation, but a panic ends the program on both targets, which are built to abort on one: no `JoinError::Panicked` is seen there (ADR-001, ADR-002).
 - Nothing here says how fast either target is. No performance claim is made for them.
 
@@ -87,3 +87,4 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 | 2026-12-24 | D3: `js-sys` directly. `wstd` needs `anyhow` and a licence exception, both scoped to it in `deny.toml`; the browser test runner declares Tokio for Emscripten only, allowed for its parent alone. |
 | 2026-12-24 | Proposed, before implementation. |
 | 2026-12-24 | Other backends' settings are ignored on `wasm32` rather than refused. The maintainer's decision. |
+| 2026-12-25 | D6a: a native profile named in code is an error on wasm. The maintainer's decision. |

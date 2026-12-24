@@ -111,6 +111,47 @@ fn the_named_settings_are_checked_by_the_builder() {
     assert!(refused(native().current_thread().driver("mio-few")).contains("worker"));
 }
 
+#[cfg(feature = "native")]
+#[test]
+fn a_profile_is_refused_where_it_cannot_apply() {
+    use crate::native::{Options, Profile};
+
+    let refused = |builder: Builder| builder.build().err().expect("refused").to_string();
+    let native = || Runtime::builder().backend("native").worker_threads(2);
+    assert!(native().profile("mixed-compute").build().is_ok());
+    assert!(refused(native().profile("io-responsive")).contains("io-responsive"));
+    let current = Runtime::builder().backend("native").current_thread();
+    assert!(refused(current.profile("mixed-compute")).contains("worker"));
+    let twice = native()
+        .profile("mixed-compute")
+        .native(Options::new().profile(Profile::MixedCompute));
+    assert!(refused(twice).contains("set twice"));
+    for backend in available() {
+        if backend != "native" {
+            let other = || Runtime::builder().backend(backend).worker_threads(2);
+            assert!(refused(other().profile("mixed-compute")).contains("profile"));
+            let options = Options::new().profile(Profile::MixedCompute);
+            assert!(refused(other().native(options)).contains("profile"));
+        }
+    }
+}
+
+/// A profile named in code is refused on another backend whether or not native is in the build.
+#[test]
+fn a_profile_named_by_name_is_refused_on_another_backend() {
+    for backend in available() {
+        if backend != "native" {
+            let builder = Runtime::builder().backend(backend).worker_threads(2);
+            let refused = builder
+                .profile("mixed-compute")
+                .build()
+                .err()
+                .expect("refused");
+            assert!(refused.to_string().contains("profile"), "{backend}");
+        }
+    }
+}
+
 /// What one backend alone takes is passed over by the others, so that a program tuned for it runs on them.
 #[cfg(feature = "native")]
 #[test]
@@ -448,6 +489,30 @@ fn the_attribute_names_a_backend_and_a_scheduler() {
         })
     }
     assert_eq!(named(), Ok("native"));
+}
+
+/// The attribute names a profile as it names any other setting.
+#[test]
+#[cfg_attr(not(feature = "native"), ignore = "names a profile of native")]
+fn the_attribute_names_a_profile() {
+    #[turul_rt::main(backend = "native", profile = "mixed-compute", worker_threads = 2)]
+    async fn profiled() -> Result<(), std::fmt::Error> {
+        RuntimeHandle::current()
+            .spawn(async {})
+            .await
+            .map_err(|_| std::fmt::Error)
+    }
+    assert_eq!(profiled(), Ok(()));
+}
+
+/// A profile the attribute names reaches the builder, so one that native does not have is refused.
+#[test]
+#[should_panic(expected = "absent")]
+#[cfg_attr(not(feature = "native"), ignore = "names a profile of native")]
+fn the_attribute_passes_on_the_profile() {
+    #[turul_rt::main(backend = "native", profile = "absent", worker_threads = 2)]
+    async fn profiled() {}
+    profiled();
 }
 
 /// The attribute builds its runtime with the same builder and sets nothing process-wide.

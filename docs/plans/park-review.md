@@ -6,25 +6,45 @@ Started 22 December 2026. Parking is not complete until the maintainer's indepen
 
 turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and keeps their statuses in its own `docs/plans/park-review.md`; they are not copied here. turul-rt owns the runtime causes. Neither reruns the other's recorded results; each runs its own gates against a new pin of the other.
 
-**Parking is deferred.** From 2026-12-23 both repositories are in a performance phase: to beat an equally tuned Tokio on representative A2A and MCP workloads, by the fixed-rate criteria in ADR-001 (Confirmation). This checklist is kept for the later parking review; final soaks are deferred with it.
+**Parking is deferred.** From 2026-12-23 both repositories are in a performance phase. Since 2026-12-25 (maintainer) it has two tests at fixed rates. **Out of the box:** native's default against default Tokio on a combined A2A and MCP workload, with each single workload within limits too. **Competitive:** native's workload profiles against stable Tokio tuned equally for that workload. A profile is recommended only after it passes with no worker pinned to a core. This checklist is kept for the later parking review; final soaks are deferred with it.
 
 ## Current work
 
 | Task | Work | Owner | Stops when |
 | --- | --- | --- | --- |
-| 1 | Freeze the comparison: one revision pair, equal completed work, fixed computing, stream counts and cancellation; tuned Tokio given the same budget as native | rt, http | it is reproducible and the candidates' correctness checks pass |
-| 2 | Show or disprove a mixed-workload advantage: HTTP, RPC and SSE, with runtime-only controls; 3 screening runs, then 7 to 10 paired runs of what is promising | http, rt | **not met** on the first agent-shaped validation (`turul-http` `ea24dac`): ahead of stable Tokio, behind its unstable hand-off with about one worker computing |
-| 3 | Consolidate: this review, ADR-009 D7 and the READMEs; historical figures apart from current ones | rt, http | the outcome and any blocker are written down |
+| 1 | Write the approved amendments (ADR-001, 009, 013, 014) as Proposed, and make profiles settable by builder, macro and environment | rt | written, tested and pushed |
+| 2 | Woken tasks ahead of yielded ones, within a bound (`fresh_first`, off by default) | rt, then Linux | pushed and screened on Linux |
+| 3 | Worker-owned connections with lending, each socket on its owner's reactor | rt, then Linux | screened against shared `mio`, `mio-few` and tuned Tokio |
+| 4 | Screen and confirm the default on the combined workload and each profile on its own, pinned and unpinned, with persistent streams | http | each passes or its blocker is named |
 
-Since 2026-12-24 (maintainer): work goes to measured HTTP, streaming and cancellation bottlenecks on A2A and MCP workloads; no further runtime-only optimisation without evidence that it helps an application.
+No ADR is accepted and no default changes in this phase.
 
-Performance is measured on bare-metal Linux x86_64 (`roadmap.md`). Where it stands on 2026-12-25, at fixed rates, no setting of native reaching parity with tuned stable Tokio:
+Where it stands on 2026-12-25, over HTTP on Linux (`turul-http` `30269dd`, `docs/plans/performance.md`, 10 paired runs, server threads held to a set of four CPUs and not pinned a core each). `mcp-long` is tool calls that compute for 10 ms without yielding.
 
-- **Over HTTP** (`turul-http` `30269dd`, `docs/plans/performance.md`, 10 paired runs): ahead on `mcp-long`; behind on `a2a`, where the default's p99 is 1.31 to 1.44 times at 50,000 requests a second and its stream p50 1.87 times at 100,000, at level CPU. A second wake-up after any woken task (`summon` `any`) improves the default on `mcp-long` and somewhat on `a2a` at 50,000, at level CPU there, and does not reach parity.
-- **Without HTTP** (`benchmarks/runtime-contract/README.md`, Linux): against `event_interval` 3, the best Tokio setting beside yielding computing, 250 µs turns do not win: control p99 1.20 [1.11, 1.30] in the cancellable mix, p50 4 to 5 times beside fixed computing. `summon` `any` costs 1.28 times the default's echo CPU there, over the limit, unlike over HTTP; why they differ is not known.
-- **Open:** the `a2a` gap over HTTP (short runs put much of the streaming median down to the default keeping woken tasks on the driving worker, `performance-investigation.md`); the median gap beside yielding computing; and Tokio's best setting differs between the two studies, so which one is its frozen configuration has to be fixed before a verdict.
+- **Default against default Tokio:** A2A fails. Stream p50 is 2.3 times, poll p50 1.6 to 1.8 times and control p99 1.4 to 1.5 times, at 1.01 times the CPU. `mcp-long` is within limits except control p50 at 60,000 a second (1.52 times).
+- **MCP against tuned stable Tokio:** ahead. With a second wake-up after any woken task (`summon` `any`), every p50 and p99 is at or under 0.99 times at 1.00 times the CPU, and control p99 is 0.07 times (0.71 ms against 9.5 ms). Not yet independently confirmed. Against Tokio's unstable eager hand-off the same setting is behind (control p99 1.29 times). `worker-local` with 200-task turns is also within limits at both loads; without HTTP, turns that long do badly beside computing that yields.
+- **A2A against tuned stable Tokio:** behind. No existing native setting passes.
+- **Without HTTP** (`benchmarks/runtime-contract/README.md`): 250 µs turns do not win against `event_interval` 3, and p50 is 4 to 5 times beside fixed computing, where woken requests wait behind computations that have yielded (`performance-investigation.md`). Task 2 is aimed at that wait. It does not explain the A2A gap.
 
-Stopped: chasing saturated loopback throughput, full gates during experiments, new subsystems, and explaining superseded results. Scheduling by execution class waits for these three.
+Stopped: chasing saturated loopback throughput, full gates during experiments, new subsystems, and explaining superseded results. Scheduling by execution class waits.
+
+## Out of the box and by profile
+
+| Status | Item | Who | Evidence |
+| --- | --- | --- | --- |
+| UNVERIFIED | Default against default Tokio on the combined workload | http | the workload is defined (A2A and MCP on one server, half the load each, yielding and non-yielding tools, persistent streams) and not yet run |
+| FAIL | Default within limits on each single workload against default Tokio | rt, http | A2A behind; `mcp-long` over on control p50 at 60,000 a second only (`linux-compare.tsv`) |
+| UNVERIFIED | `mixed-compute` profile beats tuned stable Tokio | rt, http | two candidates, `summon` `any` and `worker-local` with 200-task turns; screen, then fresh paired runs, pinned and unpinned |
+| FAIL | `io-responsive` profile beats tuned stable Tokio | rt, http | no existing setting passes A2A; tasks 2 and 3 are candidate ingredients, neither measured |
+| PASS | Profiles settable by builder, macro and environment, with precedence and errors on other backends | rt | built and tested: `native/src/tests.rs`, `turul-rt/src/tests.rs`; ADR-013 D7 and D11 |
+
+## What the unverified rows are waiting for
+
+| Waiting for | Rows | Owner |
+| --- | --- | --- |
+| A Linux run | combined workload; `mixed-compute`; failed requests in a connection burst; CPU of open event streams; a burst onto 500 streams; every retained candidate with a plain hyper baseline | http, with rt for the profile |
+| Work at the desk, possible now | gaps in the tests traced to ADRs; lost wake-ups, where some policies have no concurrency model; revisions and intervals in the reports | rt, with http for its own |
+| The freeze | unnecessary abstractions (a review's judgement); documents aligned and final review; main pushed and trees clean | rt, http |
 
 ## Architecture and Rust practice
 
@@ -62,17 +82,17 @@ Figures are `turul-http`'s, from its `benchmarks/rpc/results/`. The throughput r
 | Status | Measure | Result | Target |
 | --- | --- | --- | --- |
 | FAIL | CPU a request (throughput waits for a second machine) | at 1,000 clients, against Turul on Tokio in the same session: throughput 0.90× to 0.97× across nine native schedulers (`owned` 0.67×), CPU a request at saturation 1.04× to 1.17× (`owned` 0.44×, about one core busy) (`turul-http` C2, C4). Those are on the `async-io` reactor, the default when measured. With `mio-few`, the default on Unix with workers since 2026-12-24, CPU a request at fixed offered rates was 0.93× to 0.97× of Tokio, 10 paired runs, `260a6f3` (`turul-http` `docs/plans/performance.md`). At fixed rates against `event_interval` 7, over HTTP with the default settings: 1.08 at 50,000 echo requests a second (interval includes 1) and 0.95 to 0.96 elsewhere below overload (`turul-http` `565701a`, `paired-*.tsv`); a later 3-run session gave 0.88 to 1.04 (`1ce4fb9`, `summon-*.tsv`), so the lead is not established. Echo without HTTP: 1.09 to 1.17 (`wake-one-echo.tsv`). Leaving out the second wake-up takes that to 0.96 there; over HTTP it showed no gain (runtime-contract README). Waking another worker for tasks queued between polls, which ends a stall, is 1.07× and 1.04× of the echo cost before it (`wake-fix-cpu.tsv`) | ≤ 1.03× equally tuned Tokio |
-| UNVERIFIED | p99 | at 75,000 a second offered, native 143 µs against Tokio 128 (1.12×, `turul-http` H2); not comparable at saturation (H3) | within 5% |
-| UNVERIFIED | Failed requests | none when connections open first; 15 resets in one of 15 native runs when 1,000 connect at once (`turul-http` H6) | 0 |
+| FAIL | p99 | on Linux against tuned stable Tokio, `a2a` p99 is 1.31 to 1.44 times at 50,000 requests a second and `mcp-long` is ahead, 10 paired runs (`turul-http` `30269dd`); the earlier macOS figure is superseded | within 5% |
+| UNVERIFIED | Failed requests | none in the Linux fixed-rate runs; 15 resets in one of 15 native runs when 1,000 connect at once on macOS (`turul-http` H6), not rechecked on Linux | 0 |
 
 | Status | Runtime cause to find | Who | Lead, not yet a cause |
 | --- | --- | --- | --- |
 | PASS | Memory at saturation | rt | live memory is 27.9 MB in every sample; the higher peaks are freed pages the macOS allocator keeps (`turul-http` H5, M2 at `710dd7b`). Why only some runs keep them is unknown; Linux not measured, and bounded live memory across workloads is not established |
-| UNVERIFIED | Tail latency of Turul on Tokio | rt | lock waits on one cancellation token's child list are a lead. Splitting the list moved context switches but no throughput, and was not adopted (`benchmarks/rpc/results/token-shards.tsv` in turul-http) |
+| DEFERRED | Tail latency of Turul on Tokio | rt | explaining superseded results is stopped (maintainer, 2026-12-23). Lead recorded: `token-shards.tsv` in `turul-http` |
 | UNVERIFIED | CPU cost of open event streams | rt | 1.3× to 1.9× Tokio's an event on the reference, across one to eight workers ([performance-investigation.md](performance-investigation.md)); timers alone do not explain it. Next: a profile that separates the reactor, the wake-up and writing |
 | UNVERIFIED | Burst of connections on a server already carrying 500 event streams | rt | at 4,500 clients native lost a median of 438 against 17 for Tokio, whose runs span 0 to 439; an idle server shows no native-specific loss. The shared reactor and the scheduling path are the suspects (`turul-http` `docs/plans/connection-burst-investigation.md`) |
-| UNVERIFIED | Capacity | both | needs a second machine to generate load: the macOS loopback path caps saturated throughput |
-| UNVERIFIED | Throughput and CPU deficit, and why scheduler choice barely moves it | rt | scheduler choice moves CPU: at saturation the first-party forms other than `owned` and `owned-lending` take 21.4 to 21.8 µs a request, the reference 22.3 to 24.1, Tokio 20.4 to 20.6 (`turul-http` C2, C4). Except for `owned`, it moves throughput little. Native re-arms its poller once a write (Y1) and costs about twice the CPU a fired timer ([scheduler-results.md](scheduler-results.md)); that these cause the remaining gap is not shown by experiment |
+| DEFERRED | Capacity | both | needs a second machine to generate load (ADR-001, Confirmation) |
+| DEFERRED | Throughput and CPU deficit, and why scheduler choice barely moves it | rt | explaining superseded results is stopped (maintainer, 2026-12-23); the current comparison is the Linux one above |
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
@@ -88,7 +108,7 @@ The passes in this section are measurements from before the `mio` reactors and t
 | PASS | Selective wake-ups, watched scheduling, LIFO fairness, idle CPU | rt | [scheduler-results.md](scheduler-results.md) (six candidates); `turul-rt-executor/tests/fairness.rs`, which does not test starvation in the owned forms. Watched uses the most CPU on sparse work |
 | PASS | Timer overhead | rt | lateness for every candidate and CPU for each fired timer for six: [scheduler-results.md](scheduler-results.md). Finding: native costs more CPU a timer than the Tokio backend, whatever the scheduling policy |
 | PASS | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation | http | batch, stream, mixed, cancel and disconnect at 64 clients (`turul-http` C3) and SSE with coalescing and event latency (S1). Cancel and disconnect were each the only load: see the next row |
-| FAIL | Control and cancellation responsiveness while other load saturates the server | rt, http | Linux x86_64, 10 paired runs against the best stable Tokio setting of each study, 2026-12-25: over HTTP the default's `a2a` control p99 is 1.44 times at 50,000 requests a second and its `mcp-long` control p99 0.16 times (`turul-http` `30269dd`); without HTTP, 250 µs turns give control p99 1.20 times beside cancellable computing (`linux-paired-summary.tsv`) |
+| FAIL | Control and cancellation responsiveness while other load saturates the server | rt, http | Linux x86_64, 10 paired runs against the best stable Tokio setting of each study, 2026-12-25: over HTTP the default's `a2a` control p99 is 1.44 times at 50,000 requests a second and its `mcp-long` control p99 0.16 times; against default Tokio its `a2a` control p99 is 1.37 to 1.46 times at 100,000 and 165,000 (`turul-http` `30269dd`); without HTTP, 250 µs turns give control p99 1.20 times beside cancellable computing (`linux-paired-summary.tsv`) |
 | PASS | Retained scheduling policies identified and justified | rt | shortlist decided by the maintainer: `worker-local-watched` and `worker-local-handoff` lead, `worker-local` is the baseline, no candidate deleted before Linux validation. Which policy to keep is open; figures in [scheduler-results.md](scheduler-results.md) and `turul-http` C2, C4 |
 
 ## Evidence and reliability
@@ -106,7 +126,7 @@ The passes in this section are measurements from before the `mio` reactors and t
 | --- | --- | --- | --- |
 | PASS | A backend that runs tasks, timers and cancellation in a browser | rt | through `turul-rt` in headless Chrome, an aborted task's timer cleared (`scripts/check-wasm.sh`, in hosted CI at `f2e48d8`) |
 | PASS | A backend that runs tasks, timers and cancellation on a WASI host | rt | through `turul-rt` under Wasmtime, an aborted task's timer released, three examples run as commands (`scripts/check-wasm.sh`, in hosted CI at `f2e48d8`) |
-| UNVERIFIED | HTTP on those hosts: outgoing requests from the browser, and serving and calling over `wasi:http` | http | `turul-http` reports its `fetch` client passing in headless Chrome and a `wasi:http` adapter run under Wasmtime (2026-12-24); neither is shown through `turul-rt` or in hosted CI |
+| PASS | HTTP on those hosts: outgoing requests from the browser, and serving and calling over `wasi:http` | http | `turul-http`: the `fetch` and `wasi:http` adapters pass `check-wasm.sh`, among its 31 gates passing on Linux at `b5f036d`. Not run: a body limit on `fetch`, a worker scope, a body failing after the head |
 
 ## Packaging and release readiness
 
@@ -123,7 +143,7 @@ The passes in this section are measurements from before the `mio` reactors and t
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | All local gates pass on the final revisions, hosted CI green, pins resolve | both | crate sources have changed since the last full local run, all 20 gates fresh at `d2e7305`; six hosted workflows green at `b068138`, including `turul-http`'s gates against that tree; `turul-http` 24/24 gates and five workflows at `6f36f09`, pinning `d451e1e` |
+| FAIL | All local gates pass on the final revisions, hosted CI green, pins resolve | both | hosted CI and Clippy are red on `be68808`: Rust 1.101 added a lint that eight lines of four unchanged test files trip. Fix queued |
 | PASS | README badges reflect real verification, including coverage | rt | all read `main`; line coverage 61.4% at `94590cf` |
 | UNVERIFIED | Documents aligned; final architecture and correctness review | both | Opus review of both repositories applied in `3c17549`; crate sources have changed since, so it is repeated at the freeze. The maintainer's own review is separate |
 | UNVERIFIED | Main pushed and working trees clean | both | checked at the freeze |

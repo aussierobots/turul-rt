@@ -15,7 +15,7 @@ use futures_io::AsyncRead;
 use crate::driving::{Source, Tuning};
 
 use crate::net::TcpListener;
-use crate::{Driver, Options, Runtime, Scheduler, Settled, Summon, Turn, Turns};
+use crate::{Driver, Options, Profile, Runtime, Scheduler, Settled, Summon, Turn, Turns};
 
 /// Counted by who still holds it, which `Waker::noop` cannot be.
 struct Woken;
@@ -37,6 +37,51 @@ fn runtime_taking(driver: Driver, workers: usize, turns: Turns) -> Runtime {
         Tuning::default(),
     )
     .unwrap()
+}
+
+#[test]
+fn a_connections_task_is_owned_by_the_worker_whose_reactor_has_its_socket() {
+    const WORKERS: usize = 3;
+    const PATIENCE: Duration = Duration::from_secs(5);
+    for scheduler in [Scheduler::Owned, Scheduler::OwnedLending] {
+        let runtime = Runtime::start(
+            scheduler.engine_with(WORKERS, Turns::default()),
+            Driver::MioPerWorker,
+            WORKERS,
+            Tuning::default(),
+        )
+        .unwrap();
+        let (bound, address) = mpsc::channel();
+        let (answer, answers) = mpsc::channel();
+        let (handle, sockets) = (runtime.handle(), Arc::clone(&runtime.sockets));
+        // The accepting is a task's, as a server's is.
+        drop(runtime.handle().spawn(async move {
+            let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+            bound.send(listener.local_addr().unwrap()).unwrap();
+            for _ in 0..2 * WORKERS {
+                let (stream, _) = listener.accept().await.unwrap();
+                let (sockets, answer) = (Arc::clone(&sockets), answer.clone());
+                drop(handle.spawn(async move {
+                    let reactor = stream.reactor().unwrap();
+                    let has = (0..WORKERS)
+                        .find(|&at| Arc::ptr_eq(&sockets.reactor_of(at).unwrap(), reactor))
+                        .unwrap();
+                    let worker = thread::current().name().map(str::to_owned);
+                    answer
+                        .send((worker, format!("turul-rt-native-{has}")))
+                        .unwrap();
+                }));
+            }
+        }));
+        let address = address.recv_timeout(PATIENCE).unwrap();
+        let _clients: Vec<_> = (0..2 * WORKERS)
+            .map(|_| std::net::TcpStream::connect(address).unwrap())
+            .collect();
+        for _ in 0..2 * WORKERS {
+            let (worker, has) = answers.recv_timeout(PATIENCE).unwrap();
+            assert_eq!(worker, Some(has), "{}", scheduler.name());
+        }
+    }
 }
 
 #[test]
@@ -734,4 +779,70 @@ fn woken_ahead_of_yielded_is_set_in_code_or_by_variable_and_only_for_the_hand_of
         ("TURUL_RT_NATIVE_FRESH_FIRST", "4"),
     ];
     assert!(settled(Options::new(), both).is_err());
+}
+
+#[test]
+fn a_profile_fills_in_what_neither_code_nor_a_variable_says() {
+    type Variables = &'static [(&'static str, &'static str)];
+    let settled = |options: Options, workers, set: Variables| {
+        options.settle(workers, &move |name| {
+            Ok(set
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| (*v).to_owned()))
+        })
+    };
+    let summon = |options, set| settled(options, 2, set).unwrap().tuning.summon;
+    let in_code = Options::new().profile(Profile::MixedCompute);
+    let named: Variables = &[("TURUL_RT_NATIVE_PROFILE", "mixed-compute")];
+    assert_eq!(summon(Options::new(), &[]), Summon::Several);
+    assert_eq!(summon(Options::new(), named), Summon::Any);
+    assert_eq!(summon(in_code, &[]), Summon::Any);
+
+    // A setting made in code overrides the profile named in code.
+    assert_eq!(summon(in_code.summon(Summon::Never), &[]), Summon::Never);
+    // No variable changes a profile named in code, whatever it says.
+    let other: Variables = &[
+        ("TURUL_RT_NATIVE_SUMMON", "never"),
+        ("TURUL_RT_NATIVE_CANDIDATE", "worker-local"),
+        ("TURUL_RT_NATIVE_TURN", "tasks:64"),
+        ("TURUL_RT_NATIVE_FRESH_FIRST", "4"),
+        ("TURUL_RT_NATIVE_DRIVER", "park"),
+        ("TURUL_RT_NATIVE_YIELDED", "own"),
+        ("TURUL_RT_NATIVE_WATCH", "250"),
+        ("TURUL_RT_NATIVE_PROFILE", "nonsense"),
+    ];
+    let chosen = settled(in_code, 2, other).unwrap();
+    assert_eq!(chosen.scheduler, Scheduler::WorkerLocalHandoff);
+    assert_eq!(
+        chosen.turns.turn,
+        Some(Turn::Adaptive(Duration::from_millis(1)))
+    );
+    assert_eq!(chosen.turns.fresh_first, None);
+    assert_eq!(chosen.tuning.summon, Summon::Any);
+    assert_eq!(chosen.driver, Driver::MioFew);
+    assert!(chosen.turns.admit_shared);
+    assert_eq!(chosen.tuning.watch_period, Duration::from_millis(1));
+    // A setting made in code overrides the profile that a variable names.
+    let never = Options::new().summon(Summon::Never);
+    assert_eq!(summon(never, named), Summon::Never);
+    // A variable overrides the profile that a variable names.
+    let overridden: Variables = &[
+        ("TURUL_RT_NATIVE_PROFILE", "mixed-compute"),
+        ("TURUL_RT_NATIVE_SUMMON", "never"),
+    ];
+    assert_eq!(summon(Options::new(), overridden), Summon::Never);
+
+    // What of a profile does not fit what was chosen is passed over.
+    let other_driver: Variables = &[
+        ("TURUL_RT_NATIVE_PROFILE", "mixed-compute"),
+        ("TURUL_RT_NATIVE_DRIVER", "mio"),
+    ];
+    assert!(settled(Options::new(), 2, other_driver).is_ok());
+    assert!(settled(in_code.scheduler(Scheduler::Reference), 2, &[]).is_ok());
+    let absent: Variables = &[("TURUL_RT_NATIVE_PROFILE", "io-responsive")];
+    assert!(settled(Options::new(), 2, absent).is_err());
+    // Without worker threads it is refused from code and passed over from a variable.
+    assert!(settled(in_code, 0, &[]).is_err());
+    assert!(settled(Options::new(), 0, named).is_ok());
 }

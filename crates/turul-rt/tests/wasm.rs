@@ -27,6 +27,7 @@ fn settings() {
         (Runtime::builder().backend("native"), "native"),
         (Runtime::builder().backend("tokio"), "tokio"),
         (Runtime::builder().worker_threads(2), "worker threads"),
+        (Runtime::builder().profile("mixed-compute"), "profile"),
     ] {
         let error = builder.build().map(|_| ()).expect_err(named);
         assert!(error.to_string().contains(named), "{error}");

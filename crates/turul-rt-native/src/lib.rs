@@ -41,6 +41,60 @@ mod tests;
 /// The reference executor behind its backend. Shutdown takes it away, which cancels every task still pending.
 type Slot = Mutex<Option<Arc<ReferenceExecutor<'static>>>>;
 
+/// A named, complete set of settings for a kind of workload, named for how the work behaves. All are experimental.
+/// Code chooses one with [`Options::profile`]; the environment variable `TURUL_RT_NATIVE_PROFILE` names one as
+/// [`Profile::name`] spells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Profile {
+    /// Requests beside handlers that compute for milliseconds: a second worker is summoned after any turn that woke a
+    /// task. A candidate, not yet a recommendation.
+    MixedCompute,
+}
+
+/// What a profile puts in place of the defaults. It says each value, those equal to today's defaults too, so that a
+/// change of default leaves the profile as it was measured.
+#[derive(Clone, Copy)]
+struct Preset {
+    scheduler: Scheduler,
+    driver: Driver,
+    turn: Turn,
+    admit_shared: bool,
+    summon: Summon,
+    watch_period: Duration,
+    fresh_first: Option<usize>,
+}
+
+impl Profile {
+    pub const ALL: [Self; 1] = [Self::MixedCompute];
+
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::MixedCompute => "mixed-compute",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|profile| profile.name() == name)
+    }
+
+    fn preset(self) -> Preset {
+        match self {
+            Self::MixedCompute => Preset {
+                scheduler: Scheduler::WorkerLocalHandoff,
+                driver: Driver::MioFew,
+                turn: Turn::Adaptive(Duration::from_millis(1)),
+                admit_shared: true,
+                summon: Summon::Any,
+                watch_period: Duration::from_millis(1),
+                fresh_first: None,
+            },
+        }
+    }
+}
+
 /// A scheduler a runtime can run on. All are experimental: they are kept to be compared, and the default may change.
 /// Code chooses one with [`Options::scheduler`]; the environment variable `TURUL_RT_NATIVE_CANDIDATE` names one as
 /// [`Scheduler::name`] spells it.
@@ -195,16 +249,20 @@ const YIELDED: &str = "TURUL_RT_NATIVE_YIELDED";
 const WATCH: &str = "TURUL_RT_NATIVE_WATCH";
 const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
 const FRESH: &str = "TURUL_RT_NATIVE_FRESH_FIRST";
+const PROFILE: &str = "TURUL_RT_NATIVE_PROFILE";
 
 /// The turn a first-party scheduler takes when none is asked for: short, so that sockets and timers are looked at
 /// soon beside tasks that yield.
 const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 
-/// The settings of a native runtime, made in code. All are experimental. One left unset is taken from its environment
-/// variable, and otherwise has its default.
+/// The settings of a native runtime, made in code. All are experimental. For each, the first of these that says
+/// anything decides: code that sets it, the [`Profile`] named in code, its environment variable, the profile that
+/// `TURUL_RT_NATIVE_PROFILE` names, the default. A profile named in code is complete, so no variable then changes the
+/// runtime.
 ///
 /// | Setting | Method | Variable | Default |
 /// |---|---|---|---|
+/// | profile | [`profile`](Self::profile) | `TURUL_RT_NATIVE_PROFILE`: `mixed-compute` | none |
 /// | scheduler | [`scheduler`](Self::scheduler) | `TURUL_RT_NATIVE_CANDIDATE` | [`Scheduler::WorkerLocalHandoff`] |
 /// | driver | [`driver`](Self::driver) | `TURUL_RT_NATIVE_DRIVER` | [`Driver::MioFew`] with worker threads on Unix and a first-party scheduler, otherwise [`Driver::Reactor`] |
 /// | turn | [`turn`](Self::turn) | `TURUL_RT_NATIVE_TURN`: `tasks:64`, `elapsed:1000` or `adaptive:1000`, in microseconds | adaptive, a millisecond; the reference has none |
@@ -218,6 +276,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// does not fit, and, if it concerns worker threads, by a runtime that has none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    profile: Option<Profile>,
     scheduler: Option<Scheduler>,
     driver: Option<Driver>,
     turn: Option<Turn>,
@@ -237,6 +296,19 @@ impl Options {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The kind of workload to be set for. It is for worker threads.
+    #[must_use]
+    pub fn profile(mut self, profile: Profile) -> Self {
+        self.profile = Some(profile);
+        self
+    }
+
+    /// The profile named in code, if one was.
+    #[must_use]
+    pub fn named_profile(&self) -> Option<Profile> {
+        self.profile
     }
 
     /// The scheduler that runs the tasks.
@@ -342,9 +414,31 @@ impl Options {
         variable: &impl Fn(&str) -> io::Result<Option<String>>,
     ) -> io::Result<Settled> {
         let has_workers = workers > 0;
+        if let Some(profile) = self.profile
+            && !has_workers
+        {
+            return Err(inapplicable(format!(
+                "the profile {} is for worker threads, and there are none",
+                profile.name()
+            )));
+        }
+        // A profile named in code is complete: no variable changes it.
+        let in_code = self.profile;
+        let environment = variable;
+        let variable = &|name: &str| match in_code {
+            Some(_) => Ok(None),
+            None => environment(name),
+        };
+        let profile = match in_code {
+            Some(profile) => Some(profile),
+            None => named(variable, PROFILE, Profile::parse)?.filter(|_| has_workers),
+        };
+        let preset = profile.map(Profile::preset);
         let scheduler = match self.scheduler {
             Some(scheduler) => scheduler,
-            None => named(variable, SCHEDULER, Scheduler::parse)?.unwrap_or_default(),
+            None => named(variable, SCHEDULER, Scheduler::parse)?
+                .or(preset.map(|preset| preset.scheduler))
+                .unwrap_or_default(),
         };
         if !has_workers && self.scheduler.is_some_and(Scheduler::is_about_workers) {
             return Err(inapplicable(format!(
@@ -374,7 +468,7 @@ impl Options {
                         "{TURN} is set, and the reference scheduler has no turn"
                     )));
                 }
-                _ => first_party.then_some(DEFAULT_TURN),
+                _ => first_party.then_some(preset.map_or(DEFAULT_TURN, |preset| preset.turn)),
             },
         };
 
@@ -396,7 +490,7 @@ impl Options {
                     )));
                 }
                 Some(admit) => admit && admits,
-                None => admits,
+                None => admits && preset.is_none_or(|preset| preset.admit_shared),
             },
         };
 
@@ -422,7 +516,9 @@ impl Options {
                 }
                 Some(Driver::ReactorHome) if !first_party => Driver::Reactor,
                 Some(driver) => driver,
-                None if first_party && cfg!(unix) => Driver::MioFew,
+                None if first_party && cfg!(unix) => {
+                    preset.map_or(Driver::MioFew, |preset| preset.driver)
+                }
                 None => Driver::Reactor,
             },
         };
@@ -458,10 +554,10 @@ impl Options {
             )));
         }
         let mut tuning = Tuning::default();
-        if let Some(period) = period {
+        if let Some(period) = period.or(preset.map(|preset| preset.watch_period)) {
             tuning.watch_period = period;
         }
-        if let Some(summon) = summon {
+        if let Some(summon) = summon.or(preset.map(|preset| preset.summon)) {
             tuning.summon = summon;
         }
 
@@ -491,7 +587,7 @@ impl Options {
                         scheduler.name()
                     )));
                 }
-                None => None,
+                None => preset.and_then(|preset| preset.fresh_first),
             },
         };
 
@@ -776,11 +872,12 @@ fn worker(
             })
         }
         Engine::Own { executor, scoped } => {
-            let executor = Arc::clone(executor);
             let current = scoped.then(|| handle.clone());
+            // Taken here and not on the worker's thread, so that a worker's place among the executor's follows the order
+            // the workers are made in, as its reactor's does.
+            let run = executor.run();
             Box::new(move || {
                 let _entered = current.as_ref().map(RuntimeHandle::enter);
-                let run = executor.run();
                 let _identity = matches!(
                     driver,
                     Driver::ReactorHome | Driver::MioPerWorker | Driver::MioFew

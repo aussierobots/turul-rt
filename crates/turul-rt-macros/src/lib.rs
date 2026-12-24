@@ -142,6 +142,7 @@ fn facade_path(given: Option<Path>) -> proc_macro2::TokenStream {
 /// - `driver = "<name>"`, `turn = "adaptive:<microseconds>"` (or `elapsed:`, or `tasks:<n>`) and
 ///   `admit_shared = <bool>`: the native backend's experimental settings, as the builder's methods of those names take
 ///   them.
+/// - `profile = "mixed-compute"`: the native backend's settings for a kind of workload, which another backend refuses.
 /// - `fresh_first = <n>`: the native backend's experimental bound on woken tasks ahead of yielded ones.
 /// - `watch_period_us = <n>` and `summon = "never"` (or `"several"`, `"any"`): the native backend's experimental `mio-few` settings.
 /// - `worker_threads = <n>`: the workers of a multi-thread runtime.
@@ -176,6 +177,7 @@ fn expand_main(
     let mut admit_shared: Option<LitBool> = None;
     let mut watch_period: Option<syn::LitInt> = None;
     let mut summon: Option<LitStr> = None;
+    let mut profile: Option<LitStr> = None;
     let mut fresh_first: Option<syn::LitInt> = None;
     let mut worker_threads: Option<usize> = None;
     let mut current_thread = false;
@@ -204,6 +206,9 @@ fn expand_main(
         } else if argument.path.is_ident("fresh_first") {
             once(&argument, fresh_first.is_some())?;
             fresh_first = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("profile") {
+            once(&argument, profile.is_some())?;
+            profile = Some(name(&argument)?);
         } else if argument.path.is_ident("summon") {
             once(&argument, summon.is_some())?;
             summon = Some(name(&argument)?);
@@ -215,7 +220,7 @@ fn expand_main(
             current_thread = true;
         } else {
             return Err(argument.error(
-                "unknown argument; expected `backend`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon`, `fresh_first`, `worker_threads`, `current_thread` or `crate`",
+                "unknown argument; expected `backend`, `profile`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon`, `fresh_first`, `worker_threads`, `current_thread` or `crate`",
             ));
         }
         if current_thread && worker_threads.is_some() {
@@ -259,6 +264,7 @@ fn expand_main(
     let watch_period = watch_period
         .map(|period| quote!(.watch_period(::core::time::Duration::from_micros(#period))));
     let summon = summon.map(|summon| quote!(.summon(#summon)));
+    let profile = profile.map(|profile| quote!(.profile(#profile)));
     let fresh_first = fresh_first.map(|waits| quote!(.fresh_first(#waits)));
     let worker_threads = worker_threads.map(|workers| quote!(.worker_threads(#workers)));
     let current_thread = current_thread.then(|| quote!(.current_thread()));
@@ -269,6 +275,7 @@ fn expand_main(
             async fn __turul_main() #output #block
             let runtime = #facade::Runtime::builder()
                 #backend
+                #profile
                 #scheduler
                 #driver
                 #turn

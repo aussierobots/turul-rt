@@ -47,7 +47,7 @@ pub mod prelude {
 /// What only the native backend takes, for [`Builder::native`]. It is experimental.
 #[cfg(native_backend)]
 pub mod native {
-    pub use turul_rt_native::{Driver, Options, Scheduler, Turn};
+    pub use turul_rt_native::{Driver, Options, Profile, Scheduler, Summon, Turn};
 }
 
 /// The environment variable that names the backend to run on.
@@ -64,6 +64,9 @@ const DEFAULT: &str = if cfg!(target_arch = "wasm32") {
 struct Settings {
     /// `None` for a current-thread runtime.
     workers: Option<usize>,
+    /// The name of one of the native backend's profiles, when one is asked for.
+    #[cfg(native_backend)]
+    profile: Option<String>,
     /// The name of one of the backend's schedulers, when one is asked for.
     #[cfg(native_backend)]
     scheduler: Option<String>,
@@ -136,6 +139,14 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
         let driver = turul_rt_native::Driver::parse(name)
             .ok_or_else(|| unsupported(format!("native has no driver {name:?}")))?;
         options = options.driver(driver);
+    }
+    if let Some(name) = &settings.profile {
+        if options.named_profile().is_some() {
+            return Err(twice("profile"));
+        }
+        let profile = turul_rt_native::Profile::parse(name)
+            .ok_or_else(|| unsupported(format!("native has no profile {name:?}")))?;
+        options = options.profile(profile);
     }
     if let Some(text) = &settings.turn {
         if options.named_turn().is_some() {
@@ -269,6 +280,7 @@ enum Inner {
 #[must_use]
 pub struct Builder {
     backend: Option<String>,
+    profile: Option<String>,
     scheduler: Option<String>,
     driver: Option<String>,
     turn: Option<String>,
@@ -286,6 +298,14 @@ impl Builder {
     /// Runs on the backend called `name`, whatever the environment says.
     pub fn backend(mut self, name: impl Into<String>) -> Self {
         self.backend = Some(name.into());
+        self
+    }
+
+    /// Sets the native backend for a kind of workload, by the name of one of its profiles, such as `mixed-compute`.
+    /// What else is set in code overrides it, and no environment variable does. A runtime on another backend refuses
+    /// it. Experimental.
+    pub fn profile(mut self, name: impl Into<String>) -> Self {
+        self.profile = Some(name.into());
         self
     }
 
@@ -336,7 +356,7 @@ impl Builder {
     }
 
     /// Sets what only the native backend takes: its scheduler, driver and turns. They are experimental. A runtime
-    /// that runs on another backend ignores them.
+    /// that runs on another backend ignores them, a profile excepted, which is refused there.
     #[cfg(native_backend)]
     pub fn native(mut self, options: native::Options) -> Self {
         self.native = Some(options);
@@ -367,6 +387,18 @@ impl Builder {
             .iter()
             .find(|(backend, _)| *backend == name)
             .expect("chosen from the backends listed");
+        let profiled = self.profile.is_some();
+        #[cfg(native_backend)]
+        let profiled = profiled
+            || self
+                .native
+                .is_some_and(|options| options.named_profile().is_some());
+        // Unlike what else only native takes: whoever asks for a workload's settings must not silently run without them.
+        if profiled && name != "native" {
+            return Err(invalid(&format!(
+                "a profile is native's, and this runtime runs on {name}"
+            )));
+        }
         let workers = match (self.current_thread, self.worker_threads) {
             (true, Some(_)) => {
                 return Err(invalid("a current-thread runtime has no worker threads"));
@@ -377,6 +409,8 @@ impl Builder {
         };
         start(&Settings {
             workers,
+            #[cfg(native_backend)]
+            profile: self.profile,
             #[cfg(native_backend)]
             scheduler: self.scheduler,
             #[cfg(native_backend)]

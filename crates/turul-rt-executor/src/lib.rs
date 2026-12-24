@@ -734,6 +734,14 @@ pub fn placed_on<R>(worker: usize, spawn: impl FnOnce() -> R) -> R {
     spawn()
 }
 
+/// Says which worker the tasks spawned on this thread from now belong to, on an executor with owned queues: until the
+/// task now running returns, or until this is said again. `None` leaves it to the executor. Other executors take no
+/// notice.
+#[doc(hidden)]
+pub fn place_next(worker: Option<usize>) {
+    PLACE.with(|place| place.set(worker));
+}
+
 /// Makes `home` the shard of the current thread, and the thread worker `index` of executor `id`, until dropped.
 struct HomeGuard {
     shard: Option<Arc<Shard>>,
@@ -1271,6 +1279,10 @@ impl Future for Run {
                         this.core.note(Event::Ran);
                         this.pace.before(&this.core.budget);
                         runnable.run();
+                        // What a task said of its own spawns does not hold for the next task's.
+                        if matches!(this.core.policy, Policy::Owned | Policy::Lending) {
+                            place_next(None);
+                        }
                     }
                     if this.pace.after(&this.core.budget) {
                         cx.waker().wake_by_ref();

@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched worker-local-selective owned owned-lending}"
 PARKED="${PARKED:-reference worker-local worker-local-watched worker-local-selective}"
 HOME_DRIVEN="${HOME_DRIVEN:-worker-local worker-local-handoff worker-local-watched owned owned-lending}"
-MIO_DRIVEN="${MIO_DRIVEN:-reference worker-local-handoff}"
+MIO_DRIVEN="${MIO_DRIVEN:-reference worker-local-handoff owned owned-lending}"
 SHORT_TURNS="${SHORT_TURNS:-worker-local-handoff worker-local-watched owned}"
 for candidate in $CANDIDATES; do
     echo "== candidate: $candidate"

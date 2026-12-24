@@ -18,12 +18,13 @@ async fn main() -> std::io::Result<()> {
 
 Nothing has to be configured: `#[turul_rt::main]` starts Turul Native with a worker for each processor.
 
-Features make backends available (`native`, on by default, and `tokio`); they add to one another and choose nothing. What code says comes first, then the environment, then the default. A setting of the backend in use that cannot apply is an error. One that only another backend takes (a scheduler, driver, turn and the like, or `native::Options`) is ignored, so that a program tuned for native runs on the others, WebAssembly included.
+Features make backends available (`native`, on by default, and `tokio`); they add to one another and choose nothing. What code says comes first, then the environment, then the default. A setting of the backend in use that cannot apply is an error. One that only another backend takes (a scheduler, driver, turn and the like, or `native::Options`) is ignored, a profile named in code excepted, so that a program tuned for native runs on the others, WebAssembly included.
 
 | Setting | In code | From the environment | Default |
 |---|---|---|---|
 | Backend | `backend("tokio")`, `#[turul_rt::main(backend = "tokio")]` | `TURUL_BACKEND` | `native`; a backend that is not in the build is an error, and none stands in for it |
 | Worker threads | `worker_threads(4)`, or `current_thread()` | | one for each processor |
+| Native profile | `profile("mixed-compute")`, or `native::Options::profile` | `TURUL_RT_NATIVE_PROFILE` | none: the general-purpose default |
 | Native scheduler | `scheduler("worker-local")`, or `native::Options::scheduler` | `TURUL_RT_NATIVE_CANDIDATE` | `worker-local-handoff` |
 | Native reactor driver | `driver("reactor")`, or `native::Options::driver` | `TURUL_RT_NATIVE_DRIVER` | `mio-few` with worker threads on Unix, otherwise `reactor` |
 | Native turn | `turn("adaptive:250")`, or `native::Options::turn` | `TURUL_RT_NATIVE_TURN` (`adaptive:1000`, `elapsed:1000`, `tasks:200`) | adaptive, one millisecond |
@@ -31,6 +32,8 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Native woken tasks ahead of yielded ones | `fresh_first(8)`, or `native::Options::fresh_first` | `TURUL_RT_NATIVE_FRESH_FIRST` (how many) | none: a worker takes its tasks in turn; `worker-local-handoff` only |
 | Native `mio-few` watcher period | `native::Options::watch_period` | `TURUL_RT_NATIVE_WATCH` (microseconds) | one millisecond |
 | Native `mio-few` second wake-up | `summon("any")`, or `native::Options::summon` | `TURUL_RT_NATIVE_SUMMON` (`never`, `several`, `any`) | `several` |
+
+A profile is a complete set of the native settings for a kind of workload. For each setting the first of these decides: code that sets it, the profile named in code, its variable, the profile that the environment names, the default. So no variable changes a profile named in code. Naming one in code on a runtime that is not on native is an error, unlike the other native settings; a program that names none runs anywhere, and other backends do not read `TURUL_RT_NATIVE_PROFILE`. `mixed-compute`, for requests beside handlers that compute for milliseconds, is an experimental candidate and not yet a recommendation.
 
 `#[turul_rt::main]` takes every one of these under the method's name, such as `#[turul_rt::main(turn = "adaptive:250")]` (the watcher period is `watch_period_us`). The native settings are experimental. The `reference` scheduler takes no turn or admission setting and uses the `reactor` driver unless told otherwise. The [`native-scheduling`](https://github.com/aussierobots/turul-rt/blob/main/examples/native-scheduling/src/main.rs) example runs what follows with more of them set.
 
@@ -52,7 +55,7 @@ fn main() -> std::io::Result<()> {
 
 The same manifest line and imports build for the browser (`wasm32-unknown-unknown`) and WASI preview 2 (`wasm32-wasip2`), on the backend `wasm`, with no feature to set. There the host's event loop runs everything:
 
-- There are no worker threads, scheduler or sockets. Asking for worker threads is an error when the runtime is built, a scheduler or other setting of another backend is ignored, and binding or connecting a socket fails.
+- There are no worker threads, scheduler or sockets. Asking for worker threads is an error when the runtime is built, a scheduler or other setting of another backend is ignored (a profile named in code is an error), and binding or connecting a socket fails.
 - In a browser `main` returns before its body has run, and there is no `block_on`. An `Err` from `main` is reported as an unhandled rejection.
 - A panic in a task ends the program; no join reports it.
 - A WASI build depends on `wstd` and `wstd-macro`, offered only under `Apache-2.0 WITH LLVM-exception`. A licence check such as `cargo deny` needs to allow it for those two.
