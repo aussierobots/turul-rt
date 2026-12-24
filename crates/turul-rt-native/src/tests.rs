@@ -74,10 +74,10 @@ fn a_connections_task_is_owned_by_the_worker_whose_reactor_has_its_socket() {
             }
         }));
         let address = address.recv_timeout(PATIENCE).unwrap();
-        let _clients: Vec<_> = (0..2 * WORKERS)
-            .map(|_| std::net::TcpStream::connect(address).unwrap())
-            .collect();
+        // One at a time: two tasks waiting for a worker would let another borrow one, which lending is for.
+        let mut clients = Vec::new();
         for _ in 0..2 * WORKERS {
+            clients.push(std::net::TcpStream::connect(address).unwrap());
             let (worker, has) = answers.recv_timeout(PATIENCE).unwrap();
             assert_eq!(worker, Some(has), "{}", scheduler.name());
         }
