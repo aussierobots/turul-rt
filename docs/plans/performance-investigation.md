@@ -1,7 +1,7 @@
 # Turul runtime performance investigation
 
 Status: **Findings for the maintainer; no production change made.** Date: 2026-12-21. Branch `m1/runtime-contract`, host fig (Apple M5 Max,
-18 cores, macOS aarch64; Linux is measured only in the last section). The connection results are in
+18 cores, macOS aarch64; Linux is measured only in the last two sections). The connection results are in
 `docs/plans/connection-burst-investigation.md` in the `turul-http` repository; this document covers the whole investigation. The studies' figures are computed by
 `benchmarks/report` from the kept `.tsv` files and rewritten whenever the studies are rerun; the first harness's figures and a published thread-per-core runtime's report are quoted and say so.
 
@@ -606,3 +606,69 @@ The defaults moved between the two series of runs by more than the ranges show: 
 **Not explained:** control p99 (`mio` 294 against Tokio's 213 in the first series) and about 25 µs of `poll` p50.
 
 Nothing in the crates or a default changed. Next, in order: `turul-http` measures `DRIVER=mio` in its paired protocol, light load included, since `mio-few` was chosen for processor time there (ADR-009); and, for the maintainer to approve, a variant of `mio-few` in which the driver keeps the first task a turn wakes and puts the rest on the shared queue.
+
+## Where a short request waits beside computing that yields (2026-12-25)
+
+A diagnostic with no verdict, on `oats` with one worker to a core: why native's p50 beside fixed computing that yields
+(`20000:10000,0,0,15`, about three of four workers) is several times that of Tokio with `event_interval` 3. A clone at
+278dcaa (not in this repository's history) stamped each request with the wall-clock time it was due, noted in the
+server's connection task when its waker was woken and when it was next polled, and counted the computing slices that the
+polling thread ran in between. 3 runs a series. For the default, 50 µs turns and Tokio, the instrumented client p50 is
+within 8 µs of uninstrumented builds ([`linux-waits-traced-client.tsv`](../../benchmarks/runtime-contract/linux-waits-traced-client.tsv)).
+Short requests that were woken, medians (3 to 10% of requests were already buffered, had no wake and are left out)
+([`linux-waits-traced.tsv`](../../benchmarks/runtime-contract/linux-waits-traced.tsv)):
+
+| Series | due to polled, µs | before the wake | wake to poll | 0 slices ahead | 1 | 2 or more |
+| --- | --- | --- | --- | --- | --- | --- |
+| native default (1 ms turns) | 407 | 109 | 177 | 34% | 36% | 30% |
+| `adaptive:50` | 153 | 16 | 125 | 30% | 36% | 34% |
+| `worker-local-slots`, 1 ms | 387 | 110 | 149 | 41% | 30% | 30% |
+| `worker-local-slots`, 50 µs | 37 | 15 | 0.6 | 62% | 23% | 15% |
+| Tokio, `event_interval` 3 | 31 | 25 | 0.2 | 66% | 14% | 20% |
+
+(Each median is taken on its own, so the two parts do not add to the whole.)
+
+- **The admission rule is not the cause.** The task of the shared queue that goes ahead of a yielded one was admitted
+  **no times** in any native series: nothing waits there in this mix.
+- **A woken request waits on the queue of the worker that woke it, behind computations that yielded.** 97% of the
+  default's woken short requests were taken from the polling worker's own queue, about two thirds of them after at least one
+  100 µs slice. Tokio's median request has no slice ahead.
+- **With 1 ms turns there is a second wait**, before the wake: a median 109 µs, which includes the load's
+  lateness and the loopback; that it is mostly time in which no thread looks at the sockets is inferred.
+  50 µs turns take it to 16 µs, below Tokio's 25, and leave the queue wait at 125 µs.
+- **Of the four settings tried, only the last reaches Tokio.** `worker-local-slots` keeps one freshly woken task in a
+  slot, taken ahead of the queue on three turns in four; it also wakes more freely than `worker-local-handoff`, and at
+  50 µs the two differences were not separated. With 50 µs turns the client p50 is 70 µs for short and 49 for control
+  requests against 64 and 43 for Tokio, and uninstrumented 69 and 49 against 63 and 43, p99 about level (927 and 889
+  against 927 and 914; [`linux-waits-check-mixed.tsv`](../../benchmarks/runtime-contract/linux-waits-check-mixed.tsv)).
+  At 1 ms turns the slot changes little; it holds one task, and a look then finds many (inferred, not counted).
+- **That setting is not eligible as it is.** In echo it takes 1.33 and 1.29 times the default's CPU a request at 50,000
+  and 100,000 a second ([`linux-waits-check-cpu.tsv`](../../benchmarks/runtime-contract/linux-waits-check-cpu.tsv)), as
+  `worker-local-slots` did at 1 ms (one of the three runs at 100,000 was 1.16). `worker-local` with elapsed 250 µs
+  turns, which has no slot and the same wake-up rule, costs the same in echo (`linux-screen-cpu.tsv`), so the rule is
+  the likely source. On the cancellable mix its short and control p99 are 218 and 210 µs against 300 and
+  257 for Tokio, cancel p99 374 against 438, CPU a request 1.02 of Tokio's.
+
+**A change this suggests, not made and not measured:** in `worker-local-handoff`, run a task woken from outside before
+the tasks that yielded on that worker's queue, keeping its wake-up rule, together with a short turn. Both the latency and
+the echo CPU of that are inferences, and order among yielded and woken tasks would need a bound so that computations are
+not held back.
+
+**Over HTTP, `a2a-50k`** (the `turul-http` server at 356b3d1 on turul-rt 7a86038; 3 runs;
+[`linux-waits-a2a.tsv`](../../benchmarks/runtime-contract/linux-waits-a2a.tsv),
+[`linux-waits-a2a-polls.tsv`](../../benchmarks/runtime-contract/linux-waits-a2a-polls.tsv)). `ceiling.py agent`,
+`CONTROL_RATE=500 DURATION=8 WARM=2 RATES=50000`, server on 0-3, load on the other die; servers
+`default:default`, `default:default,TURN=adaptive:50`,
+`default:default,CANDIDATE=worker-local-slots,TURN=adaptive:50` and `tokio:default,EVENT_INTERVAL=3`.
+
+- In a clone instrumented in the executor, from wake to poll is p50 6 to 7 µs and p99 113 to 174 µs, over the polls
+  that follow a wake; the wait from spawn to first poll and a poll after a yield are not timed. Tokio was not traced, so
+  this neither places nor rules out the gap to it, at the median or the p99.
+- Uninstrumented, default native against Tokio: poll p50 49 and 46 µs, control p99 136 (100 to 264 by run) and 88
+  (72 to 95), 1.19 and 1.18 cores.
+- The slot with 50 µs turns did not improve client latency: uninstrumented, poll p99 342 against 188 for the default,
+  three runs that range widely. 50 µs turns without the slot were run over HTTP only instrumented, and showed no gain.
+
+Limits: 3 runs and no intervals. The instrumentation adds an allocation a poll, and over HTTP about 5% of CPU. For the
+2 to 5% of traced requests that another worker stole, the slices counted are the thief's. Over HTTP the wait before a
+wake was not measured and nothing was traced per request. Computing that never yields was not traced.

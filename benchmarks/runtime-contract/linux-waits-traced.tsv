@@ -1,0 +1,11 @@
+series	kind	requests	share_no_wake	total_p50_us	wake_to_poll_p50_us	before_wake_p50_us	share_0_slices	share_1_slice	share_2plus	share_own_queue	share_stolen	admitted
+default	short	527913	0.104	407.3	177.2	109.2	0.340	0.357	0.304	0.968	0.032	0
+default	control	5637	0.110	403.0	172.4	109.9	0.344	0.364	0.293	0.966	0.034	0
+adaptive50	short	527913	0.055	153.0	124.7	15.6	0.298	0.357	0.345	0.947	0.053	0
+adaptive50	control	5637	0.060	148.5	124.6	16.0	0.298	0.369	0.333	0.949	0.051	0
+slots	short	527913	0.102	387.4	148.8	109.7	0.409	0.296	0.295	0.980	0.020	0
+slots	control	5637	0.110	383.1	148.4	112.5	0.410	0.299	0.290	0.978	0.022	0
+slots50	short	527913	0.034	36.6	0.6	15.0	0.624	0.227	0.148	0.984	0.016	0
+slots50	control	5637	0.035	36.1	0.6	14.8	0.632	0.222	0.147	0.982	0.018	0
+e3	short	527913	0.040	31.2	0.2	24.6	0.661	0.144	0.195	-	-	-
+e3	control	5637	0.042	30.1	0.2	24.0	0.670	0.148	0.183	-	-	-
