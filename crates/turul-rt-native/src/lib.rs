@@ -43,6 +43,7 @@ type Slot = Mutex<Option<Arc<ReferenceExecutor<'static>>>>;
 /// Code chooses one with [`Options::scheduler`]; the environment variable `TURUL_RT_NATIVE_CANDIDATE` names one as
 /// [`Scheduler::name`] spells it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Scheduler {
     /// `async-executor`, with each task carrying a handle to its runtime: the comparison baseline. It has two known
     /// faults: a task woken while the runtime shuts down can be left unfinished, and a `block_on` entered again on a
@@ -330,7 +331,7 @@ impl Options {
         let admits = first_party && !scheduler.owns_tasks() && has_workers;
 
         let turn = match self.turn {
-            Some(turn) if is_empty(turn) => {
+            Some(turn) if turn.allows_nothing() => {
                 return Err(inapplicable(format!(
                     "a turn must allow something: {turn:?}"
                 )));
@@ -503,14 +504,6 @@ fn parse_yielded(value: &str) -> Option<bool> {
     }
 }
 
-/// Whether `turn` allows no task or no time.
-fn is_empty(turn: Turn) -> bool {
-    match turn {
-        Turn::Tasks(tasks) => tasks == 0,
-        Turn::Elapsed(time) | Turn::Adaptive(time) => time.is_zero(),
-    }
-}
-
 #[allow(clippy::disallowed_methods)]
 fn turn_clock() -> Instant {
     Instant::now()
@@ -520,6 +513,7 @@ fn turn_clock() -> Instant {
 /// Code chooses one with [`Options::driver`]; the environment variable `TURUL_RT_NATIVE_DRIVER` names one as
 /// [`Driver::name`] spells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Driver {
     /// `async_io::block_on`: an idle worker may be the thread that waits in the I/O reactor.
     Reactor,

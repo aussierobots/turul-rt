@@ -11,6 +11,7 @@ const LONGEST_STRIDE: u32 = 16;
 /// When a worker that still has tasks to run returns to its driver, which is when a driver that polls I/O does so. A
 /// task is never interrupted: a turn ends between two of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Turn {
     /// After this many tasks, at least one.
     Tasks(u32),
@@ -20,6 +21,17 @@ pub enum Turn {
     /// stride takes under a quarter of the time and halved while it takes over half, up to 16. Long tasks that follow
     /// short ones run for up to that stride before the clock is read, however long they take.
     Adaptive(Duration),
+}
+
+impl Turn {
+    /// Whether the turn allows no task or no time, and so would run nothing.
+    #[must_use]
+    pub fn allows_nothing(self) -> bool {
+        match self {
+            Self::Tasks(tasks) => tasks == 0,
+            Self::Elapsed(time) | Self::Adaptive(time) => time.is_zero(),
+        }
+    }
 }
 
 impl Turn {
