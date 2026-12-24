@@ -197,5 +197,22 @@ at 50,000 a second and 10.72 at 100,000, against Tokio's 8.27 and 9.06 in the sa
 10.47, against 9.81 and 10.93 after it in the rounds that compare them. p99 at these rates lies either near 70 µs or in
 milliseconds from one round to the next, for every series, and settles nothing.
 
+Under echo load at 100,000 requests a second native used 1.7 µs a request more processor time than Turul on Tokio
+(`default-screen-cpu.tsv`)
+with the same socket calls: more parking and unparking (about 40,800 against 31,800 pairs a second), more contended
+mutex waits and more user-space time (one profile each, on a machine with other work, at 227777f). After a look at the
+reactor that wakes two tasks or more, the driving worker wakes a worker for the second task and, having work of its own,
+another to take the reactor over. `wake-one-mixed-screen.tsv` (three runs), `wake-one-mixed.tsv` and `wake-one-echo.tsv` (five, the fourth
+series of the fifth echo run at 100,000 having failed, which ended the script) measure a change that leaves out the
+second wake-up, not adopted, at 227777f: `no-summon`, with the watcher as it is, `watch250`, with it looking every
+250 µs, and either with 250 µs turns. Echo CPU a request with the change was 0.96 of tuned Tokio's, against 1.09 to 1.17
+without, and 0.95 to 0.99 with the faster watcher or the shorter turns too. Beside fixed computation, two of three
+rounds of the change in the screen had a p99 near 2 ms and one of five later; a slow round also occurred without it.
+Over HTTP, three runs with wide intervals, the change and the 250 µs turn showed no gain (`turul-http` `1ce4fb9`,
+`benchmarks/rpc/results/summon-*.tsv`). The change is not in this repository's history.
+In earlier rounds of the `watch250` build 9 of 480 four-second loads lost a connection, one of which the server
+never accepted; 250 one-second rounds of each of native, both builds and Tokio lost none. Unexplained. The load now
+confirms each connection before the next.
+
 `serve/echo-direct` is the echo server on `async-io`'s own sockets, and `cost mt <workers>` times a sleep through the contract,
 directly, and through generic and macro forms.
