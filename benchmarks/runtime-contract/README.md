@@ -431,3 +431,38 @@ below 1, native is lower.
   baseline's. The default has most of this already.
 - At the median, CPU a request of 250 µs turns is within 1.03 of the baseline everywhere, and echo p99 within 1.05.
 - The load average was 1.9 as the runs began, just after another benchmark on the machine ended, which may account for it.
+
+### A turn counted in tasks, beside computing that yields
+
+A diagnostic with no verdict: whether native's higher p50 beside fixed computing comes from measuring the turn in time
+where Tokio counts tasks. Native on `worker-local-handoff`, `mio-few` and admission from the shared queue, on the screen's
+binaries (d53b29c), 3 runs, 2026-12-25; rows in `linux-turn-tasks-{mixed,cpu}.tsv`. Median run, in µs; fixed is
+`20000:10000,0,0,15` and cancellable `20000:10000,0,15`.
+
+| Turn | fixed: short p50 | control p50 | short p99 | control p99 | cancellable: short p99 | control p99 | cancel p99 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| default (1 ms) | 456 | 440 | 1525 | 1499 | 864 | 836 | 1244 |
+| 3 tasks | 214 | 191 | 1122 | 1103 | 284 | 257 | 503 |
+| 7 tasks | 285 | 258 | 1281 | 1159 | 461 | 431 | 692 |
+| 3 tasks, summon `any` | 214 | 192 | 1072 | 1113 | 284 | 255 | 544 |
+| adaptive 50 µs | 186 | 164 | 1046 | 1013 | 238 | 220 | 481 |
+| Tokio, `event_interval` 3 | 63 | 44 | 940 | 909 | 300 | 266 | 440 |
+| Tokio, `event_interval` 7 | 206 | 165 | 1120 | 1046 | 472 | 426 | 644 |
+
+- Counting in tasks narrows the gap and does not close it. With turns of 3 tasks the fixed p50 is 214 and 191 µs (short,
+  control), from the default's 456 and 440, against 63 and 44 for `event_interval` 3.
+- Turns of 50 µs give 186 and 164, still about 3 and 3.7 times Tokio. The computing here yields every 100 µs and a turn
+  ends only between tasks, so by the code such a turn ends after about one slice: it is in effect shorter than 3 tasks,
+  and its lead over them does not show that time beats a count. The gap remains with turns close to the shortest.
+- From 7 tasks to 3 the fixed short p50 falls by a quarter for native (285 to 214) and by two thirds for Tokio as its
+  interval goes from 7 to 3 (206 to 63). The p99 fall by similar shares for both.
+- With 3-task turns, summon `any` leaves both fixed p50 as they were (214, 192). It switches more, 0.59 against 0.44 a
+  request in the fixed mix and 1.86 against 1.15 in the cancellable, where its CPU a request is the highest.
+- On the cancellable mix, 50 µs turns have short and control p99 below `event_interval` 3 and cancel p99 above it; 3-task
+  turns are level or slightly below on short and control and above on cancel.
+- Work was equal where it is fixed: every server was sent the same stream (180,732 and 183,414 requests), a run ends
+  only when every connection's fixed computing has finished, and CPU a request in that mix agrees to 0.3%. Cancellable
+  computing runs until its cancel is served and is not counted; CPU a request there is within 2%.
+- Echo CPU a request over the default's at 50,000 and 100,000 a second: 1.02 and 1.00 with 3-task turns, 1.00 and 0.98
+  with 50 µs turns (`linux-turn-tasks-cpu.tsv`, 3 runs; one 3-task round was 1.07).
+- Not shown: what does cause the p50 gap, anything over HTTP, or computing that never yields.
