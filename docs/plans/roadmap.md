@@ -5,7 +5,7 @@ The milestones and their exit criteria are in [ADR-001](../adr/ADR-001-shared-ru
 | Order | Stage | State |
 | --- | --- | --- |
 | 1 | Current research and development: the native backend and its candidate schedulers, HTTP and SSE. The work now is performance: the target is in ADR-001, Confirmation | in progress |
-| 1a | WebAssembly for the browser and WASI, required before parking: the runtime backend (`turul-rt-wasm`) and HTTP on those hosts (`turul-http`) | required; backend crate written, facade, startup and HTTP to do |
+| 1a | WebAssembly for the browser and WASI, required before parking: the runtime backend (`turul-rt-wasm`) and HTTP on those hosts (`turul-http`) | built: backend, facade and startup here, HTTP adapters in `turul-http`; both check them in their gates |
 | 1b | Performance on bare-metal Linux x86_64 (below) | started |
 | 2 | Park Turul RT and Turul HTTP | not started; waits for 1a |
 | 3 | Linux ARM64 validation (below) | recorded, deferred |

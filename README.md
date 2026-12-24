@@ -10,9 +10,9 @@
 [![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#licence)
 [![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre-release)](#status)
 
-An async runtime for Rust that lets you choose what runs underneath. Write your program once, then run it on Turul's own native backend or on Tokio.
+An async runtime for Rust that lets you choose what runs underneath. Write your program once, then run it on Turul's own native backend, on Tokio, or as WebAssembly in a browser or on WASI.
 
-- **One API, two backends.** Tasks, cancellation, time, channels and TCP sockets work on both.
+- **One API, three backends.** Tasks, cancellation, time and channels work on all of them; TCP sockets on Native and Tokio.
 - **Tasks have owners.** Dropping a scope cancels every task spawned in it.
 - **Tokio is optional.** The default build does not contain it.
 - **Safe Rust.** The crates here forbid `unsafe`; some dependencies use it.
@@ -68,13 +68,30 @@ Nothing needs configuring. What can be, and how, is in the [facade's README](cra
 
 ## Choose a backend
 
-It runs on Turul Native. To run a program on Tokio, build in that backend and choose it when the program starts:
+| Backend | Where it runs | How it is chosen |
+| --- | --- | --- |
+| Native | Linux, macOS | the default; nothing to set |
+| Tokio | the same | build it in, then name it when the program starts |
+| WebAssembly | the browser (`wasm32-unknown-unknown`) and WASI preview 2 (`wasm32-wasip2`) | build for that target; nothing to set |
+
+For Tokio:
 
 ```bash
 TURUL_BACKEND=tokio cargo run -p example-spawn-and-join --features turul-rt/tokio
 ```
 
 In code, `Runtime::builder().backend("tokio")` does the same. A backend that is not in the build is an error; another is never used in its place.
+
+For WebAssembly, the source and the manifest line do not change:
+
+```bash
+rustup target add wasm32-wasip2 wasm32-unknown-unknown
+CARGO_TARGET_WASM32_WASIP2_RUNNER="wasmtime run" \
+  cargo run -p example-scope-cancellation --target wasm32-wasip2   # needs Wasmtime
+cargo build -p example-scope-cancellation --target wasm32-unknown-unknown
+```
+
+The host's event loop runs everything there, so there are no worker threads, schedulers or sockets ([what differs](crates/turul-rt/README.md#webassembly)).
 
 ## Which crate
 
@@ -99,10 +116,9 @@ The other crates support these two. For HTTP and server-sent events, see [turul-
 
 ## Status
 
-- **Platforms:** CI tests on Linux and development is on macOS. Windows is untested.
+- **Platforms:** CI tests on Linux, and both WebAssembly targets under Wasmtime and a headless browser; development is on macOS. Windows is untested.
 - **Speed:** the native backend spawns tasks faster than the Tokio backend does. Whether it serves requests better than an equally tuned Tokio is not settled; the measurements are from one Mac.
 - **Known fault:** an optional scheduler, kept for comparison, can leave a task unfinished if another thread wakes it while the runtime shuts down ([details](docs/upstream/async-executor-drop-race/ISSUE.md)). The default does not use it.
-- **WebAssembly:** the browser and WASI build from the same source ([what differs](crates/turul-rt/README.md#webassembly)); HTTP on them is still being built.
 - **Not built:** `spawn_blocking`, channels other than bounded `mpsc`, durable execution.
 
 It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework), which do not use it yet.
