@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::pin::pin;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::task::{Context, Poll, Wake, Waker};
@@ -17,7 +18,7 @@ fn cancelling_a_parent_wakes_a_waiter_on_a_grandchild() {
     let wakes = Arc::new(Wakes::default());
     let waker = Waker::from(Arc::clone(&wakes));
     let mut cx = Context::from_waker(&waker);
-    let mut waiting = Box::pin(grandchild.cancelled());
+    let mut waiting = pin!(grandchild.cancelled());
     assert_eq!(waiting.as_mut().poll(&mut cx), Poll::Pending);
     root.cancel();
     assert_eq!(wakes.count(), 1);
@@ -29,7 +30,7 @@ fn a_waiter_polled_again_wakes_the_waker_it_was_last_polled_with() {
     let token = CancellationToken::new();
     let wakes = [Arc::new(Wakes::default()), Arc::new(Wakes::default())];
     let [first, last] = [0, 1].map(|i| Waker::from(Arc::clone(&wakes[i])));
-    let mut waiting = Box::pin(token.cancelled());
+    let mut waiting = pin!(token.cancelled());
     for waker in [&first, &first, &last, &last] {
         let mut cx = Context::from_waker(waker);
         assert_eq!(waiting.as_mut().poll(&mut cx), Poll::Pending);
@@ -56,7 +57,7 @@ fn a_waker_may_use_the_token_that_is_waking_it() {
     let _thread = std::thread::spawn(move || {
         let token = CancellationToken::new();
         let waker = Waker::from(Arc::new(UsesTheToken(token.clone())));
-        let mut waiting = Box::pin(token.cancelled());
+        let mut waiting = pin!(token.cancelled());
         let _ = waiting.as_mut().poll(&mut Context::from_waker(&waker));
         token.cancel();
         let _ = done.send(());

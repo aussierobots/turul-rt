@@ -32,7 +32,7 @@ fn a_full_channel_holds_the_sender_until_the_receiver_takes_a_message() {
     assert!(matches!(poll_now(tx.send(1)), Poll::Ready(Ok(()))));
     let wakes = Arc::new(Wakes::default());
     let waker = Waker::from(Arc::clone(&wakes));
-    let mut blocked = Box::pin(tx.send(2));
+    let mut blocked = pin!(tx.send(2));
     let mut cx = Context::from_waker(&waker);
     assert!(blocked.as_mut().poll(&mut cx).is_pending());
     assert_eq!(poll_now(rx.recv()), Poll::Ready(Some(1)));
@@ -50,7 +50,7 @@ fn an_empty_channel_holds_the_receiver_until_a_message_is_sent() {
     let wakes = Arc::new(Wakes::default());
     let waker = Waker::from(Arc::clone(&wakes));
     let mut cx = Context::from_waker(&waker);
-    let mut waiting = Box::pin(rx.recv());
+    let mut waiting = pin!(rx.recv());
     assert!(waiting.as_mut().poll(&mut cx).is_pending());
     assert!(matches!(poll_now(tx.send(7)), Poll::Ready(Ok(()))));
     assert_eq!(wakes.count(), 1, "sending did not wake the receiver");
@@ -102,7 +102,7 @@ fn a_waiting_sender_is_released_when_the_receiver_drops() {
     let wakes = Arc::new(Wakes::default());
     let waker = Waker::from(Arc::clone(&wakes));
     let mut cx = Context::from_waker(&waker);
-    let mut blocked = Box::pin(tx.send(2));
+    let mut blocked = pin!(tx.send(2));
     assert!(blocked.as_mut().poll(&mut cx).is_pending());
     drop(rx);
     assert_eq!(wakes.count(), 1);

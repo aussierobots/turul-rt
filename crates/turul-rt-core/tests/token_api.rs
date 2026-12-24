@@ -67,7 +67,7 @@ fn a_waiter_is_woken_once_by_a_cancel() {
     let wakes = Arc::new(Wakes::default());
     let waker = Waker::from(Arc::clone(&wakes));
     let mut cx = Context::from_waker(&waker);
-    let mut waiting = Box::pin(token.cancelled());
+    let mut waiting = pin!(token.cancelled());
     assert!(waiting.as_mut().poll(&mut cx).is_pending());
     token.cancel();
     token.cancel();

@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 use std::future::{Future, poll_fn};
+use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
@@ -780,7 +781,7 @@ fn a_task_that_yields_does_not_run_again_ahead_of_queued_work() {
                 .detach();
         })
         .detach();
-    let mut run = Box::pin(executor.run());
+    let mut run = pin!(executor.run());
     let _ = run.as_mut().poll(&mut Context::from_waker(Waker::noop()));
     assert_eq!(*order.lock().unwrap(), ["yielding", "queued", "yielding"]);
 }
