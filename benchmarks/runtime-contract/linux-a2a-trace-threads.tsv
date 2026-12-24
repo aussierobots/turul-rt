@@ -1,0 +1,342 @@
+series	run	server	thread	run_ns	wait_ns	slices
+first	1	native	watcher	4620647	106781899	3710
+first	1	native	worker	1543022996	2906641	22982
+first	1	native	worker	1582992160	4244172	22681
+first	1	native	worker	1573804150	9342635	23130
+first	1	native	worker	1600108923	5974449	22897
+first	1	native	async-io	18395485	341863341	8639
+first	1	tokio-e7	worker	1554898319	215081	17761
+first	1	tokio-e7	worker	1594319087	3057584	17382
+first	1	tokio-e7	worker	1583223552	30357	18051
+first	1	tokio-e7	worker	1536108245	77085	17919
+first	2	native	watcher	4787994	121886049	3697
+first	2	native	worker	1594379653	16616366	22202
+first	2	native	worker	1568618222	14598369	23002
+first	2	native	worker	1565052664	12004756	22734
+first	2	native	worker	1600611047	11728172	22240
+first	2	native	async-io	19128057	322493968	8562
+first	2	tokio-e7	worker	1565779275	52231	18451
+first	2	tokio-e7	worker	1579724899	3972129	18016
+first	2	tokio-e7	worker	1569089289	284863	18863
+first	2	tokio-e7	worker	1553159364	3003572	18954
+first	3	native	watcher	4574418	133887494	3685
+first	3	native	worker	1565392903	2794185	23574
+first	3	native	worker	1576270866	2314188	23268
+first	3	native	worker	1590240910	4861655	23464
+first	3	native	worker	1557871298	2296467	23890
+first	3	native	async-io	19354259	331290498	8770
+first	3	tokio-e7	worker	1570401857	142880	19405
+first	3	tokio-e7	worker	1554608074	341440	18550
+first	3	tokio-e7	worker	1565185161	3282964	18234
+first	3	tokio-e7	worker	1572738532	34346	18288
+settings	1	native CANDIDATE=worker-local	watcher	4548970	130763698	3689
+settings	1	native CANDIDATE=worker-local	worker	1575446904	1332053	21638
+settings	1	native CANDIDATE=worker-local	worker	1565021150	1594787	21465
+settings	1	native CANDIDATE=worker-local	worker	1589286372	2015795	21024
+settings	1	native CANDIDATE=worker-local	worker	1542984888	1319519	21801
+settings	1	native CANDIDATE=worker-local	async-io	16714752	342511016	8034
+settings	1	native DRIVER=mio-per-worker	worker	1627487976	4103621	21808
+settings	1	native DRIVER=mio-per-worker	worker	1560531103	2356722	22223
+settings	1	native DRIVER=mio-per-worker	worker	1629396170	3621168	22217
+settings	1	native DRIVER=mio-per-worker	worker	1489193656	3390575	23728
+settings	1	native DRIVER=mio-per-worker	async-io	20302941	567588785	10086
+settings	1	native DRIVER=mio	worker	1557865182	1166832	30784
+settings	1	native DRIVER=mio	worker	1563065034	2535576	30874
+settings	1	native DRIVER=mio	worker	1595472041	4258385	30695
+settings	1	native DRIVER=mio	worker	1601969014	1794880	30950
+settings	1	native DRIVER=mio	async-io	18159104	295898821	8891
+settings	1	native DRIVER=reactor	worker	1634265575	6572889	25660
+settings	1	native DRIVER=reactor	worker	1618001348	8083516	26120
+settings	1	native DRIVER=reactor	worker	1600188064	1964103	25541
+settings	1	native DRIVER=reactor	worker	1634624241	6491009	26333
+settings	1	native DRIVER=reactor	async-io	21169570	230867117	11534
+settings	1	native TURN=adaptive:250	watcher	4538558	124445692	3694
+settings	1	native TURN=adaptive:250	worker	1564216793	1555904	22167
+settings	1	native TURN=adaptive:250	worker	1540445235	4434486	22081
+settings	1	native TURN=adaptive:250	worker	1558748100	925755	21798
+settings	1	native TURN=adaptive:250	worker	1597803049	1372231	21937
+settings	1	native TURN=adaptive:250	async-io	17467974	348540620	8543
+settings	1	native	watcher	4603146	120613138	3697
+settings	1	native	worker	1567835884	3236274	22604
+settings	1	native	worker	1550059957	1194219	22617
+settings	1	native	worker	1567145343	1076548	22731
+settings	1	native	worker	1583538450	3409052	22184
+settings	1	native	async-io	17174010	349490133	8445
+settings	1	tokio-e7	worker	1580296102	2539590	18242
+settings	1	tokio-e7	worker	1566715757	63431	18304
+settings	1	tokio-e7	worker	1551945676	51602	18555
+settings	1	tokio-e7	worker	1557242087	284391	18301
+settings	2	native CANDIDATE=worker-local	watcher	4604145	118910025	3701
+settings	2	native CANDIDATE=worker-local	worker	1569095485	1273794	23652
+settings	2	native CANDIDATE=worker-local	worker	1574291860	9022737	24038
+settings	2	native CANDIDATE=worker-local	worker	1591296591	1595219	24067
+settings	2	native CANDIDATE=worker-local	worker	1570698834	1287402	24104
+settings	2	native CANDIDATE=worker-local	async-io	17383860	353336445	8420
+settings	2	native DRIVER=mio-per-worker	worker	1525785801	2204552	21221
+settings	2	native DRIVER=mio-per-worker	worker	1428431116	2081390	21405
+settings	2	native DRIVER=mio-per-worker	worker	1581139349	2023349	20805
+settings	2	native DRIVER=mio-per-worker	worker	1766686540	1959555	19914
+settings	2	native DRIVER=mio-per-worker	async-io	20896775	583837606	10017
+settings	2	native DRIVER=mio	worker	1585709340	1236852	30756
+settings	2	native DRIVER=mio	worker	1578295612	3957662	30874
+settings	2	native DRIVER=mio	worker	1594727093	6613862	31011
+settings	2	native DRIVER=mio	worker	1547009170	1831393	31257
+settings	2	native DRIVER=mio	async-io	17651569	307339367	8883
+settings	2	native DRIVER=reactor	worker	1570844782	1635420	26021
+settings	2	native DRIVER=reactor	worker	1621852581	1905296	25203
+settings	2	native DRIVER=reactor	worker	1672929977	3985797	25377
+settings	2	native DRIVER=reactor	worker	1603365503	2276118	25450
+settings	2	native DRIVER=reactor	async-io	19967558	249232162	11328
+settings	2	native TURN=adaptive:250	watcher	4569598	119155723	3699
+settings	2	native TURN=adaptive:250	worker	1589769126	1184098	21713
+settings	2	native TURN=adaptive:250	worker	1560975129	1399862	22103
+settings	2	native TURN=adaptive:250	worker	1534273075	1434498	22691
+settings	2	native TURN=adaptive:250	worker	1584766864	1298011	22079
+settings	2	native TURN=adaptive:250	async-io	18243199	372095377	8535
+settings	2	native	watcher	4518921	113574653	3704
+settings	2	native	worker	1586897103	5167774	22598
+settings	2	native	worker	1559418772	2140983	22751
+settings	2	native	worker	1537594428	1473537	22312
+settings	2	native	worker	1589693246	1764080	22266
+settings	2	native	async-io	18502448	333020639	8589
+settings	2	tokio-e7	worker	1554774115	53440	18525
+settings	2	tokio-e7	worker	1567325012	21169	18506
+settings	2	tokio-e7	worker	1582782927	124365	18477
+settings	2	tokio-e7	worker	1544925215	42939	18633
+settings	3	native CANDIDATE=worker-local	watcher	4549912	123970513	3693
+settings	3	native CANDIDATE=worker-local	worker	1586383988	1218685	23024
+settings	3	native CANDIDATE=worker-local	worker	1593616487	1323624	22346
+settings	3	native CANDIDATE=worker-local	worker	1521571663	988858	22820
+settings	3	native CANDIDATE=worker-local	worker	1583433555	1889261	21895
+settings	3	native CANDIDATE=worker-local	async-io	17530030	336746931	8128
+settings	3	native DRIVER=mio-per-worker	worker	1486791432	3960632	23406
+settings	3	native DRIVER=mio-per-worker	worker	1616653832	1529313	22298
+settings	3	native DRIVER=mio-per-worker	worker	1568030190	4720288	22633
+settings	3	native DRIVER=mio-per-worker	worker	1631690548	3178100	22559
+settings	3	native DRIVER=mio-per-worker	async-io	20312952	572916688	10117
+settings	3	native DRIVER=mio	worker	1572272889	3269672	30984
+settings	3	native DRIVER=mio	worker	1585554216	5116217	30754
+settings	3	native DRIVER=mio	worker	1596059235	1250310	30355
+settings	3	native DRIVER=mio	worker	1576034935	1689655	31353
+settings	3	native DRIVER=mio	async-io	21807012	298270145	8901
+settings	3	native DRIVER=reactor	worker	1618623673	4509090	23671
+settings	3	native DRIVER=reactor	worker	1622288236	2059505	23916
+settings	3	native DRIVER=reactor	worker	1563095127	2236700	24056
+settings	3	native DRIVER=reactor	worker	1656599495	2133241	23120
+settings	3	native DRIVER=reactor	async-io	23259164	261713727	12278
+settings	3	native TURN=adaptive:250	watcher	4591043	121484987	3695
+settings	3	native TURN=adaptive:250	worker	1543388782	1381182	19834
+settings	3	native TURN=adaptive:250	worker	1576498432	1006522	19168
+settings	3	native TURN=adaptive:250	worker	1577024215	915320	19104
+settings	3	native TURN=adaptive:250	worker	1557616034	1037369	19173
+settings	3	native TURN=adaptive:250	async-io	16877607	406554592	7694
+settings	3	native	watcher	4622057	138864106	3678
+settings	3	native	worker	1563435854	1223227	20646
+settings	3	native	worker	1537288842	1239705	20295
+settings	3	native	worker	1584935377	1119294	20299
+settings	3	native	worker	1576221891	1366470	20709
+settings	3	native	async-io	18069830	334419536	8198
+settings	3	tokio-e7	worker	1569841375	52244	18460
+settings	3	tokio-e7	worker	1556394618	30197	18840
+settings	3	tokio-e7	worker	1557453636	146484	18938
+settings	3	tokio-e7	worker	1583931762	19224	17896
+settings	4	native CANDIDATE=worker-local	watcher	4562197	119742910	3697
+settings	4	native CANDIDATE=worker-local	worker	1592648677	4078417	22681
+settings	4	native CANDIDATE=worker-local	worker	1549887764	1449175	23601
+settings	4	native CANDIDATE=worker-local	worker	1561372761	5108884	23856
+settings	4	native CANDIDATE=worker-local	worker	1577710088	1745674	23281
+settings	4	native CANDIDATE=worker-local	async-io	17217300	338055177	8325
+settings	4	native DRIVER=mio-per-worker	worker	1518052762	1728737	21965
+settings	4	native DRIVER=mio-per-worker	worker	1571826825	1635713	21595
+settings	4	native DRIVER=mio-per-worker	worker	1637144712	1457115	21095
+settings	4	native DRIVER=mio-per-worker	worker	1573633665	1710670	21659
+settings	4	native DRIVER=mio-per-worker	async-io	19625712	572440147	10150
+settings	4	native DRIVER=mio	worker	1565634561	1929877	31195
+settings	4	native DRIVER=mio	worker	1565578916	3157350	30925
+settings	4	native DRIVER=mio	worker	1582411762	1950211	30762
+settings	4	native DRIVER=mio	worker	1608175831	1244578	30596
+settings	4	native DRIVER=mio	async-io	18445607	272873397	8813
+settings	4	native DRIVER=reactor	worker	1616142209	1651485	25406
+settings	4	native DRIVER=reactor	worker	1558260469	1754647	25862
+settings	4	native DRIVER=reactor	worker	1660270701	2721243	25207
+settings	4	native DRIVER=reactor	worker	1630707006	2937615	25206
+settings	4	native DRIVER=reactor	async-io	20112286	234978152	11176
+settings	4	native TURN=adaptive:250	watcher	4533974	144638352	3671
+settings	4	native TURN=adaptive:250	worker	1551126750	817920	17670
+settings	4	native TURN=adaptive:250	worker	1543442275	836893	18085
+settings	4	native TURN=adaptive:250	worker	1589084199	976976	17924
+settings	4	native TURN=adaptive:250	worker	1564518589	942400	18008
+settings	4	native TURN=adaptive:250	async-io	15868188	453119624	7208
+settings	4	native	watcher	4598210	118364002	3701
+settings	4	native	worker	1563223760	1221160	22526
+settings	4	native	worker	1556344801	1235830	22531
+settings	4	native	worker	1548242323	1096390	22302
+settings	4	native	worker	1606441930	1173264	22141
+settings	4	native	async-io	17997518	309459364	8466
+settings	4	tokio-e7	worker	1596149776	44175	18094
+settings	4	tokio-e7	worker	1548349656	136776	18984
+settings	4	tokio-e7	worker	1559646857	42911	18440
+settings	4	tokio-e7	worker	1560249419	43301	18369
+settings	5	native CANDIDATE=worker-local	watcher	4589020	128623193	3689
+settings	5	native CANDIDATE=worker-local	worker	1576488766	1129095	21856
+settings	5	native CANDIDATE=worker-local	worker	1550303698	1069283	21811
+settings	5	native CANDIDATE=worker-local	worker	1604174907	1020346	21725
+settings	5	native CANDIDATE=worker-local	worker	1561016583	1406127	22434
+settings	5	native CANDIDATE=worker-local	async-io	17574492	330943394	8134
+settings	5	native DRIVER=mio-per-worker	worker	1502421853	2193348	23328
+settings	5	native DRIVER=mio-per-worker	worker	1667564676	946186	22264
+settings	5	native DRIVER=mio-per-worker	worker	1574888550	1744382	22092
+settings	5	native DRIVER=mio-per-worker	worker	1564529298	2449812	22427
+settings	5	native DRIVER=mio-per-worker	async-io	21030062	612082453	9988
+settings	5	native DRIVER=mio	worker	1547827976	1388677	30329
+settings	5	native DRIVER=mio	worker	1589498039	1266930	29782
+settings	5	native DRIVER=mio	worker	1588425506	2403317	29900
+settings	5	native DRIVER=mio	worker	1587825691	2729157	29995
+settings	5	native DRIVER=mio	async-io	19001441	278509153	8939
+settings	5	native DRIVER=reactor	worker	1620113953	3210676	22481
+settings	5	native DRIVER=reactor	worker	1633185546	2473171	22297
+settings	5	native DRIVER=reactor	worker	1607187743	3351614	22919
+settings	5	native DRIVER=reactor	worker	1584836369	6012206	23079
+settings	5	native DRIVER=reactor	async-io	24744894	297772354	12987
+settings	5	native TURN=adaptive:250	watcher	4630222	132474975	3688
+settings	5	native TURN=adaptive:250	worker	1573303688	1166137	20136
+settings	5	native TURN=adaptive:250	worker	1567296859	2622221	20430
+settings	5	native TURN=adaptive:250	worker	1570837321	1192322	19900
+settings	5	native TURN=adaptive:250	worker	1569170886	1120805	19944
+settings	5	native TURN=adaptive:250	async-io	17886331	378014815	8063
+settings	5	native	watcher	4555413	131812027	3686
+settings	5	native	worker	1606196528	1113180	20709
+settings	5	native	worker	1514985219	2143283	21515
+settings	5	native	worker	1581224232	1276617	20317
+settings	5	native	worker	1570533182	1533788	20856
+settings	5	native	async-io	18294344	346476894	8344
+settings	5	tokio-e7	worker	1578313509	79990	18520
+settings	5	tokio-e7	worker	1530990371	79719	19025
+settings	5	tokio-e7	worker	1563461986	322524	18357
+settings	5	tokio-e7	worker	1593501711	48761	18713
+placement	1	native DRIVER=mio	worker	1562400441	2043941	30957
+placement	1	native DRIVER=mio	worker	1585152397	9793583	30631
+placement	1	native DRIVER=mio	worker	1586949321	3195563	30391
+placement	1	native DRIVER=mio	worker	1592326277	3591760	30054
+placement	1	native DRIVER=mio	async-io	18310174	313078747	8771
+placement	1	native DRIVER=reactor-home	worker	1557842664	263555	20328
+placement	1	native DRIVER=reactor-home	worker	1633025355	187509	19926
+placement	1	native DRIVER=reactor-home	worker	1619013539	84899	19682
+placement	1	native DRIVER=reactor-home	worker	1579161289	50464	20719
+placement	1	native DRIVER=reactor-home	async-io	607603	10940136	397
+placement	1	native DRIVER=reactor	worker	1630563796	2264002	24537
+placement	1	native DRIVER=reactor	worker	1605503063	3720542	24249
+placement	1	native DRIVER=reactor	worker	1586049509	1884533	24226
+placement	1	native DRIVER=reactor	worker	1629767194	7653179	24213
+placement	1	native DRIVER=reactor	async-io	21869956	260924162	12089
+placement	1	native	watcher	4514446	132241832	3685
+placement	1	native	worker	1571226250	1711877	21984
+placement	1	native	worker	1533238734	5014401	22161
+placement	1	native	worker	1615092303	1307529	21401
+placement	1	native	worker	1553214432	1499879	22313
+placement	1	native	async-io	17227531	319143309	8502
+placement	2	native DRIVER=mio	worker	1575529999	1448210	31541
+placement	2	native DRIVER=mio	worker	1598806328	1337962	30659
+placement	2	native DRIVER=mio	worker	1566622635	1152553	31635
+placement	2	native DRIVER=mio	worker	1574917770	6032876	31136
+placement	2	native DRIVER=mio	async-io	18451366	308664882	8886
+placement	2	native DRIVER=reactor-home	worker	1625596700	495848	21589
+placement	2	native DRIVER=reactor-home	worker	1594952277	177369	21786
+placement	2	native DRIVER=reactor-home	worker	1621708554	78002	21645
+placement	2	native DRIVER=reactor-home	worker	1575068177	82356	22107
+placement	2	native DRIVER=reactor-home	async-io	627414	10212778	397
+placement	2	native DRIVER=reactor	worker	1611485056	1551827	25587
+placement	2	native DRIVER=reactor	worker	1585889591	2753773	25689
+placement	2	native DRIVER=reactor	worker	1665378100	1675200	24510
+placement	2	native DRIVER=reactor	worker	1587888429	2248893	25714
+placement	2	native DRIVER=reactor	async-io	20893488	243206212	11611
+placement	2	native	watcher	4634504	132362363	3685
+placement	2	native	worker	1563703496	984532	18693
+placement	2	native	worker	1556646010	2777532	18850
+placement	2	native	worker	1569530100	927218	18689
+placement	2	native	worker	1570430590	931133	18369
+placement	2	native	async-io	15834353	399498558	7625
+placement	3	native DRIVER=mio	worker	1594628556	1216990	28503
+placement	3	native DRIVER=mio	worker	1582088305	10362429	28974
+placement	3	native DRIVER=mio	worker	1571819583	2085773	28790
+placement	3	native DRIVER=mio	worker	1558896136	1079759	28822
+placement	3	native DRIVER=mio	async-io	17234833	336715139	8761
+placement	3	native DRIVER=reactor-home	worker	1603115384	731130	19100
+placement	3	native DRIVER=reactor-home	worker	1605956535	240541	19493
+placement	3	native DRIVER=reactor-home	worker	1597628013	78366	19623
+placement	3	native DRIVER=reactor-home	worker	1580549234	331893	19890
+placement	3	native DRIVER=reactor-home	async-io	613943	10004369	397
+placement	3	native DRIVER=reactor	worker	1580036877	1594227	25901
+placement	3	native DRIVER=reactor	worker	1635651816	1602885	25985
+placement	3	native DRIVER=reactor	worker	1609215412	1534890	25644
+placement	3	native DRIVER=reactor	worker	1643993671	1536684	25574
+placement	3	native DRIVER=reactor	async-io	19942162	239706146	11390
+placement	3	native	watcher	4580893	129856658	3688
+placement	3	native	worker	1555824778	6549242	22089
+placement	3	native	worker	1564872042	1430528	22742
+placement	3	native	worker	1591157827	4259223	21771
+placement	3	native	worker	1566058121	3143993	22549
+placement	3	native	async-io	18180662	335929529	8565
+placement	4	native DRIVER=mio	worker	1594836268	2507745	30969
+placement	4	native DRIVER=mio	worker	1569053457	1120874	31481
+placement	4	native DRIVER=mio	worker	1603322107	2573162	30809
+placement	4	native DRIVER=mio	worker	1562016186	1604598	31496
+placement	4	native DRIVER=mio	async-io	18295525	310170861	8821
+placement	4	native DRIVER=reactor-home	worker	1601218798	71124	20928
+placement	4	native DRIVER=reactor-home	worker	1608064623	4782534	21166
+placement	4	native DRIVER=reactor-home	worker	1586848596	35943	20924
+placement	4	native DRIVER=reactor-home	worker	1601100158	68088	21314
+placement	4	native DRIVER=reactor-home	async-io	623442	13624835	396
+placement	4	native DRIVER=reactor	worker	1603861659	1681436	25167
+placement	4	native DRIVER=reactor	worker	1638844718	5299073	24197
+placement	4	native DRIVER=reactor	worker	1619975023	2204598	24638
+placement	4	native DRIVER=reactor	worker	1592527404	1682504	24817
+placement	4	native DRIVER=reactor	async-io	21102653	252484064	11514
+placement	4	native	watcher	4569295	140272214	3678
+placement	4	native	worker	1572873625	2203585	18170
+placement	4	native	worker	1551743522	940727	18830
+placement	4	native	worker	1579669320	1035971	18304
+placement	4	native	worker	1554581095	965139	18920
+placement	4	native	async-io	16196740	422552949	7602
+placement	5	native DRIVER=mio	worker	1595694311	1234576	30014
+placement	5	native DRIVER=mio	worker	1557031489	1353153	30668
+placement	5	native DRIVER=mio	worker	1570531579	991973	29938
+placement	5	native DRIVER=mio	worker	1586394388	1393154	30624
+placement	5	native DRIVER=mio	async-io	18342589	297779305	8836
+placement	5	native DRIVER=reactor-home	worker	1617889298	307205	20833
+placement	5	native DRIVER=reactor-home	worker	1626993176	28854	20707
+placement	5	native DRIVER=reactor-home	worker	1592270845	35174	20668
+placement	5	native DRIVER=reactor-home	worker	1577020250	86735	20992
+placement	5	native DRIVER=reactor-home	async-io	621181	9448023	397
+placement	5	native DRIVER=reactor	worker	1627324467	1776814	25125
+placement	5	native DRIVER=reactor	worker	1585414098	2349459	25449
+placement	5	native DRIVER=reactor	worker	1628359741	1766495	24653
+placement	5	native DRIVER=reactor	worker	1614612949	1772366	25415
+placement	5	native DRIVER=reactor	async-io	21129821	248155369	11740
+placement	5	native	watcher	4591253	126194277	3692
+placement	5	native	worker	1575061629	3934621	20735
+placement	5	native	worker	1549554569	1756811	21080
+placement	5	native	worker	1564544201	2986145	20905
+placement	5	native	worker	1581230203	1979116	21161
+placement	5	native	async-io	18551950	323415770	8439
+placement	6	native DRIVER=mio	worker	1602914572	5585880	29240
+placement	6	native DRIVER=mio	worker	1598205361	3269229	29470
+placement	6	native DRIVER=mio	worker	1574286930	1451938	29597
+placement	6	native DRIVER=mio	worker	1548716286	1635970	30230
+placement	6	native DRIVER=mio	async-io	19057526	275989977	8998
+placement	6	native DRIVER=reactor-home	worker	1630114937	66684	20127
+placement	6	native DRIVER=reactor-home	worker	1585462989	55642	20241
+placement	6	native DRIVER=reactor-home	worker	1594271483	130456	20178
+placement	6	native DRIVER=reactor-home	worker	1593621141	51147	20036
+placement	6	native DRIVER=reactor-home	async-io	628169	17389419	396
+placement	6	native DRIVER=reactor	worker	1604363020	1912331	22812
+placement	6	native DRIVER=reactor	worker	1676177635	2107449	22215
+placement	6	native DRIVER=reactor	worker	1579122082	2036393	23359
+placement	6	native DRIVER=reactor	worker	1587337867	2242561	23295
+placement	6	native DRIVER=reactor	async-io	23298677	258119504	12485
+placement	6	native	watcher	4621532	121281527	3697
+placement	6	native	worker	1588859204	1277263	22054
+placement	6	native	worker	1545868383	1456285	23021
+placement	6	native	worker	1563444650	1255295	22826
+placement	6	native	worker	1583501084	1282123	22940
+placement	6	native	async-io	18302202	335496868	8612

@@ -1,0 +1,296 @@
+series	run	server	load	p50_us	p99_us	rps
+settings	1	native	send	141	415	62100
+settings	1	native	stream	76	454	6209
+settings	1	native	poll	121	440	31054
+settings	1	native	tool	1494	1661	500
+settings	1	native	control	23	353	100
+settings	1	native TURN=adaptive:250	send	144	416	62100
+settings	1	native TURN=adaptive:250	stream	65	458	6210
+settings	1	native TURN=adaptive:250	poll	146	450	31052
+settings	1	native TURN=adaptive:250	tool	1494	1687	500
+settings	1	native TURN=adaptive:250	control	24	280	100
+settings	1	native CANDIDATE=worker-local	send	142	423	62102
+settings	1	native CANDIDATE=worker-local	stream	83	458	6210
+settings	1	native CANDIDATE=worker-local	poll	199	433	31052
+settings	1	native CANDIDATE=worker-local	tool	1495	1686	500
+settings	1	native CANDIDATE=worker-local	control	23	397	100
+settings	1	native DRIVER=mio	send	135	387	62105
+settings	1	native DRIVER=mio	stream	49	366	6210
+settings	1	native DRIVER=mio	poll	105	389	31051
+settings	1	native DRIVER=mio	tool	1533	1726	500
+settings	1	native DRIVER=mio	control	24	313	100
+settings	1	native DRIVER=mio-per-worker	send	150	1260	62101
+settings	1	native DRIVER=mio-per-worker	stream	60	1244	6210
+settings	1	native DRIVER=mio-per-worker	poll	99	1240	31050
+settings	1	native DRIVER=mio-per-worker	tool	1501	1781	500
+settings	1	native DRIVER=mio-per-worker	control	25	1218	100
+settings	1	native DRIVER=reactor	send	140	422	62101
+settings	1	native DRIVER=reactor	stream	54	377	6210
+settings	1	native DRIVER=reactor	poll	106	415	31051
+settings	1	native DRIVER=reactor	tool	1537	1779	500
+settings	1	native DRIVER=reactor	control	25	359	100
+settings	1	tokio-e7	send	133	430	62101
+settings	1	tokio-e7	stream	47	446	6210
+settings	1	tokio-e7	poll	75	374	31055
+settings	1	tokio-e7	tool	1496	1718	500
+settings	1	tokio-e7	control	22	231	100
+settings	2	tokio-e7	send	128	407	62101
+settings	2	tokio-e7	stream	48	441	6210
+settings	2	tokio-e7	poll	74	322	31050
+settings	2	tokio-e7	tool	1496	1701	500
+settings	2	tokio-e7	control	22	168	100
+settings	2	native DRIVER=reactor	send	144	401	62100
+settings	2	native DRIVER=reactor	stream	53	381	6210
+settings	2	native DRIVER=reactor	poll	100	386	31050
+settings	2	native DRIVER=reactor	tool	1538	1801	500
+settings	2	native DRIVER=reactor	control	24	329	100
+settings	2	native DRIVER=mio-per-worker	send	160	1264	62104
+settings	2	native DRIVER=mio-per-worker	stream	73	1282	6210
+settings	2	native DRIVER=mio-per-worker	poll	125	1259	31052
+settings	2	native DRIVER=mio-per-worker	tool	1501	1790	500
+settings	2	native DRIVER=mio-per-worker	control	24	1237	100
+settings	2	native DRIVER=mio	send	133	366	62107
+settings	2	native DRIVER=mio	stream	48	340	6210
+settings	2	native DRIVER=mio	poll	99	375	31054
+settings	2	native DRIVER=mio	tool	1532	1708	500
+settings	2	native DRIVER=mio	control	25	294	100
+settings	2	native CANDIDATE=worker-local	send	139	403	62104
+settings	2	native CANDIDATE=worker-local	stream	59	451	6210
+settings	2	native CANDIDATE=worker-local	poll	136	422	31051
+settings	2	native CANDIDATE=worker-local	tool	1496	1685	500
+settings	2	native CANDIDATE=worker-local	control	24	385	100
+settings	2	native TURN=adaptive:250	send	142	398	62105
+settings	2	native TURN=adaptive:250	stream	98	470	6210
+settings	2	native TURN=adaptive:250	poll	120	427	31052
+settings	2	native TURN=adaptive:250	tool	1494	1682	500
+settings	2	native TURN=adaptive:250	control	24	378	100
+settings	2	native	send	142	420	62100
+settings	2	native	stream	71	459	6209
+settings	2	native	poll	122	436	31051
+settings	2	native	tool	1495	1738	500
+settings	2	native	control	23	359	100
+settings	3	native	send	143	429	62104
+settings	3	native	stream	97	485	6210
+settings	3	native	poll	169	449	31052
+settings	3	native	tool	1496	1658	500
+settings	3	native	control	23	205	100
+settings	3	native TURN=adaptive:250	send	142	411	62103
+settings	3	native TURN=adaptive:250	stream	154	489	6210
+settings	3	native TURN=adaptive:250	poll	175	440	31051
+settings	3	native TURN=adaptive:250	tool	1496	1754	500
+settings	3	native TURN=adaptive:250	control	23	400	100
+settings	3	native CANDIDATE=worker-local	send	141	410	62101
+settings	3	native CANDIDATE=worker-local	stream	75	445	6210
+settings	3	native CANDIDATE=worker-local	poll	162	419	31050
+settings	3	native CANDIDATE=worker-local	tool	1497	1724	500
+settings	3	native CANDIDATE=worker-local	control	23	368	100
+settings	3	native DRIVER=mio	send	135	396	62106
+settings	3	native DRIVER=mio	stream	49	352	6210
+settings	3	native DRIVER=mio	poll	98	360	31050
+settings	3	native DRIVER=mio	tool	1532	1742	500
+settings	3	native DRIVER=mio	control	24	278	100
+settings	3	native DRIVER=mio-per-worker	send	155	1265	62101
+settings	3	native DRIVER=mio-per-worker	stream	65	1309	6210
+settings	3	native DRIVER=mio-per-worker	poll	93	1237	31052
+settings	3	native DRIVER=mio-per-worker	tool	1501	1767	500
+settings	3	native DRIVER=mio-per-worker	control	24	1439	100
+settings	3	native DRIVER=reactor	send	150	441	62103
+settings	3	native DRIVER=reactor	stream	56	423	6210
+settings	3	native DRIVER=reactor	poll	166	458	31048
+settings	3	native DRIVER=reactor	tool	1541	1776	500
+settings	3	native DRIVER=reactor	control	25	393	100
+settings	3	tokio-e7	send	131	416	62099
+settings	3	tokio-e7	stream	47	425	6210
+settings	3	tokio-e7	poll	74	363	31053
+settings	3	tokio-e7	tool	1497	1698	500
+settings	3	tokio-e7	control	22	213	100
+settings	4	tokio-e7	send	134	426	62099
+settings	4	tokio-e7	stream	48	441	6210
+settings	4	tokio-e7	poll	74	364	31052
+settings	4	tokio-e7	tool	1497	1716	500
+settings	4	tokio-e7	control	23	165	100
+settings	4	native DRIVER=reactor	send	141	405	62093
+settings	4	native DRIVER=reactor	stream	54	373	6210
+settings	4	native DRIVER=reactor	poll	110	398	31053
+settings	4	native DRIVER=reactor	tool	1538	1733	500
+settings	4	native DRIVER=reactor	control	25	342	100
+settings	4	native DRIVER=mio-per-worker	send	151	1271	62103
+settings	4	native DRIVER=mio-per-worker	stream	69	1283	6210
+settings	4	native DRIVER=mio-per-worker	poll	113	1271	31055
+settings	4	native DRIVER=mio-per-worker	tool	1506	1801	500
+settings	4	native DRIVER=mio-per-worker	control	25	1088	100
+settings	4	native DRIVER=mio	send	135	391	62104
+settings	4	native DRIVER=mio	stream	48	346	6210
+settings	4	native DRIVER=mio	poll	95	386	31051
+settings	4	native DRIVER=mio	tool	1534	1700	500
+settings	4	native DRIVER=mio	control	24	329	100
+settings	4	native CANDIDATE=worker-local	send	140	421	62105
+settings	4	native CANDIDATE=worker-local	stream	76	460	6209
+settings	4	native CANDIDATE=worker-local	poll	145	429	31053
+settings	4	native CANDIDATE=worker-local	tool	1496	1721	500
+settings	4	native CANDIDATE=worker-local	control	23	354	100
+settings	4	native TURN=adaptive:250	send	141	430	62100
+settings	4	native TURN=adaptive:250	stream	179	533	6209
+settings	4	native TURN=adaptive:250	poll	202	501	31050
+settings	4	native TURN=adaptive:250	tool	1494	1628	500
+settings	4	native TURN=adaptive:250	control	23	238	100
+settings	4	native	send	143	393	62105
+settings	4	native	stream	81	422	6210
+settings	4	native	poll	123	406	31049
+settings	4	native	tool	1497	1673	500
+settings	4	native	control	23	342	100
+settings	5	native	send	143	421	62105
+settings	5	native	stream	105	481	6210
+settings	5	native	poll	155	445	31052
+settings	5	native	tool	1496	1686	500
+settings	5	native	control	23	218	100
+settings	5	native TURN=adaptive:250	send	144	432	62103
+settings	5	native TURN=adaptive:250	stream	116	512	6210
+settings	5	native TURN=adaptive:250	poll	174	451	31051
+settings	5	native TURN=adaptive:250	tool	1496	1699	500
+settings	5	native TURN=adaptive:250	control	24	410	100
+settings	5	native CANDIDATE=worker-local	send	142	431	62104
+settings	5	native CANDIDATE=worker-local	stream	103	482	6210
+settings	5	native CANDIDATE=worker-local	poll	181	437	31050
+settings	5	native CANDIDATE=worker-local	tool	1496	1654	500
+settings	5	native CANDIDATE=worker-local	control	23	375	100
+settings	5	native DRIVER=mio	send	136	392	62104
+settings	5	native DRIVER=mio	stream	49	366	6210
+settings	5	native DRIVER=mio	poll	121	383	31054
+settings	5	native DRIVER=mio	tool	1534	1784	500
+settings	5	native DRIVER=mio	control	24	267	100
+settings	5	native DRIVER=mio-per-worker	send	152	1256	62105
+settings	5	native DRIVER=mio-per-worker	stream	61	1293	6210
+settings	5	native DRIVER=mio-per-worker	poll	102	1248	31050
+settings	5	native DRIVER=mio-per-worker	tool	1503	1925	500
+settings	5	native DRIVER=mio-per-worker	control	24	1200	100
+settings	5	native DRIVER=reactor	send	154	449	62102
+settings	5	native DRIVER=reactor	stream	56	427	6210
+settings	5	native DRIVER=reactor	poll	180	477	31050
+settings	5	native DRIVER=reactor	tool	1541	1791	500
+settings	5	native DRIVER=reactor	control	25	419	100
+settings	5	tokio-e7	send	131	401	62101
+settings	5	tokio-e7	stream	47	410	6210
+settings	5	tokio-e7	poll	74	336	31050
+settings	5	tokio-e7	tool	1497	1684	500
+settings	5	tokio-e7	control	22	226	100
+placement	1	native DRIVER=reactor	send	153	450	62101
+placement	1	native DRIVER=reactor	stream	53	407	6210
+placement	1	native DRIVER=reactor	poll	118	480	31049
+placement	1	native DRIVER=reactor	tool	1537	1855	500
+placement	1	native DRIVER=reactor	control	25	449	100
+placement	1	native DRIVER=reactor-home	send	149	419	62102
+placement	1	native DRIVER=reactor-home	stream	109	480	6210
+placement	1	native DRIVER=reactor-home	poll	179	464	31051
+placement	1	native DRIVER=reactor-home	tool	1496	1719	500
+placement	1	native DRIVER=reactor-home	control	23	343	100
+placement	1	native	send	142	415	62103
+placement	1	native	stream	86	451	6210
+placement	1	native	poll	128	450	31053
+placement	1	native	tool	1495	1667	500
+placement	1	native	control	24	376	100
+placement	1	native DRIVER=mio	send	134	410	62105
+placement	1	native DRIVER=mio	stream	49	378	6210
+placement	1	native DRIVER=mio	poll	100	382	31053
+placement	1	native DRIVER=mio	tool	1533	1781	500
+placement	1	native DRIVER=mio	control	24	369	100
+placement	2	native DRIVER=mio	send	135	384	62100
+placement	2	native DRIVER=mio	stream	46	342	6210
+placement	2	native DRIVER=mio	poll	96	368	31051
+placement	2	native DRIVER=mio	tool	1531	1765	500
+placement	2	native DRIVER=mio	control	24	287	100
+placement	2	native	send	148	438	62105
+placement	2	native	stream	177	528	6210
+placement	2	native	poll	199	502	31052
+placement	2	native	tool	1496	1748	500
+placement	2	native	control	24	462	100
+placement	2	native DRIVER=reactor-home	send	146	429	62102
+placement	2	native DRIVER=reactor-home	stream	95	468	6209
+placement	2	native DRIVER=reactor-home	poll	120	459	31052
+placement	2	native DRIVER=reactor-home	tool	1496	1700	500
+placement	2	native DRIVER=reactor-home	control	23	383	100
+placement	2	native DRIVER=reactor	send	140	402	62104
+placement	2	native DRIVER=reactor	stream	52	378	6210
+placement	2	native DRIVER=reactor	poll	104	378	31054
+placement	2	native DRIVER=reactor	tool	1537	1763	500
+placement	2	native DRIVER=reactor	control	25	349	100
+placement	3	native DRIVER=reactor	send	140	397	62101
+placement	3	native DRIVER=reactor	stream	54	354	6211
+placement	3	native DRIVER=reactor	poll	102	403	31053
+placement	3	native DRIVER=reactor	tool	1538	1708	500
+placement	3	native DRIVER=reactor	control	24	283	100
+placement	3	native DRIVER=reactor-home	send	149	399	62103
+placement	3	native DRIVER=reactor-home	stream	148	522	6210
+placement	3	native DRIVER=reactor-home	poll	208	490	31054
+placement	3	native DRIVER=reactor-home	tool	1495	1649	500
+placement	3	native DRIVER=reactor-home	control	23	330	100
+placement	3	native	send	143	428	62105
+placement	3	native	stream	75	467	6210
+placement	3	native	poll	119	455	31050
+placement	3	native	tool	1495	1669	500
+placement	3	native	control	23	380	100
+placement	3	native DRIVER=mio	send	139	436	62101
+placement	3	native DRIVER=mio	stream	54	433	6209
+placement	3	native DRIVER=mio	poll	151	447	31050
+placement	3	native DRIVER=mio	tool	1535	2011	500
+placement	3	native DRIVER=mio	control	24	354	100
+placement	4	native DRIVER=mio	send	133	379	62102
+placement	4	native DRIVER=mio	stream	48	320	6210
+placement	4	native DRIVER=mio	poll	87	369	31052
+placement	4	native DRIVER=mio	tool	1534	1703	500
+placement	4	native DRIVER=mio	control	24	314	100
+placement	4	native	send	143	434	62104
+placement	4	native	stream	159	447	6210
+placement	4	native	poll	170	431	31052
+placement	4	native	tool	1495	1613	500
+placement	4	native	control	23	388	100
+placement	4	native DRIVER=reactor-home	send	150	415	62106
+placement	4	native DRIVER=reactor-home	stream	116	437	6210
+placement	4	native DRIVER=reactor-home	poll	167	416	31051
+placement	4	native DRIVER=reactor-home	tool	1496	1663	500
+placement	4	native DRIVER=reactor-home	control	23	359	100
+placement	4	native DRIVER=reactor	send	143	402	62105
+placement	4	native DRIVER=reactor	stream	59	385	6210
+placement	4	native DRIVER=reactor	poll	126	407	31050
+placement	4	native DRIVER=reactor	tool	1535	1766	500
+placement	4	native DRIVER=reactor	control	24	316	100
+placement	5	native DRIVER=reactor	send	143	403	62102
+placement	5	native DRIVER=reactor	stream	54	385	6210
+placement	5	native DRIVER=reactor	poll	104	409	31054
+placement	5	native DRIVER=reactor	tool	1539	1732	500
+placement	5	native DRIVER=reactor	control	25	328	100
+placement	5	native DRIVER=reactor-home	send	149	434	62102
+placement	5	native DRIVER=reactor-home	stream	128	466	6210
+placement	5	native DRIVER=reactor-home	poll	168	436	31052
+placement	5	native DRIVER=reactor-home	tool	1496	1704	500
+placement	5	native DRIVER=reactor-home	control	23	398	100
+placement	5	native	send	143	426	62104
+placement	5	native	stream	91	466	6210
+placement	5	native	poll	152	437	31052
+placement	5	native	tool	1496	1657	500
+placement	5	native	control	23	390	100
+placement	5	native DRIVER=mio	send	134	397	62104
+placement	5	native DRIVER=mio	stream	49	370	6210
+placement	5	native DRIVER=mio	poll	102	373	31051
+placement	5	native DRIVER=mio	tool	1534	1710	500
+placement	5	native DRIVER=mio	control	24	327	100
+placement	6	native DRIVER=mio	send	143	421	62105
+placement	6	native DRIVER=mio	stream	48	402	6210
+placement	6	native DRIVER=mio	poll	98	432	31052
+placement	6	native DRIVER=mio	tool	1535	1723	500
+placement	6	native DRIVER=mio	control	24	397	100
+placement	6	native	send	142	408	62105
+placement	6	native	stream	67	434	6210
+placement	6	native	poll	109	422	31052
+placement	6	native	tool	1496	1665	500
+placement	6	native	control	23	339	100
+placement	6	native DRIVER=reactor-home	send	150	447	62104
+placement	6	native DRIVER=reactor-home	stream	109	496	6210
+placement	6	native DRIVER=reactor-home	poll	186	480	31054
+placement	6	native DRIVER=reactor-home	tool	1498	1743	500
+placement	6	native DRIVER=reactor-home	control	23	367	100
+placement	6	native DRIVER=reactor	send	151	426	62105
+placement	6	native DRIVER=reactor	stream	67	415	6210
+placement	6	native DRIVER=reactor	poll	174	461	31050
+placement	6	native DRIVER=reactor	tool	1536	1811	500
+placement	6	native DRIVER=reactor	control	24	365	100

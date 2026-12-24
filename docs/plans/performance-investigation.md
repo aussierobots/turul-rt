@@ -1,7 +1,7 @@
 # Turul runtime performance investigation
 
 Status: **Findings for the maintainer; no production change made.** Date: 2026-12-21. Branch `m1/runtime-contract`, host fig (Apple M5 Max,
-18 cores, macOS aarch64; Linux unmeasured). The connection results are in
+18 cores, macOS aarch64; Linux is measured only in the last section). The connection results are in
 `docs/plans/connection-burst-investigation.md` in the `turul-http` repository; this document covers the whole investigation. The studies' figures are computed by
 `benchmarks/report` from the kept `.tsv` files and rewritten whenever the studies are rerun; the first harness's figures and a published thread-per-core runtime's report are quoted and say so.
 
@@ -573,3 +573,36 @@ The wake-up change of `wake-one-*.tsv` (a commit on `227777f` that is not in thi
 In the same runs native against tuned Tokio was level on CPU (1.00 at 50,000 requests a second, 0.99 at 100,000) and not told apart on p99 at 50,000. At 100,000 it is behind: poll p99 1.10 (1.01 to 1.18), and medians of control 254 µs against 81 (3.16 times), poll 570 against 320 (1.61) and stream 520 against 420 (1.23). The traces, taken at 50,000, do not explain that.
 
 The investigation of calls stops here: the one change tried had no effect on the application, and nothing shows that the others cost it. The contention on the sleeping-worker list and the timer thread have not been tried.
+
+## Where a2a-100k waits on Linux (2026-12-24)
+
+`turul-http` found native's default behind Tokio with `event_interval` 7 over HTTP at `a2a-100k` (100,000 requests a second on Linux). This looks for where a ready task waits there. Its binaries were run (`turul-http` `356b3d1`, `turul-rt` `7a86038`; `crates/` is the same at `302e93c`) on a Ryzen 9 9900X (`perf_event_paranoid` 1, `performance` profile), four workers each pinned to a core of CPUs 0 to 3, `oha` 1.17.0 and the cancel client on six other cores, 8 s runs. **These are short single runs, not the paired protocol, so sizes are indicative and nothing here is a result against ADR-001's criteria.** The latencies of the compared runs are in [`linux-a2a-trace-loads.tsv`](../../benchmarks/runtime-contract/linux-a2a-trace-loads.tsv) and each thread's run time, run-queue wait and timeslices over seconds 3 to 7, with those of three earlier runs of each default, in [`linux-a2a-trace-threads.tsv`](../../benchmarks/runtime-contract/linux-a2a-trace-threads.tsv); the context-switch recordings are not kept here. The harness that made them is not in this repository.
+
+Latency in µs, median of five runs and the range, settings alternated in order:
+
+| Server | `stream` p50 | `poll` p50 | `send` p50 | `stream` p99 | `poll` p99 | control p99 |
+| --- | --- | --- | --- | --- | --- | --- |
+| native default (`mio-few`) | 81 (71 to 105) | 123 (121 to 169) | 143 | 459 | 440 | 342 |
+| native, `DRIVER=mio` | 49 (48 to 49) | 99 (95 to 121) | 135 | 352 | 383 | 294 |
+| native, `DRIVER=mio-per-worker` | 65 (60 to 73) | 102 (93 to 125) | 152 | 1,283 | 1,248 | 1,218 |
+| native, `DRIVER=reactor` | 54 (53 to 56) | 110 (100 to 180) | 144 | 381 | 415 | 359 |
+| native, `TURN=adaptive:250` | 116 (65 to 179) | 174 (120 to 202) | 142 | 489 | 450 | 378 |
+| native, `CANDIDATE=worker-local` | 76 (59 to 103) | 162 (136 to 199) | 141 | 458 | 429 | 375 |
+| Tokio, `event_interval` 7 | 47 (47 to 48) | 74 (74 to 75) | 131 | 441 | 363 | 213 |
+
+Workers used 6.27 s of CPU in 4 s on native's default, 6.32 on `mio` and 6.26 on Tokio. The `TURN` row is noise more than effect: `turul-http` has since run that setting paired, ten runs at this load, and found `poll` a little better (p50 0.86 of the default, 0.76 to 0.98) and nothing else told apart.
+
+The defaults moved between the two series of runs by more than the ranges show: native's `stream` p50 was 88 (67 to 177) in the second, and `mio`'s control p99 340 (287 to 397).
+
+**Where the wake is queued.** In the code `reactor` and `reactor-home` differ only in this: with `reactor-home` what the driving worker wakes is queued on that worker. Six runs each: `stream` p50 54 (52 to 67) against 112 (95 to 148), p99 385 against 474; `poll` p50 111 against 174, p99 408 against 462, where the ranges overlap. It changes more than the queue: `async-io`'s thread ran about 2,950 timeslices a second with `reactor` and 99 with `reactor-home`, so who drives moves too, and a task on the shared queue also wakes a worker. The pair is also on `async-io`'s reactor, not the one `mio` and `mio-few` use. `mio-few` queues on the driver too, and summons another at once only when a turn woke two or more tasks or the driver had itself been summoned, leaving the rest to its watcher; `mio` queues on the shared queue and always summons. The inference is that much of the `stream` gap, and part of `poll`, is a ready task waiting on the driving worker's queue behind that worker's other work. It is an inference: time in a queue was not measured, which needs timestamps in the executor, and `mio` differs from `mio-few` in the summons and the watcher as well as in placement.
+
+| Other places a task could wait | Seen |
+| --- | --- |
+| A sleeping worker's wake-up | a pinned worker waited for its CPU well under 1 µs a timeslice on both runtimes, less on Tokio. The time from a wake being sent to the thread becoming runnable, processor sleep states included, needs kernel tracing and was not seen |
+| Sockets with no worker in `epoll_wait` while one is parked | 9.1% of the time on native's default, 6.1% on Tokio, 4.6% on `mio`; one 4 s recording of context switches each, native's with 32 lost chunks. A driver that has woken and not yet returned to wait counts too. It may add to the gap and does not account for it |
+| A lock, native's list of sleeping workers among them | contended `std` mutex waits, which lock not identified: 82 a second on native, 56 on `mio`, 15 on Tokio; waits in the allocator about 610 on native and 750 on Tokio. Spinning is not seen this way |
+| `async-io`'s timer thread and the reactor watcher | they share CPUs 0 to 3 with the workers, wake about 2,100 and 920 times a second and wait 34 to 41 µs a timeslice for a CPU. `mio` keeps the timer thread and closes most of the `stream` gap |
+
+**Not explained:** control p99 (`mio` 294 against Tokio's 213 in the first series) and about 25 µs of `poll` p50.
+
+Nothing in the crates or a default changed. Next, in order: `turul-http` measures `DRIVER=mio` in its paired protocol, light load included, since `mio-few` was chosen for processor time there (ADR-009); and, for the maintainer to approve, a variant of `mio-few` in which the driver keeps the first task a turn wakes and puts the rest on the shared queue.
