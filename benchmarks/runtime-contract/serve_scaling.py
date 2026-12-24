@@ -9,7 +9,9 @@ processes added together; the worst client's p99; the processor time of each bus
 the run; and, for `echo-counted`, what each thread served and how often a connection moved to it (macOS only).
 
 `SERVER_CPUS` and `LOAD_CPUS` (Linux) keep the servers and the load on those processors, as `taskset -c` takes them;
-unset, the scheduler places them. On Linux `perf stat` counts each server's instructions, cycles, cache misses and
+unset, the scheduler places them. `WORKER_CPUS` (Linux), a comma-separated list, also gives each worker thread one of
+those processors to itself, in the order the threads were made; a server's other threads stay where `SERVER_CPUS` has
+them. On Linux `perf stat` counts each server's instructions, cycles, cache misses and
 migrations while the load runs; on macOS the last two columns are empty.
 """
 import ctypes
@@ -58,6 +60,27 @@ def pinned(variable, argv):
     if not LINUX:
         sys.exit(f"{variable} needs Linux")
     return ["taskset", "-c", cpus, *argv]
+
+
+def pin_workers(pid, workers, server=0):
+    """Gives each of the server's worker threads the next processor of `WORKER_CPUS`, if it is set. `server` counts the
+    servers that took theirs before."""
+    if not os.environ.get("WORKER_CPUS"):
+        return
+    if not LINUX:
+        sys.exit("WORKER_CPUS needs Linux")
+    cpus = [int(cpu) for cpu in os.environ["WORKER_CPUS"].split(",")][server * workers:][:workers]
+    time.sleep(0.2)  # A thread names itself once it runs.
+    named = []
+    for tid in sorted(map(int, os.listdir(f"/proc/{pid}/task"))):
+        with open(f"/proc/{pid}/task/{tid}/comm") as comm:
+            if comm.read().strip() in ("tokio-rt-worker", "turul-rt-native"):
+                named.append(tid)
+    # The kernel keeps 15 bytes of a name, which native's watcher shares with its workers; the watcher starts first.
+    if len(cpus) != workers or len(named) not in (workers, workers + 1):
+        sys.exit(f"{len(named)} threads named as workers and {len(cpus)} processors for {workers} workers")
+    for tid, cpu in zip(named[-workers:], cpus):
+        os.sched_setaffinity(tid, {cpu})
 
 
 def thread_ns(pid):
@@ -132,6 +155,8 @@ def round_of(load_binary, binary, series, rate, processes, workers):
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
                for _ in range(processes)]
     ports = [int(server.stdout.readline()) for server in servers]
+    for i, server in enumerate(servers):
+        pin_workers(server.pid, workers, i)
     counting = [Counters(server.pid) for server in servers]
     connections, threads = CONNECTIONS // CLIENTS, str(max(1, CLIENT_WORKERS // CLIENTS))
     clients = []

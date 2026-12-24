@@ -6,8 +6,8 @@
 separated by spaces. A server may also be `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`. Each
 round starts a `serve/mixed` server of `WORKERS` workers, measures its processor time while idle, offers the load over
 `CONNECTIONS` connections for `LOAD_SECONDS`, and writes the percentiles the load reports with the server's processor
-time, context switches, hardware counts (as `serve_scaling.py` takes them) and peak resident memory. `SERVER_CPUS`
-and `LOAD_CPUS` keep the two on processors of their own (Linux). The labels take turns at going first, so that each sees the same conditions.
+time, context switches, hardware counts (as `serve_scaling.py` takes them) and peak resident memory. `SERVER_CPUS`,
+`LOAD_CPUS` and `WORKER_CPUS` place the two as in `serve_scaling.py` (Linux). The labels take turns at going first, so that each sees the same conditions.
 
 Processor time a request is mostly the computing the requests ask for, so it does not show what a runtime costs. A
 percentile rests on few requests where a kind is rare: of some 160 cancels, the 99.9th is the slowest. A kind the mix
@@ -19,7 +19,7 @@ import subprocess
 import sys
 import time
 
-from serve_scaling import LINUX, Counters, native_environment, pinned, thread_ns
+from serve_scaling import LINUX, Counters, native_environment, pin_workers, pinned, thread_ns
 
 RUNS = int(os.environ.get("RUNS", "3"))
 SECONDS = int(os.environ.get("LOAD_SECONDS", "8"))
@@ -39,6 +39,7 @@ def round_of(load_binary, binary, chosen, mix):
     server = subprocess.Popen(pinned("SERVER_CPUS", [binary, "serve/mixed", "mt", WORKERS]), stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
     port = int(server.stdout.readline())
+    pin_workers(server.pid, int(WORKERS))
     time.sleep(1)
     before = sum(thread_ns(server.pid).values())
     time.sleep(IDLE_SECONDS)
