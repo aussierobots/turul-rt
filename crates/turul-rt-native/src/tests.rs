@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use futures_io::AsyncRead;
 
-use crate::driving::Source;
+use crate::driving::{Source, Tuning};
 
 use crate::net::TcpListener;
 use crate::{Driver, Options, Runtime, Scheduler, Settled, Turn, Turns};
@@ -34,6 +34,7 @@ fn runtime_taking(driver: Driver, workers: usize, turns: Turns) -> Runtime {
         Scheduler::WorkerLocalHandoff.engine_with(workers, turns),
         driver,
         workers,
+        Tuning::default(),
     )
     .unwrap()
 }
@@ -626,4 +627,60 @@ fn a_variable_about_workers_is_passed_over_by_a_runtime_without_them() {
             false
         )
     );
+}
+
+#[test]
+fn the_watcher_period_and_the_second_wake_up_are_set_in_code_or_by_variable() {
+    let few = |options: Options| {
+        options
+            .scheduler(Scheduler::WorkerLocalHandoff)
+            .driver(Driver::MioFew)
+    };
+    let settled = |options: Options, set: &'static [(&str, &str)]| {
+        options.settle(2, &move |name| {
+            Ok(set
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| (*v).to_owned()))
+        })
+    };
+    let tuning = |options, set| settled(options, set).unwrap().tuning;
+    assert_eq!(tuning(few(Options::new()), &[]), Tuning::default());
+    let set: &[_] = &[
+        ("TURUL_RT_NATIVE_WATCH", "250"),
+        ("TURUL_RT_NATIVE_SUMMON", "off"),
+    ];
+    let chosen = tuning(few(Options::new()), set);
+    assert_eq!(chosen.watch_period, Duration::from_micros(250));
+    assert!(!chosen.summon_for_woken);
+    let code = few(Options::new())
+        .watch_period(Duration::from_millis(2))
+        .summon_for_woken(true);
+    let chosen = tuning(code, set);
+    assert_eq!(chosen.watch_period, Duration::from_millis(2));
+    assert!(chosen.summon_for_woken);
+    assert!(settled(few(Options::new()).watch_period(Duration::ZERO), &[]).is_err());
+    let other = Options::new().driver(Driver::Mio).summon_for_woken(false);
+    assert!(settled(other, &[]).is_err());
+    // A variable is for every runtime of the process: where code chose another driver it is passed over, and variables
+    // that contradict each other are an error, as is one not understood.
+    assert!(settled(Options::new().driver(Driver::Mio), set).is_ok());
+    let both: &[_] = &[
+        ("TURUL_RT_NATIVE_DRIVER", "mio"),
+        ("TURUL_RT_NATIVE_WATCH", "250"),
+    ];
+    assert!(settled(Options::new(), both).is_err());
+    let bad: &[_] = &[("TURUL_RT_NATIVE_SUMMON", "maybe")];
+    assert!(settled(Options::new().driver(Driver::Mio), bad).is_err());
+}
+
+#[test]
+fn a_long_watcher_period_does_not_hold_up_shutdown() {
+    let options = Options::new()
+        .driver(Driver::MioFew)
+        .watch_period(Duration::from_secs(3600));
+    let runtime = Runtime::multi_thread_with(options, 2).unwrap();
+    // Long enough for a watcher to be in its period.
+    runtime.block_on(async { async_io::Timer::after(Duration::from_millis(50)).await });
+    drop(runtime);
 }

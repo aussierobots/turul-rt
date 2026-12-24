@@ -17,6 +17,7 @@ use turul_rt_core::RuntimeHandle;
 
 use crate::Driver;
 use crate::driving::JoinHandle;
+use crate::driving::Tuning;
 use crate::reactor::{Driven, Reactor, Registered};
 
 /// What a listener waits on.
@@ -108,14 +109,14 @@ pub(crate) struct Sockets {
 impl Sockets {
     /// The sockets of a runtime with `workers` threads. Its workers serve reactors of its own, so without any there are
     /// none.
-    pub(crate) fn new(driver: Driver, workers: usize) -> io::Result<Self> {
+    pub(crate) fn new(driver: Driver, workers: usize, tuning: Tuning) -> io::Result<Self> {
         let sockets = Self {
             reactors: (0..match driver {
                 Driver::Mio | Driver::MioFew => workers.min(1),
                 Driver::MioPerWorker => workers,
                 _ => 0,
             })
-                .map(|_| Reactor::driven(driver == Driver::MioFew))
+                .map(|_| Reactor::driven(driver == Driver::MioFew, tuning))
                 .collect::<io::Result<_>>()?,
             ..Self::default()
         };

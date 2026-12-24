@@ -72,6 +72,10 @@ struct Settings {
     turn: Option<String>,
     #[cfg(native_backend)]
     admit_shared: Option<bool>,
+    #[cfg(native_backend)]
+    watch_period: Option<std::time::Duration>,
+    #[cfg(native_backend)]
+    summon_for_woken: Option<bool>,
     /// What only the native backend takes.
     #[cfg(native_backend)]
     native: Option<turul_rt_native::Options>,
@@ -148,6 +152,18 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
             return Err(twice("admission from the shared queue"));
         }
         options = options.admit_shared(admit);
+    }
+    if let Some(period) = settings.watch_period {
+        if options.named_watch_period().is_some() {
+            return Err(twice("watcher period"));
+        }
+        options = options.watch_period(period);
+    }
+    if let Some(summon) = settings.summon_for_woken {
+        if options.named_summon_for_woken().is_some() {
+            return Err(twice("second wake-up"));
+        }
+        options = options.summon_for_woken(summon);
     }
     Ok(Inner::Native(match settings.workers {
         Some(workers) => turul_rt_native::Runtime::multi_thread_with(options, workers)?,
@@ -256,6 +272,8 @@ pub struct Builder {
     driver: Option<String>,
     turn: Option<String>,
     admit_shared: Option<bool>,
+    watch_period: Option<std::time::Duration>,
+    summon_for_woken: Option<bool>,
     worker_threads: Option<usize>,
     current_thread: bool,
     #[cfg(native_backend)]
@@ -292,6 +310,19 @@ impl Builder {
     /// Whether a task that yields lets one task of the shared queue go ahead of it. Experimental, and native's alone.
     pub fn admit_shared(mut self, admit: bool) -> Self {
         self.admit_shared = Some(admit);
+        self
+    }
+
+    /// How often the watcher of native's `mio-few` driver looks for a driver. Experimental, and native's alone.
+    pub fn watch_period(mut self, period: std::time::Duration) -> Self {
+        self.watch_period = Some(period);
+        self
+    }
+
+    /// Whether a turn of native's `mio-few` driver that woke several tasks summons a second worker. Experimental, and
+    /// native's alone.
+    pub fn summon_for_woken(mut self, summon: bool) -> Self {
+        self.summon_for_woken = Some(summon);
         self
     }
 
@@ -338,6 +369,8 @@ impl Builder {
                 ("driver", self.driver.is_some()),
                 ("turn", self.turn.is_some()),
                 ("admission from a shared queue", self.admit_shared.is_some()),
+                ("watcher period", self.watch_period.is_some()),
+                ("second wake-up", self.summon_for_woken.is_some()),
             ];
             if let Some((setting, _)) = given.iter().find(|(_, set)| *set) {
                 return Err(unsupported(format!("{name} has no {setting} to set")));
@@ -360,6 +393,10 @@ impl Builder {
             turn: self.turn,
             #[cfg(native_backend)]
             admit_shared: self.admit_shared,
+            #[cfg(native_backend)]
+            watch_period: self.watch_period,
+            #[cfg(native_backend)]
+            summon_for_woken: self.summon_for_woken,
             #[cfg(native_backend)]
             native: self.native,
         })

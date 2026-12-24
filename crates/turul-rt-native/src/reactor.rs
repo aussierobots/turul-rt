@@ -11,7 +11,7 @@ use std::time::Duration;
 use mio::event::Source;
 use mio::{Events, Interest, Registry, Token};
 
-use crate::driving::{self, Driving};
+use crate::driving::{self, Driving, Tuning};
 use crate::readiness::Readiness;
 
 /// The token of the waker that interrupts a driver's wait; sockets count from one.
@@ -54,7 +54,7 @@ pub(crate) struct Reactor {
 pub(crate) type Driven = Driving<Reactor>;
 
 impl Reactor {
-    pub(crate) fn driven(watched: bool) -> io::Result<Arc<Driven>> {
+    pub(crate) fn driven(watched: bool, tuning: Tuning) -> io::Result<Arc<Driven>> {
         let poll = mio::Poll::new()?;
         let registry = poll.registry().try_clone()?;
         let interrupt = mio::Waker::new(&registry, INTERRUPT)?;
@@ -71,7 +71,7 @@ impl Reactor {
             poll,
             events: Events::with_capacity(EVENTS_PER_TURN),
         };
-        Ok(Driving::new(reactor, polled, watched))
+        Ok(Driving::new(reactor, polled, watched, tuning))
     }
 
     fn key(&self) -> usize {
@@ -373,7 +373,7 @@ mod tests {
     #[test]
     #[allow(clippy::disallowed_methods)]
     fn a_driver_that_leaves_for_its_own_work_hands_over() {
-        let reactor = Reactor::driven(false).unwrap();
+        let reactor = Reactor::driven(false, Tuning::default()).unwrap();
         let (wakers, waker_of) = mpsc::channel::<Waker>();
         let (finish, finished) = mpsc::channel::<()>();
         // The driver waits once, then computes until it is told to finish.

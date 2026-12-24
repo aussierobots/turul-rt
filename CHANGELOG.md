@@ -59,6 +59,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- The native backend's `mio-few` driver takes its watcher's period and whether a turn that woke several tasks summons a second worker (`native::Options::watch_period` and `summon_for_woken`, or `TURUL_RT_NATIVE_WATCH` and `TURUL_RT_NATIVE_SUMMON`). Experimental; the defaults are as before.
 - `TcpListener` and `TcpStream` are in `turul_rt::prelude`, on every target and feature set.
 - `#[turul_rt::main]` and `Runtime::builder()` set the native driver, turn and admission from the shared queue by name (`driver`, `turn`, `admit_shared`). Experimental.
 - An example, `native-scheduling`, sets the native backend's workers and scheduling in code. `mpsc-pipeline` and `spawn-and-join` set nothing, so they need no change to build for another target.

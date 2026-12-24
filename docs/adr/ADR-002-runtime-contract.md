@@ -149,10 +149,19 @@ The executor form is `Send`-only and therefore absent on wasm32; wasm32 backends
 
 ### D9. Execution classes: decided, staged
 
-The semantics ADR-001 gives stand: `Control`, `User`, `Blocking`, `Cpu`, with durable work accepted into `turul-task` before it runs as `User` or `Cpu`. This ADR decides the API shape and when it lands:
+The semantics ADR-001 gives stand: `Control`, `User`, `Blocking`, `Cpu`, with durable work accepted into `turul-task` before it runs as `User` or `Cpu`. The four classes are the whole priority vocabulary: a task's priority is its class, and there are no numeric levels.
 
-- `TaskClass` (`Control`, `User`, `Blocking`, `Cpu`), `RuntimeHandle::task() -> TaskBuilder` with `.class(..)` and `.name(..)`, `RuntimeHandle::spawn_blocking`, and `capabilities() -> &HostCapabilities` (types owned by ADR-004).
-- None of these is built yet. No consumer calls them, the reference backends do not schedule by class, and an unused class would be a feature without a user. They land with their first consumer (the framework port that assigns classes, or the scheduler ADR-009), each with a test on every backend. Until then every task is `User`, and `spawn` is the whole spawn API.
+The API, proposed and not built:
+
+- `TaskClass`, `RuntimeHandle::task() -> TaskBuilder` with `.class(..)` and `.name(..)`, `RuntimeHandle::spawn_blocking`, and `capabilities() -> &HostCapabilities` (types owned by ADR-004).
+- A class is set where work starts. A scope or a builder sets it, and `spawn` stays as it is. By default only `User` is inherited: a task spawned from a `Control`, `Cpu` or `Blocking` task without a class is `User`, so that handlers spawned by connection handling, and I/O spawned by heavy work, do not take a class that does not fit them. Which classes are inherited, and the class of a task spawned outside any task (`User`), are settings.
+- Policy is configuration of the runtime, not of the code that spawns: each class's share of the workers (with a minimum that keeps `User` from starving), its turn, whether workers are reserved for `Control` and how many, the sizes of the `Blocking` and `Cpu` pools and whether idle workers are lent. Each has a default and is set as the other native settings are: in the builder, by the macro or by variable. Code that configures nothing behaves as today.
+- This proposes changing ADR-001 requirements 4 and 7, which reserve a `Control` worker: the reservation becomes a setting, none by default until measurement shows one is needed. ADR-001 is amended when the maintainer agrees, and ADR-009 D10's criteria are judged with whatever setting meets them.
+- Not settled: how a class reaches a backend (`Backend::spawn` and `executor()` carry none today), what looking it up costs each spawn, and what a spawn onto another runtime takes with it. The design of the first build answers these.
+- Operating system thread priority is a separate setting of a pool of threads, unset by default. It does not stand for a class. How far it can be raised or set at all depends on the platform, and a setting the platform cannot honour is an error.
+- A backend says through `capabilities()`, which gains a field for it, what it schedules by. One that does not schedule by class (Tokio, WebAssembly) accepts `Control`, `User` and `Cpu`, keeps the class for inheritance and runs the task; `Blocking` follows ADR-001, so `spawn_blocking` is `Unsupported` where there are no threads; a reservation asked of it is an error.
+- Built first on the native backend, as experimental settings, with a test on every backend. Until it lands every task is `User`.
+
 - What has been measured, in a design investigation only: at 0.7 of capacity, keeping heavy work on its own workers and lending it idle ones held short and control p99 at 0.2 ms (0.9 and 1.1 ms on the shared executor), with the heavy class's median at 1.5 ms against 312.2 under a fixed split. Three runs a cell; the dispatcher knew each request's class in advance and the policy was not tuned ([`performance-investigation.md`](../plans/performance-investigation.md)). A design that works without that knowledge is not built.
 - `spawn_local` follows the same rule. `Executor` is `Send`-only, so a local spawn uses `async_executor::LocalExecutor` (a second lent type) or the wrapped form; the first consumer decides. `shutdown(grace)` follows the same rule.
 - `TaskScope` is cancel-only today (no join, no drain) and the lifetimes table in ADR-001 belongs to the frameworks that own those lifetimes; no further decision is taken for them here.
@@ -237,3 +246,4 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-22 | The first-party executor destroys tasks outside its schedule functions and without recursion (ADR-009 D11). |
 | 2026-12-22 | ADR-013 (Proposed) renames the crate this contract lives in to `turul-rt-core`, behind a `turul-rt` facade. The contract itself, `Backend` included, is unchanged. |
 | 2026-12-22 | `Backend` requires `Any`, and `RuntimeHandle::backend::<B>()` gives the backend behind a handle by type (ADR-013 D5). |
+| 2026-12-24 | D9: a task's priority is its class; classes are inherited, scheduling policy and thread priority are separate runtime settings, and the reserved `Control` worker is a setting rather than a rule. Proposed, not built. |

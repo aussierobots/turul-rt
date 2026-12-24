@@ -135,6 +135,11 @@ mod parker {
             thread::park();
         }
 
+        /// [`Parker::park`] for at most `timeout`.
+        pub(super) fn park_timeout(&self, timeout: std::time::Duration) {
+            thread::park_timeout(timeout);
+        }
+
         pub(super) fn unpark(&self) {
             self.0.unpark();
         }
@@ -197,16 +202,42 @@ mod parker {
     }
 }
 
-/// The watcher's period. While a worker stands by and none drives, the sockets wait at most about two of these for a
-/// look.
-#[cfg(not(readiness_model))]
-const WATCH: Duration = Duration::from_millis(1);
+/// How a watched reactor's drivers and watcher behave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Tuning {
+    /// The watcher's period. While a worker stands by and none drives, the sockets wait at most about two of these for
+    /// a look.
+    pub(crate) watch_period: Duration,
+    /// A driver that leaves with work of its own after waking several tasks summons another worker to drive at once,
+    /// instead of leaving that to the watcher.
+    pub(crate) summon_for_woken: bool,
+}
 
-/// Between two looks of the watcher.
-fn pause() {
-    #[cfg(not(readiness_model))]
-    std::thread::sleep(WATCH);
-    #[cfg(readiness_model)]
+impl Default for Tuning {
+    fn default() -> Self {
+        Self {
+            watch_period: Duration::from_millis(1),
+            summon_for_woken: true,
+        }
+    }
+}
+
+/// Between two looks of the watcher. It ends early once `stopped` is set and the watcher unparked, however long the
+/// period.
+#[cfg(not(readiness_model))]
+#[allow(clippy::disallowed_methods)]
+fn pause(own: &Parker, period: Duration, stopped: &AtomicBool) {
+    let start = std::time::Instant::now();
+    while !stopped.load(Ordering::SeqCst) {
+        match period.checked_sub(start.elapsed()) {
+            Some(left) if !left.is_zero() => own.park_timeout(left),
+            _ => return,
+        }
+    }
+}
+
+#[cfg(readiness_model)]
+fn pause(_: &Parker, _: Duration, _: &AtomicBool) {
     loom::thread::yield_now();
 }
 
@@ -244,6 +275,7 @@ pub(crate) struct Driving<S: Source> {
     /// Turns taken so far, by which the watcher sees that nobody has looked for a while.
     turns: AtomicUsize,
     watched: bool,
+    tuning: Tuning,
     /// The watching thread's, once it has started.
     watcher: OnceLock<Parker>,
     /// The watcher has something to look after.
@@ -253,13 +285,14 @@ pub(crate) struct Driving<S: Source> {
 
 impl<S: Source> Driving<S> {
     /// `watched` says that [`Driving::watch`] will be called, and that fewer workers are to be summoned.
-    pub(crate) fn new(source: S, polled: S::Polled, watched: bool) -> Arc<Self> {
+    pub(crate) fn new(source: S, polled: S::Polled, watched: bool, tuning: Tuning) -> Arc<Self> {
         Arc::new(Self {
             source,
             polled: Held::new(polled),
             standby: Mutex::new(Vec::new()),
             turns: AtomicUsize::new(0),
             watched,
+            tuning,
             watcher: OnceLock::new(),
             watching: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
@@ -288,7 +321,7 @@ impl<S: Source> Driving<S> {
                 own.park();
                 continue;
             }
-            pause();
+            pause(own, self.tuning.watch_period, &self.stopped);
             let turns = self.turns.load(Ordering::Relaxed);
             if turns == seen {
                 self.look_for_a_driver();
@@ -419,7 +452,8 @@ impl<S: Source> Driving<S> {
             wake_all(wake);
             // With nothing of its own to run, it drives again.
             if signal.state.load(Ordering::SeqCst) == NOTIFIED {
-                self.let_go(!self.watched || woken >= 2 || summoned);
+                let several = self.tuning.summon_for_woken && woken >= 2;
+                self.let_go(!self.watched || several || summoned);
                 return;
             }
         }
@@ -668,7 +702,7 @@ mod model {
     /// one more worker, never woken, stands by. The event is seen in every interleaving: where it was not, loom would
     /// report every thread blocked or, with a watcher still looking, a run that does not end.
     fn an_event_is_seen_while_workers_compute(busy: usize, watched: bool) {
-        let driving = Driving::new(Events::new(), (), watched);
+        let driving = Driving::new(Events::new(), (), watched, Tuning::default());
         let watcher = watched.then(|| driving.watch().expect("starts"));
         let seen = Once::new();
         let computing: Vec<Worker> = (0..busy)
@@ -721,7 +755,7 @@ mod model {
     /// Two threads wake two workers, which drive, stand by or park as they do; each ends once it has heard both, and
     /// the watcher ends when stopped.
     fn every_wake_up_arrives_and_all_end(watched: bool) {
-        let driving = Driving::new(Events::new(), (), watched);
+        let driving = Driving::new(Events::new(), (), watched, Tuning::default());
         let watcher = watched.then(|| driving.watch().expect("starts"));
         let heard = std::sync::Arc::new([AtomicBool::new(false), AtomicBool::new(false)]);
         let workers: Vec<Worker> = (0..2)

@@ -25,6 +25,8 @@ use turul_rt_core::testing::{TestOptions, TestRuntime};
 use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
 use turul_rt_executor::Executor;
 
+use crate::driving::Tuning;
+
 pub use turul_rt_executor::Turn;
 
 mod driving;
@@ -181,6 +183,8 @@ const SCHEDULER: &str = "TURUL_RT_NATIVE_CANDIDATE";
 const DRIVER: &str = "TURUL_RT_NATIVE_DRIVER";
 const TURN: &str = "TURUL_RT_NATIVE_TURN";
 const YIELDED: &str = "TURUL_RT_NATIVE_YIELDED";
+const WATCH: &str = "TURUL_RT_NATIVE_WATCH";
+const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
 
 /// The turn a first-party scheduler takes when none is asked for: short, so that sockets and timers are looked at
 /// soon beside tasks that yield.
@@ -195,6 +199,8 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | driver | [`driver`](Self::driver) | `TURUL_RT_NATIVE_DRIVER` | [`Driver::MioFew`] with worker threads on Unix and a first-party scheduler, otherwise [`Driver::Reactor`] |
 /// | turn | [`turn`](Self::turn) | `TURUL_RT_NATIVE_TURN`: `tasks:64`, `elapsed:1000` or `adaptive:1000`, in microseconds | adaptive, a millisecond; the reference has none |
 /// | admission from the shared queue | [`admit_shared`](Self::admit_shared) | `TURUL_RT_NATIVE_YIELDED`: `admit-shared` or `own` | on wherever it applies |
+/// | watcher period | [`watch_period`](Self::watch_period) | `TURUL_RT_NATIVE_WATCH`, in microseconds | a millisecond; [`Driver::MioFew`] only |
+/// | second wake-up after several | [`summon_for_woken`](Self::summon_for_woken) | `TURUL_RT_NATIVE_SUMMON`: `on` or `off` | on; [`Driver::MioFew`] only |
 ///
 /// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
 /// apply together. A variable is for every runtime of the process: it is passed over where code chose a scheduler it
@@ -205,6 +211,8 @@ pub struct Options {
     driver: Option<Driver>,
     turn: Option<Turn>,
     admit_shared: Option<bool>,
+    watch_period: Option<Duration>,
+    summon_for_woken: Option<bool>,
 }
 
 impl From<Scheduler> for Options {
@@ -250,6 +258,21 @@ impl Options {
         self
     }
 
+    /// How often the watcher of [`Driver::MioFew`] looks for a driver.
+    #[must_use]
+    pub fn watch_period(mut self, period: Duration) -> Self {
+        self.watch_period = Some(period);
+        self
+    }
+
+    /// Whether a driver of [`Driver::MioFew`] that leaves with work of its own, having woken several tasks, summons
+    /// another worker to drive at once or leaves that to the watcher.
+    #[must_use]
+    pub fn summon_for_woken(mut self, summon: bool) -> Self {
+        self.summon_for_woken = Some(summon);
+        self
+    }
+
     /// The scheduler named in code, if one was.
     #[must_use]
     pub fn named_scheduler(&self) -> Option<Scheduler> {
@@ -266,6 +289,18 @@ impl Options {
     #[must_use]
     pub fn named_turn(&self) -> Option<Turn> {
         self.turn
+    }
+
+    /// The watcher period set in code, if it was.
+    #[must_use]
+    pub fn named_watch_period(&self) -> Option<Duration> {
+        self.watch_period
+    }
+
+    /// The choice of a second wake-up set in code, if it was.
+    #[must_use]
+    pub fn named_summon_for_woken(&self) -> Option<bool> {
+        self.summon_for_woken
     }
 
     /// The admission from the shared queue set in code, if it was.
@@ -366,10 +401,49 @@ impl Options {
             },
         };
 
+        let watched = driver == Driver::MioFew;
+        if !watched && (self.watch_period.is_some() || self.summon_for_woken.is_some()) {
+            return Err(inapplicable(format!(
+                "the watcher period and the second wake-up are settings of mio-few, and the driver is {}",
+                driver.name()
+            )));
+        }
+        let period = match self.watch_period {
+            Some(period) => Some(period),
+            None => named(variable, WATCH, parse_watch)?,
+        };
+        let summon = match self.summon_for_woken {
+            Some(summon) => Some(summon),
+            None => named(variable, SUMMON, parse_switch)?,
+        };
+        if period.is_some_and(|period| period.is_zero()) {
+            return Err(inapplicable("a watcher period must not be zero".to_owned()));
+        }
+        // Variables alone that name another driver and a setting of this one contradict each other.
+        if !watched
+            && has_workers
+            && self.driver.is_none()
+            && (period.is_some() || summon.is_some())
+            && named(variable, DRIVER, Driver::parse)?.is_some()
+        {
+            return Err(inapplicable(format!(
+                "{WATCH} and {SUMMON} are settings of mio-few, and {DRIVER} is {}",
+                driver.name()
+            )));
+        }
+        let mut tuning = Tuning::default();
+        if let Some(period) = period {
+            tuning.watch_period = period;
+        }
+        if let Some(summon) = summon {
+            tuning.summon_for_woken = summon;
+        }
+
         Ok(Settled {
             scheduler,
             driver,
             turns: Turns { turn, admit_shared },
+            tuning,
         })
     }
 }
@@ -380,6 +454,19 @@ struct Settled {
     scheduler: Scheduler,
     driver: Driver,
     turns: Turns,
+    tuning: Tuning,
+}
+
+fn parse_watch(value: &str) -> Option<Duration> {
+    value.parse().ok().map(Duration::from_micros)
+}
+
+fn parse_switch(value: &str) -> Option<bool> {
+    match value {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
 }
 
 fn inapplicable(why: String) -> io::Error {
@@ -693,8 +780,8 @@ pub struct Runtime {
 impl Runtime {
     /// A runtime with `workers` threads. Zero workers is the current-thread form.
     #[allow(clippy::disallowed_methods)]
-    fn start(engine: Engine, driver: Driver, workers: usize) -> io::Result<Self> {
-        let sockets = Arc::new(net::Sockets::new(driver, workers)?);
+    fn start(engine: Engine, driver: Driver, workers: usize, tuning: Tuning) -> io::Result<Self> {
+        let sockets = Arc::new(net::Sockets::new(driver, workers, tuning)?);
         let handle = RuntimeHandle::new(NativeBackend(engine.clone(), sockets.clone()));
         let (stop, stopped) = async_channel::bounded::<()>(1);
         let mut threads = Vec::with_capacity(workers);
@@ -733,7 +820,7 @@ impl Runtime {
     ) -> io::Result<Self> {
         let chosen = options.settle(workers, variable)?;
         let engine = chosen.scheduler.engine_with(workers, chosen.turns);
-        Self::start(engine, chosen.driver, workers)
+        Self::start(engine, chosen.driver, workers, chosen.tuning)
     }
 
     /// A runtime on `workers` threads (at least one), with the settings the environment and the defaults give.

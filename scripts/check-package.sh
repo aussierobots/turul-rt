@@ -56,6 +56,8 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 for c in "${publishable[@]}"; do
   rm -rf -- "${CARGO_HOME:-$HOME/.cargo}"/registry/src/-*/"$c-$version"
 done
+# Verification builds them too, and its earlier builds of the same version would be taken as current.
+(cd "$out/source" && CARGO_TARGET_DIR="$target/package-check-package" cargo clean --offline --quiet "${flags[@]}")
 (cd "$out/source" && CARGO_TARGET_DIR="$target/package-check-package" cargo package --offline --allow-dirty --quiet "${flags[@]}")
 
 patch="[patch.crates-io]"
