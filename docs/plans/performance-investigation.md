@@ -674,3 +674,8 @@ not held back.
 Limits: 3 runs and no intervals. The instrumentation adds an allocation a poll, and over HTTP about 5% of CPU. For the
 2 to 5% of traced requests that another worker stole, the slices counted are the thief's. Over HTTP the wait before a
 wake was not measured and nothing was traced per request. Computing that never yields was not traced.
+
+## Sharing what a driver wakes, and short turns, over HTTP (2026-12-25)
+
+The variant proposed above was built as `DRIVER=mio-few-share` on the branch `driver-shares-woken` (`e5e66ee`) and measured in `turul-http` (10 rounds; `linux-share-*` and the last section of its `performance.md`, at `482e6f7`). It is not merged. Against the native default it took 8 to 9 per cent off A2A `poll` p99 and 14 to 19 per cent off stream p99, showed no difference in control p99, barely moved the combined p50, and raised A2A delivery p99 to 1.49 times at 100,000 a second. `worker-local-slots` with turns of 7 tasks matched Tokio with `event_interval` 7 on combined control p50 at 100,000 (1.03 times), had a lower combined control p99 (0.15 times) and nothing over on long MCP calls, and roughly doubled A2A `poll` p99. No setting passes, and no default changed.
+
