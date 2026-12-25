@@ -530,3 +530,5 @@ the fixed mix has no cancels:
   and 6.23, `mio` 8.33 and 7.80, Tokio 6.29 and 6.25.
 - Not shown: anything unpinned or over HTTP. That a socket is on its owner's reactor is covered by the native backend's
   tests, not by these rows.
+
+Raw rows of the HTTP stage trace of 2026-12-25 are not in git: [`linux-stage-trace-archive.tsv`](linux-stage-trace-archive.tsv) gives the archive's hash, revisions, command and where it is, which so far is the measuring machine alone.

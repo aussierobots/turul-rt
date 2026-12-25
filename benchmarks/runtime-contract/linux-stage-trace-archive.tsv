@@ -1,0 +1,26 @@
+key	value
+what	raw rows of the 2026-12-25 HTTP stage trace, native against Tokio, a2a-live-100k and combined-100k
+archive	/u01/turul-evidence/http-stage-trace-2026-12-25/2961fb09ecd8c36444b6798faccfeced4ca0585f1e1524906559209c9f58c9bb.tar.zst
+archive_sha256	2961fb09ecd8c36444b6798faccfeced4ca0585f1e1524906559209c9f58c9bb
+archive_bytes	550229430
+contents	raw/, 352 files, 2549142990 bytes
+stored_on	oats only; no copy on another machine
+host	oats, Ryzen 9 9900X, Linux 7.0.0-2018-nvidia-bos
+archived	2026-12-25 14:43 +10:00
+turul_rt_revision	891b9e2baf7780ebd6e3acb8ec03601eb465ec949f76312a00780cfdf0c5bdb3
+turul_http_revision	1c0eff621d3b449d16ba2afc6af2ccd9a13cbacfd047c49bd8a408a2d335e540
+dirty	plain servers: Cargo.lock in turul-http only; instrumented servers: the two patches below and Cargo.lock
+command	build.sh; ulimit -n 65536; run.py out 5 turn7=TURUL_RT_NATIVE_TURN=tasks:7 slots50=TURUL_RT_NATIVE_CANDIDATE=worker-local-slots,TURUL_RT_NATIVE_TURN=adaptive:50; an.py out
+code_directory	~/turul-evidence/http-stage-trace-2026-12-25 on oats (with report.md)
+sha256 turul-rt-891b9e2.patch	d79d8ebd94dc17110b53920b362303ae9b92b697dde6d108e2f2275d634b796b
+sha256 turul-http-1c0eff6.patch	da8f0c492319107b0ef6454e3e60b1629deb5ccdb5e6efc9b0673b5dd7ec02e0
+sha256 run.py	b33c2ce516c1bdb813b3a0eafa373677559d8a15a90d0aff00f59bf8596ad1b7
+sha256 an.py	e3f7cb872146626b03bbde9e80554b330fc752a5ee3d8690eb76bacdb83bcde9
+sha256 epoll.c	a8eb14c22cbaff781f12d6a84fc3f091d0a12572188911f2b066ffd2afc9fc56
+sha256 stamped/src/main.rs	2499b55782bf1f5cce80d4e3dc4b29994511c6c8f6bd28c06f785be725f10ac0
+sha256 build.sh	ccab977a00b7a2c76ff57df115098723ef3e8caaa3e79ae590ca39d0bac64855
+sha256 binary plain/native	9b0c47c02332cbfed67a8a4d14df64bbfedfa7214511e0838ac53f297b959caf
+sha256 binary plain/tokio	1a3704dcc8cc1026a920d3bc2ebc247f8f4ddea22c7f855f8f8915639c63ed8d
+sha256 binary probe/native	bbc10f75be400ba080f010a46d3393b5f63e03f982c0d7ac249e4a7c492fc344
+sha256 binary probe/tokio	f97e144c2bc6697311770e2f161cf95f28a2cf671bfe2e52ba91ce63c92d460c
+not_archived	the binaries, still under /u01/tmp on oats
