@@ -712,4 +712,17 @@ Built as `TURUL_RT_NATIVE_BUSY_EVENTS` on the branch `bounded-busy-poll` (`aab89
 
 Held-stream delivery is timed from the send, so it leaves out how late the event was sent. On `combined-100k` delivery p99 was 876 µs against Tokio's 23, while send lateness p99 was 2.4 ms against 7.6: the delivery figure alone does not show which server's events arrive later. End-to-end lateness per event is still to be calculated.
 
-Open: the validation, and the bound with and without the wake (`TURUL_RT_NATIVE_BUSY_WAKE`, `8ecbd84`).
+**Validation** (`turul-http` `de80308`, `linux-busy-validate-*`, 10 paired rounds, both placements). Bound of 32 against none, `a2a-live-100k` p99:
+
+| Scheduler, placement | `poll` | Control |
+| --- | --- | --- |
+| hand-off, CPU mask | 0.67 (0.56 to 0.79) | 0.61 (0.52 to 0.73) |
+| slots, CPU mask | 0.63 (0.52 to 0.75) | 0.98 (0.82 to 1.16) |
+| hand-off, pinned | 1.01 (0.92 to 1.10) | 1.14 (1.03 to 1.26) |
+| slots, pinned | 0.86 (0.79 to 0.94) | 1.02 (0.91 to 1.14) |
+
+The gain is mostly under the mask. There, hand-off with short turns and no bound has a `poll` p99 of 576 µs, above the default's 448; pinned it is 338, below the default's 405. So the rise that short turns brought to A2A p99 is largely a matter of placement. No setting passes against Tokio with `event_interval` 7. The nearest is slots with the bound, pinned, failing on A2A control p99 (1.25) and stream p99 (1.20) and on combined delivery p99 (1.24).
+
+**The bound and the wake** (`linux-wake-*`, hand-off, `8ecbd84`). Under the mask, the bound without the wake showed no gain over no bound (`poll` p99 0.93, control 0.92, both intervals taking in 1), and against the bound with the wake it was 1.37 and 1.68 times. So the gain needs the wake that a full look sends; the bound alone, which is also what triggers that wake, was not shown to help. A wake on a large batch without a bound was not built. Pinned (6 rounds) the three arms did not differ on these.
+
+**Held events end to end** (due to read, per event): p50 0.06 ms against Tokio's 0.85 on A2A and 0.12 against 0.79 on combined, in both placements; combined p99 0.24 times Tokio's under the mask (2.6 ms against 11.3), and not shown pinned. The delivery figure the criteria use is timed from the send and puts native behind.
