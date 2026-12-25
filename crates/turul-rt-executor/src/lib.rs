@@ -62,6 +62,9 @@ mod turn;
 mod watch;
 use concurrent_queue::{ConcurrentQueue, PopError, PushError};
 
+/// The most tasks one steal takes from a queue when half of it is stolen.
+const STOLEN_AT_MOST: usize = 32;
+
 /// How often a worker looks at the shared queue before its own, so that tasks queued from outside are not starved.
 const SHARED_QUEUE_INTERVAL: u32 = 61;
 
@@ -154,6 +157,8 @@ struct Core {
     /// empty, or until `yielded_waits` tasks have gone ahead of it.
     yielded: Vec<Yielded>,
     yielded_waits: usize,
+    /// Whether a worker that steals from a queue takes up to half of it, where it otherwise takes one task.
+    steals_half: bool,
     idle: Idle,
     /// How long a worker's turn is.
     budget: Budget,
@@ -373,6 +378,11 @@ impl Core {
                 })
                 .find_map(|victim| {
                     take(&self.locals[victim], &mut closed)
+                        .inspect(|_| {
+                            if let Some(own) = own {
+                                self.take_more(own, victim);
+                            }
+                        })
                         .or_else(|| {
                             self.slots
                                 .get(victim)
@@ -387,6 +397,28 @@ impl Core {
                 .inspect(|_| self.counts.note(own, Event::Stole))
         });
         Found::from(found, closed)
+    }
+
+    /// After worker `own` has stolen a task from `victim`'s queue, moves to its own queue the rest of what it is to
+    /// take.
+    fn take_more(&self, own: usize, victim: usize) {
+        if !self.steals_half {
+            return;
+        }
+        let more = (self.locals[victim].len() + 1)
+            .div_ceil(2)
+            .min(STOLEN_AT_MOST)
+            - 1;
+        for _ in 0..more {
+            let Ok(runnable) = self.locals[victim].pop() else {
+                break;
+            };
+            if let Err(PushError::Closed(runnable) | PushError::Full(runnable)) =
+                self.locals[own].push(runnable)
+            {
+                self.discard(runnable);
+            }
+        }
     }
 
     /// The next task for worker `own` when tasks belong to workers: one of its own, or when queues lend, one of a worker
@@ -1025,6 +1057,20 @@ impl Executor {
         self
     }
 
+    /// A worker that steals from another's queue takes up to half of it, at most [`STOLEN_AT_MOST`] tasks, and keeps
+    /// the ones it does not run next on its own queue.
+    #[must_use]
+    pub fn with_half_stealing(mut self) -> Self {
+        let core =
+            Arc::get_mut(&mut self.core).expect("set before anything else holds the executor");
+        assert!(
+            !matches!(core.policy, Policy::Owned | Policy::Lending) && !core.locals.is_empty(),
+            "half is stolen only from workers' queues that any worker may take from"
+        );
+        core.steals_half = true;
+        self
+    }
+
     fn build(shards: usize, local_queues: bool, slots: bool, policy: Policy) -> Self {
         assert!(shards > 0, "an executor has at least one registry shard");
         Self {
@@ -1047,6 +1093,7 @@ impl Executor {
                 yields_admit_shared: false,
                 yielded: Vec::new(),
                 yielded_waits: 0,
+                steals_half: false,
                 idle: Idle::new(shards),
                 shards: (0..shards).map(|_| Arc::new(Shard::default())).collect(),
                 next_home: AtomicUsize::new(0),
@@ -1320,6 +1367,7 @@ impl Future for Run {
 #[cfg(test)]
 mod tests {
     use std::future::{pending, poll_fn};
+    use std::pin::pin;
     use std::sync::atomic::AtomicBool;
 
     use super::*;
@@ -1440,6 +1488,29 @@ mod tests {
         assert_eq!(polls.load(Ordering::SeqCst), 2);
         drop(identity);
         assert!(executor.core.own_index().is_none());
+    }
+
+    #[test]
+    fn a_steal_takes_one_task_or_half_of_the_queue_and_at_most_thirty_two() {
+        for (executor, queued, moved) in [
+            (Executor::with_local_queues(2), 10, 0),
+            (Executor::with_local_queues(2).with_half_stealing(), 1, 0),
+            (Executor::with_local_queues(2).with_half_stealing(), 10, 4),
+            (Executor::with_local_queues(2).with_half_stealing(), 100, 31),
+        ] {
+            let run = pin!(executor.run());
+            let identity = run.hold_identity();
+            for _ in 0..queued {
+                executor.spawn(async {}).detach();
+            }
+            drop(identity);
+            let Found::Task(stolen) = executor.core.find(Some(1), 1) else {
+                panic!("nothing to steal");
+            };
+            assert_eq!(executor.core.locals[1].len(), moved, "{queued} queued");
+            assert_eq!(executor.core.locals[0].len(), queued - 1 - moved);
+            stolen.run();
+        }
     }
 
     /// What a task spawns during a tick goes to the shared queue, which every worker looks at: the caller is not a worker.

@@ -426,6 +426,7 @@ fn short_turns() -> Turns {
         turn: Some(Turn::Adaptive(Duration::from_millis(1))),
         admit_shared: true,
         fresh_first: None,
+        steal_half: false,
     }
 }
 
@@ -484,6 +485,7 @@ fn slices_before_a_read_under_each_setting() {
                     turn,
                     admit_shared,
                     fresh_first: None,
+                    steal_half: false,
                 };
                 let delays = slices_before_a_read(&runtime_taking(driver, 2, settings));
                 let yielded = if admit_shared { "admit-shared" } else { "own" };

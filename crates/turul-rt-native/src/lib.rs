@@ -222,6 +222,8 @@ struct Turns {
     admit_shared: bool,
     /// How many woken tasks may go ahead of one that yielded; with none, a worker takes its tasks in turn.
     fresh_first: Option<usize>,
+    /// Whether a worker that steals takes up to half of a queue.
+    steal_half: bool,
 }
 
 impl Turns {
@@ -233,6 +235,11 @@ impl Turns {
         let executor = match self.fresh_first {
             Some(waits) => executor.with_yielded_waiting(waits),
             None => executor,
+        };
+        let executor = if self.steal_half {
+            executor.with_half_stealing()
+        } else {
+            executor
         };
         if self.admit_shared {
             executor.with_yields_admitting_shared()
@@ -247,6 +254,7 @@ const DRIVER: &str = "TURUL_RT_NATIVE_DRIVER";
 const TURN: &str = "TURUL_RT_NATIVE_TURN";
 const YIELDED: &str = "TURUL_RT_NATIVE_YIELDED";
 const WATCH: &str = "TURUL_RT_NATIVE_WATCH";
+const STEAL: &str = "TURUL_RT_NATIVE_STEAL";
 const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
 const FRESH: &str = "TURUL_RT_NATIVE_FRESH_FIRST";
 const PROFILE: &str = "TURUL_RT_NATIVE_PROFILE";
@@ -282,6 +290,7 @@ pub struct Options {
     turn: Option<Turn>,
     admit_shared: Option<bool>,
     fresh_first: Option<usize>,
+    steal_half: Option<bool>,
     watch_period: Option<Duration>,
     summon: Option<Summon>,
 }
@@ -331,6 +340,14 @@ impl Options {
     #[must_use]
     pub fn turn(mut self, turn: Turn) -> Self {
         self.turn = Some(turn);
+        self
+    }
+
+    /// Whether a worker that steals takes up to half of another's queue, at most 32 tasks, where it otherwise takes one.
+    /// Only schedulers whose workers steal have it: `TURUL_RT_NATIVE_STEAL`, `one` or `half`.
+    #[must_use]
+    pub fn steal_half(mut self, half: bool) -> Self {
+        self.steal_half = Some(half);
         self
     }
 
@@ -606,6 +623,34 @@ impl Options {
             },
         };
 
+        let steals = has_workers
+            && !matches!(
+                scheduler,
+                Scheduler::Reference | Scheduler::Owned | Scheduler::OwnedLending
+            );
+        let steal_half = match self.steal_half {
+            Some(true) if !steals => {
+                return Err(inapplicable(format!(
+                    "stealing half a queue does not apply to the scheduler {}",
+                    scheduler.name()
+                )));
+            }
+            Some(half) => half,
+            None => match named(variable, STEAL, |value| match value {
+                "one" => Some(false),
+                "half" => Some(true),
+                _ => None,
+            })? {
+                Some(true) if !steals && self.scheduler.is_none() && has_workers => {
+                    return Err(inapplicable(format!(
+                        "{STEAL} does not apply to the scheduler {}",
+                        scheduler.name()
+                    )));
+                }
+                half => steals && half == Some(true),
+            },
+        };
+
         Ok(Settled {
             scheduler,
             driver,
@@ -613,6 +658,7 @@ impl Options {
                 turn,
                 admit_shared,
                 fresh_first,
+                steal_half,
             },
             tuning,
         })
