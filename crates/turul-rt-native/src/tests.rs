@@ -15,7 +15,7 @@ use futures_io::AsyncRead;
 use crate::driving::{Source, Tuning};
 
 use crate::net::TcpListener;
-use crate::{Driver, Options, Profile, Runtime, Scheduler, Settled, Summon, Turn, Turns};
+use crate::{Driver, Options, Preset, Profile, Runtime, Scheduler, Settled, Summon, Turn, Turns};
 
 /// Counted by who still holds it, which `Waker::noop` cannot be.
 struct Woken;
@@ -710,13 +710,22 @@ fn variables_that_cannot_apply_together_are_refused() {
     let owned = ("TURUL_RT_NATIVE_CANDIDATE", "owned");
     let turn = ("TURUL_RT_NATIVE_TURN", "tasks:64");
     let admit = ("TURUL_RT_NATIVE_YIELDED", "admit-shared");
-    for set in [[reference, turn], [reference, admit], [owned, admit]] {
+    let watch = ("TURUL_RT_NATIVE_WATCH", "250");
+    let summon = ("TURUL_RT_NATIVE_SUMMON", "never");
+    for set in [
+        [reference, turn],
+        [reference, admit],
+        [owned, admit],
+        [reference, watch],
+        [reference, summon],
+    ] {
         assert!(settled(Options::new(), 2, &set).is_err(), "{set:?}");
     }
     // Where code chose the scheduler, a variable that does not fit it is passed over.
     for scheduler in [Scheduler::Reference, Scheduler::Owned] {
         assert!(settled(scheduler.into(), 2, &[turn, admit]).is_ok());
     }
+    assert!(settled(Scheduler::Reference.into(), 2, &[watch, summon]).is_ok());
 }
 
 #[test]
@@ -834,6 +843,27 @@ fn woken_ahead_of_yielded_is_set_in_code_or_by_variable_and_only_for_the_hand_of
         ("TURUL_RT_NATIVE_FRESH_FIRST", "4"),
     ];
     assert!(settled(Options::new(), both).is_err());
+}
+
+#[test]
+fn a_profiles_bound_on_yielded_tasks_is_passed_over_where_the_scheduler_has_none() {
+    fn bounded(profile: Profile) -> Preset {
+        Preset {
+            fresh_first: Some(4),
+            ..profile.preset()
+        }
+    }
+    let waits = |scheduler| {
+        Options::new()
+            .profile(Profile::MixedCompute)
+            .scheduler(scheduler)
+            .settle_with(2, &|_| Ok(None), bounded)
+            .unwrap()
+            .turns
+            .fresh_first
+    };
+    assert_eq!(waits(Scheduler::WorkerLocalHandoff), Some(4));
+    assert_eq!(waits(Scheduler::WorkerLocal), None);
 }
 
 #[test]

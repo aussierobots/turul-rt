@@ -126,7 +126,7 @@ A second ChatGPT review on 2026-12-19 worked from a summary of the revised ADR, 
 | Stream disconnect must not cancel accepted durable tasks | Adopted: five lifetimes; disconnect ends request or subscription only | Runtime contract (Lifetimes and scopes) |
 | Identity is more than the caller | Adopted: principal, tenant, owner, delegated principal, worker; `TaskAuthorizer` | Durable execution |
 | Fix the MCP task-authorisation gap independently | Adopted | Durable execution, Implementation milestones |
-| Priority does not protect against futures that never yield; avoid starving user work | Adopted: five classes, weighted priority with a user minimum, reserved control worker, stuck-worker hand-off, responsiveness gate | Runtime contract, Native runtime, Confirmation |
+| Priority does not protect against futures that never yield; avoid starving user work | Adopted: five classes, weighted priority with a user minimum, reserved control worker (a setting since 2026-12-25), stuck-worker hand-off, responsiveness gate | Runtime contract, Native runtime, Confirmation |
 | “`sync` only” is unverified | Verified at manifest level (table above), with the conditions it depends on; CI checks resolved features | Dependency policy |
 | Three tokio guarantees; audit dev-dependencies separately; state whether `turul-rt-native` has zero tokio | Adopted: public API, runtime, dependency restriction; separate dev job; `turul-rt`, `turul-rt-native`, `turul-rt-wasm` have no tokio path | Decision drivers, Dependency policy |
 | No durable dispatch for wasi hosts | Adopted: external dispatcher or durable profiles unavailable | Host capabilities |

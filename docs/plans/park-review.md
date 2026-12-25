@@ -17,7 +17,7 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | 3 | Worker-owned connections with lending, each socket on its owner's reactor | rt, then Linux | screened against shared `mio`, `mio-few` and tuned Tokio |
 | 4 | Screen and confirm the default on the combined workload and each profile on its own, pinned and unpinned, with persistent streams | http | each passes or its blocker is named |
 
-No ADR is accepted and no default changes in this phase.
+No default changes in this phase. ADR-002 and ADR-006 were accepted on 2026-12-25; ADR-013 follows once hosted CI passes on its last corrections.
 
 Where it stands on 2026-12-25, over HTTP on Linux (`turul-http` `e852430`, `docs/plans/performance.md`, "Linux, default and profiles", measured at `turul-rt` `be68808`, 10 paired runs, 4 server workers on 4 chosen processors, pinned a core each and unpinned). `mcp-long` is tool calls that compute for 10 ms without yielding.
 

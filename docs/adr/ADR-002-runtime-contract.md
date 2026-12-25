@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted (2026-12-25) |
 | Date | 2026-12-20 |
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-rt`, `docs/adr/ADR-002-runtime-contract.md` |
@@ -26,7 +26,7 @@ The contract is built and measured on the tokio backend. What the measurements s
 | `spawn_join` on the multi-thread flavour | 1.91 × plain tokio (342.5 against 179.5 ns) | same |
 | Spawn phases, medians | spawn 164 ns plain, 254 ns plain with the contract's allocations, 298 ns the contract | `benchmarks/runtime-contract/spawn-phases.tsv` |
 
-The multi-thread gap is mostly the two extra allocations: hand-run experiments that remove the mutex slot, `catch_unwind`, the runner waker or the handle clone each recover under 15 ns of the 173 ns gap, while plain tokio spawning a boxed future costs 196 ns, and mimalloc narrows nothing (runtime-contract.md, "Hand-run experiments"). Nick accepted the cost on tokio (option A) so that `turul-rt` stays free of `unsafe`.
+The multi-thread gap is mostly the two extra allocations: hand-run experiments that remove the mutex slot, `catch_unwind`, the runner waker or the handle clone each recover under 15 ns of that session's 173 ns gap, while plain tokio spawning a boxed future costs 196 ns, and mimalloc narrows nothing (runtime-contract.md, "Results"). Nick accepted the cost on tokio (option A) so that `turul-rt` stays free of `unsafe`.
 
 The problem: how does a backend that owns its executor give `turul-rt` one allocation per spawn, without `unsafe` in `turul-rt`, without a second scheduler, and without giving up the one definition of what running a task means.
 
@@ -127,11 +127,11 @@ The wrapped form implements this with the shared record and its loom models (nin
 
 ### D4. The executor form of the handle
 
-The handle holds the executor's task (the `FallibleTask` of either executor, wrapped in one enum) in one of five states behind a lock that allocates nothing: `Running`, `Cancelling` (cancellation requested, future not yet dropped), `Busy` (taken out of the lock while a waker runs), `Done` (an abort found the task finished) and `Taken`.
+The handle holds the executor's task (the `FallibleTask` of either executor, wrapped in one enum) in one of five states behind a lock that allocates nothing: `Running`, `Cancelling` (cancellation requested, future not yet dropped), `Busy` (taken out of the lock while a waker runs), `Done` (an abort found the task finished, or its cancellation has completed) and `Taken`.
 
 - `abort()` takes the task out of the lock, boxes `FallibleTask::cancel()` and polls it once with a waker that does nothing. That first poll sets the task cancelled and wakes whoever awaits the handle at once, so the awaiter polls the handle again and registers its own waker. It allocates the box on the abort path only, never on spawn or join.
 - `FallibleTask::cancel` is a lazy `async fn`: its body does not run before it is polled. Left unpolled it requests nothing until the handle is next polled; dropped, it would cancel (the captured task's `Drop` does) but lose the output and the wait for the future's drop. The handle polls it once at once, and again later.
-- `is_finished()` after an abort polls the stored cancellation with the waker the handle was last polled with. A poll with another waker would replace the awaiting task's registration, and the awaiting task would never wake (the `checking_whether_a_cancelling_task_finished…` test pins this).
+- `is_finished()` after an abort polls the stored cancellation with the waker the handle was last polled with since the abort, or one that does nothing if there was none. A poll with another waker would replace the awaiting task's registration, and the awaiting task would never wake (the `checking_whether_a_cancelling_task_finished…` test pins this).
 - `poll` takes the state through `&mut self`: it cannot overlap `abort` or `is_finished`, which take `&self`, so it does not lock.
 - The lock is `parking_lot::Mutex`. A `std::sync::Mutex` allocated on its first lock on the macOS toolchain used here (a dhat probe: the first lock allocated once, the second none), which would break the one-allocation gate on that host. `parking_lot` is declared once in `[workspace.dependencies]` and gated to targets other than wasm32.
 - Dropping the handle detaches the task (`Task::detach`). `async-task`'s own drop cancels, so the detach is explicit.
@@ -156,7 +156,7 @@ The executor form is `Send`-only and therefore absent on wasm32; wasm32 backends
 
 ### D8. The conformance suites are the compatibility test, by capability
 
-`turul_rt_core::conformance::CHECKS` lists every check once, so a new one reaches every backend that runs the list. A backend crate runs it on each flavour it offers, in its own tests, and reports every failure together. What a backend can do decides which suites it must pass; it is compatible when it passes all of those, and one that has not been run on it is not a pass.
+`turul_rt_core::conformance::CHECKS` lists every check once, so a new one reaches every backend that runs the list. A backend crate runs it on each flavour it offers, in its own tests, and reports every failure together; on WebAssembly the facade's test runs them and stops at the first failure. What a backend can do decides which suites it must pass; it is compatible when it passes all of those, and one that has not been run on it is not a pass.
 
 | Suite | Mandatory for | Native | Tokio | Browser | WASI |
 | --- | --- | --- | --- | --- | --- |
@@ -174,17 +174,19 @@ The executor form is `Send`-only and therefore absent on wasm32; wasm32 backends
 
 ### D9. Execution classes: semantics decided, the rest staged
 
-The semantics ADR-001 gives are decided and stand: `Control`, `User`, `Blocking`, `Cpu`, with durable work accepted into `turul-task` before it runs as `User` or `Cpu`. The four classes are the whole priority vocabulary: a task's priority is its class, and there are no numeric levels.
+The semantics are decided here: `Control`, `User`, `Blocking`, `Cpu`, with durable work accepted into `turul-task` before it runs as `User` or `Cpu`. The four classes are the whole priority vocabulary: a task's priority is its class, and there are no numeric levels.
+
+Decided too: no worker is reserved for `Control` work by rule. Whether any is, and how many, is a setting. What is required is that `Control` work stays responsive under load, shown by measurement (ADR-001, scheduler requirements 4 and 6).
 
 Staged: the interface, inheritance, reservation, blocking execution and capabilities. None is built, and until the first lands every task is `User`. What follows is the direction proposed; accepting this ADR does not fix it.
 
 - *Interface.* `TaskClass`, `RuntimeHandle::task() -> TaskBuilder` with `.class(..)` and `.name(..)`, `RuntimeHandle::spawn_blocking`, and `capabilities() -> &HostCapabilities` (types owned by ADR-004).
 - *Inheritance.* A class is set where work starts. A scope or a builder sets it, and `spawn` stays as it is. By default only `User` is inherited: a task spawned from a `Control`, `Cpu` or `Blocking` task without a class is `User`, so that handlers spawned by connection handling, and I/O spawned by heavy work, do not take a class that does not fit them. Which classes are inherited, and the class of a task spawned outside any task (`User`), are settings.
 - *Policy* is configuration of the runtime, not of the code that spawns: each class's share of the workers (with a minimum that keeps `User` from starving), its turn, whether workers are reserved for `Control` and how many, the sizes of the `Blocking` and `Cpu` pools and whether idle workers are lent. Each has a default and is set as the other native settings are: in the builder, by the macro or by variable. Code that configures nothing behaves as today.
-- *Reservation.* This ADR commits to no permanently reserved `Control` worker. ADR-001 requirements 4 and 7 reserve one and stand as written. The proposal is a setting, with none reserved by default until measurement shows one is needed; it takes effect only if the maintainer amends ADR-001, and ADR-009 D10's criteria are judged with whatever setting meets them.
+- *Reservation.* None is reserved by default until measurement shows one is needed, and ADR-009 D10's criteria are judged with whatever setting meets them.
 - Not settled: how a class reaches a backend (`Backend::spawn` and `executor()` carry none today), what looking it up costs each spawn, and what a spawn onto another runtime takes with it. The design of the first build answers these.
 - Operating system thread priority is a separate setting of a pool of threads, unset by default. It does not stand for a class. How far it can be raised or set at all depends on the platform, and a setting the platform cannot honour is an error.
-- *Capabilities and blocking execution.* A backend says through `capabilities()`, which gains a field for it, what it schedules by. One that does not schedule by class (Tokio, WebAssembly) accepts `Control`, `User` and `Cpu`, keeps the class for inheritance and runs the task; `Blocking` follows ADR-001, so `spawn_blocking` is `Unsupported` where there are no threads; a reservation asked of it is an error.
+- *Capabilities and blocking execution.* A backend says through `capabilities()`, which gains a field for it, what it schedules by. One that does not schedule by class (Tokio, WebAssembly) accepts `Control`, `User` and `Cpu`, keeps the class for inheritance and runs the task; `Blocking` follows ADR-001, so `spawn_blocking` is `Unsupported` where there are no threads. A reservation is a setting of the native backend, so another backend passes it over (ADR-013 D7).
 - Built first on the native backend, as experimental settings, with a test on every backend.
 - What has been measured, in a design investigation only: at 0.7 of capacity, keeping heavy work on its own workers and lending it idle ones held short and control p99 at 0.2 ms (0.9 and 1.1 ms on the shared executor), with the heavy class's median at 1.5 ms against 312.2 under a fixed split. Three runs a cell; the dispatcher knew each request's class in advance and the policy was not tuned ([`performance-investigation.md`](../plans/performance-investigation.md)). A design that works without that knowledge is not built.
 - `spawn_local` follows the same rule. `Executor` is `Send`-only, so a local spawn uses `async_executor::LocalExecutor` (a second lent type) or the wrapped form; the first consumer decides. `shutdown(grace)` follows the same rule; what shutdown does today is in D1.
@@ -192,7 +194,7 @@ Staged: the interface, inheritance, reservation, blocking execution and capabili
 
 ### D10. The cooperative budget: deferred
 
-One decision, proposed for the maintainer:
+Decided by the maintainer, 2026-12-25:
 
 > The initial runtime contract provides cooperative scheduling without an operation-count budget. Applications yield or isolate CPU-intensive work. A future budget requires a reproducible starvation case involving runtime primitives, a defined policy for the root future, and measured overhead on the supported backends.
 
@@ -220,7 +222,7 @@ Drawbacks and risks:
 - The executor handle takes a lock for `abort` and `is_finished`. The lock is `parking_lot::Mutex`, a dependency of `turul-rt-core` on native targets, and it is the cheapest lock that allocates nothing here.
 - `abort` allocates a box. `is_finished` after an abort polls the cancellation, which can wake the awaiting task.
 - The tokio backend stays at three allocations per spawn. Nick accepted that (option A).
-- There is no budget (D10, deferred), and of execution classes (D9) only the semantics are decided; nothing of them is built.
+- There is no budget (D10, deferred), and of execution classes (D9) only the semantics, and that a `Control` reservation is a setting, are decided; nothing of them is built.
 
 ## Confirmation
 
@@ -230,7 +232,7 @@ Drawbacks and risks:
 | D1 one allocation | `crates/turul-rt-core/tests/executor_allocations.rs` (dhat): executor form in [1.0, 1.1) blocks per spawn, wrapped form in [2.0, 2.1) |
 | D2 drop with the handle installed | `a_future_dropped_by_an_abort_sees_its_runtime_handle`, `shutdown_cancels_pending_tasks_…`, `an_aborted_task_is_dropped_with_its_handle_current`, `a_task_dropped_by_its_backend_is_dropped_with_its_handle_current` and `a_destructor_that_panics_on_abort_does_not_escape_the_backend` (wrapped form) |
 | D3 | `a_future_is_dropped_before_its_aborted_handle_resolves`, `an_abort_racing_completion_…`, `aborts_and_finished_checks_from_many_threads_agree`, `an_abort_after_the_task_finished_keeps_its_output`, `polling_a_handle_again_after_it_returned_panics`, nine loom models for the wrapped form |
-| D4 | the mutants `abort_never_polls_cancel`, `is_finished_polls_with_noop`, `cancelling_waker_not_remembered`, `is_finished_never_polls_cancel`, `abort_keeps_no_output`, `drop_cancels_instead_of_detaching`, `body_drop_without_handle` each fail a test |
+| D4 | the mutants `abort_never_polls_cancel`, `is_finished_polls_with_noop`, `cancelling_waker_not_remembered`, `is_finished_never_polls_cancel`, `abort_keeps_no_output`, `drop_cancels_instead_of_detaching`, `body_drop_without_handle` each failed a test when the handle was written; they are not kept (Consequences) |
 | D5 | `task_record.rs` (`a_join_error_prints_both_variants`, the three panic-message tests) |
 | D6 | five loom models, `token_properties.rs`, `token_wakeups.rs`, the differential test, `token_api.rs` |
 | D7 | `markers.rs`, the trybuild fixtures, `turul-rt-fixtures` on both wasm32 targets |
@@ -258,6 +260,7 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | Accepted by the maintainer. D9: no `Control` worker is reserved by rule, a reservation is a setting, and `Control` responsiveness is required and measured (ADR-001 amended to match). D10: the budget is deferred. The mutants of D4 are stated as history. |
 | 2026-12-25 | After an acceptance review. D1: ownership and shutdown by backend, with no promise that every destructor has run when the call returns. D8: conformance by capability, the WebAssembly targets included. D9: only the semantics are decided, and no reserved `Control` worker is committed to. D10: one proposed decision, to defer the budget, in place of two recommendations. Test paths corrected. |
 | 2026-12-24 | Both executor hooks stay while their schedulers are retained. |
 | 2026-12-23 | D10: the two recommendations put as one open question. D9: the lending measurement recorded. |
@@ -268,7 +271,7 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-20 | The executor-form tests moved to `turul-rt-native/tests`, so the contract's second form is proven by a shipped backend; two test-only executor backends remain in `turul-rt/tests` (`executor_form.rs`, which runs under Miri, and `executor_allocations.rs`, which is never driven). A shutdown that dropped the executor under the slot lock deadlocked a current-thread runtime whose task destructor spawned; the lock is now released first, and `turul-rt-native/tests/tasks.rs` covers it. |
 | 2026-12-21 | Rule 4: a runtime dropped by its own task, which panicked on the tokio backend and failed to join its own thread on the native one. |
 | 2026-12-20 | Unsafe policy of ADR-001 applied: driver 3 now reads safe Rust only in every first-party crate, and option C needs an exception under that policy. |
-| 2026-12-21 | The executor form has two hooks for two executors, `Backend::executor` (first-party, returning `Lent` with the `scoped` promise) and `Backend::reference_executor` (`async-executor`), behind two features (D1). A scoped backend's tasks carry no handle and its threads enter the runtime once; the first-party executor destroys discarded tasks with the runtime current through a discard function that `RuntimeHandle::new` registers (D2). The handle state wraps either executor's task (D4). Both executors stay until a comparison selects one (ADR-009).
+| 2026-12-21 | The executor form has two hooks for two executors, `Backend::executor` (first-party, returning `Lent` with the `scoped` promise) and `Backend::reference_executor` (`async-executor`), behind two features (D1). A scoped backend's tasks carry no handle and its threads enter the runtime once; the first-party executor destroys discarded tasks with the runtime current through a discard function that `RuntimeHandle::new` registers (D2). The handle state wraps either executor's task (D4). Both executors stay until a comparison selects one (ADR-009). |
 | 2026-12-21 | Discard cases corrected: an abort reaches the discard function only during or after shutdown, and a task destroyed after its runtime is gone has no runtime current; the executor is driven by `run` or `try_tick`. |
 | 2026-12-22 | The first-party executor destroys tasks outside its schedule functions and without recursion (ADR-009 D11). |
 | 2026-12-22 | ADR-013 (Proposed) renames the crate this contract lives in to `turul-rt-core`, behind a `turul-rt` facade. The contract itself, `Backend` included, is unchanged. |

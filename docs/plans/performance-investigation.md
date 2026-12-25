@@ -510,14 +510,14 @@ No specialised design is recommended. What it could remove is some 10 to 20 ns a
 | Accept trace | A patch, never applied to the crates, that times each accept. | Applies cleanly; crates unchanged |
 | Burst studies | `pairs`, `backlog`, `drain`, `colocation`, `busy`, `sharedbusy`; raw logs of every run kept with the revision. | Contamination handling; an invalid first busy study discarded |
 | Gates | Safe-Rust gate now covers the two standalone benchmark crates; harness tests on the native backend and the control's lints are in the gate script. | 25 members and 2 standalone crates pass |
-| Proposal | ADR-001 amendment: a core performance milestone that requires a measured advantage over tokio, soak tiers, evidence retention with checksums. | For decision |
+| Proposal | ADR-001 amendment: a core performance milestone that requires a measured advantage over tokio, soak tiers, evidence retention with checksums. | Decided 2026-12-25: tiers and retention adopted, the milestone not |
 
 The corrected connection figures are in `docs/plans/connection-burst-investigation.md` in the `turul-http` repository.
 
 ## Decisions needed and what is not done
 
 - **The executor is a set of candidates, not the default.** `turul-rt-native` offers it beside the reference on `async-executor` (`candidates` feature, `TURUL_RT_NATIVE_CANDIDATE`); which one becomes the default, and the deletion of the rest, is decided by the rule in ADR-009 D10 and is yours to approve. The comparison is `docs/plans/scheduler-results.md`; the contract's executor type is ADR-009 D5.
-- **The ADR-001 amendment** (qualify core performance before the framework ports; soak tiers; evidence retention) is written out under ADR-001, Open questions, and waits for a yes or edits.
+- **The ADR-001 amendment** was decided on 2026-12-25: soak tiers and evidence retention are in ADR-001 (Confirmation), and qualifying core performance before the framework ports was not adopted.
 
 - Not run: allocator swaps (new dependencies), Linux (no host), packet capture and kernel settings (root, not planned), cancellation responsiveness under a burst, a profile of where the Turul layer's time goes.
 - Limits: one host; 3 to 12 runs a cell for bursts, 5 to 10 for the microbenchmarks, 3 to 7 for skew; the skew study has run-to-run spread that hides the order of its middle policies; the old and new harnesses differ on the same question (see Spawn and join); the published thread-per-core figures are unreproduced.

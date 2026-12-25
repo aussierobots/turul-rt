@@ -69,7 +69,7 @@ Option 6 now, ending in option 2 or option 3: the candidates exist side by side 
 
 **The watcher's delay.** A period is when the watcher asks to be woken, not a real-time guarantee: the timer may fire late, and the watcher then has to be scheduled. With an idle worker watching, the lone task of one held worker is taken at the first or second look, so it waits up to two periods plus that lateness. The watcher takes one task and stops watching, so several workers held at once are rescued one at a time, each needing another free worker and about one more period. With no free worker nothing bounds the wait, as under every policy.
 
-ADR-001's scheduler requirements 2, 4 and 5 (weighted classes with a minimum share for `User` work, a reserved `Control` worker, a stuck-worker monitor) are mandatory before a final selection and before native is a framework's default; they do not gate the development default (D10). This ADR stages them as later slices, each with its own measurement and amendment, and the first slice meets none of them. The cooperative budget (requirement 3, ADR-002 D10) stays open. Queue-check interval, shard count and wake rule are private constants.
+ADR-001's scheduler requirements 2, 4 and 5 (weighted classes with a minimum share for `User` work; their own pools for `Blocking` and `Cpu` work, with a `Control` reservation as a setting; a stuck-worker monitor) are mandatory before a final selection and before native is a framework's default; they do not gate the development default (D10). This ADR stages them as later slices, each with its own measurement and amendment, and the first slice meets none of them. The cooperative budget (requirement 3) is deferred (ADR-002 D10). Queue-check interval, shard count and wake rule are private constants.
 
 **D4. The builder is the facade's.** [ADR-013](ADR-013-runtime-facade-and-bootstrap.md) puts the runtime builder and `#[turul_rt::main]` in the `turul-rt` facade, where the application chooses a backend for each runtime and names a scheduler of that backend; libraries see `RuntimeHandle`. Several runtimes of different backends can live in one process: `two_runtimes.rs` in the `turul-http` repository (both backends) and `crates/turul-rt-native/tests/runtime_context.rs` (native) show each task seeing its own runtime across nesting, joins and channels. The builder and `main` are built. The native backend's settings are typed (`turul_rt::native::Options`, given to `Builder::native`); the scheduler can also be named as a string (`Builder::scheduler`). What code leaves unset comes from the backend's environment variables, and otherwise from D10's defaults.
 
@@ -212,11 +212,13 @@ An experiment approved by the maintainer (2026-12-25) revisits worker-owned conn
 5. Whether worker affinity or adaptive placement and class-aware scheduling are built, and in which order (D3); neither exists today.
 6. Decided 2026-12-23: the reactor wake-up experiment and alternative reactor designs go ahead (D7).
 7. Decided 2026-12-24: requirements 2, 4 and 5 do not gate the development default; a final selection needs D10 and requirements 2 to 6 (D10).
+8. Open: requirement 3 is a cooperative budget, which ADR-002 D10 defers until a starvation case exists. Whether a final default still waits for it.
 
 ## Revision log
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | ADR-001's requirement 4 as amended: a `Control` reservation is a setting. The budget is deferred (ADR-002 D10), which raises decision 8. |
 | 2026-12-24 | Driver 5, D8 and decision 4 match the public settings; measured columns name turns of 200 tasks. |
 | 2026-12-24 | D10: the development default is `worker-local-handoff` with short turns, admission and `mio-few`; decision 7 adopted; selecting a default no longer deletes anything. D2, D3, D4, D7 and the options follow. The maintainer's approval. |
 | 2026-12-24 | D7: the development default screened at fixed rates (`benchmarks/runtime-contract/default-screen-*.tsv`): its processor time a request is above Tokio's, and waking for tasks queued between polls is 4% to 7% of it (`wake-fix-cpu.tsv`). The wake stays: without it ready work waits behind a long task. |

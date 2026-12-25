@@ -167,7 +167,7 @@ The maintainer's decisions on the first round's findings, and what was done:
 - **Stale ADR wording** in the repository copy is replaced with the amended text.
 - **Deferred:** the `rt-tokio` named feature, to the framework ports.
 
-Still open: deep token nesting recurses in `cancel` and in drop, and `child_token` prunes dead children only when it pushes (neither fixed); the cooperative-budget gap.
+Still open: deep token nesting recurses in `cancel` and in drop, and `child_token` prunes dead children only when it pushes (neither fixed); the cooperative budget, deferred (ADR-002 D10).
 
 From the second review, not changed:
 

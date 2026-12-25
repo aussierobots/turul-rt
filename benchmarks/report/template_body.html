@@ -235,7 +235,7 @@
       <tr><td>Accept trace</td><td>A patch, never applied to the crates, that times each accept.</td><td>Applies cleanly; crates unchanged</td></tr>
       <tr><td>Burst studies</td><td><code>pairs</code>, <code>backlog</code>, <code>drain</code>, <code>colocation</code>, <code>busy</code>, <code>sharedbusy</code>; raw logs of every run kept with the revision.</td><td>Contamination handling; an invalid first busy study discarded</td></tr>
       <tr><td>Gates</td><td>Safe-Rust gate now covers the two standalone benchmark crates; harness tests on the native backend and the control's lints are in the gate script.</td><td>25 members and 2 standalone crates pass</td></tr>
-      <tr><td>Proposal</td><td>ADR-001 amendment: a core performance milestone that requires a measured advantage over tokio, soak tiers, evidence retention with checksums.</td><td>For decision</td></tr>
+      <tr><td>Proposal</td><td>ADR-001 amendment: a core performance milestone that requires a measured advantage over tokio, soak tiers, evidence retention with checksums.</td><td>Decided 2026-12-25: tiers and retention adopted, the milestone not</td></tr>
     </tbody>
   </table></div>
   <p class="note">The corrected connection figures are in <code>docs/plans/connection-burst-investigation.md</code> in the <code>turul-http</code> repository.</p>
@@ -245,7 +245,7 @@
   <h2>Decisions needed and what is not done</h2>
   <ul>
     <li><strong>The executor is a set of candidates, not the default.</strong> <code>turul-rt-native</code> offers it beside the reference on <code>async-executor</code> (<code>candidates</code> feature, <code>TURUL_RT_NATIVE_CANDIDATE</code>); which one becomes the default, and the deletion of the rest, is decided by the rule in ADR-009 D10 and is yours to approve. The comparison is <code>docs/plans/scheduler-results.md</code>; the contract's executor type is ADR-009 D5.</li>
-    <li><strong>The ADR-001 amendment</strong> (qualify core performance before the framework ports; soak tiers; evidence retention) is written out under ADR-001, Open questions, and waits for a yes or edits.</li>
+    <li><strong>The ADR-001 amendment</strong> was decided on 2026-12-25: soak tiers and evidence retention are in ADR-001 (Confirmation), and qualifying core performance before the framework ports was not adopted.</li>
     <li>Not run: allocator swaps (new dependencies), Linux (no host), packet capture and kernel settings (root, not planned), cancellation responsiveness under a burst, a profile of where the Turul layer's time goes.</li>
     <li>Limits: one host; 3 to 12 runs a cell for bursts, 5 to 10 for the microbenchmarks, 3 to 7 for skew; the skew study has run-to-run spread that hides the order of its middle policies; the old and new harnesses differ on the same question (see Spawn and join); the published thread-per-core figures are unreproduced.</li>
   </ul>

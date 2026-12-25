@@ -26,7 +26,7 @@ The problem: how should both frameworks execute async work, exchange HTTP messag
 1. **Tokio optional**, as three separately tested guarantees:
    - *Public API independence*: no turul public interface exposes a tokio type.
    - *Runtime independence* (required without the facade's `tokio` feature): no crate in the resolved production graph enables tokio’s `rt`, `time`, `net`, `process`, `fs` or `io-util` features, so no tokio executor or reactor can exist.
-   - *Dependency restriction*: tokio may appear only through allowlisted crates and only with its `sync` feature. `turul-rt-core` and `turul-rt-native` themselves have no tokio dependency at all.
+   - *Dependency restriction*: tokio may appear only through allowlisted crates and only with its `sync` feature (Dependency policy states the rule and its one allowance). `turul-rt-core` and `turul-rt-native` themselves have no tokio dependency at all.
 2. **Speed on A2A and MCP workloads**: many short JSON-RPC requests, SSE response streams, Lambda cold starts, and long-running agent executors and MCP tasks. Responsiveness of cancellation, status and health requests under heavy user load counts as much as throughput.
 3. **wasm32 servers and clients.** “Server” is defined at three levels: (a) protocol logic compiles and runs; (b) the host delivers requests to a handler; (c) the module listens on a network socket. Workers and wasi:http hosts support (a) and (b); browsers support (a) and (b) only through a host bridge (MessagePort, service worker or relay); none support (c).
 4. **Stateless-first MCP.** The 2026-07-28 stateless protocol and the tasks extension are the target on every host. The 2025-11-25 stateful lane is kept working but not ported: it stays available only with `rt-tokio` on native and Lambda, maintained while interoperability with 2025-only peers requires it.
@@ -66,6 +66,24 @@ The decision consists of:
 10. **Dependency policy** with CI-enforced tokio criteria; the MCP 2025-11-25 lane implies `rt-tokio` and is not migrated.
 11. **`MaybeSend` bounds** on user-implemented traits: `Send` on native, absent on wasm32.
 12. **Tokio retained as an optional backend** for tokio-bound integrations (tonic, sqlx on tokio, the MCP 2025-11-25 lane, user code).
+
+## What is built
+
+This record describes more than exists. On 2026-12-25:
+
+| Described here | State |
+| --- | --- |
+| Handles, tasks, scopes, cancellation, bounded `mpsc`, clocks, socket traits, the facade | built (ADR-002, ADR-013) |
+| Native, Tokio and WebAssembly backends | built (ADR-006, ADR-009, ADR-014) |
+| HTTP/1.1 server and client with TLS, `wasi:http` both ways, browser `fetch`, SSE | built, in the `turul-http` repository |
+| Execution classes, stuck-worker monitor, `spawn_local`, `spawn_blocking`, `shutdown(grace)`, the cooperative budget | not built (ADR-002 D9, D10) |
+| `Interval`, virtual time that is backend-independent or advances itself, the other synchronisation primitives | not built |
+| `HostCapabilities`, the frameworks' execution profiles, start-up validation | not built |
+| The free functions over the current handle, `AbortHandle` | not built |
+| `turul-task`, `turul-lambda-runtime`, `turul-aws`, the Workers and browser-bridge adapters | not built, and no crate |
+| Tracing, `RuntimeMetrics`, signal handling, stdio | not built |
+| Native as the A2A and MCP default | not reached: no framework is ported, and the gate under Confirmation decides |
+| Public-API report, `cargo-semver-checks` | not run |
 
 ## Architecture overview
 
@@ -134,14 +152,12 @@ A `RuntimeHandle` is the unit of runtime ownership. Framework objects take one a
 
 ### Task semantics
 
+What a `JoinHandle` does when it is dropped, aborted or awaited, and what a panic becomes, is ADR-002 D3's. Beyond that:
+
 | Operation | Contract |
 | --- | --- |
-| Drop a `JoinHandle` | Detaches; the task keeps running |
-| `abort()` | Cancels at the next poll boundary; the future is dropped by the worker that owns it |
-| Await an aborted task | `Err(JoinError::Cancelled)`; `abort()` on a task that has already finished is a no-op, and awaiting that task returns its result |
-| Panic while polling | Caught, returned as `Err(JoinError::Panicked)`; with `panic = "abort"` the process aborts (always on wasm32-unknown) |
 | `spawn_local` task | Pinned to the spawning worker; never moved, never stolen; destructor runs on that thread |
-| `spawn` task | May move between workers; destructor runs on whichever worker drops it |
+| `spawn` task | May move between workers; ADR-002 D3 says which thread drops it |
 | `spawn_blocking` | Runs on a bounded blocking pool; returns `Unsupported` on hosts without threads |
 | Handle shutdown | `shutdown(grace)`: refuse new spawns, wait up to `grace`, then cancel remaining tasks and drop their futures |
 
@@ -166,9 +182,9 @@ Every spawn has a class. Frameworks assign classes; user code only chooses betwe
 | Class | Examples | Treatment |
 | --- | --- | --- |
 | `Control` | Cancellation, status and health requests, keep-alives, connection handling | Latency-sensitive queue with the largest weight |
-| `User` | Agent executors and tool handlers that await I/O | Cooperative, bounded by the poll budget |
+| `User` | Agent executors and tool handlers that await I/O | Cooperative; no poll budget (ADR-002 D10) |
 | `Blocking` | Synchronous libraries, file access | Bounded blocking pool |
-| `Cpu` | Local inference, parsing large payloads, image work | Dedicated CPU pool sized to cores minus reserved workers |
+| `Cpu` | Local inference, parsing large payloads, image work | Dedicated CPU pool sized to cores minus any reserved workers |
 | Durable | Long agent or tool runs | Not a spawn: accepted into `turul-task`, then run as `User` or `Cpu` by a worker |
 
 Priority is weighted, not strict: `Control` gets most polls per tick but `User` keeps a guaranteed minimum share, so sustained protocol traffic cannot starve user work either. No scheduler can pre-empt a future that never yields: a `User` task that runs synchronous code for seconds blocks its worker. The contract therefore requires CPU and blocking work to be declared, the native backend detects and reports long polls, and ADR-009 decides how a stuck worker’s queue is handed to other workers.
@@ -260,7 +276,7 @@ Every own primitive lands with written invariants, loom tests of its atomic path
 | Executor | `async-executor` (multi-thread) and `async-task` | Own: worker-local ready queues, a cross-thread injection queue, configurable work stealing |
 | Reactor | `async-io` 2 (dedicated reactor thread or driven on park) | Measured choice among dedicated thread, shared, per-worker (`polling` 3), and Linux io\_uring |
 | Timers | `async-io` timers | Per-worker hierarchical wheel |
-| Blocking | `blocking` crate pool | Own bounded pool |
+| Blocking | None yet: a host name is resolved on a thread per lookup, with no bound | Own bounded pool |
 | Default for the frameworks? | Only if it passes the benchmark gate against tokio | Only if it beats the reference backend and tokio under the gate |
 | Design record | This ADR | ADR-006 (reference backend) and ADR-009 (scheduler), written from M3 measurements |
 
@@ -268,22 +284,22 @@ Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
 
 1. `Send` tasks can move between workers; `spawn_local` tasks never move.
 2. Weighted priority by class as above, with a guaranteed minimum share for `User` work.
-3. A cooperative budget makes a task yield after a fixed number of polls without blocking; this bounds fairness among cooperative tasks only.
-4. `Blocking` and `Cpu` classes run on their own pools; at least one worker is reserved for `Control` work.
+3. A cooperative budget makes a task yield after a fixed number of polls without blocking; this bounds fairness among cooperative tasks only. The initial runtime contract has none (ADR-002 D10).
+4. `Blocking` and `Cpu` classes run on their own pools. No worker is reserved for `Control` work by rule: whether any is, and how many, is a setting.
 5. A monitor detects a worker stuck in one poll longer than a threshold (default 10 ms), logs the task’s name and class, and moves that worker’s queued tasks to other workers.
-6. Responsiveness target: cancellation and status latency under saturating CPU-heavy user load is a benchmark gate, not a hope.
-7. Lambda mode: one worker plus the reserved `Control` lane, no extra threads, no work stealing.
+6. Mandatory, however it is achieved: cancellation and status latency under saturating CPU-heavy user load is measured and meets the benchmark gate (Confirmation).
+7. Lambda mode: one worker, no extra threads, no work stealing. A `Control` lane is reserved there only if the setting asks for one, and requirement 6 holds either way.
 
-ADR-009 and ADR-006 D8 amend this section. A backend is made available by dependency and chosen by the application (Backends and their selection; the defaults are under Runtime defaults), and the native backend's schedulers run side by side: the first-party executor (`turul-rt-executor`, a crate under `crates/`) is the development default, the reference on `async-executor` the comparison baseline, and each stays configurable (ADR-009 D10). A final default waits for a comparison on the same workloads (`docs/plans/scheduler-results.md`) and requirements 2 to 6 above.
+ADR-009 and ADR-006 D8 amend this section. A backend is made available by dependency and chosen by the application (Backends and their selection; the defaults are under Runtime defaults), and the native backend's schedulers run side by side: the first-party executor (`turul-rt-executor`, a crate under `crates/`) is the development default, the reference on `async-executor` the comparison baseline, and each stays configurable (ADR-009 D10). A final default waits for a comparison on the same workloads (`docs/plans/scheduler-results.md`) and requirements 2 to 6 above. Whether requirement 3 still applies to it is open (ADR-009, Decisions for the maintainer, 8).
 
-Three choices are separate and are made by different people at different times:
+Two choices are separate and are made by different people at different times:
 
 | Choice | Made by | When | State |
 | --- | --- | --- | --- |
 | Backend: Tokio, native or wasm | the application, among the backends its Cargo features make available (ADR-013) | at bootstrap, for each runtime | Tokio and native built (ADR-002, ADR-006); wasm built, the only one on `wasm32` and chosen by no feature (ADR-014) |
 | Native scheduler, driver and turn | the application, through `native::Options`, or a measurement through the backend's environment variables; experimental | when a runtime starts | the development default is ADR-009 D10's |
 
-None of the three is visible to a library, which sees only a `RuntimeHandle`, or to a task.
+Neither is visible to a library, which sees only a `RuntimeHandle`, or to a task.
 
 All first-party turul crates use safe Rust. An exception needs its own ADR documenting necessity, alternatives, safety invariants, verification (Miri, loom) and maintenance cost; performance exceptions need reproducible benchmarks. The M7 scheduler is the only anticipated candidate (ADR-009). The workspace sets `unsafe_code = "forbid"` in `[workspace.lints.rust]`, every member inherits it, and a gate fails a member that does not.
 
@@ -323,7 +339,7 @@ ADR-003 amends this section: the I/O seam is `futures-io` plus `Listener` and `C
 
 Rules:
 
-1. HTTP parsing, TLS and cryptography come from maintained crates (hyper, rustls, a rustls crypto provider). Turul writes adapters, never parsers or crypto. TLS is staged: it is not built until the A2A port needs direct TLS (the shape is ADR-001 D6 of the `turul-http` repository).
+1. HTTP parsing, TLS and cryptography come from maintained crates (hyper, rustls, a rustls crypto provider). Turul writes adapters, never parsers or crypto. TLS is built in `turul-http` (its ADR-001 D6).
 2. Message limits (header size, body size, SSE event size) are enforced in `turul-http`, the same on every host.
 3. `turul-sse` holds the SSE encoder and the io-free decoder (from `turul-a2a-client/src/sse.rs`, which already parses events split across chunks). The decoder is fed the chunks of any HTTP response body, whatever the request method (the published MCP and A2A streaming operations are all POST), and it never uses the browser `EventSource` API, which can only issue GET. It is shared by both frameworks and all hosts; the stream it rides on is host-specific.
 4. Each SSE stream has a bounded send buffer. A client that stays behind past a grace period is disconnected, which under MCP 2026-07-28 cancels that request; a `subscriptions/listen` client reconnects, a tasks client polls `tasks/get`, and an A2A client re-subscribes and reads events from the task store.
@@ -454,7 +470,7 @@ Replace what pins a tokio runtime, accept what compiles tokio’s `sync` module 
 Acceptance criteria, enforced in CI for each framework and each supported feature set:
 
 1. **Public API:** a public-API report (`cargo public-api` or rustdoc JSON) of every framework crate without the facade's `tokio` feature contains no `tokio::` path.
-2. **Runtime-free:** without the facade's `tokio` feature, `cargo tree -e normal,features -i tokio` on production targets shows tokio’s `sync` feature only, enabled only by allowlisted crates.
+2. **Runtime-free:** without the facade's `tokio` feature, `cargo tree -e normal,features -i tokio` on production targets shows tokio’s `sync` feature, and its `default` feature while that is empty, enabled only by allowlisted crates. hyper turns `default` on; `scripts/check-tokio.sh` fails if it stops being empty.
 3. **Dependency-restricted:** every production path to tokio passes through an allowlisted crate (`cargo deny` `[bans]` with a wrappers list); `turul-rt-core`, `turul-rt-native` and `turul-rt-wasm` have no path to tokio at all. Dev-dependencies are checked by a separate job.
 4. **Feature isolation:** no stateless-profile build resolves a feature that only the 2025-11-25 lane or the facade's `tokio` feature needs (feature-matrix job).
 5. **Behaviour:** both framework suites pass on the native and wasm backends with no tokio runtime installed, and the AWS provider matrix passes without the facade's `tokio` feature.
@@ -484,7 +500,7 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 | Signals | Native host adapter only (SIGTERM, SIGINT → shutdown); not part of `turul-rt` |
 | Panics | Captured per task on native; documented as aborting on wasm32-unknown; a panic in a`  Control ` task is logged at error level |
 | Memory bounds | Every queue, channel, SSE buffer, task map and work queue has a configured limit and a documented overflow behaviour (reject, lag, or disconnect) |
-| DNS | Native backend resolves on the blocking pool; never blocks a worker |
+| DNS | The native backend resolves a host name on a thread per lookup, so that no worker is blocked, until `spawn_blocking` lands (ADR-002 D9, ADR-006). The lookup threads are not bounded, a known limitation |
 | Platforms | First host: macOS aarch64 on fig (M5 Mac Studio), where all development, tests and benchmarks run first. Linux x86\_64 and aarch64 and AWS Lambda follow once fig results exist and Nick approves the hosts. Windows: open question. wasm32-unknown-unknown and wasm32-wasip2: tested per host. |
 | MSRV | One policy for all turul crates: the higher of the two frameworks’ (A2A declares Rust 1.94, edition 2024; MCP declares none today) |
 | Unsafe code | None in first-party crates; exceptions by ADR only (Native runtime) |
@@ -528,7 +544,7 @@ The decision is implemented correctly when these checks pass in CI:
 | Check | Tool | Gate |
 | --- | --- | --- |
 | Tokio guarantees | Public-API report, `cargo tree -e normal,features -i tokio`, `cargo deny`, feature-matrix job | Dependency policy criteria 1 to 4, per framework and feature set; dev-dependencies in a separate job |
-| Backend conformance | `turul_rt::conformance` | All backends pass |
+| Backend conformance | `turul_rt_core::conformance::CHECKS`, which owns the list of checks | Every backend passes what it can do (ADR-002 D8) |
 | Durable-execution conformance | `turul_task::conformance` with fault injection | Crash between accept and dispatch, duplicate delivery, lease loss mid-run, stale-generation write, cancel before claim, cancel during run, worker crash after side effect: every store and dispatcher reaches the documented state |
 | Framework suites | Converted `#[turul_rt::test]` suites | Pass on native, tokio and (subset) wasm backends |
 | Target builds | `cargo build` | aarch64 macOS on fig, wasm32-unknown-unknown, wasm32-wasip2; x86\_64 and aarch64 Linux once a host is approved |
@@ -566,7 +582,21 @@ Meeting the first three is parity; only the fourth is a performance advantage, a
 
 A runtime keeps one frozen configuration across both load levels of a workload, about one and about three of four workers computing, and may adapt itself within it. Comparisons are taken both with and without workers pinned to cores and judged separately; a profile is recommended only once it passes unpinned, since neither backend pins. Capacity (requests a second) is validated on an independent load machine, since one machine's loopback path caps it.
 
-Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel throughput, broadcast fan-out, timer accuracy, cancellation, idle memory per task, runtime init); framework benchmarks (A2A agent card, send, task get, cancel, streaming updates; MCP tools/list, tools/call trivial and with network I/O, concurrent subscriptions/listen streams, tasks create-and-poll; SSE fan-out to 1,000 clients; mixed short and long tasks; client connection pooling); Lambda cold start and warm invocation on arm64 and x86\_64 at 128, 512 and 1,769 MB, deferred until AWS runs are approved; until then Lambda mode is measured on fig through a local emulator and reported as such. Repeated independent runs with warm-up, fixed hardware, and bootstrap confidence intervals; raw results kept in the repository. Agent workloads (A2A, MCP, agent skills, AI catalog, alone and combined) are designed in [`agent-workloads.md`](../plans/agent-workloads.md).
+Workloads: microbenchmarks (spawn and join, same- and cross-worker wake, channel throughput, broadcast fan-out, timer accuracy, cancellation, idle memory per task, runtime init); framework benchmarks (A2A agent card, send, task get, cancel, streaming updates; MCP tools/list, tools/call trivial and with network I/O, concurrent subscriptions/listen streams, tasks create-and-poll; SSE fan-out to 1,000 clients; mixed short and long tasks; client connection pooling); Lambda cold start and warm invocation on arm64 and x86\_64 at 128, 512 and 1,769 MB, deferred until AWS runs are approved; until then Lambda mode is measured on fig through a local emulator and reported as such. Repeated independent runs with warm-up, fixed hardware, and bootstrap confidence intervals. Agent workloads (A2A, MCP, agent skills, AI catalog, alone and combined) are designed in [`agent-workloads.md`](../plans/agent-workloads.md). Microbenchmarks, timer tests, connection bursts and skew studies are diagnostic and regression evidence, not gates of their own; ADR-009 D10 says which of them a final default needs.
+
+**Soaks.** Each run samples memory, connections, handlers and errors, and fails on an unexplained error, memory growth above a stated bound, a live handler left, or a missing reading.
+
+| Tier | When | Length |
+| --- | --- | --- |
+| Development change | A runtime or transport crate changes | 2 to 5 minutes |
+| Performance investigation | Around an experiment | Short paired runs, longer only when justified |
+| Milestone | Closing one, per backend, one at a time | 30 to 60 minutes |
+| Pre-release | A tagged release | 2 to 4 hours |
+| Production readiness | The benchmark gate above | 24 hours |
+
+The 24-hour soak qualifies for production. It does not gate research, development or the acceptance of a decision.
+
+**Evidence retention.** Summaries, scripts, environment records and manifests are committed. Raw samples and logs are archived outside git under a content-hash name, in storage that does not depend on one machine; the manifest gives each archive's hash, revision, whether the tree was dirty, host and command, and a published figure cites its entry. No such store is set up (Open questions). Until one is, summaries are committed, and raw archives not in the repository are on the development host's external volume, which does not meet this rule. What is already committed stays in git history.
 
 ## Implementation milestones
 
@@ -593,7 +623,7 @@ The portable architecture comes first; the own scheduler is last, and failing it
 | Distributed cancellation is slow or lost | Medium | Users see tasks keep running after cancel | Three-stage model, local token when in-process, lease-renewal checkpoints, wire mapping of `CancelRequested` in each framework |
 | Own scheduler is not faster than tokio, or loses under uneven load | Medium | Effort with no speed gain | M7 is last and gated; reference backend and tokio remain |
 | Concurrency bugs in own scheduler or primitives | High early | Hangs, lost wake-ups, lost events | Mature crates first; invariants, loom, Miri, property, cancellation and soak tests; tokio as differential oracle |
-| User code blocks a worker | High | Control latency spikes | Declared `Blocking` and `Cpu` classes, reserved control worker, stuck-worker hand-off, responsiveness gate |
+| User code blocks a worker | High | Control latency spikes | Declared `Blocking` and `Cpu` classes, a `Control` reservation where set, stuck-worker hand-off, responsiveness gate |
 | Dependencies need a tokio runtime internally | High | Panics inside a dependency or user code | Dependency policy criteria; `rt-tokio` documented for such adopters |
 | AWS SDK credential paths need tokio | Medium | Lambda credential failures | Provider matrix; credential-process provider only with `rt-tokio`; minimal own clients as fallback |
 | Task handles usable without authorisation | Present today in MCP | Cross-tenant task access | Fixed now in the current framework; `TaskAuthorizer` in `turul-task` |
@@ -613,40 +643,8 @@ Open questions for the deciders:
 - [ ] When is the 2025-11-25 lane reviewed for deprecation, and against which interoperability evidence?
 - [ ] Should MCP adopt the A2A minimum Rust version (1.94) now, or at M1?
 - [ ] Who owns `Interval`, tracing, `RuntimeMetrics` and the logging of a `Control` panic? None is built and no follow-on ADR has them. Recommended: `Interval` to the time ADR (ADR-008) and the rest to ADR-012, or drop them from the 1.0 surface.
-- [ ] Are these corrections to this ADR accepted? Each is recommended and none is applied:
-  - Dependency policy, criterion 2: tokio's empty `default` feature, which hyper enables, is allowed beside `sync`. `scripts/check-tokio.sh` already works so, and fails if that feature stops being empty.
-  - Native runtime table and the DNS row: say that native resolves a name on a thread per lookup, with no bound, until `spawn_blocking` lands (ADR-002 D9, ADR-006). Bounding it sooner is a new control and a separate yes.
-  - Mark what is described and not built: rustls, `HostCapabilities`, execution classes, native as the frameworks' default.
-  - Give each repeated rule one owner and link to it from the rest: this ADR for the tokio rule, ADR-002 D3 for the task table, `conformance::CHECKS` for the check list.
-- [ ] Is the amendment below accepted, in whole or in part, with which thresholds, and where do raw archives live?
-
-### Proposed amendment: performance qualification, soak tiers, evidence retention
-
-Proposed 2026-12-20, not decided, and nothing above is changed by it. Recommended: accept all three.
-
-**A. Core performance qualification.** A milestone between the native backend and the framework ports, which wait for it. It requires a measured advantage over tokio on representative workloads, not parity alone, and decides whether native is sound enough to build on. M7's gate is unchanged and still decides the default backend. Figures are medians of at least five independent processes against the Turul tokio backend and plain tokio. Proposed thresholds:
-
-| Check | Threshold |
-| --- | --- |
-| Spawn and join, 1 to 8 workers, three spawn sites | Within 1.25× of the Turul tokio backend at every worker count |
-| HTTP in separate processes at 100, 500 and 1,000 active clients: immediate, JSON, CPU, event streams | p99 no more than 5% worse than the tokio backend; no throughput gate |
-| Burst of 4,500 one-request clients in separate processes, at least nine runs a server | Failure rate not above an independent control server's, within the spread of the runs |
-| The same burst on a server with 500 open event streams, and on one that also makes outbound calls | No more failures than the tokio backend; event lateness p99 no more than 5% worse |
-| Skewed open-loop load (5% heavy, 1% control) | Control p99 no worse than the tokio backend |
-| Timers only, 100 to 8,000 tasks | Lateness and throughput no worse than the tokio backend |
-| Harness validity | Each harness fails on a wrong status, wrong body, short echo and broken stream |
-
-**B. Soak tiers** in place of one 24-hour soak for every gate. Each run samples memory, connections, handlers and errors, and fails on an unexplained error, memory growth above a stated bound, a live handler left, or a missing reading.
-
-| Tier | When | Length |
-| --- | --- | --- |
-| Development change | A runtime or transport crate changes | 2 to 5 minutes |
-| Performance investigation | Before and after an experiment | 10 to 15 minutes |
-| Milestone | Closing one, per backend, one at a time | 30 to 60 minutes |
-| Pre-release | A tagged release | 2 to 4 hours |
-| Production readiness | The M7 gate | 24 hours |
-
-**C. Evidence retention** in place of "raw results kept in the repository". Summaries, scripts, environment files and a manifest are committed. Raw samples and logs are archived outside git under a content-hash name; the manifest gives each archive's hash, revision, whether the tree was dirty, host and command, and a published figure cites its entry. Raw archives are on the development host's external volume today and need a durable home. Raw samples committed earlier stay in git history.
+- [ ] Should concurrent name lookups be bounded before `spawn_blocking` lands? It is a new control and a separate yes.
+- [ ] Where are raw benchmark archives kept? No store is set up.
 
 Follow-on ADRs, each one decision:
 
@@ -674,6 +672,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | The maintainer's approved corrections and amendments: tokio's empty `default` feature allowed; name lookup stated as built; what is built set apart from what is not; the task table is ADR-002 D3's and the check list `conformance::CHECKS`'s; no `Control` worker reserved by rule, its responsiveness mandatory (scheduler requirements 4, 6 and 7, and no budget in requirement 3); soak tiers; evidence retention. The proposed core performance qualification is not adopted, and the fixed-rate criteria stand. Still Proposed, pending review of the wording. |
 | 2026-12-24 | The wasm backend is in the facade; no retained-policy setting is separate from the scheduler settings; the planned ADR-011 excludes the adapters `turul-http` decided. |
 | 2026-12-24 | The native backend's development default is first-party, and its settings are builder options; nothing is deleted by selecting a default (ADR-009 D10). |
 | 2026-12-24 | A WebAssembly backend for the browser and WASI, with HTTP on those hosts, is required before parking. |

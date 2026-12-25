@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. The backend crate and its place in the facade (D5 to D6a) are built and tested on both targets; the HTTP adapters and streaming bodies are built in `turul-http` and run there on the facade (its ADR-003).
+Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. The backend crate and its place in the facade (D5 to D6a) are built and tested on both targets; the HTTP adapters and streaming bodies are built in `turul-http` and run there on the facade (its ADR-003). Both targets are now shown working (Confirmation), and it waits for the maintainer's acceptance.
 
 ## Context
 
@@ -52,12 +52,12 @@ Proposed:
 - Task destructors run on cancellation, but a panic ends the program on both targets, which are built to abort on one: no `JoinError::Panicked` is seen there (ADR-001, ADR-002).
 - Nothing here says how fast either target is. No performance claim is made for them.
 
-## To settle before building
+## Open before building, and settled
 
-1. That `wstd` 0.6 supports spawning, timers and `wasi:http` inside an incoming-handler export on the toolchain used here, without a nested loop. Read from its documentation only.
-2. That the `wasm-bindgen` start export compiles in a crate with `unsafe_code = "forbid"`, as every member here has, and that the runtime and its tasks live on after it returns.
-3. That the whole dependency graph of both targets builds with Rust 1.94.
-4. How much of the conformance suite of `turul-rt-core` runs without threads.
+1. `wstd` 0.6 spawns, keeps timers and serves `wasi:http` inside an incoming-handler export, without a nested loop.
+2. The `wasm-bindgen` start export compiles under `unsafe_code = "forbid"`, and the runtime and its tasks live on after it returns.
+3. Both targets build with Rust 1.94; `scripts/check-wasm.sh` checks them with it.
+4. All of the conformance suite's `CHECKS` but `check_panic` runs without threads. Its stress set is required of native's schedulers alone (ADR-002 D8).
 
 **Shown so far** (2026-12-24, throwaway programs outside the workspace, `wstd` 0.6.8, `wasip2` 1.0.4, Rust 1.94.1, `unsafe_code = "forbid"`):
 
@@ -66,7 +66,7 @@ Proposed:
 
 Not shown then: outgoing `wasi:http`, streaming bodies, a WASI command, that cancellation releases the host's timer or request, the conformance suite, and the facade itself.
 
-**Shown through the facade** (2026-12-24, `scripts/check-wasm.sh`, Wasmtime 52.0.1, headless Chrome 159): a runtime built and settings without a meaning refused on both targets; `#[turul_rt::main]` running its body under `block_on` on WASI, and on the browser returning before the body runs, which then runs, with an `Err` reported; the examples that use no sockets and no Tokio building unchanged for both targets, and three of them run as WASI commands. The other two ask for worker threads, which is refused.
+**Shown through the facade** (2026-12-24, `scripts/check-wasm.sh`, Wasmtime 52.0.1, headless Chrome 159): a runtime built and settings without a meaning refused on both targets; `#[turul_rt::main]` running its body under `block_on` on WASI, and on the browser returning before the body runs, which then runs, with an `Err` reported; the examples that use no sockets and no Tokio building unchanged for both targets, and four of the five run as WASI commands. The other asks for worker threads, which is refused.
 
 An aborted task's timer is released: the browser is told to clear it, and on WASI `block_on` does not wait for it.
 
@@ -89,3 +89,4 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 | 2026-12-24 | Other backends' settings are ignored on `wasm32` rather than refused. The maintainer's decision. |
 | 2026-12-25 | D6a: a native profile named in code is an error on wasm. The maintainer's decision. |
 | 2026-12-25 | The contract checks, all but the panic check, run on both targets. |
+| 2026-12-25 | Reassessed against those checks: what was open before building is settled, and the checks of Confirmation run in CI, the HTTP ones in the `turul-http` repository's. Not run there: a body failing after the head on `wasi:http`, `fetch` in a worker scope or against a body limit, and a long streamed body through `WasiClient`. Still Proposed. |

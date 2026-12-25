@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted (2026-12-25) |
 | Date | 2026-12-20 |
 | Deciders | Nick |
 | Governs | `turul-rt-native` |
@@ -21,9 +21,9 @@ ADR-001 requires a backend with no tokio in its dependency tree, so that neither
 
 ## Decision outcome
 
-Accepting this ADR accepts how the backend is built and the reference as a comparison baseline. It does not make the reference eligible as a final default: that executor does not conform at shutdown (D6). Which scheduler is the default, which may become the final one and what is kept are ADR-009 D10's.
+Acceptance covers how the backend is built and the reference as a comparison baseline. It does not make the reference eligible as a final default: that executor does not conform at shutdown (D6). Which scheduler is the default, which may become the final one and what is kept are ADR-009 D10's.
 
-**D1. Composition.** `turul-rt-native` is `async-executor` (tasks), `async-io` (timers and sockets) and `async-channel` (worker shutdown), over the `reference-executor` feature of `turul-rt-core`; the first-party executor and the drivers of D8 use its `executor` feature and `mio`. This ADR describes the reference; the backend's development default is ADR-009 D10's. Its public surface is `Runtime` (`multi_thread(n)`, `current_thread()`, `handle()`, `block_on`, `shutdown`, and `TestRuntime`) and `net::{TcpListener, TcpStream}`. `#![forbid(unsafe_code)]` holds here too; ADR-001 allowed unsafe in this crate and none is used.
+**D1. Composition.** `turul-rt-native` is `async-executor` (tasks), `async-io` (timers and sockets) and `async-channel` (worker shutdown), over the `reference-executor` feature of `turul-rt-core`; the first-party executor and the drivers of D8 use its `executor` feature and `mio`. This ADR describes the reference; the backend's development default is ADR-009 D10's. Its public surface is `Runtime` (`multi_thread(n)`, `current_thread()`, `handle()`, `block_on`, `shutdown`, and `TestRuntime`) `net::{TcpListener, TcpStream}`, and the settings of D8 (`Options` and the types it takes), which are experimental. `#![forbid(unsafe_code)]` holds here too; ADR-001 allowed unsafe in this crate and none is used.
 
 **D2. Executor form.** The backend implements both hooks of ADR-002 D1, and its scheduler decides which one answers; the other returns `None`. Either way `RuntimeHandle::spawn` is one allocation.
 
@@ -52,12 +52,12 @@ Called on one of the runtime's own workers, shutdown joins none of them: it deta
 
 **D7. One suite per contract.** The conformance checks in `turul_rt_core::conformance::CHECKS` run on `turul-rt-native` and on the tokio backend from one definition (ADR-002 D8). The transport and stream suites run on both backends in the `turul-http` repository, which builds against this workspace. The executor-form task tests run on this backend (`tests/tasks.rs`). Two test-only executor backends remain in `crates/turul-rt-core/tests`: a hand-ticked one, `executor_form.rs`, which Miri can run, and one that is never driven, `executor_allocations.rs`. Every example that uses a backend runs on it (the facade's default), except the paused-clock example.
 
-**D8. Candidates.** Beside the reference the backend has the first-party executor of `turul-rt-executor` in nine forms, chosen when a runtime starts: `borrowed` (a handle in each task) and `worker-local` (each worker makes the runtime current once, ADR-002 D2), each with and without a slot for one task per worker that any worker may take (`borrowed-slots`, `worker-local-slots`); and five scheduling policies on the worker-local form, `worker-local-handoff`, `worker-local-watched`, `worker-local-selective`, `owned` and `owned-lending` (ADR-009 D3). `Scheduler::ALL` lists them, `Options` names one with the driver and the turn settings, `Runtime::multi_thread_with` and `Runtime::current_thread_with` start it, and `TURUL_RT_NATIVE_CANDIDATE` names the one `multi_thread` and `current_thread` start where code names none. The default and what is kept are ADR-009 D10's. `TURUL_RT_NATIVE_DRIVER` chooses how a worker waits among six drivers: `reactor` (`async_io::block_on`), `park`, `reactor-home`, `mio`, `mio-per-worker` and `mio-few` (ADR-009 D7).
+**D8. Candidates.** Beside the reference the backend has the first-party executor of `turul-rt-executor` in nine forms, chosen when a runtime starts: `borrowed` (a handle in each task) and `worker-local` (each worker makes the runtime current once, ADR-002 D2), each with and without a slot for one task per worker that any worker may take (`borrowed-slots`, `worker-local-slots`); and five scheduling policies on the worker-local form, `worker-local-handoff`, `worker-local-watched`, `worker-local-selective`, `owned` and `owned-lending` (ADR-009 D3). `Scheduler::ALL` lists them, `Options` names one with the driver and the turn settings, `Runtime::multi_thread_with` and `Runtime::current_thread_with` start it, and `TURUL_RT_NATIVE_CANDIDATE` names the one `multi_thread` and `current_thread` start where code names none. The default and what is kept are ADR-009 D10's. This is the list as built on 2026-12-25: ADR-009 owns it, and changing it there does not supersede this ADR. `TURUL_RT_NATIVE_DRIVER` chooses how a worker waits among six drivers: `reactor` (`async_io::block_on`), `park`, `reactor-home`, `mio`, `mio-per-worker` and `mio-few` (ADR-009 D7).
 
 ### Not built
 
 - Execution classes, `spawn_blocking`, `spawn_local`, the cooperative budget (ADR-002 D9, D10) and `shutdown(grace)`.
-- TLS, and the connection cap.
+- TLS in this backend, which `turul-http` layers over its sockets, and the connection cap.
 - A final default scheduler: the development default is ADR-009 D10's, and the final one waits for the comparison.
 
 ## Consequences
@@ -65,9 +65,8 @@ Called on one of the runtime's own workers, shutdown joins none of them: it deta
 - A task that never yields blocks one worker thread; nothing pre-empts it (ADR-002 D10). On `current_thread` it blocks `block_on`.
 - On the reference scheduler, every spawn takes the slot mutex in `Backend::reference_executor`. This is a shared point on the hot path of a multi-thread runtime, and measured 2026-12-20: multi-thread spawn and join takes 596 ns per task against 364 ns on the tokio backend and 182 ns on plain tokio (`benchmarks/runtime-contract/native-vs-tokio-backend.tsv`). Measured 2026-12-20, six runs of 200 batches of 1,000 spawn-and-join tasks on six workers (medians of medians): the native backend 593 ns per task, the same with the slot mutex bypassed 567 ns, and `async-executor` used directly, with no `turul-rt` layer, 521 ns (the earlier `direct_spawn_join` workload; the bypass was a temporary edit, not kept). The mutex is about 26 ns (4%) and the rest of the layer about 46 ns (8%), both near run-to-run noise; about 88% of the cost is the executor's own, against 182 ns on plain tokio. The scheduler study (`docs/plans/performance-investigation.md`) used a different harness and read 788 ns for the native backend and 598 for `async-executor` directly with one outside spawner (a layer of 190 ns, 24% of the native cost), and a layer of 307 ns with four producers against 47 on the tokio backend; the two harnesses are not reconciled. With one spawner the slot mutex is not the cause of the gap; with several producers its share is unmeasured, so removing it is not ruled out.
 - `Runtime::shutdown` and `Drop` join the workers, so a task that never yields blocks them, except where the caller is itself one of those workers (D6).
-- ADR-001 names the `blocking` crate for blocking work; name resolution here uses its own thread per lookup instead, a second blocking mechanism with no bound on threads. Replacing it waits for `spawn_blocking` (ADR-002 D9).
 - `async-io` runs one reactor for the process, driven by whichever thread is blocked in `async_io::block_on` and by its helper thread. Two runtimes in one process share it.
-- Name resolution costs a thread per lookup of a name. A resolver cache or pool is not built; nothing breaks without it. Whether to bound concurrent lookups before `spawn_blocking` lands is open and the maintainer's: it is a new control (ADR-001, Open questions).
+- Name resolution uses a thread per lookup, with no bound on threads, which ADR-001 records as a limitation. A resolver cache or pool is not built; a blocking pool waits for `spawn_blocking` (ADR-002 D9). Whether to bound concurrent lookups before `spawn_blocking` lands is open and the maintainer's: it is a new control (ADR-001, Open questions).
 - The backend adds `async-executor`, `async-io`, `async-channel`, `mio`, `parking_lot` (through the executor features of `turul-rt-core`) and their dependencies, 36 crates besides itself on macOS, this repository's two included, none of them tokio (`cargo tree -p turul-rt-native -e normal`).
 
 ## Confirmation
@@ -81,7 +80,7 @@ Called on one of the runtime's own workers, shutdown joins none of them: it deta
 | Every suite passes on every candidate | `scripts/check-candidates.sh` runs the native suites, stress included, once per candidate; the HTTP, SSE and soak-harness suites run for each candidate in the `turul-http` repository; `cargo test -p turul-rt-native` runs the native suites on the candidate `TURUL_RT_NATIVE_CANDIDATE` names |
 | Two runtimes of different backends in one process | `two_runtimes.rs` in the `turul-http` repository; `runtime_context.rs` here covers two native runtimes |
 | One allocation per spawn, measured on a current-thread runtime that is not driven, so the spawn alone; spawns under running workers are not measured | `crates/turul-rt-native/tests/allocations.rs`: 1.0334 blocks per spawn over 10,000 spawns, asserted in [1.0, 1.1) |
-| Examples | `scripts/run-examples.sh` runs every example on each backend |
+| Examples | `scripts/run-examples.sh` runs every example program on each backend |
 | Safe Rust only | `unsafe_code = "forbid"` through the workspace lints, `#![forbid(unsafe_code)]` in the crate, and `scripts/check-lints.sh` |
 
 The sockets of `net` are held to one suite with the tokio backend's, `crates/turul-rt-core/tests/common/sockets.rs`, on both flavours: bytes both ways, a transfer larger than the buffers, half-close, a dropped or aborted end, refused and busy ports, several accept loops on one listener, many connections and IPv6. It found that this backend's `poll_close` only flushed, so a peer reading to the end waited for ever; it now shuts down the sending half. The transport checks run in the `turul-http` repository.
@@ -92,6 +91,7 @@ A runtime dropped by its own tasks is held to `crates/turul-rt-core/tests/common
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | Accepted by the maintainer. Name lookup and TLS restated after ADR-001's corrections. |
 | 2026-12-25 | After an acceptance review, brought into line with the code: both executor hooks (D2), how each driver waits (D3), who owns the socket traits and how `async-io` and `mio` sockets wait (D5), the slot as the reference's alone (D6), the test-only backends that remain (D7). The reference's shutdown fault is stated as a non-conformance, and accepting this ADR as no selection of a scheduler. |
 | 2026-12-24 | First-party shutdown order and the reference-only spawn lock stated as built. |
 | 2026-12-24 | D1, D8: the first-party schedulers and drivers are built without a feature, and the reference is no longer the default (ADR-009 D10). |

@@ -272,8 +272,8 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | second wake-up | [`summon`](Self::summon) | `TURUL_RT_NATIVE_SUMMON`: `never`, `several` or `any` | [`Summon::Several`]; [`Driver::MioFew`] only |
 ///
 /// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
-/// apply together. A variable is for every runtime of the process: it is passed over where code chose a scheduler it
-/// does not fit, and, if it concerns worker threads, by a runtime that has none.
+/// apply together. A variable is for every runtime of the process: it is passed over where code chose a scheduler or
+/// driver it does not fit, and, if it concerns worker threads, by a runtime that has none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     profile: Option<Profile>,
@@ -413,6 +413,16 @@ impl Options {
         workers: usize,
         variable: &impl Fn(&str) -> io::Result<Option<String>>,
     ) -> io::Result<Settled> {
+        self.settle_with(workers, variable, Profile::preset)
+    }
+
+    /// [`Self::settle`], with `preset_of` saying what a profile holds.
+    fn settle_with(
+        self,
+        workers: usize,
+        variable: &impl Fn(&str) -> io::Result<Option<String>>,
+        preset_of: fn(Profile) -> Preset,
+    ) -> io::Result<Settled> {
         let has_workers = workers > 0;
         if let Some(profile) = self.profile
             && !has_workers
@@ -433,7 +443,7 @@ impl Options {
             Some(profile) => Some(profile),
             None => named(variable, PROFILE, Profile::parse)?.filter(|_| has_workers),
         };
-        let preset = profile.map(Profile::preset);
+        let preset = profile.map(preset_of);
         let scheduler = match self.scheduler {
             Some(scheduler) => scheduler,
             None => named(variable, SCHEDULER, Scheduler::parse)?
@@ -541,15 +551,18 @@ impl Options {
         if period.is_some_and(|period| period.is_zero()) {
             return Err(inapplicable("a watcher period must not be zero".to_owned()));
         }
-        // Variables alone that name another driver and a setting of this one contradict each other.
+        // Variables alone that set this driver's settings and name another driver, or a scheduler that runs on another,
+        // contradict each other.
         if !watched
             && has_workers
             && self.driver.is_none()
             && (period.is_some() || summon.is_some())
-            && named(variable, DRIVER, Driver::parse)?.is_some()
+            && (named(variable, DRIVER, Driver::parse)?.is_some()
+                || (self.scheduler.is_none() && !first_party))
         {
             return Err(inapplicable(format!(
-                "{WATCH} and {SUMMON} are settings of mio-few, and {DRIVER} is {}",
+                "{WATCH} and {SUMMON} are settings of mio-few, and the driver of the scheduler {} is {}",
+                scheduler.name(),
                 driver.name()
             )));
         }
@@ -587,7 +600,9 @@ impl Options {
                         scheduler.name()
                     )));
                 }
-                None => preset.and_then(|preset| preset.fresh_first),
+                None => preset
+                    .and_then(|preset| preset.fresh_first)
+                    .filter(|_| handoff),
             },
         };
 
