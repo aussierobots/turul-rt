@@ -1,0 +1,10 @@
+handoff7-half	poll	510
+handoff7-half	send	591
+handoff7-one	poll	482
+handoff7-one	send	558
+native	poll	539
+native	send	520
+slots7-half	poll	513
+slots7-half	send	573
+slots7-one	poll	566
+slots7-one	send	572

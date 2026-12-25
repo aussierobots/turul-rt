@@ -689,3 +689,15 @@ A probe on the server only, `a2a-live-100k` under `oha`, 5 rounds, at `turul-rt`
 
 The time is after the wake and not before it. So the likely cause, inferred and not shown, is that with short turns most wakes come from a busy look and wait behind a long queue on that worker, where Tokio's wait less. Counters of wake-ups, steals, context switches and migrations did not account for it ([`linux-short-turns-archive.tsv`](../../benchmarks/runtime-contract/linux-short-turns-archive.tsv)). `mio-few-share` did not remove it: with 7-task turns the screen put it only slightly ahead (A2A p99 1.88 times Tokio's against 1.99, geometric mean).
 
+
+## Stealing half a queue (2026-12-25)
+
+Built as `TURUL_RT_NATIVE_STEAL=half` (at most 32 tasks) on the branch `steal-half` (`65353e8`), not merged, and compared with stealing one, over HTTP at `turul-http` `482e6f7`, 6 rounds, with 7-task turns. **These runs put no CPU mask on server or load**, unlike the day's earlier ones, so figures do not compare across. Files: [`traces/steal-half`](../../benchmarks/runtime-contract/traces/steal-half).
+
+It fails the bar fixed beforehand (lower A2A `poll` and `send` p99 at 100,000 a second by more than the spread between runs, no MCP p50 or p99 above 1.05 times):
+
+- `a2a-live-100k` p99, half against one, paired: hand-off `poll` 0.91 and `send` 0.95, lower in every round but within the range across rounds; `worker-local-slots` 0.98 and 0.98.
+- MCP is worse in places: hand-off `mcp-long-30k` p99 up to 1.09, `mcp-long-60k` p50 control 1.27; better in others (60,000 a second p99 0.80 to 0.87).
+- Steals fell from 556,000 to 209,000 a run and moved four tasks each, but the queue depth a task joined barely changed (mean 17.3 to 17.1), and the instrumented runs did not reproduce the gain.
+
+Without the mask the rise in `poll` p99 that short turns showed did not appear (416 µs with hand-off and 396 with slots, against 440 for the default); `send` still rose with hand-off (478 against 430). So the placement is part of that finding, and runs name it.

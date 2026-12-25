@@ -1,0 +1,10 @@
+handoff7-one	handoff7-half	slots7-one	slots7-half	native
+wake->poll us p50/p99/p99.9	50/424/587	53/431/615	53/453/611	49/412/589	43/312/432
+wake->poll p99 per run	402,406,456	434,438,418	455,471,421	419,419,399	313,328,291
+tasks ahead p50 of all / of slowest 1%	8/62	8/83	8/67	8/86	6/57
+queue depth at push p50/p99, mean	8/92, 17.30	11/86, 17.13	9/89, 17.40	10/84, 16.55	5/98, 16.39
+idle workers at push p50/p99, mean	0/3, 0.38	0/3, 0.37	0/3, 0.31	0/3, 0.32	0/3, 0.97
+share of pushes with no idle worker	82%	82%	84%	83%	55%
+successful steals per run	555674	209079	501076	189980	744624
+tasks moved per steal mean/p99	1.00/1	4.02/29	1.00/1	4.11/29	1.00/1
+tasks moved by stealing per push	0.30	0.45	0.27	0.42	0.40
