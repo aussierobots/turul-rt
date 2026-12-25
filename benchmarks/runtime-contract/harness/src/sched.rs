@@ -23,7 +23,7 @@
 //!   one spawned from outside goes to the next in turn.
 
 use std::future::Future;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::load::{self, WARM_UP};
@@ -179,7 +179,8 @@ fn echo_direct(flavour: &str, workers: usize) -> bool {
     runtime.block_on(async {
         let address = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
         let listener = Async::<std::net::TcpListener>::bind(address).expect("binds");
-        serve::announce(listener.get_ref().local_addr().expect("an address").port());
+        let port = listener.get_ref().local_addr().expect("an address").port();
+        serve::announce(port, Vec::new);
         loop {
             let (stream, _) = listener.accept().await.expect("accepts");
             stream.get_ref().set_nodelay(true).expect("nodelay");
@@ -311,13 +312,20 @@ pub fn serve(series: &str, flavour: &str, workers: usize) -> bool {
     if !known.contains(&series) {
         return false;
     }
-    let runtime = crate::runtime(flavour, workers);
+    let runtime = Arc::new(crate::runtime(flavour, workers));
     let handle = runtime.handle();
+    #[cfg(feature = "counters")]
+    let counted = {
+        let runtime = Arc::clone(&runtime);
+        move || runtime.counts()
+    };
+    #[cfg(not(feature = "counters"))]
+    let counted = Vec::new;
     runtime.block_on(async {
         let listener = TcpListener::bind(([127, 0, 0, 1], 0).into())
             .await
             .expect("binds");
-        serve::announce(listener.local_addr().expect("an address").port());
+        serve::announce(listener.local_addr().expect("an address").port(), counted);
         loop {
             let (stream, _) = listener.accept().await.expect("accepts");
             match series {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How a server's cost and throughput change with its workers, and with several one-worker servers in its place.
 
-`serve_scaling.py OUTPUT.tsv LOAD_BINARY LABEL=BINARY:SERIES[@CANDIDATE[+DRIVER[+TURN[+YIELDED]]]] ...`. `SHAPES` lists
+`serve_scaling.py OUTPUT.tsv LOAD_BINARY LABEL=BINARY:SERIES[@CANDIDATE[+DRIVER[+TURN[+YIELDED[+FRESH_FIRST]]]]] ...`. `SHAPES` lists
 `<processes>x<workers>`. A server may also be `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`. The load is the same for every shape and series: `CLIENTS` load processes that share
 `CONNECTIONS` and, for a number in `RATES`, the offered requests a second; `closed` keeps one request outstanding on every
 connection. Client `i` connects to server `i modulo processes`. One line is written for each round, with the server
@@ -136,10 +136,10 @@ class Counters:
 
 
 def native_environment(chosen):
-    """The environment of a server told `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`, or for Turul on Tokio built with its
+    """The environment of a server told `CANDIDATE[+DRIVER[+TURN[+YIELDED[+FRESH_FIRST]]]]`, or for Turul on Tokio built with its
     `tuning` feature `tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL[+EAGER_DRIVER_HANDOFF[+DISABLE_LIFO_SLOT]]]`; an
     empty part leaves its setting as `native_settings` or, for Tokio, the runtime has it."""
-    prefix, names, parts = "TURUL_RT_NATIVE_", ["CANDIDATE", "DRIVER", "TURN", "YIELDED"], chosen.split("+")
+    prefix, names, parts = "TURUL_RT_NATIVE_", ["CANDIDATE", "DRIVER", "TURN", "YIELDED", "FRESH_FIRST"], chosen.split("+")
     base = os.environ
     if parts[0] == "tokio":
         prefix, names, parts = "TURUL_RT_TOKIO_", ["EVENT_INTERVAL", "GLOBAL_QUEUE_INTERVAL", "EAGER_DRIVER_HANDOFF", "DISABLE_LIFO_SLOT"], parts[1:]

@@ -466,3 +466,67 @@ binaries (d53b29c), 3 runs, 2026-12-25; rows in `linux-turn-tasks-{mixed,cpu}.ts
 - Echo CPU a request over the default's at 50,000 and 100,000 a second: 1.02 and 1.00 with 3-task turns, 1.00 and 0.98
   with 50 µs turns (`linux-turn-tasks-cpu.tsv`, 3 runs; one 3-task round was 1.07).
 - Not shown: what does cause the p50 gap, anything over HTTP, or computing that never yields.
+
+### Woken tasks ahead of yielded ones, and worker-owned connections
+
+Two screens at 371574a, with the harness changes that are in the same commit as these rows
+([`linux-ownership-env.tsv`](linux-ownership-env.tsv)), 2026-12-25: runtime-only, one worker to a core, 3 rounds, native with
+adaptive 1 ms turns. A difference is called one here only where the three rounds of the two settings do not overlap. The mixes are
+those of the screen above, at 20,000 requests a second over 100 connections, 20 of them kept for heavy requests: cancellable `10000,0,15` and fixed
+`10000,0,0,15` compute and yield, and `10000,5,1` and `10000,15,1` compute without yielding, with about one and about
+three workers' worth.
+
+**Woken ahead of yielded** (`TURUL_RT_NATIVE_FRESH_FIRST`, `worker-local-handoff` on `mio-few`; rows
+`linux-fresh-{mixed,cpu}.tsv`). Median run, µs:
+
+| Setting | fixed: short p50 | control p50 | short p99 | control p99 | cancellable: short p99 | control p99 | cancel p99 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| default | 455 | 423 | 1548 | 1483 | 868 | 839 | 1224 |
+| 8 | 287 | 269 | 1064 | 1047 | 766 | 747 | 1065 |
+| 1 | 510 | 482 | 3382 | 3400 | 1431 | 1365 | 2203 |
+| `mio` driver | 516 | 502 | 1457 | 1437 | 885 | 848 | 1157 |
+| Tokio, `event_interval` 3 | 63 | 44 | 912 | 840 | 306 | 275 | 454 |
+
+- A bound of 8 lowers the default's p50 and p99 beside fixed computing by about a third, and its p99 on the cancellable
+  mix by 11 to 13%; cancel p50 there is slightly worse (58 against 55). It remains 4.6 and 6.1 times Tokio's short and
+  control p50 beside fixed computing, and 2.5 and 2.7 times its short and control p99 on the cancellable mix.
+- Beside computing that never yields, a bound of 8 betters the default's cancel p99 with about one worker computing
+  (1894 against 2595) and is slightly worse on cancel p50 (52 against 51); with about three, the rounds overlap.
+- A bound of 1 is worse than the default on p99 beside computing that yields, 1.6 to 2.3 times. Why is not known.
+- With either bound, CPU a request in the mixes is within 1.01 of the default's. Echo CPU a request, µs, at 50,000 and 100,000 a second:
+  default 6.47 and 6.09, bound 8 6.50 and 6.26, bound 1 6.52 and 6.30, Tokio 6.53 and 6.24, the `mio` driver 8.31 and 7.79.
+
+**Worker-owned connections** (`owned` and `owned-lending` on `mio-per-worker`, a connection's task owned by the worker
+whose reactor has its socket; rows `linux-owned-{mixed,cpu,counts}.tsv`). Each mix also ran unevenly loaded: of the
+requests that are not heavy, 700 in a thousand were sent to every fourth connection and the rest spread over all of
+them, so that those, which under `owned` are one worker's, had about 775.
+Heavy requests, and so most of the computing that never yields, stayed spread. Median run, µs, as short p99 / cancel p50;
+the fixed mix has no cancels:
+
+| Mix, load | `owned` | `owned-lending` | handoff, `mio-few` | handoff, `mio` | Tokio 3 |
+| --- | --- | --- | --- | --- | --- |
+| cancellable, even | 1487 / 987 | 1261 / 763 | 844 / 55 | 862 / 61 | 302 / 61 |
+| cancellable, uneven | 1935 / 1159 | 1342 / 766 | 856 / 56 | 832 / 61 | 304 / 61 |
+| fixed, even | 3359 | 1938 | 1584 | 1461 | 944 |
+| fixed, uneven | 262518 | 3039 | 2199 | 1962 | 1250 |
+| `10000,5,1`, even | 19392 / 1215 | 15059 / 775 | 2718 / 51 | 2772 / 53 | 17188 / 67 |
+| `10000,5,1`, uneven | 23539 / 1341 | 10401 / 849 | 2463 / 50 | 2330 / 52 | 12214 / 63 |
+| `10000,15,1`, even | 200178 / 54531 | 58042 / 16851 | 45995 / 4829 | 27873 / 3100 | 55336 / 5413 |
+| `10000,15,1`, uneven | 4002878 / 1624156 | 77896 / 11099 | 66053 / 3379 | 46777 / 2213 | 83611 / 5808 |
+
+- `owned-lending` does not beat the shared `worker-local-handoff` on `mio-few`. Of 52 latency measures, the p50 and p99
+  of each kind of request in the eight mixes, it is worse on 44, overlapping on 7 and better on one, a heavy p50, by
+  less than 1%. Its CPU a request is 0.2 to 1.7% lower, and 4.6% on the uneven cancellable mix, where the amount
+  computed is not fixed. No paired runs were made.
+- Lending improves on `owned` on 46 of the 52, most where one worker is loaded beyond itself; 4 overlap, and short and
+  control p50 on the even cancellable mix are worse (37 against 34, 19 against 15).
+- The handoff settings ran with admission from the shared queue and the owned ones without, which does not apply to
+  owned tasks.
+- Connection moves a request: none under `owned`, 0.09 to 0.32 lending, 0.31 to 0.71 under handoff on `mio` and 0.30 to
+  0.68 on `mio-few`. Wake-ups the executor issued a request: 0.06 to 0.67, 0.12 to 0.71, 0.25 to 1.28 and 0.21 to 1.30.
+  These are one round of a build that counts, over the server's whole life and divided by all requests sent, warm-up
+  included.
+- Echo CPU a request, µs, at 50,000 and 100,000 a second: `owned` 6.33 and 6.03, lending 6.38 and 6.07, `mio-few` 6.49
+  and 6.23, `mio` 8.33 and 7.80, Tokio 6.29 and 6.25.
+- Not shown: anything unpinned or over HTTP. That a socket is on its owner's reactor is covered by the native backend's
+  tests, not by these rows.

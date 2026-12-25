@@ -5,8 +5,10 @@
 //! leaves on time. It does not wait for answers, so a server that falls behind cannot slow the load down and hide its
 //! own tail. A thread for each connection reads the answers, and a request's latency runs from when it was due.
 //!
-//! `<mix>` is `<heavy microseconds>,<heavy per thousand>,<cancellable per thousand>[,<computing per thousand>]`,
-//! `1000,50,0` if left out. A computing request is work of a fixed size, all of which is waited for before the run
+//! `<mix>` is `<heavy microseconds>,<heavy per thousand>,<cancellable per thousand>[,<computing per thousand>[,<stride>]]`,
+//! `1000,50,0` if left out. A stride above nought loads the connections unevenly: of the requests that are not heavy,
+//! 700 in a thousand are sent to every stride-th connection, in the order they were made, and the rest to any. With a stride equal to the
+//! workers of a server that gives its connections out in turn, those are all one worker's. A computing request is work of a fixed size, all of which is waited for before the run
 //! ends; a cancellable one computes until its cancel is served, so a slow server does more of it. 1% of
 //! requests are control operations, which ask for one microsecond; the rest, short ones, ask for 20. A cancellable
 //! request is followed on its connection by a cancel, whose latency is the cancellation's. Only `serve/mixed` cancels.
@@ -34,7 +36,11 @@ struct Mix {
     heavy: u64,
     cancellable: u64,
     computing: u64,
+    stride: u64,
 }
+
+/// Of a thousand requests to unevenly loaded connections, how many are sent to the busy ones alone.
+const BUSY_SHARE: u64 = 700;
 
 impl Mix {
     fn parse(mix: &str) -> Option<Self> {
@@ -47,6 +53,10 @@ impl Mix {
             computing: mix
                 .split(',')
                 .nth(3)
+                .map_or(Some(0), |text| text.parse().ok())?,
+            stride: mix
+                .split(',')
+                .nth(4)
                 .map_or(Some(0), |text| text.parse().ok())?,
         })
     }
@@ -131,6 +141,11 @@ fn send(
         let heavy = streams.len() / 5;
         let stream = if kind == HEAVY && heavy > 0 {
             (random.next() % heavy as u64) as usize
+        } else if mix.stride > 0 && random.next() % 1000 < BUSY_SHARE {
+            // The first multiple of the stride that is not among the heavy connections, and those after it.
+            let first = (heavy as u64).next_multiple_of(mix.stride);
+            let busy = (streams.len() as u64 - first).div_ceil(mix.stride);
+            (first + random.next() % busy * mix.stride) as usize
         } else {
             heavy + (random.next() % (streams.len() - heavy) as u64) as usize
         };

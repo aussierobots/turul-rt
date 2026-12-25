@@ -80,7 +80,11 @@ pub async fn mixed<R: Rt, S: Stream>(rt: R, mut stream: S) {
     let mut frame = [0; FRAME];
     let mut running = VecDeque::new();
     let mut fixed = Vec::new();
+    let mut last = None;
     while stream.read_frame(&mut frame).await {
+        if cfg!(feature = "counters") {
+            note_served(&mut last);
+        }
         match u32::from_le_bytes([frame[4], frame[5], frame[6], frame[7]]) {
             CANCELLABLE => {
                 let token = CancellationToken::new();
@@ -185,17 +189,21 @@ fn placed() -> usize {
     slot
 }
 
+/// Counts a request against this thread, and a move if its connection was last served by `last`, another one.
+fn note_served(last: &mut Option<usize>) {
+    let slot = placed();
+    PLACED[slot].served.fetch_add(1, Ordering::Relaxed);
+    if last.replace(slot).is_some_and(|before| before != slot) {
+        PLACED[slot].moved.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// `echo`, counting for each thread the requests it served and those whose connection last ran on another.
 pub async fn echo_counted<S: Stream>(mut stream: S) {
     let mut frame = [0; FRAME];
-    let mut last = usize::MAX;
+    let mut last = None;
     while stream.read_frame(&mut frame).await {
-        let slot = placed();
-        PLACED[slot].served.fetch_add(1, Ordering::Relaxed);
-        if last != slot && last != usize::MAX {
-            PLACED[slot].moved.fetch_add(1, Ordering::Relaxed);
-        }
-        last = slot;
+        note_served(&mut last);
         if !stream.write_frame(&frame).await {
             break;
         }
@@ -211,12 +219,16 @@ fn report_placement() {
     }
 }
 
-/// Says where to connect, and ends the process when standard input closes.
-pub fn announce(port: u16) {
+/// Says where to connect, and ends the process when standard input closes, after writing `count <name> <total>` to
+/// standard error for each thing `counted` then returns.
+pub fn announce(port: u16, counted: impl FnOnce() -> Vec<(&'static str, u64)> + Send + 'static) {
     println!("{port}");
     std::thread::spawn(|| {
         let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut Vec::new());
         report_placement();
+        for (name, total) in counted() {
+            eprintln!("count\t{name}\t{total}");
+        }
         std::process::exit(0);
     });
 }
