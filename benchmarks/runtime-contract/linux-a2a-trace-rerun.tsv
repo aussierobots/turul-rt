@@ -1,0 +1,13 @@
+run	server	load	p50_us	p99_us	rps
+1	native	stream	104	429	6210
+1	native	poll	127	407	31050
+1	tokio-e7	stream	48	438	6210
+1	tokio-e7	poll	78	410	31055
+2	native	stream	85	458	6210
+2	native	poll	182	421	31055
+2	tokio-e7	stream	48	399	6210
+2	tokio-e7	poll	74	318	31051
+3	native	stream	76	469	6210
+3	native	poll	138	436	31051
+3	tokio-e7	stream	48	408	6210
+3	tokio-e7	poll	73	327	31056
