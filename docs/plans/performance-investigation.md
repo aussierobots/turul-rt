@@ -701,3 +701,15 @@ It fails the bar fixed beforehand (lower A2A `poll` and `send` p99 at 100,000 a 
 - Steals fell from 556,000 to 209,000 a run and moved four tasks each, but the queue depth a task joined barely changed (mean 17.3 to 17.1), and the instrumented runs did not reproduce the gain.
 
 Without the mask the rise in `poll` p99 that short turns showed did not appear (416 µs with hand-off and 396 with slots, against 440 for the default); `send` still rose with hand-off (478 against 430). So the placement is part of that finding, and runs name it.
+
+Stealing half is closed as a line of work; the branch is not merged.
+
+## Bounding what a busy look takes (2026-12-25)
+
+Built as `TURUL_RT_NATIVE_BUSY_EVENTS` on the branch `bounded-busy-poll` (`aab89a6`), not merged; a full bounded look also wakes a standby worker. Screen over HTTP (`turul-http` `35c34c9`, `linux-busy-*`): 8 rounds, the server held to CPUs 0-3, hand-off, 7-task turns. With a bound of 32 against none, `a2a-live-100k` p99: `poll` 0.70 (95% interval 0.62 to 0.80), control 0.67 (0.60 to 0.74), `send` 0.74. Against Tokio with `event_interval` 7 that leaves `poll` at 1.15 and control at 1.52, from 1.63 and 2.27. A bound of 8 with the wake switched off by `SUMMON=never` was worse than none, which does not separate the bound from the wake, since that setting changes more than the one wake.
+
+**The screen's rule was not met.** It required combined and MCP ratios within 1.05 as measured; some were above, all with intervals taking in the limit and none failing. The fresh validation was run nevertheless, and this is that exception.
+
+Held-stream delivery is timed from the send, so it leaves out how late the event was sent. On `combined-100k` delivery p99 was 876 µs against Tokio's 23, while send lateness p99 was 2.4 ms against 7.6: the delivery figure alone does not show which server's events arrive later. End-to-end lateness per event is still to be calculated.
+
+Open: the validation, and the bound with and without the wake (`TURUL_RT_NATIVE_BUSY_WAKE`, `8ecbd84`).
