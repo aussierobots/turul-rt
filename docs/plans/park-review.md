@@ -17,12 +17,13 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | 3 | Worker-owned connections with lending, each socket on its owner's reactor | rt, then Linux | screened against shared `mio`, `mio-few` and tuned Tokio |
 | 4 | Screen and confirm the default on the combined workload and each profile on its own, pinned and unpinned, with persistent streams | http | each passes or its blocker is named |
 
-No default changes in this phase. ADR-002 and ADR-006 were accepted on 2026-12-25; ADR-013 follows once hosted CI passes on its last corrections.
+No default changes in this phase. ADR-002, ADR-006 and ADR-013 were accepted on 2026-12-25.
 
 Where it stands on 2026-12-25, over HTTP on Linux (`turul-http` `e852430`, `docs/plans/performance.md`, "Linux, default and profiles", measured at `turul-rt` `be68808`, 10 paired runs, 4 server workers on 4 chosen processors, pinned a core each and unpinned). `mcp-long` is tool calls that compute for 10 ms without yielding.
 
 - **Default against default Tokio:** fails on the combined workload (p50 of short requests to 1.48 times, control p50 1.85 times and held-stream delivery p99 3.4 to 4.8 times at 100,000 a second) and on A2A; it passes `mcp-long`. Its request p99s on the combined workload are far below Tokio's (control p99 0.08 times at 50,000, unpinned).
-- **MCP against tuned stable Tokio:** passes, unpinned too, with `worker-local-slots` and `adaptive:50` turns: control p99 0.092 times at 60,000 a second unpinned, at 1.01 times the CPU. Behind Tokio's unstable eager hand-off in the screen. The `mixed-compute` preset is another setting and has not been screened against this one.
+- **MCP against tuned stable Tokio:** passes, unpinned too, with `worker-local-slots` and `adaptive:50` turns: control p99 0.092 times at 60,000 a second unpinned, at 1.01 times the CPU. Behind Tokio's unstable eager hand-off in the screen. The `mixed-compute` preset is another setting: in a 3-run screen (`turul-http` `1c0eff6`) its control p50 on `mcp-long` at 60,000 a second unpinned was 3.8 times this one's, with no difference shown in control p99.
+- **Newer settings against default Tokio** (`turul-http` `1c0eff6`, "Linux, newer turul-rt settings", crates as at `11c7e17`, 10 paired runs): `SUMMON=any`, `TURN=adaptive:250` and `FRESH_FIRST` 1 and 8 leave fewer ratios over than the default, and none passes the combined workload.
 - **A2A against tuned stable Tokio:** fails. The screen's choice is worse unpinned than the native default (stream p99 2.35 times at 100,000). No setting passes.
 - **Without HTTP** (`benchmarks/runtime-contract/README.md`): 250 µs turns do not win against `event_interval` 3, and p50 is 4 to 5 times beside fixed computing, where woken requests wait behind computations that have yielded (`performance-investigation.md`). A screen of task 2, without HTTP, narrows that wait and does not close it: with the default 1 ms turn, a bound of 8 takes short and control p50 there from 7.2 and 9.6 times Tokio's to 4.6 and 6.1; it was not run with 250 µs turns. The wait does not explain the A2A gap. A screen of task 3 found `owned-lending` behind shared `mio-few`.
 
@@ -34,7 +35,7 @@ Stopped: chasing saturated loopback throughput, full gates during experiments, n
 | --- | --- | --- | --- |
 | FAIL | Default against default Tokio on the combined workload | http | 15 ratios over unpinned and 14 pinned, 10 of each with the interval above 1 (`turul-http` `e852430`) |
 | FAIL | Default within limits on each single workload against default Tokio | rt, http | A2A over; `mcp-long` within (`turul-http` `e852430`) |
-| UNVERIFIED | `mixed-compute` profile beats tuned stable Tokio | rt, http | the preset (`summon` `any`) is not yet screened against `worker-local-slots` with `adaptive:50`, which passed pinned and unpinned |
+| UNVERIFIED | `mixed-compute` profile beats tuned stable Tokio | rt, http | the preset (`summon` `any`) is screened only, 3 runs, against `worker-local-slots` with `adaptive:50`, which passed pinned and unpinned: control p50 3.8 times as high unpinned (`turul-http` `1c0eff6`) |
 | FAIL | `io-responsive` profile beats tuned stable Tokio | rt, http | no existing setting passes A2A; of the candidate ingredients, screened without HTTP only, a yielded-task bound of 8 helps the default and owned connections with lending do not (`benchmarks/runtime-contract/README.md`) |
 | PASS | Profiles settable by builder, macro and environment, with precedence and errors on other backends | rt | built and tested: `native/src/tests.rs`, `turul-rt/src/tests.rs`; ADR-013 D7 and D11 |
 

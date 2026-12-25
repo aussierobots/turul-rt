@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted (2026-12-25) |
 | Date | 2026-12-22 |
 | Deciders | Nick |
 | Governs | The crates `turul-rt` (facade) and `turul-rt-core` (contract); `#[turul_rt::main]` and `#[turul_rt::test]`; public preludes; `Runtime::builder()`; backend selection; scheduler configuration; the `Listener` and `Connect` traits |
@@ -207,12 +207,13 @@ The crates and their dependencies are drawn in [`docs/architecture.md`](../archi
 2. The frameworks' libraries carry no backend features; their applications get native from the facade (D10).
 3. The facade defaults to native now. The performance and correctness gates for moving a framework's default stand, and the reference executor's shutdown fault stays a priority.
 
-Implementation is approved. The ADR stays Proposed.
+Implementation is approved, and the decision was accepted on 2026-12-25.
 
 ## Revision log
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | Accepted by the maintainer, once hosted CI passed on the two configuration fixes. |
 | 2026-12-25 | D7: a profile's yielded-task bound is passed over where the scheduler has none. The native backend now does that, and refuses the variables of `mio-few` beside a variable that names the `reference` scheduler, as D11 says. |
 | 2026-12-24 | D1, D9: the wasm backend, and native's dependency on the executor. |
 | 2026-12-24 | D4, D7, D11: the native backend's settings are typed builder options, code comes before variables, and combinations that cannot apply are refused; the `candidates` feature is gone. The maintainer's approval. |

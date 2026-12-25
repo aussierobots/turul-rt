@@ -22,7 +22,7 @@ Four foundations, kept separate; durable execution and host integration have no 
 
 ## Status
 
-Research and development: ADR-002 and ADR-006 Accepted and the other ADRs Proposed, version 0.0.1, nothing published. The current work is performance, not parking: to beat an equally tuned Tokio on representative A2A and MCP workloads with correctness intact, judged at fixed offered rates by the criteria in ADR-001 (Confirmation). Throughput waits for a second machine to generate load. Optimise measured HTTP, streaming and cancellation bottlenecks; no further runtime-only optimisation without evidence that it helps an application. Alternative reactor and timer designs may be built where measurements justify them, in safe Rust. What is open before a later parking review is in [`park-review.md`](docs/plans/park-review.md); history is in git and `CHANGELOG.md`. Keep this section to the current state.
+Research and development: ADR-002, ADR-006 and ADR-013 Accepted and the other ADRs Proposed, version 0.0.1, nothing published. The current work is performance, not parking: to beat an equally tuned Tokio on representative A2A and MCP workloads with correctness intact, judged at fixed offered rates by the criteria in ADR-001 (Confirmation). Throughput waits for a second machine to generate load. Optimise measured HTTP, streaming and cancellation bottlenecks; no further runtime-only optimisation without evidence that it helps an application. Alternative reactor and timer designs may be built where measurements justify them, in safe Rust. What is open before a later parking review is in [`park-review.md`](docs/plans/park-review.md); history is in git and `CHANGELOG.md`. Keep this section to the current state.
 
 - Order (maintainer): no framework work until `turul-rt-native` works; do not touch turul-a2a or turul-mcp-framework until the report on the native backend is approved. Performance is now measured on a bare-metal Linux x86_64 machine, with no further speculative macOS optimisation until its results are in. A Linux ARM64 validation in a Lima VM follows parking and precedes any framework migration (`docs/plans/roadmap.md`); no VM before then.
 - The native backend's development default is `worker-local-handoff` with turns of a millisecond, admission from the shared queue and the `mio-few` driver (ADR-009 D10). Scheduler, driver and turn settings are experimental builder options; the reference on `async-executor` is the comparison baseline and not eligible as a final default (a known task-losing defect). `worker-local-watched` and `worker-local-handoff` lead and `worker-local` is the baseline. No final default is selected before the maintainer approves, and nothing is removed because a default is selected.
@@ -76,7 +76,7 @@ Errors:
 
 ## Backends and selection
 
-[ADR-013](docs/adr/ADR-013-runtime-facade-and-bootstrap.md) governs (Proposed). In short:
+[ADR-013](docs/adr/ADR-013-runtime-facade-and-bootstrap.md) governs (Accepted). In short:
 
 - `turul-rt` is the application facade and `turul-rt-core` the contract. Backends and libraries depend on core only; applications, examples and binaries on the facade.
 - A feature makes a backend available and never chooses it. The application selects one for each runtime at bootstrap, with native the intended default and no precedence between features; no backend stands in for one that is absent.

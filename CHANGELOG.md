@@ -9,7 +9,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - The native backend passes over a profile's bound on yielded tasks where the scheduler has none, and refuses `TURUL_RT_NATIVE_WATCH` and `TURUL_RT_NATIVE_SUMMON` beside `TURUL_RT_NATIVE_CANDIDATE=reference`, which used to be accepted and ignored.
-- ADR-002 (runtime contract) and ADR-006 (native backend) are accepted.
+- ADR-002 (runtime contract), ADR-006 (native backend) and ADR-013 (facade and bootstrap) are accepted.
 - A cancellation future polled again with the waker it already registered returns without locking the token's event. A task spawned on a scope polls its token on each of its own polls, so tasks sharing a token queued on that lock.
 - The scheduler measurements cover all ten candidates; wake-up, offered-load and idle studies cover six of them; facade compile times are measured (`docs/plans/scheduler-results.md`, written by `benchmarks/report/build_schedulers.py`).
 - A token no longer scans all its children for each new child; dropped ones are cleared when the list is full.
