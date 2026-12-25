@@ -687,5 +687,5 @@ A probe on the server only, `a2a-live-100k` under `oha`, 5 rounds, at `turul-rt`
 - wake to poll, p99: 300, 491, 546 and 359 µs; for wakes from a busy look 776, 587, 691 and 372;
 - tasks polled between wake and poll in the slowest 1 per cent, median: 55, 108, 117 and 81.
 
-The time is after the wake and not before it. So the likely cause, inferred and not shown, is that with short turns most wakes come from a busy look and wait behind a long queue on that worker, where Tokio's wait less. Counters of wake-ups, steals, context switches and migrations did not account for it ([`linux-short-turns-archive.tsv`](../../benchmarks/runtime-contract/linux-short-turns-archive.tsv)). `mio-few-share` did not remove it: with 7-task turns it was no better on A2A p99.
+The time is after the wake and not before it. So the likely cause, inferred and not shown, is that with short turns most wakes come from a busy look and wait behind a long queue on that worker, where Tokio's wait less. Counters of wake-ups, steals, context switches and migrations did not account for it ([`linux-short-turns-archive.tsv`](../../benchmarks/runtime-contract/linux-short-turns-archive.tsv)). `mio-few-share` did not remove it: with 7-task turns the screen put it only slightly ahead (A2A p99 1.88 times Tokio's against 1.99, geometric mean).
 
