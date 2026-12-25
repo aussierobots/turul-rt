@@ -7,6 +7,7 @@ use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 
 use turul_rt::prelude::*;
+use turul_rt_core::conformance::CHECKS;
 
 /// Every way of building a runtime that has a meaning here, and what each refusal names.
 fn settings() {
@@ -42,6 +43,15 @@ async fn there_are_no_sockets(runtime: &Runtime) {
         .map(|_| ())
         .expect_err("a socket");
     assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+}
+
+/// The runtime contract's checks that these targets can run. A panic aborts on `wasm32`, so the check that a panic is
+/// reported cannot.
+async fn keeps_the_contract(handle: &RuntimeHandle) {
+    let checks = CHECKS.iter().filter(|check| check.name != "check_panic");
+    for check in checks {
+        (check.run)(handle).await;
+    }
 }
 
 thread_local! {
@@ -83,6 +93,12 @@ mod wasi {
     }
 
     #[test]
+    fn the_runtime_keeps_the_contract() {
+        let runtime = Runtime::builder().build().expect("a runtime");
+        runtime.block_on(keeps_the_contract(&runtime.handle()));
+    }
+
+    #[test]
     fn main_runs_its_body_to_the_end() {
         application::main();
         assert_eq!(STAGE.get(), 2);
@@ -102,6 +118,12 @@ mod browser {
         settings();
         let runtime = Runtime::builder().build().expect("a runtime");
         there_are_no_sockets(&runtime).await;
+    }
+
+    #[wasm_bindgen_test]
+    async fn the_runtime_keeps_the_contract() {
+        let runtime = Runtime::builder().build().expect("a runtime");
+        keeps_the_contract(&runtime.handle()).await;
     }
 
     /// Keeps what nothing else handles, so that the test can read it and the runner does not see it.

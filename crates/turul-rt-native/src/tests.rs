@@ -532,6 +532,61 @@ fn settled(options: Options, workers: usize, set: &[(&str, &str)]) -> io::Result
     })
 }
 
+#[test]
+fn a_variable_settles_as_the_same_setting_made_in_code() {
+    let cases = [
+        (
+            Options::new().scheduler(Scheduler::WorkerLocal),
+            ("TURUL_RT_NATIVE_CANDIDATE", "worker-local"),
+        ),
+        (
+            Options::new().driver(Driver::Mio),
+            ("TURUL_RT_NATIVE_DRIVER", "mio"),
+        ),
+        (
+            Options::new().turn(Turn::Tasks(64)),
+            ("TURUL_RT_NATIVE_TURN", "tasks:64"),
+        ),
+        (
+            Options::new().admit_shared(false),
+            ("TURUL_RT_NATIVE_YIELDED", "own"),
+        ),
+        (
+            Options::new().watch_period(Duration::from_micros(250)),
+            ("TURUL_RT_NATIVE_WATCH", "250"),
+        ),
+        (
+            Options::new().summon(Summon::Never),
+            ("TURUL_RT_NATIVE_SUMMON", "never"),
+        ),
+        (
+            Options::new().fresh_first(4),
+            ("TURUL_RT_NATIVE_FRESH_FIRST", "4"),
+        ),
+        (
+            Options::new().profile(Profile::MixedCompute),
+            ("TURUL_RT_NATIVE_PROFILE", "mixed-compute"),
+        ),
+    ];
+    let parts = |options, set: &[(&str, &str)]| {
+        let chosen = settled(options, 2, set).expect("they apply together");
+        (
+            chosen.scheduler,
+            chosen.driver,
+            chosen.turns.turn,
+            chosen.turns.admit_shared,
+            chosen.turns.fresh_first,
+            chosen.tuning,
+        )
+    };
+    let default = parts(Options::new(), &[]);
+    for (in_code, named) in cases {
+        let chosen = parts(in_code, &[]);
+        assert_ne!(chosen, default, "{}", named.0);
+        assert_eq!(parts(Options::new(), &[named]), chosen, "{}", named.0);
+    }
+}
+
 fn choices(
     options: Options,
     workers: usize,

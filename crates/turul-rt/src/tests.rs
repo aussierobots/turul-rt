@@ -515,6 +515,89 @@ fn the_attribute_passes_on_the_profile() {
     profiled();
 }
 
+/// The variable that names a profile is native's alone: another backend does not read it, whatever it says.
+#[test]
+#[cfg_attr(miri, ignore = "Miri cannot start a process")]
+fn the_profile_variable_is_not_read_by_another_backend() {
+    const CHILD: &str = "TURUL_RT_TEST_OTHER_BACKEND";
+    if let Ok(backend) = std::env::var(CHILD) {
+        let built = Runtime::builder().backend(&backend).worker_threads(2);
+        built.build().expect("builds");
+        return;
+    }
+    let test = "tests::the_profile_variable_is_not_read_by_another_backend";
+    for backend in available() {
+        if backend != "native" {
+            let child = std::process::Command::new(std::env::current_exe().expect("a test binary"))
+                .args(["--exact", test])
+                .env(CHILD, backend)
+                .env("TURUL_RT_NATIVE_PROFILE", "nonsense")
+                .output()
+                .expect("runs itself");
+            let said = String::from_utf8_lossy(&child.stdout);
+            assert!(
+                child.status.success() && said.contains("1 passed"),
+                "{backend}: {said}"
+            );
+        }
+    }
+}
+
+/// Every setting of native given by name reaches the backend, which refuses what it cannot take.
+#[test]
+#[cfg_attr(not(feature = "native"), ignore = "settings of native")]
+fn a_setting_given_by_name_reaches_native() {
+    let native = || Runtime::builder().backend("native").worker_threads(2);
+    let zero = std::time::Duration::ZERO;
+    let current = Runtime::builder().backend("native").current_thread();
+    for (builder, said) in [
+        (native().scheduler("absent"), "absent"),
+        (native().driver("absent"), "absent"),
+        (native().turn("absent"), "absent"),
+        (native().summon("absent"), "absent"),
+        (native().profile("absent"), "absent"),
+        (native().watch_period(zero), "watcher period"),
+        (native().fresh_first(0), "at least one other"),
+        (current.admit_shared(true), "admission"),
+    ] {
+        let refused = builder.build().err().expect(said).to_string();
+        assert!(refused.contains(said), "{said}: {refused}");
+    }
+}
+
+/// Every argument of the attribute that names a setting of native is passed to the builder.
+#[test]
+#[cfg_attr(not(feature = "native"), ignore = "settings of native")]
+fn the_attribute_passes_on_every_setting() {
+    #[turul_rt::main(backend = "native", scheduler = "absent", worker_threads = 2)]
+    async fn scheduler() {}
+    #[turul_rt::main(backend = "native", driver = "absent", worker_threads = 2)]
+    async fn driver() {}
+    #[turul_rt::main(backend = "native", turn = "absent", worker_threads = 2)]
+    async fn turn() {}
+    #[turul_rt::main(backend = "native", summon = "absent", worker_threads = 2)]
+    async fn summon() {}
+    #[turul_rt::main(backend = "native", watch_period_us = 0, worker_threads = 2)]
+    async fn watch_period() {}
+    #[turul_rt::main(backend = "native", fresh_first = 0, worker_threads = 2)]
+    async fn fresh_first() {}
+    #[turul_rt::main(backend = "native", admit_shared = true, current_thread)]
+    async fn admit_shared() {}
+    for (main, said) in [
+        (scheduler as fn(), "absent"),
+        (driver, "absent"),
+        (turn, "absent"),
+        (summon, "absent"),
+        (watch_period, "watcher period"),
+        (fresh_first, "at least one other"),
+        (admit_shared, "admission"),
+    ] {
+        let panic = std::panic::catch_unwind(main).expect_err(said);
+        let refused = panic.downcast_ref::<String>().expect("a message").as_str();
+        assert!(refused.contains(said), "{said}: {refused}");
+    }
+}
+
 /// The attribute builds its runtime with the same builder and sets nothing process-wide.
 #[test]
 #[cfg_attr(

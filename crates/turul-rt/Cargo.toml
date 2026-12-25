@@ -40,6 +40,9 @@ turul-rt-wasm = { workspace = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 trybuild = { workspace = true }
 
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+turul-rt-core = { workspace = true, features = ["conformance"] }
+
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
 gloo-timers = { workspace = true }
 js-sys = { workspace = true }

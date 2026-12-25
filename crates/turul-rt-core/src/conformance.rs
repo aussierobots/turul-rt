@@ -446,6 +446,8 @@ pub async fn stress_cancellation_storm(handle: &RuntimeHandle) {
                 }));
             }
         }
+        // With no threads the scope is not `Send`, and only tasks of the one thread share it.
+        #[cfg_attr(target_arch = "wasm32", allow(clippy::arc_with_non_send_sync))]
         let root = Arc::new(root);
         let cancellers: Vec<_> = (0..4)
             .map(|_| {
