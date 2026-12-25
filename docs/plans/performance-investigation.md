@@ -679,3 +679,13 @@ wake was not measured and nothing was traced per request. Computing that never y
 
 The variant proposed above was built as `DRIVER=mio-few-share` on the branch `driver-shares-woken` (`e5e66ee`) and measured in `turul-http` (10 rounds; `linux-share-*` and the last section of its `performance.md`, at `482e6f7`). It is not merged. Against the native default it took 8 to 9 per cent off A2A `poll` p99 and 14 to 19 per cent off stream p99, showed no difference in control p99, barely moved the combined p50, and raised A2A delivery p99 to 1.49 times at 100,000 a second. `worker-local-slots` with turns of 7 tasks matched Tokio with `event_interval` 7 on combined control p50 at 100,000 (1.03 times), had a lower combined control p99 (0.15 times) and nothing over on long MCP calls, and roughly doubled A2A `poll` p99. No setting passes, and no default changed.
 
+## Where short turns lose A2A p99 (2026-12-25)
+
+A probe on the server only, `a2a-live-100k` under `oha`, 5 rounds, at `turul-rt` `8a651bd` and `turul-http` `482e6f7`, raw files as in [`linux-queue-wait-archive.tsv`](../../benchmarks/runtime-contract/linux-queue-wait-archive.tsv). The rise in p99 shows with the probe in. In order native default, 7-task turns, `worker-local-slots` with 7-task turns, Tokio with `event_interval` 7:
+
+- polls woken by a busy worker's look at its reactor: 3, 64, 65 and 79 per cent; of the slowest 1 per cent of waits, 13, 89, 87 and 97;
+- wake to poll, p99: 300, 491, 546 and 359 µs; for wakes from a busy look 776, 587, 691 and 372;
+- tasks polled between wake and poll in the slowest 1 per cent, median: 55, 108, 117 and 81.
+
+The time is after the wake and not before it. So the likely cause, inferred and not shown, is that with short turns most wakes come from a busy look and wait behind a long queue on that worker, where Tokio's wait less. Counters of wake-ups, steals, context switches and migrations did not account for it ([`linux-short-turns-archive.tsv`](../../benchmarks/runtime-contract/linux-short-turns-archive.tsv)). `mio-few-share` did not remove it: with 7-task turns it was no better on A2A p99.
+

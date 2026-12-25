@@ -1,0 +1,21 @@
+key	value
+what	raw files of the counter measurement of short turns, a2a-live-100k under oha
+archive	/u01/turul-evidence/short-turns-2026-12-25/f4ebc28625e65ed8557c4e358a77bb2c3c568dc83803a7fe0e2be10565da57d2.tar.zst
+archive_sha256	f4ebc28625e65ed8557c4e358a77bb2c3c568dc83803a7fe0e2be10565da57d2
+archive_bytes	68178
+contents	raw/, 201 files, 265297 bytes
+stored_on	oats only; no copy on another machine
+host	oats
+measured	2026-12-25
+turul_rt_revision	8a651bd40d37cda140e7d9ac0f0eb1a80a80d29fcc121836aa1455ff22dbcc3c
+turul_http_revision	482e6f7546a366bed8885217181a4e2326535a56ec99d6981f8e35e60ed77cda
+dirty	clean
+tuned_tokio	built with a temporary dependency line enabling the tuning feature of turul-rt-tokio
+command	run.py out 10
+code_directory	~/turul-evidence/short-turns-2026-12-25 on oats
+sha256 run.py	5e6f185e9af0028402a88821cd6e038e9c87d798962c102f67bac467cc90c33b
+sha256 count.c	ca53d95e1d907a62e981395dc96f31b57a449addfc08f428ffa8957ced241a90
+sha256 an.py	5fef4cbcf63628dfc1314bf58d99a7eefbb3d0496f2bacbedadb4a7b52127147
+sha256 binary native	921a5261e510edcadfe1b1e1584f0083ec26ceeb04fe89cb261562eeb70d84c7
+sha256 binary counted	62232db7b7c48e5983c8ecc9272cd600e65e279f8fce682f52d1ab2813b44c91
+sha256 binary tokio	b6b1f666e1fb15cc62bff1d571e548ab17960be890475e6b4f8b4ba11ad98731

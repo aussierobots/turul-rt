@@ -1,0 +1,22 @@
+key	value
+what	raw files of the queue-wait probe, a2a-live-100k under oha
+archive	/u01/turul-evidence/queue-wait-2026-12-25/848d22ee82f53b8e5298c0efa647ef7c7675af8ea46a056d690bf4e000e89370.tar.zst
+archive_sha256	848d22ee82f53b8e5298c0efa647ef7c7675af8ea46a056d690bf4e000e89370
+archive_bytes	182070347
+contents	raw/, 101 files, 1237182945 bytes
+stored_on	oats only; no copy on another machine
+host	oats
+measured	2026-12-25
+turul_rt_revision	8a651bd40d37cda140e7d9ac0f0eb1a80a80d29fcc121836aa1455ff22dbcc3c
+turul_http_revision	482e6f7546a366bed8885217181a4e2326535a56ec99d6981f8e35e60ed77cda
+dirty	the two probe patches
+tuned_tokio	built with a temporary dependency line enabling the tuning feature of turul-rt-tokio
+command	run.py out 5
+code_directory	~/turul-evidence/queue-wait-2026-12-25 on oats
+sha256 turul-rt-8a651bd.patch	0e0bcd21758251fd55c68789c7190d93193e92585f40bbf432f9fd9913134b18
+sha256 turul-http-482e6f7.patch	da8f0c492319107b0ef6454e3e60b1629deb5ccdb5e6efc9b0673b5dd7ec02e0
+sha256 run.py	cf9012ff603aa913a0d2fbb86f73419ab8e15776e3898e43b6438b044fd68852
+sha256 epoll.c	a8eb14c22cbaff781f12d6a84fc3f091d0a12572188911f2b066ffd2afc9fc56
+sha256 an.py	2984e4fae3d6fd4f84019fb1b9b386cb6a5c85853966449041bb121ce3c536aa
+sha256 binary probe-native	cde034b595bdacb318deb003ea39e2003b32432b149afd0320f6d698a7620cd4
+sha256 binary probe-tokio	41c3b68c3f2d7e09e65b25d738081cd184a4c598ffa1a85b47a26bbad1b376e3
