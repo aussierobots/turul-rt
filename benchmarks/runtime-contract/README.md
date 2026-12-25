@@ -534,3 +534,6 @@ the fixed mix has no cancels:
 Raw rows of the HTTP stage trace of 2026-12-25 are not in git: [`linux-stage-trace-archive.tsv`](linux-stage-trace-archive.tsv) gives the archive's hash, revisions, command and where it is: the measuring machine and a copy on the development host.
 
 The same for the measurements of short turns and of queue wait: [`linux-short-turns-archive.tsv`](linux-short-turns-archive.tsv) and [`linux-queue-wait-archive.tsv`](linux-queue-wait-archive.tsv).
+
+
+The raw samples of the CPU placement study are listed in `linux-placement-archive.tsv`; its scripts and report are in [`traces/placement`](traces/placement).

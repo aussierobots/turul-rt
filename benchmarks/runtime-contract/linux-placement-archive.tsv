@@ -1,0 +1,11 @@
+key	value
+what	per-thread scheduling samples, a2a-live-100k under oha, three CPU placements
+archive	/u01/turul-evidence/placement-2026-12-25-382cbd1aa381bc66cc2e38cf12604146f75cc60993f4f585b4d642dc5ebf71dc.tar.zst
+archive_sha256	382cbd1aa381bc66cc2e38cf12604146f75cc60993f4f585b4d642dc5ebf71dc
+archive_bytes	482813
+stored_on	oats, and a copy on the development host (external volume, turul-evidence/), hash checked there
+host	oats
+measured	2026-12-25
+turul_rt_revision	a6b20ef
+turul_http_revision	de80308
+code_directory	~/turul-evidence/placement-2026-12-25 on oats

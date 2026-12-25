@@ -1,0 +1,6 @@
+mask uncapped shared-CPU pairs still shared 2 ms later: 15.1% of 657
+mask busy32 shared-CPU pairs still shared 2 ms later: 4.5% of 514
+mask tokio-e7 shared-CPU pairs still shared 2 ms later: 31.7% of 63
+none uncapped shared-CPU pairs still shared 2 ms later: 0.0% of 143
+none busy32 shared-CPU pairs still shared 2 ms later: 0.0% of 138
+none tokio-e7 shared-CPU pairs still shared 2 ms later: 2.5% of 157
