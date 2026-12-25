@@ -89,6 +89,18 @@ impl Inner {
     }
 }
 
+// Freeing a token frees the parents that only it kept alive, one after another and not each from within the last.
+// Loom's `Arc` cannot be taken apart, and its models are a few tokens deep.
+#[cfg(not(loom))]
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let mut parent = self._parent.take();
+        while let Some(mut inner) = parent.and_then(Arc::into_inner) {
+            parent = inner._parent.take();
+        }
+    }
+}
+
 impl CancellationToken {
     pub fn new() -> Self {
         Self {
@@ -138,8 +150,21 @@ impl Default for CancellationToken {
     }
 }
 
+/// Cancels `inner` and its descendants. The descendants still to be done are kept in a list, not on the stack: a chain
+/// of tokens each derived from the last has no bound on its depth.
 fn cancel_inner(inner: &Inner) {
-    let children = {
+    let mut waiting = Vec::new();
+    cancel_one(inner, &mut waiting);
+    while let Some(link) = waiting.pop() {
+        if let Some(child) = upgrade(&link) {
+            cancel_one(&child, &mut waiting);
+        }
+    }
+}
+
+/// Cancels one token and adds its children to `waiting`.
+fn cancel_one(inner: &Inner, waiting: &mut Vec<ChildLink>) {
+    let mut children = {
         let mut children = inner
             .children
             .lock()
@@ -151,9 +176,7 @@ fn cancel_inner(inner: &Inner) {
     };
     // Woken after the lock is released, so a waker may use the token.
     inner.event.notify(usize::MAX);
-    for child in children.iter().filter_map(upgrade) {
-        cancel_inner(&child);
-    }
+    waiting.append(&mut children);
 }
 
 /// Future returned by [`CancellationToken::cancelled`].
@@ -214,5 +237,28 @@ mod tests {
         assert!(links(&parent) < 1_000, "{} links", links(&parent));
         parent.cancel();
         assert!(live.iter().all(CancellationToken::is_cancelled));
+    }
+
+    /// A chain of children as deep as this is made by deriving each token from the last, and neither cancelling it
+    /// nor freeing it may take stack in proportion.
+    #[test]
+    #[allow(clippy::disallowed_methods)]
+    fn a_deep_chain_is_cancelled_and_dropped_without_recursion() {
+        std::thread::Builder::new()
+            .stack_size(128 * 1024)
+            .spawn(|| {
+                let root = CancellationToken::new();
+                let mut leaf = root.child_token();
+                for _ in 0..100_000 {
+                    leaf = leaf.child_token();
+                }
+                root.cancel();
+                assert!(leaf.is_cancelled());
+                drop(root);
+                drop(leaf);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }
