@@ -4,7 +4,7 @@ archive	/u01/turul-evidence/http-stage-trace-2026-12-25/2961fb09ecd8c36444b6798f
 archive_sha256	2961fb09ecd8c36444b6798faccfeced4ca0585f1e1524906559209c9f58c9bb
 archive_bytes	550229430
 contents	raw/, 352 files, 2549142990 bytes
-stored_on	oats only; no copy on another machine
+stored_on	oats, and a copy on the development host (external volume, turul-evidence/), hash checked there
 host	oats, Ryzen 9 9900X, Linux 7.0.0-2018-nvidia-bos
 archived	2026-12-25 14:43 +10:00
 turul_rt_revision	891b9e2baf7780ebd6e3acb8ec03601eb465ec949f76312a00780cfdf0c5bdb3

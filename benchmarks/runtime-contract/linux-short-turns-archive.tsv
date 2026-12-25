@@ -4,7 +4,7 @@ archive	/u01/turul-evidence/short-turns-2026-12-25/f4ebc28625e65ed8557c4e358a77b
 archive_sha256	f4ebc28625e65ed8557c4e358a77bb2c3c568dc83803a7fe0e2be10565da57d2
 archive_bytes	68178
 contents	raw/, 201 files, 265297 bytes
-stored_on	oats only; no copy on another machine
+stored_on	oats, and a copy on the development host (external volume, turul-evidence/), hash checked there
 host	oats
 measured	2026-12-25
 turul_rt_revision	8a651bd40d37cda140e7d9ac0f0eb1a80a80d29fcc121836aa1455ff22dbcc3c
