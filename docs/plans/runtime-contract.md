@@ -10,7 +10,7 @@ What the runtime contract costs over plain tokio, how it is checked, and where i
 - Miri runs over the socket-free tests of `turul-rt` (`scripts/check-miri.sh`); the tests that need threads, sockets or timers cannot run under it.
 - `JoinHandle` and `CancelledFuture` take no part in tokio's cooperative budget, so a task that polls them in a loop while they stay ready is not forced to yield by tokio.
 - The `compile_fail` fixtures record the compiler's messages, which change between compiler releases; regenerate them with `TRYBUILD=overwrite`. A bound error from `#[turul_rt::test(runtime = T)]` for a `T` that is not a `TestRuntime` cannot be a fixture, because a `#[test]` function is not compiled outside a test build; the test macro's own tests show the success cases.
-- The wasm32 fixtures are compile checks only: no wasm32 test is run.
+- The wasm32 fixtures are compile checks only: nothing runs them. The contract checks, all but the panic check, run on both targets from the facade's tests (`scripts/check-wasm.sh`).
 - The loom models keep children alive with strong references, because loom has no `Weak`, and explore at most four pre-emptions, because the three-thread model grows quickly (four takes seconds; five about a minute; six about three minutes; no failure appeared up to six). They check how a cancel races a registration or a waiter; they do not check when a token is freed.
 - `start_paused` moves only the monotonic clock. `wall_now` still reads the real wall clock.
 

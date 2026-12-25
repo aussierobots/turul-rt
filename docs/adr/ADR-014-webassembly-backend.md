@@ -70,7 +70,7 @@ Not shown then: outgoing `wasi:http`, streaming bodies, a WASI command, that can
 
 An aborted task's timer is released: the browser is told to clear it, and on WASI `block_on` does not wait for it.
 
-HTTP is shown in `turul-http`, which runs its `wasi:http` and `fetch` adapters on the facade (its ADR-003, where what they do not yet show is listed). Not shown: the conformance suite on either target.
+HTTP is shown in `turul-http`, which runs its `wasi:http` and `fetch` adapters on the facade (its ADR-003, where what they do not yet show is listed). The contract checks of the conformance suite run on both targets (`crates/turul-rt/tests/wasm.rs`), all but `check_panic`, since a panic aborts there. Not shown: the stress set.
 
 Read from `wstd` 0.6.8's source and not observed, both bearing on D6: its `block_on` returns only when no pollable is pending, so the backend has to cancel detached tasks itself once the root future completes; and it panics, where one would expect it to wait, if the root future is pending with nothing ready and no pollable outstanding.
 
@@ -88,3 +88,4 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 | 2026-12-24 | Proposed, before implementation. |
 | 2026-12-24 | Other backends' settings are ignored on `wasm32` rather than refused. The maintainer's decision. |
 | 2026-12-25 | D6a: a native profile named in code is an error on wasm. The maintainer's decision. |
+| 2026-12-25 | The contract checks, all but the panic check, run on both targets. |

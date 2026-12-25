@@ -5,9 +5,9 @@ Files are `ADR-nnn-short-title.md`, numbered from ADR-001, the same convention a
 | ADR | Title | Status | Date | Recommendation |
 | --- | --- | --- | --- | --- |
 | [001](./ADR-001-shared-runtime-transport-durable-execution.md) | Shared runtime, transport and durable-execution foundations | Proposed | 2026-12-19 | Accept, once its open corrections and amendment are answered |
-| [002](./ADR-002-runtime-contract.md) | Runtime contract: handles, tasks, cancellation and the backend interface | Proposed | 2026-12-20 | Accept, once D10 is answered |
+| [002](./ADR-002-runtime-contract.md) | Runtime contract: handles, tasks, cancellation and the backend interface | Proposed | 2026-12-20 | Accept, if the maintainer agrees to defer the budget (D10); D9 stays staged |
 | [003](./ADR-003-http-streaming-contract.md) | HTTP and streaming contract (moved to the `turul-http` repository) | Proposed | 2026-12-20 | Governed in `turul-http` |
-| [006](./ADR-006-native-reference-backend.md) | Native reference backend on async-executor and async-io | Proposed | 2026-12-20 | Accept |
+| [006](./ADR-006-native-reference-backend.md) | Native reference backend on async-executor and async-io | Proposed | 2026-12-20 | Accept; it selects no scheduler (ADR-009 D10) |
 | [009](./ADR-009-executor-scheduling-policy.md) | A first-party executor for the native backend, with scheduling chosen at construction | Proposed | 2026-12-21 | The maintainer's call: its "Decisions for the maintainer" |
 | [013](./ADR-013-runtime-facade-and-bootstrap.md) | `turul-rt` is the application facade over `turul-rt-core` | Proposed | 2026-12-22 | Accept |
 | [014](./ADR-014-webassembly-backend.md) | WebAssembly backend for the browser and WASI | Proposed | 2026-12-24 | Wait: accept once the conformance question is settled |
