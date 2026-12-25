@@ -434,6 +434,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_full_look_wakes_a_standby_only_where_that_is_set() {
+        for busy_wake in [true, false] {
+            let tuning = Tuning {
+                busy_events: Some(1),
+                busy_wake,
+                ..Tuning::default()
+            };
+            let watched = Reactor::driven(true, tuning).unwrap();
+            assert_eq!(watched.wakes_after_look(true), busy_wake);
+            assert!(!watched.wakes_after_look(false));
+        }
+    }
+
     /// A driver woken for work of its own, not by a socket, leaves another worker to serve the sockets while it runs it.
     #[test]
     #[allow(clippy::disallowed_methods)]

@@ -248,6 +248,7 @@ const TURN: &str = "TURUL_RT_NATIVE_TURN";
 const YIELDED: &str = "TURUL_RT_NATIVE_YIELDED";
 const WATCH: &str = "TURUL_RT_NATIVE_WATCH";
 const BUSY_EVENTS: &str = "TURUL_RT_NATIVE_BUSY_EVENTS";
+const BUSY_WAKE: &str = "TURUL_RT_NATIVE_BUSY_WAKE";
 const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
 const FRESH: &str = "TURUL_RT_NATIVE_FRESH_FIRST";
 const PROFILE: &str = "TURUL_RT_NATIVE_PROFILE";
@@ -285,6 +286,7 @@ pub struct Options {
     fresh_first: Option<usize>,
     watch_period: Option<Duration>,
     busy_events: Option<usize>,
+    busy_wake: Option<bool>,
     summon: Option<Summon>,
 }
 
@@ -337,10 +339,19 @@ impl Options {
     }
 
     /// The most socket events a busy worker takes when it looks at its reactor without waiting; the rest stay for a
-    /// later look or wait, and a full look summons a worker that stands by unless [`Summon::Never`] is set. A setting of the `mio` drivers: `TURUL_RT_NATIVE_BUSY_EVENTS`.
+    /// later look or wait, and a full look summons a worker that stands by unless [`Summon::Never`] is set. A setting
+    /// of the `mio` drivers: `TURUL_RT_NATIVE_BUSY_EVENTS`.
     #[must_use]
     pub fn busy_events(mut self, most: usize) -> Self {
         self.busy_events = Some(most);
+        self
+    }
+
+    /// Whether a look that takes as many events as [`busy_events`](Self::busy_events) allows also wakes a worker that
+    /// stands by, as it does unless this says otherwise: `TURUL_RT_NATIVE_BUSY_WAKE`, `yes` or `no`.
+    #[must_use]
+    pub fn busy_wake(mut self, wake: bool) -> Self {
+        self.busy_wake = Some(wake);
         self
     }
 
@@ -600,6 +611,23 @@ impl Options {
             ));
         }
         tuning.busy_events = busy_events;
+        let busy_wake = match self.busy_wake {
+            Some(wake) => Some(wake),
+            None => named(variable, BUSY_WAKE, |value| match value {
+                "yes" => Some(true),
+                "no" => Some(false),
+                _ => None,
+            })?
+            .filter(|_| polls_mio),
+        };
+        if let Some(wake) = busy_wake {
+            if busy_events.is_none() {
+                return Err(inapplicable(format!(
+                    "{BUSY_WAKE} is a setting of a bounded look, and {BUSY_EVENTS} sets none"
+                )));
+            }
+            tuning.busy_wake = wake;
+        }
 
         let handoff = scheduler == Scheduler::WorkerLocalHandoff && has_workers;
         if self.fresh_first == Some(0) {

@@ -256,6 +256,8 @@ pub(crate) struct Tuning {
     /// The most events a look that does not wait takes; with none, as many as a wait does. The rest stay with the
     /// system for the next look or wait.
     pub(crate) busy_events: Option<usize>,
+    /// Whether a full bounded look wakes a worker that stands by.
+    pub(crate) busy_wake: bool,
 }
 
 impl Default for Tuning {
@@ -264,6 +266,7 @@ impl Default for Tuning {
             watch_period: Duration::from_millis(1),
             summon: Summon::default(),
             busy_events: None,
+            busy_wake: true,
         }
     }
 }
@@ -421,6 +424,12 @@ impl<S: Source> Driving<S> {
         }
     }
 
+    /// Whether a worker that looked, and goes back to its tasks, wakes one that stands by; `more` says that a bounded
+    /// look came back full.
+    pub(crate) fn wakes_after_look(&self, more: bool) -> bool {
+        !self.watched || (more && self.tuning.busy_wake && self.tuning.summon != Summon::Never)
+    }
+
     /// The reactor was let go of by a worker that will not wait in it next. `summon` says that another should at once.
     fn let_go(&self, summon: bool) {
         if summon {
@@ -469,7 +478,7 @@ impl<S: Source> Driving<S> {
         drop(polled);
         wake_all(wake);
         // What a bounded look left is for a worker that stands by, if any does.
-        self.let_go(!self.watched || (more && self.tuning.summon != Summon::Never));
+        self.let_go(self.wakes_after_look(more));
     }
 
     /// Returns once `signal` is notified, driving meanwhile if no other worker does.
