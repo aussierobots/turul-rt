@@ -776,6 +776,15 @@ fn the_watcher_period_and_the_second_wake_up_are_set_in_code_or_by_variable() {
     assert_eq!(chosen.watch_period, Duration::from_millis(2));
     assert_eq!(chosen.summon, Summon::Any);
     assert!(settled(few(Options::new()).watch_period(Duration::ZERO), &[]).is_err());
+    let bounded: &[_] = &[("TURUL_RT_NATIVE_BUSY_EVENTS", "32")];
+    assert_eq!(tuning(few(Options::new()), bounded).busy_events, Some(32));
+    let code = few(Options::new()).busy_events(8);
+    assert_eq!(tuning(code, bounded).busy_events, Some(8));
+    assert!(settled(few(Options::new()).busy_events(0), &[]).is_err());
+    let unpolled = Options::new().driver(Driver::Reactor).busy_events(8);
+    assert!(settled(unpolled, &[]).is_err());
+    let passed_over = Options::new().driver(Driver::Reactor);
+    assert_eq!(tuning(passed_over, bounded).busy_events, None);
     let other = Options::new().driver(Driver::Mio).summon(Summon::Never);
     assert!(settled(other, &[]).is_err());
     // A variable is for every runtime of the process: where code chose another driver it is passed over, and variables

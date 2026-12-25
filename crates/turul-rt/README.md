@@ -31,6 +31,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Native admission from the shared queue | `admit_shared(false)`, or `native::Options::admit_shared` | `TURUL_RT_NATIVE_YIELDED` (`admit-shared`, `own`) | on wherever it applies |
 | Native woken tasks ahead of yielded ones | `fresh_first(8)`, or `native::Options::fresh_first` | `TURUL_RT_NATIVE_FRESH_FIRST` (how many) | none: a worker takes its tasks in turn; `worker-local-handoff` only |
 | Native `mio-few` watcher period | `native::Options::watch_period` | `TURUL_RT_NATIVE_WATCH` (microseconds) | one millisecond |
+| Native `mio` drivers, events a busy worker takes in one look | `native::Options::busy_events` | `TURUL_RT_NATIVE_BUSY_EVENTS` | as many as a wait takes (1024) |
 | Native `mio-few` second wake-up | `summon("any")`, or `native::Options::summon` | `TURUL_RT_NATIVE_SUMMON` (`never`, `several`, `any`) | `several` |
 
 A profile is a complete set of the native settings for a kind of workload. For each setting the first of these decides: code that sets it, the profile named in code, its variable, the profile that the environment names, the default. So no variable changes a profile named in code. Naming one in code on a runtime that is not on native is an error, unlike the other native settings; a program that names none runs anywhere, and other backends do not read `TURUL_RT_NATIVE_PROFILE`. `mixed-compute`, for requests beside handlers that compute for milliseconds, is an experimental candidate and not yet a recommendation.

@@ -33,6 +33,8 @@ struct Socket {
 pub(crate) struct Polled {
     poll: mio::Poll,
     events: Events,
+    /// Takes the events of a look that does not wait, where that takes fewer.
+    looked: Option<Events>,
 }
 
 /// The sockets of one `mio` poller and their readiness.
@@ -70,6 +72,7 @@ impl Reactor {
         let polled = Polled {
             poll,
             events: Events::with_capacity(EVENTS_PER_TURN),
+            looked: tuning.busy_events.map(Events::with_capacity),
         };
         Ok(Driving::new(reactor, polled, watched, tuning))
     }
@@ -110,8 +113,12 @@ fn waited(result: io::Result<()>) -> io::Result<bool> {
 impl driving::Source for Reactor {
     type Polled = Polled;
 
-    fn turn(&self, polled: &mut Polled, timeout: Option<Duration>, wake: &mut Vec<Waker>) {
-        let result = polled.poll.poll(&mut polled.events, timeout);
+    fn turn(&self, polled: &mut Polled, timeout: Option<Duration>, wake: &mut Vec<Waker>) -> bool {
+        let (events, bounded) = match &mut polled.looked {
+            Some(looked) if timeout == Some(Duration::ZERO) => (looked, true),
+            _ => (&mut polled.events, false),
+        };
+        let result = polled.poll.poll(events, timeout);
         #[cfg(test)]
         let result = if self.break_next_wait.swap(false, Ordering::SeqCst) {
             Err(io::Error::other("broken by a test"))
@@ -120,11 +127,15 @@ impl driving::Source for Reactor {
         };
         match waited(result) {
             Ok(true) => {}
-            Ok(false) => return,
-            Err(error) => return self.fail(&error, wake),
+            Ok(false) => return false,
+            Err(error) => {
+                self.fail(&error, wake);
+                return false;
+            }
         }
         let sockets = lock(&self.sockets);
-        for event in &polled.events {
+        let full = bounded && events.iter().count() >= events.capacity();
+        for event in &*events {
             let Some(socket) = sockets.get(&event.token().0) else {
                 continue;
             };
@@ -136,6 +147,7 @@ impl driving::Source for Reactor {
                 socket.write.event(event.is_write_closed() || failed, wake);
             }
         }
+        full
     }
 
     fn failed(&self) -> bool {
@@ -367,6 +379,59 @@ mod tests {
         let interrupted = waited(Err(io::ErrorKind::Interrupted.into()));
         assert!(!interrupted.unwrap());
         assert!(waited(Err(io::Error::other("broken"))).is_err());
+    }
+
+    #[test]
+    fn a_look_takes_no_more_events_than_it_is_bounded_to_and_leaves_the_rest() {
+        let tuning = Tuning {
+            busy_events: Some(1),
+            ..Tuning::default()
+        };
+        let reactor = Reactor::driven(false, tuning).unwrap();
+        let listeners: Vec<_> = (0..3)
+            .map(|_| {
+                let listener = mio::net::TcpListener::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+                reactor.register(listener, Interest::READABLE).unwrap()
+            })
+            .collect();
+        let flags: Vec<_> = listeners
+            .iter()
+            .map(|_| Arc::new(Flag::default()))
+            .collect();
+        let _accepting: Vec<_> = listeners
+            .iter()
+            .zip(&flags)
+            .map(|(listener, flag)| {
+                let waker = Waker::from(flag.clone());
+                let mut accepting = Box::pin(listener.accepting());
+                assert!(
+                    accepting
+                        .as_mut()
+                        .poll(&mut Context::from_waker(&waker))
+                        .is_pending()
+                );
+                accepting
+            })
+            .collect();
+        let _peers: Vec<_> = listeners
+            .iter()
+            .map(|listener| {
+                std::net::TcpStream::connect(listener.get().local_addr().unwrap()).unwrap()
+            })
+            .collect();
+        thread::sleep(Duration::from_millis(50));
+        let woken = || {
+            flags
+                .iter()
+                .filter(|flag| flag.0.load(Ordering::SeqCst))
+                .count()
+        };
+        for looks in 1..=3 {
+            let mut wake = Vec::new();
+            assert!(reactor.look_once(&mut wake), "a full look says so");
+            wake.into_iter().for_each(Waker::wake);
+            assert_eq!(woken(), looks);
+        }
     }
 
     /// A driver woken for work of its own, not by a socket, leaves another worker to serve the sockets while it runs it.

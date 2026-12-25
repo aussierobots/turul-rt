@@ -6,6 +6,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `native::Options::busy_events`, or `TURUL_RT_NATIVE_BUSY_EVENTS`: the most socket events a busy worker takes when it looks at a `mio` reactor without waiting. A look that fills the bound also wakes a worker that stands by on `mio-few`. Off unless set, and experimental.
+
 ### Changed
 
 - The native backend passes over a profile's bound on yielded tasks where the scheduler has none, and refuses `TURUL_RT_NATIVE_WATCH` and `TURUL_RT_NATIVE_SUMMON` beside `TURUL_RT_NATIVE_CANDIDATE=reference`, which used to be accepted and ignored.
