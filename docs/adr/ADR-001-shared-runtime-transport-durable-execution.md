@@ -566,14 +566,22 @@ The native backend becomes a framework’s default only when it passes this benc
 | Overload (2× saturation for 10 minutes) | Memory bounded, no crash, recovers within 30 s |
 | Soak (24 h mixed load) | No leak, hang or unexplained error |
 
-The current performance work has its own criteria, ahead of this gate and not replacing it. Servers are compared at fixed offered rates, with identical completed work; settings that Tokio offers only to unstable builds are reported separately and native is not required to beat them. Each ratio is judged as measured, with its confidence interval reported beside it, against these limits:
+The current performance work has its own criteria, ahead of this gate and not replacing it. Servers are compared at fixed offered rates, with identical completed work; settings that Tokio offers only to unstable builds are reported separately and native is not required to beat them. Each ratio comes from independent paired runs, lower being better, with its 95 per cent confidence interval, and has one of three outcomes against its limit:
+
+| Outcome | Rule |
+| --- | --- |
+| Pass | The whole interval is at or within the limit |
+| Fail | The whole interval is beyond the limit |
+| Inconclusive | The interval takes in the limit |
+
+An inconclusive ratio is not a pass: a criterion is met only when every ratio it covers passes, and an inconclusive one is settled by more runs or left open. The metrics are named before the runs, and no limit is relaxed after its result is seen. An absolute tolerance for very short timings is added only once a comparison of a server with itself shows what it must be. The limits are:
 
 | Criterion | Against the Tokio compared with |
 | --- | --- |
 | Correctness | No error, and no leaked or stranded task |
 | CPU per completed request | No more than 1.03 times |
 | p50 and p99 of short requests, control, cancellation and streaming | Each no more than 1.05 times |
-| A win | At least one representative workload metric, chosen before the validation runs, at least 5% better with statistical support |
+| A win | At least one representative workload metric, chosen before the validation runs, whose whole interval is at least 5% better |
 
 Meeting the first three is parity; only the fourth is a performance advantage, and to beat Tokio is to meet all four. Two comparisons are made.
 
@@ -672,6 +680,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | Performance ratios are judged pass, fail or inconclusive by their confidence interval, with the limits unchanged. The maintainer's decision. |
 | 2026-12-25 | The maintainer's approved corrections and amendments: tokio's empty `default` feature allowed; name lookup stated as built; what is built set apart from what is not; the task table is ADR-002 D3's and the check list `conformance::CHECKS`'s; no `Control` worker reserved by rule, its responsiveness mandatory (scheduler requirements 4, 6 and 7, and no budget in requirement 3); soak tiers; evidence retention. The proposed core performance qualification is not adopted, and the fixed-rate criteria stand. Still Proposed, pending review of the wording. |
 | 2026-12-24 | The wasm backend is in the facade; no retained-policy setting is separate from the scheduler settings; the planned ADR-011 excludes the adapters `turul-http` decided. |
 | 2026-12-24 | The native backend's development default is first-party, and its settings are builder options; nothing is deleted by selecting a default (ADR-009 D10). |

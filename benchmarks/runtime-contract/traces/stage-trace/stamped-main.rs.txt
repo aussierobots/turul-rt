@@ -1,0 +1,95 @@
+//! `stamped ADDR RATE CONNECTIONS SECONDS WARM_SECONDS BODY OUT`: paced HTTP requests, each carrying the time it was
+//! sent. Writes one row a request: scheduled, sent and received, in wall-clock nanoseconds.
+
+use std::io::Write;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970").as_nanos() as u64
+}
+
+async fn response(stream: &mut TcpStream, buffer: &mut Vec<u8>) {
+    buffer.clear();
+    let mut chunk = [0; 4096];
+    loop {
+        let read = stream.read(&mut chunk).await.expect("read");
+        assert!(read > 0, "closed");
+        buffer.extend_from_slice(&chunk[..read]);
+        let Some(end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") else {
+            continue;
+        };
+        let head = std::str::from_utf8(&buffer[..end]).expect("head").to_ascii_lowercase();
+        assert!(head.starts_with("http/1.1 200"), "{head}");
+        let length: usize = head
+            .lines()
+            .find_map(|l| l.strip_prefix("content-length:"))
+            .expect("a length")
+            .trim()
+            .parse()
+            .expect("a number");
+        if buffer.len() >= end + 4 + length {
+            return;
+        }
+    }
+}
+
+#[tokio::main(worker_threads = 4)]
+async fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [addr, rate, connections, seconds, warm, body, out] = &args[..] else {
+        panic!("seven arguments");
+    };
+    let (rate, connections): (f64, u32) = (rate.parse().unwrap(), connections.parse().unwrap());
+    let seconds: f64 = seconds.parse().unwrap();
+    let warm: f64 = warm.parse().unwrap();
+    let mut streams = Vec::new();
+    for _ in 0..connections {
+        let stream = TcpStream::connect(addr).await.expect("connect");
+        stream.set_nodelay(true).expect("nodelay");
+        streams.push(stream);
+    }
+    let start = tokio::time::Instant::now() + Duration::from_millis(100);
+    let wall_start = now() + 100_000_000;
+    let gap = f64::from(connections) / rate;
+    let tasks: Vec<_> = streams
+        .into_iter()
+        .enumerate()
+        .map(|(index, mut stream)| {
+            let (addr, body) = (addr.clone(), body.clone());
+            tokio::spawn(async move {
+                let mut rows = Vec::new();
+                let mut buffer = Vec::new();
+                let offset = gap * index as f64 / f64::from(connections);
+                for n in 0.. {
+                    let at = offset + gap * f64::from(n);
+                    if at >= seconds {
+                        break;
+                    }
+                    tokio::time::sleep_until(start + Duration::from_secs_f64(at)).await;
+                    let sent = now();
+                    let request = format!(
+                        "POST /rpc HTTP/1.1\r\nhost: {addr}\r\ncontent-type: application/json\r\nx-sent-ns: {sent}\r\ncontent-length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
+                    stream.write_all(request.as_bytes()).await.expect("write");
+                    response(&mut stream, &mut buffer).await;
+                    let received = now();
+                    if at >= warm {
+                        rows.push((wall_start + (at * 1e9) as u64, sent, received));
+                    }
+                }
+                rows
+            })
+        })
+        .collect();
+    let mut file = std::io::BufWriter::new(std::fs::File::create(out).expect("create"));
+    writeln!(file, "scheduled\tsent\treceived").unwrap();
+    for task in tasks {
+        for (scheduled, sent, received) in task.await.expect("a connection") {
+            writeln!(file, "{scheduled}\t{sent}\t{received}").unwrap();
+        }
+    }
+}

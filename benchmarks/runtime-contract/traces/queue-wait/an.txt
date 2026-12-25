@@ -1,0 +1,57 @@
+columns:	native	tasks7	slots7	tokio-e7
+externally woken polls	2662974	2661677	2555015	2441642
+wake->poll us p50 / p99 / p99.9, all	40 / 300 / 625	45 / 491 / 1452	41 / 546 / 1657	48 / 359 / 823
+wake->poll p99 per run, median [min-max]	285 [283-339]	505 [471-518]	546 [471-691]	365 [340-371]
+events per returning call: looks, blocking	23.5, 11.6	15.9, 4.8	15.6, 3.7	11.9, 2.7
+share of polls moved off the waking worker	60%	40%	38%	39%
+-- woken by busy look
+  share of polls	3.2%	64.3%	64.7%	78.5%
+  wake->poll p50 / p99	89 / 776	87 / 587	85 / 691	72 / 372
+  moved to another worker	57%	38%	36%	39%
+  tasks ahead on polling thread p50 / p99	15 / 124	14 / 105	13 / 111	11 / 80
+  epoll_return->wake p50 / p99	4 / 16	3 / 12	3 / 12	1 / 5
+  wake->poll p99, moved	466	529	640	398
+  wake->poll p99, stayed	1196	620	715	344
+-- woken by blocking wait
+  share of polls	87.6%	26.9%	26.1%	13.7%
+  wake->poll p50 / p99	46 / 300	15 / 296	11 / 283	9 / 190
+  moved to another worker	63%	51%	49%	56%
+  tasks ahead on polling thread p50 / p99	8 / 57	2 / 45	2 / 39	1 / 29
+  epoll_return->wake p50 / p99	4 / 14	2 / 9	1 / 8	0 / 4
+  wake->poll p99, moved	288	225	192	183
+  wake->poll p99, stayed	323	364	388	203
+-- woken by a running task
+  share of polls	7.4%	7.0%	7.4%	7.7%
+  wake->poll p50 / p99	2 / 17	2 / 130	2 / 9	3 / 30
+  moved to another worker	30%	25%	21%	1%
+  tasks ahead on polling thread p50 / p99	0 / 10	0 / 38	0 / 2	0 / 11
+  wake->poll p99, moved	15	185	5	307
+  wake->poll p99, stayed	18	105	10	20
+-- woken by a thread that polls nothing
+  share of polls	1.8%	1.8%	1.8%	0.0%
+  wake->poll p50 / p99	3 / 152	3 / 342	3 / 339	-
+  moved to another worker	0%	0%	0%	-
+  tasks ahead on polling thread p50 / p99	0 / 29	0 / 61	0 / 62	-
+  wake->poll p99, moved	-	-	-	-
+  wake->poll p99, stayed	152	342	339	-
+-- the slowest 1% of wake->poll (each server's own p99 as threshold)
+  share woken by busy look	13%	89%	87%	97%
+  share woken by blocking wait	87%	9%	12%	3%
+  share woken by a running task	0%	2%	0%	0%
+  share woken by a thread that polls nothing	0%	1%	1%	0%
+  share moved	50%	31%	32%	59%
+  tasks ahead on polling thread p50	55	108	117	81
+  share with no task ahead	0%	1%	1%	0%
+-- how many polls exceed 100, 250, 500 us, share by waker class
+  over 100 us: share of all polls	21.98%	31.80%	31.06%	30.49%
+    of which busy look	6%	91%	93%	98%
+    of which blocking wait	93%	9%	7%	2%
+    of which a running task	0%	0%	0%	0%
+  over 250 us: share of all polls	2.20%	7.69%	7.69%	5.08%
+    of which busy look	10%	94%	95%	99%
+    of which blocking wait	89%	5%	4%	1%
+    of which a running task	0%	0%	0%	0%
+  over 500 us: share of all polls	0.17%	0.96%	1.15%	0.20%
+    of which busy look	29%	88%	88%	90%
+    of which blocking wait	68%	9%	11%	9%
+    of which a running task	1%	2%	0%	0%

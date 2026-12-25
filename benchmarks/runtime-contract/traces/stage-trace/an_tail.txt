@@ -1,0 +1,854 @@
+== client, us: median over runs [min-max]; from send p50 p99; from schedule p50 p99
+a2a-live-100k	control	native	probe	16 [14-17]	410 [377-442]	1489 [1438-1494]	2124 [2067-2219]	n=5 rows=15000
+a2a-live-100k	control	native	stamped	15 [13-17]	330 [290-346]	1399 [1152-1459]	2055 [1794-2102]	n=5 rows=15000
+a2a-live-100k	control	slots50	probe	16 [15-18]	336 [312-351]	1436 [1413-1459]	1971 [1962-1975]	n=5 rows=15000
+a2a-live-100k	control	slots50	stamped	14 [13-15]	246 [228-279]	1432 [1410-1444]	1953 [1933-2020]	n=5 rows=15000
+a2a-live-100k	control	tokio	probe	16 [15-19]	296 [272-334]	1436 [1377-1453]	1984 [1967-2079]	n=5 rows=15000
+a2a-live-100k	control	tokio	stamped	15 [14-16]	233 [199-252]	1415 [1310-1432]	1952 [1820-2030]	n=5 rows=15000
+a2a-live-100k	control	tokio-e7	probe	15 [13-16]	253 [213-265]	1423 [1406-1427]	1932 [1916-1943]	n=5 rows=15000
+a2a-live-100k	control	tokio-e7	stamped	14 [13-14]	179 [161-201]	1431 [1407-1446]	1921 [1906-1960]	n=5 rows=15000
+a2a-live-100k	control	turn7	probe	14 [13-15]	329 [311-335]	1438 [1424-1457]	2015 [1949-2073]	n=5 rows=15000
+a2a-live-100k	control	turn7	stamped	14 [12-15]	274 [267-290]	1392 [1376-1449]	1909 [1901-2021]	n=5 rows=15000
+a2a-live-100k	poll	native	probe	96 [73-169]	444 [402-490]	1132 [1122-1168]	2115 [2080-2132]	n=5 rows=928140
+a2a-live-100k	poll	native	stamped	62 [46-104]	369 [338-401]	1107 [1084-1144]	2053 [2037-2112]	n=5 rows=928140
+a2a-live-100k	poll	slots50	probe	58 [56-63]	452 [423-504]	1094 [1091-1124]	2085 [2056-2152]	n=5 rows=928140
+a2a-live-100k	poll	slots50	stamped	43 [41-45]	343 [319-357]	1089 [1079-1091]	2030 [2021-2035]	n=5 rows=928140
+a2a-live-100k	poll	tokio	probe	65 [46-70]	447 [358-457]	1102 [1083-1103]	2062 [2018-2067]	n=5 rows=928140
+a2a-live-100k	poll	tokio	stamped	42 [40-50]	339 [292-355]	1087 [1073-1094]	2023 [2012-2043]	n=5 rows=928140
+a2a-live-100k	poll	tokio-e7	probe	53 [47-59]	416 [356-456]	1096 [1084-1104]	2057 [2034-2085]	n=5 rows=928140
+a2a-live-100k	poll	tokio-e7	stamped	39 [37-43]	303 [295-332]	1076 [1066-1080]	2011 [2001-2024]	n=5 rows=928140
+a2a-live-100k	poll	turn7	probe	56 [49-60]	435 [403-483]	1091 [1081-1112]	2067 [2034-2114]	n=5 rows=928140
+a2a-live-100k	poll	turn7	stamped	42 [39-45]	373 [346-391]	1084 [1079-1091]	2032 [2024-2043]	n=5 rows=928140
+combined-100k	control	native	probe	257 [235-296]	1689 [1201-6761]	1674 [1596-1751]	3008 [2719-8391]	n=5 rows=15000
+combined-100k	control	native	stamped	160 [147-182]	1156 [912-2548]	1544 [962-1581]	2630 [2075-3258]	n=5 rows=15000
+combined-100k	control	slots50	probe	37 [33-40]	1224 [1096-1512]	1465 [1422-1539]	2646 [2549-2947]	n=5 rows=15000
+combined-100k	control	slots50	stamped	28 [27-33]	948 [871-12702]	1407 [1354-1510]	2325 [2318-61210]	n=5 rows=15000
+combined-100k	control	tokio	probe	140 [123-151]	7848 [6547-8103]	1568 [1538-1615]	9431 [7932-9549]	n=5 rows=15000
+combined-100k	control	tokio	stamped	85 [64-88]	7608 [4781-8239]	1473 [1427-1534]	8943 [6251-9754]	n=5 rows=15000
+combined-100k	control	tokio-e7	probe	33 [30-36]	7858 [5963-8064]	1441 [1267-1501]	9359 [7098-9532]	n=5 rows=15000
+combined-100k	control	tokio-e7	stamped	26 [24-30]	7576 [6554-8145]	1474 [1429-1481]	9074 [7972-9592]	n=5 rows=15000
+combined-100k	control	turn7	probe	69 [61-83]	1493 [1317-1983]	1522 [1451-1596]	2861 [2821-3885]	n=5 rows=15000
+combined-100k	control	turn7	stamped	47 [42-50]	1109 [1080-1185]	1476 [1440-1514]	2594 [2574-2645]	n=5 rows=15000
+combined-100k	poll	native	probe	345 [180-394]	1797 [1163-7030]	1364 [1262-1446]	2896 [2546-10258]	n=5 rows=465000
+combined-100k	poll	native	stamped	253 [100-272]	1173 [971-2416]	1259 [1202-1302]	2462 [2331-3361]	n=5 rows=465000
+combined-100k	poll	slots50	probe	155 [58-164]	1508 [1294-3355]	1237 [1172-1253]	2741 [2645-28082]	n=5 rows=465000
+combined-100k	poll	slots50	stamped	110 [45-127]	1162 [1118-11880]	1207 [1132-1253]	2521 [2494-98573]	n=5 rows=465000
+combined-100k	poll	tokio	probe	244 [226-261]	7849 [6772-8439]	1290 [1257-1341]	9462 [8499-9995]	n=5 rows=465000
+combined-100k	poll	tokio	stamped	192 [171-205]	7767 [4877-8233]	1256 [1203-1287]	9070 [6376-9599]	n=5 rows=465000
+combined-100k	poll	tokio-e7	probe	182 [160-196]	7909 [6341-8258]	1272 [1198-1286]	9305 [7930-9581]	n=5 rows=465000
+combined-100k	poll	tokio-e7	stamped	136 [119-149]	7856 [6608-8319]	1214 [1176-1248]	9197 [8009-9590]	n=5 rows=465000
+combined-100k	poll	turn7	probe	159 [141-179]	1476 [1406-1992]	1242 [1214-1258]	2711 [2610-11840]	n=5 rows=465000
+combined-100k	poll	turn7	stamped	121 [110-129]	1215 [1177-1357]	1185 [1170-1227]	2501 [2464-2616]	n=5 rows=465000
+== stages of all joined requests, pooled: case load server stage n mean p50 p99
+a2a-live-100k	control	native	#polled_on_another_worker(proxy_for_stolen)	14996	0.16	0.0	1.0
+a2a-live-100k	control	native	#polls_between_on_polling_thread(proxy)	14996	3.67	0.0	44.0
+a2a-live-100k	control	native	#polls_between_wake_and_poll	14996	12.59	0.0	141.0
+a2a-live-100k	control	native	#ready_at_wake	14996	8.63	0.0	88.0
+a2a-live-100k	control	native	#woken_by_non_worker	14996	0.00	0.0	0.0
+a2a-live-100k	control	native	epoll_return->wake	14996	1.95	0.3	19.6
+a2a-live-100k	control	native	poll->read	15000	1.06	1.0	2.0
+a2a-live-100k	control	native	read->written	15000	5.43	5.1	11.6
+a2a-live-100k	control	native	send->epoll_return	14996	33.73	5.2	295.8
+a2a-live-100k	control	native	send->poll	4	1854.23	3085.4	3549.4
+a2a-live-100k	control	native	total	15000	69.75	16.2	420.1
+a2a-live-100k	control	native	wake->poll	14996	24.60	0.5	266.8
+a2a-live-100k	control	native	written->received	15000	2.51	2.3	5.6
+a2a-live-100k	control	slots50	#polled_on_another_worker(proxy_for_stolen)	14992	0.07	0.0	1.0
+a2a-live-100k	control	slots50	#polls_between_on_polling_thread(proxy)	14992	2.39	0.0	46.0
+a2a-live-100k	control	slots50	#polls_between_wake_and_poll	14992	8.13	0.0	151.0
+a2a-live-100k	control	slots50	#ready_at_wake	14992	16.68	0.0	127.0
+a2a-live-100k	control	slots50	#woken_by_non_worker	14992	0.00	0.0	0.0
+a2a-live-100k	control	slots50	epoll_return->wake	14992	0.85	0.3	11.4
+a2a-live-100k	control	slots50	poll->read	15000	1.06	1.0	2.0
+a2a-live-100k	control	slots50	read->written	15000	5.53	5.2	11.5
+a2a-live-100k	control	slots50	send->epoll_return	14992	10.98	5.2	60.7
+a2a-live-100k	control	slots50	send->poll	8	1636.78	1182.5	5221.9
+a2a-live-100k	control	slots50	total	15000	38.45	16.6	322.9
+a2a-live-100k	control	slots50	wake->poll	14992	16.43	0.9	259.0
+a2a-live-100k	control	slots50	written->received	15000	2.74	2.4	6.2
+a2a-live-100k	control	tokio	#polled_on_another_worker(proxy_for_stolen)	15000	0.20	0.0	1.0
+a2a-live-100k	control	tokio	#polls_between_on_polling_thread(proxy)	15000	1.84	0.0	37.0
+a2a-live-100k	control	tokio	#polls_between_wake_and_poll	15000	5.98	0.0	111.0
+a2a-live-100k	control	tokio	#ready_at_wake	15000	12.68	0.0	116.0
+a2a-live-100k	control	tokio	#woken_by_non_worker	15000	0.00	0.0	0.0
+a2a-live-100k	control	tokio	epoll_return->wake	15000	0.62	0.1	8.3
+a2a-live-100k	control	tokio	poll->read	15000	1.08	1.0	2.0
+a2a-live-100k	control	tokio	read->written	15000	5.36	5.1	11.4
+a2a-live-100k	control	tokio	send->epoll_return	15000	20.68	5.2	175.1
+a2a-live-100k	control	tokio	total	15000	41.93	16.7	297.2
+a2a-live-100k	control	tokio	wake->poll	15000	11.60	0.4	189.5
+a2a-live-100k	control	tokio	written->received	15000	2.59	2.3	6.2
+a2a-live-100k	control	tokio-e7	#polled_on_another_worker(proxy_for_stolen)	14996	0.15	0.0	1.0
+a2a-live-100k	control	tokio-e7	#polls_between_on_polling_thread(proxy)	14996	1.44	0.0	36.0
+a2a-live-100k	control	tokio-e7	#polls_between_wake_and_poll	14996	4.80	0.0	112.0
+a2a-live-100k	control	tokio-e7	#ready_at_wake	14996	19.20	0.0	141.0
+a2a-live-100k	control	tokio-e7	#woken_by_non_worker	14996	0.00	0.0	0.0
+a2a-live-100k	control	tokio-e7	epoll_return->wake	14996	0.31	0.1	4.1
+a2a-live-100k	control	tokio-e7	poll->read	15000	1.04	1.0	2.0
+a2a-live-100k	control	tokio-e7	read->written	15000	5.19	4.8	11.6
+a2a-live-100k	control	tokio-e7	send->epoll_return	14996	9.02	4.6	54.1
+a2a-live-100k	control	tokio-e7	send->poll	4	2011.75	1155.5	5733.3
+a2a-live-100k	control	tokio-e7	total	15000	28.80	14.8	246.7
+a2a-live-100k	control	tokio-e7	wake->poll	14996	10.32	0.4	198.8
+a2a-live-100k	control	tokio-e7	written->received	15000	2.38	2.1	5.6
+a2a-live-100k	control	turn7	#polled_on_another_worker(proxy_for_stolen)	14993	0.09	0.0	1.0
+a2a-live-100k	control	turn7	#polls_between_on_polling_thread(proxy)	14993	4.19	0.0	57.0
+a2a-live-100k	control	turn7	#polls_between_wake_and_poll	14993	13.27	0.0	170.0
+a2a-live-100k	control	turn7	#ready_at_wake	14993	18.22	0.0	141.0
+a2a-live-100k	control	turn7	#woken_by_non_worker	14993	0.00	0.0	0.0
+a2a-live-100k	control	turn7	epoll_return->wake	14993	0.74	0.3	9.2
+a2a-live-100k	control	turn7	poll->read	15000	1.01	0.9	2.0
+a2a-live-100k	control	turn7	read->written	15000	5.17	4.7	11.5
+a2a-live-100k	control	turn7	send->epoll_return	14993	8.54	4.6	56.9
+a2a-live-100k	control	turn7	send->poll	7	1133.08	1127.8	1927.5
+a2a-live-100k	control	turn7	total	15000	41.67	14.0	324.6
+a2a-live-100k	control	turn7	wake->poll	14993	23.26	0.5	282.9
+a2a-live-100k	control	turn7	written->received	15000	2.44	2.1	5.8
+a2a-live-100k	poll	native	#polled_on_another_worker(proxy_for_stolen)	927829	0.64	1.0	1.0
+a2a-live-100k	poll	native	#polls_between_on_polling_thread(proxy)	927829	11.07	6.0	57.0
+a2a-live-100k	poll	native	#polls_between_wake_and_poll	927829	37.90	23.0	163.0
+a2a-live-100k	poll	native	#ready_at_wake	927829	24.02	14.0	94.0
+a2a-live-100k	poll	native	#woken_by_non_worker	927829	0.00	0.0	0.0
+a2a-live-100k	poll	native	epoll_return->wake	927829	5.63	4.1	24.9
+a2a-live-100k	poll	native	poll->read	928140	0.89	0.8	1.7
+a2a-live-100k	poll	native	read->written	928140	4.64	4.3	8.9
+a2a-live-100k	poll	native	send->epoll_return	927829	68.38	39.5	310.5
+a2a-live-100k	poll	native	send->poll	311	2094.55	1320.2	5211.3
+a2a-live-100k	poll	native	total	928140	144.65	121.4	447.5
+a2a-live-100k	poll	native	wake->poll	927829	60.87	31.7	288.4
+a2a-live-100k	poll	native	written->received	928140	3.59	2.0	24.6
+a2a-live-100k	poll	slots50	#polled_on_another_worker(proxy_for_stolen)	927381	0.54	1.0	1.0
+a2a-live-100k	poll	slots50	#polls_between_on_polling_thread(proxy)	927381	11.29	5.0	74.0
+a2a-live-100k	poll	slots50	#polls_between_wake_and_poll	927381	38.62	19.0	223.0
+a2a-live-100k	poll	slots50	#ready_at_wake	927381	30.55	14.0	134.0
+a2a-live-100k	poll	slots50	#woken_by_non_worker	927381	0.00	0.0	0.0
+a2a-live-100k	poll	slots50	epoll_return->wake	927381	3.97	3.0	18.6
+a2a-live-100k	poll	slots50	poll->read	928140	0.93	0.9	1.8
+a2a-live-100k	poll	slots50	read->written	928140	4.81	4.5	9.9
+a2a-live-100k	poll	slots50	send->epoll_return	927381	20.91	15.3	74.7
+a2a-live-100k	poll	slots50	send->poll	759	1902.82	1315.5	5543.6
+a2a-live-100k	poll	slots50	total	928140	99.78	58.8	459.3
+a2a-live-100k	poll	slots50	wake->poll	927381	63.13	26.0	377.1
+a2a-live-100k	poll	slots50	written->received	928140	4.54	1.9	33.0
+a2a-live-100k	poll	tokio	#polled_on_another_worker(proxy_for_stolen)	928006	0.62	1.0	1.0
+a2a-live-100k	poll	tokio	#polls_between_on_polling_thread(proxy)	928006	9.45	4.0	63.0
+a2a-live-100k	poll	tokio	#polls_between_wake_and_poll	928006	31.26	16.0	190.0
+a2a-live-100k	poll	tokio	#ready_at_wake	928006	25.98	14.0	124.0
+a2a-live-100k	poll	tokio	#woken_by_non_worker	928006	0.00	0.0	0.0
+a2a-live-100k	poll	tokio	epoll_return->wake	928006	1.91	1.2	11.5
+a2a-live-100k	poll	tokio	poll->read	928140	0.92	0.9	1.8
+a2a-live-100k	poll	tokio	read->written	928140	4.71	4.5	9.5
+a2a-live-100k	poll	tokio	send->epoll_return	928006	32.80	20.7	177.2
+a2a-live-100k	poll	tokio	send->poll	134	991.73	655.3	4564.8
+a2a-live-100k	poll	tokio	total	928140	94.17	58.7	427.0
+a2a-live-100k	poll	tokio	wake->poll	928006	49.39	24.9	303.9
+a2a-live-100k	poll	tokio	written->received	928140	4.31	1.9	31.6
+a2a-live-100k	poll	tokio-e7	#polled_on_another_worker(proxy_for_stolen)	927743	0.48	0.0	1.0
+a2a-live-100k	poll	tokio-e7	#polls_between_on_polling_thread(proxy)	927743	11.24	6.0	68.0
+a2a-live-100k	poll	tokio-e7	#polls_between_wake_and_poll	927743	37.56	22.0	212.0
+a2a-live-100k	poll	tokio-e7	#ready_at_wake	927743	32.26	19.0	137.0
+a2a-live-100k	poll	tokio-e7	#woken_by_non_worker	927743	0.00	0.0	0.0
+a2a-live-100k	poll	tokio-e7	epoll_return->wake	927743	1.23	0.9	6.6
+a2a-live-100k	poll	tokio-e7	poll->read	928140	0.91	0.9	1.8
+a2a-live-100k	poll	tokio-e7	read->written	928140	4.69	4.4	9.6
+a2a-live-100k	poll	tokio-e7	send->epoll_return	927743	12.96	9.6	52.9
+a2a-live-100k	poll	tokio-e7	send->poll	397	1139.51	642.9	4679.6
+a2a-live-100k	poll	tokio-e7	total	928140	83.73	52.5	414.2
+a2a-live-100k	poll	tokio-e7	wake->poll	927743	58.83	31.4	341.9
+a2a-live-100k	poll	tokio-e7	written->received	928140	4.65	1.8	35.4
+a2a-live-100k	poll	turn7	#polled_on_another_worker(proxy_for_stolen)	927680	0.48	0.0	1.0
+a2a-live-100k	poll	turn7	#polls_between_on_polling_thread(proxy)	927680	10.67	5.0	74.0
+a2a-live-100k	poll	turn7	#polls_between_wake_and_poll	927680	36.45	18.0	229.0
+a2a-live-100k	poll	turn7	#ready_at_wake	927680	30.84	15.0	146.0
+a2a-live-100k	poll	turn7	#woken_by_non_worker	927680	0.00	0.0	0.0
+a2a-live-100k	poll	turn7	epoll_return->wake	927680	3.46	2.5	15.9
+a2a-live-100k	poll	turn7	poll->read	928140	0.89	0.8	1.8
+a2a-live-100k	poll	turn7	read->written	928140	4.67	4.3	9.5
+a2a-live-100k	poll	turn7	send->epoll_return	927680	17.70	14.0	64.2
+a2a-live-100k	poll	turn7	send->poll	460	1896.71	2263.2	3776.0
+a2a-live-100k	poll	turn7	total	928140	90.38	54.8	448.0
+a2a-live-100k	poll	turn7	wake->poll	927680	58.04	24.3	379.8
+a2a-live-100k	poll	turn7	written->received	928140	4.71	1.8	41.6
+combined-100k	control	native	#polled_on_another_worker(proxy_for_stolen)	14824	0.37	0.0	1.0
+combined-100k	control	native	#polls_between_on_polling_thread(proxy)	14824	15.58	3.0	203.0
+combined-100k	control	native	#polls_between_wake_and_poll	14824	53.83	12.0	780.0
+combined-100k	control	native	#ready_at_wake	14824	44.69	12.0	576.0
+combined-100k	control	native	#woken_by_non_worker	14824	0.00	0.0	0.0
+combined-100k	control	native	epoll_return->wake	14824	6.08	3.9	31.2
+combined-100k	control	native	poll->read	15000	1.08	1.0	2.0
+combined-100k	control	native	read->written	15000	5.83	5.6	10.9
+combined-100k	control	native	send->epoll_return	14824	157.42	97.5	774.5
+combined-100k	control	native	send->poll	176	3260.26	2598.5	10840.1
+combined-100k	control	native	total	15000	428.64	261.0	4842.4
+combined-100k	control	native	wake->poll	14824	221.34	35.9	3547.9
+combined-100k	control	native	written->received	15000	3.16	2.9	8.3
+combined-100k	control	slots50	#polled_on_another_worker(proxy_for_stolen)	14975	0.11	0.0	1.0
+combined-100k	control	slots50	#polls_between_on_polling_thread(proxy)	14975	7.40	0.0	94.0
+combined-100k	control	slots50	#polls_between_wake_and_poll	14975	24.78	0.0	294.0
+combined-100k	control	slots50	#ready_at_wake	14975	50.58	32.0	217.0
+combined-100k	control	slots50	#woken_by_non_worker	14975	0.00	0.0	0.0
+combined-100k	control	slots50	epoll_return->wake	14975	1.17	0.3	9.8
+combined-100k	control	slots50	poll->read	15000	1.04	1.0	2.0
+combined-100k	control	slots50	read->written	15000	5.84	5.5	11.1
+combined-100k	control	slots50	send->epoll_return	14975	25.11	15.8	136.0
+combined-100k	control	slots50	send->poll	25	2690.08	1946.0	8140.8
+combined-100k	control	slots50	total	15000	135.74	36.1	1260.8
+combined-100k	control	slots50	wake->poll	14975	95.47	1.1	1153.5
+combined-100k	control	slots50	written->received	15000	2.83	2.6	6.7
+combined-100k	control	tokio	#polled_on_another_worker(proxy_for_stolen)	14563	0.29	0.0	1.0
+combined-100k	control	tokio	#polls_between_on_polling_thread(proxy)	14563	17.67	1.0	237.0
+combined-100k	control	tokio	#polls_between_wake_and_poll	14563	60.10	3.0	963.0
+combined-100k	control	tokio	#ready_at_wake	14563	63.47	18.0	666.0
+combined-100k	control	tokio	#woken_by_non_worker	14563	0.00	0.0	0.0
+combined-100k	control	tokio	epoll_return->wake	14563	2.72	0.4	48.6
+combined-100k	control	tokio	poll->read	15000	1.11	1.0	1.9
+combined-100k	control	tokio	read->written	15000	5.61	5.3	10.6
+combined-100k	control	tokio	send->epoll_return	14563	218.78	65.2	5376.0
+combined-100k	control	tokio	send->poll	437	2638.23	2365.7	7339.6
+combined-100k	control	tokio	total	15000	533.01	139.3	7653.4
+combined-100k	control	tokio	wake->poll	14563	238.22	10.8	4239.5
+combined-100k	control	tokio	written->received	15000	3.09	2.9	9.0
+combined-100k	control	tokio-e7	#polled_on_another_worker(proxy_for_stolen)	14537	0.13	0.0	1.0
+combined-100k	control	tokio-e7	#polls_between_on_polling_thread(proxy)	14537	11.76	0.0	228.0
+combined-100k	control	tokio-e7	#polls_between_wake_and_poll	14537	40.72	0.0	945.0
+combined-100k	control	tokio-e7	#ready_at_wake	14537	75.35	36.0	671.0
+combined-100k	control	tokio-e7	#woken_by_non_worker	14537	0.00	0.0	0.0
+combined-100k	control	tokio-e7	epoll_return->wake	14537	1.61	0.1	47.6
+combined-100k	control	tokio-e7	poll->read	15000	1.03	1.0	1.9
+combined-100k	control	tokio-e7	read->written	15000	5.60	5.4	10.4
+combined-100k	control	tokio-e7	send->epoll_return	14537	150.45	16.0	5441.8
+combined-100k	control	tokio-e7	send->poll	463	2492.86	2327.4	6457.9
+combined-100k	control	tokio-e7	total	15000	398.44	32.9	7778.4
+combined-100k	control	tokio-e7	wake->poll	14537	169.85	0.4	4092.7
+combined-100k	control	tokio-e7	written->received	15000	2.89	2.7	8.2
+combined-100k	control	turn7	#polled_on_another_worker(proxy_for_stolen)	14976	0.15	0.0	1.0
+combined-100k	control	turn7	#polls_between_on_polling_thread(proxy)	14976	16.07	2.0	121.0
+combined-100k	control	turn7	#polls_between_wake_and_poll	14976	47.17	6.0	366.0
+combined-100k	control	turn7	#ready_at_wake	14976	51.98	33.0	230.0
+combined-100k	control	turn7	#woken_by_non_worker	14976	0.00	0.0	0.0
+combined-100k	control	turn7	epoll_return->wake	14976	1.41	0.3	11.9
+combined-100k	control	turn7	poll->read	15000	1.01	0.9	2.0
+combined-100k	control	turn7	read->written	15000	5.71	5.2	11.0
+combined-100k	control	turn7	send->epoll_return	14976	33.28	15.1	206.1
+combined-100k	control	turn7	send->poll	24	1843.55	1497.7	4753.1
+combined-100k	control	turn7	total	15000	215.24	71.3	1529.7
+combined-100k	control	turn7	wake->poll	14976	168.45	10.6	1402.0
+combined-100k	control	turn7	written->received	15000	2.76	2.5	7.2
+combined-100k	poll	native	#polled_on_another_worker(proxy_for_stolen)	456933	0.58	1.0	1.0
+combined-100k	poll	native	#polls_between_on_polling_thread(proxy)	456933	19.79	10.0	180.0
+combined-100k	poll	native	#polls_between_wake_and_poll	456933	66.64	35.0	671.0
+combined-100k	poll	native	#ready_at_wake	456933	48.95	24.0	554.0
+combined-100k	poll	native	#woken_by_non_worker	456933	0.00	0.0	0.0
+combined-100k	poll	native	epoll_return->wake	456933	8.51	6.7	33.5
+combined-100k	poll	native	poll->read	465000	1.01	1.0	1.9
+combined-100k	poll	native	read->written	465000	5.42	5.2	10.2
+combined-100k	poll	native	send->epoll_return	456933	160.36	103.8	728.4
+combined-100k	poll	native	send->poll	8067	4029.17	3588.7	12868.0
+combined-100k	poll	native	total	465000	501.49	326.5	5353.3
+combined-100k	poll	native	wake->poll	456933	259.74	105.7	3048.2
+combined-100k	poll	native	written->received	465000	3.99	2.5	21.1
+combined-100k	poll	slots50	#polled_on_another_worker(proxy_for_stolen)	463212	0.35	0.0	1.0
+combined-100k	poll	slots50	#polls_between_on_polling_thread(proxy)	463212	20.83	10.0	126.0
+combined-100k	poll	slots50	#polls_between_wake_and_poll	463212	64.51	30.0	347.0
+combined-100k	poll	slots50	#ready_at_wake	463212	55.03	42.0	202.0
+combined-100k	poll	slots50	#woken_by_non_worker	463212	0.00	0.0	0.0
+combined-100k	poll	slots50	epoll_return->wake	463212	3.38	2.5	15.0
+combined-100k	poll	slots50	poll->read	465000	1.02	1.0	1.8
+combined-100k	poll	slots50	read->written	465000	5.57	5.4	10.2
+combined-100k	poll	slots50	send->epoll_return	463212	29.43	21.6	136.9
+combined-100k	poll	slots50	send->poll	1788	3231.64	2670.5	11583.7
+combined-100k	poll	slots50	total	465000	285.56	135.8	1566.5
+combined-100k	poll	slots50	wake->poll	463212	231.83	86.0	1424.8
+combined-100k	poll	slots50	written->received	465000	2.91	2.2	14.6
+combined-100k	poll	tokio	#polled_on_another_worker(proxy_for_stolen)	446269	0.50	1.0	1.0
+combined-100k	poll	tokio	#polls_between_on_polling_thread(proxy)	446269	24.59	10.0	223.0
+combined-100k	poll	tokio	#polls_between_wake_and_poll	446269	79.25	30.0	887.0
+combined-100k	poll	tokio	#ready_at_wake	446269	66.39	31.0	594.0
+combined-100k	poll	tokio	#woken_by_non_worker	446269	0.00	0.0	0.0
+combined-100k	poll	tokio	epoll_return->wake	446269	3.72	1.7	45.7
+combined-100k	poll	tokio	poll->read	465000	1.01	1.0	1.8
+combined-100k	poll	tokio	read->written	465000	5.40	5.3	9.8
+combined-100k	poll	tokio	send->epoll_return	446269	228.76	80.8	5022.2
+combined-100k	poll	tokio	send->poll	18731	2694.73	2414.5	8196.2
+combined-100k	poll	tokio	total	465000	616.94	242.9	7772.9
+combined-100k	poll	tokio	wake->poll	446269	287.21	88.5	3887.9
+combined-100k	poll	tokio	written->received	465000	3.23	2.1	15.0
+combined-100k	poll	tokio-e7	#polled_on_another_worker(proxy_for_stolen)	444173	0.34	0.0	1.0
+combined-100k	poll	tokio-e7	#polls_between_on_polling_thread(proxy)	444173	27.72	14.0	219.0
+combined-100k	poll	tokio-e7	#polls_between_wake_and_poll	444173	86.53	38.0	896.0
+combined-100k	poll	tokio-e7	#ready_at_wake	444173	75.66	47.0	585.0
+combined-100k	poll	tokio-e7	#woken_by_non_worker	444173	0.00	0.0	0.0
+combined-100k	poll	tokio-e7	epoll_return->wake	444173	2.37	0.9	45.4
+combined-100k	poll	tokio-e7	poll->read	465000	1.01	1.0	1.7
+combined-100k	poll	tokio-e7	read->written	465000	5.45	5.4	9.7
+combined-100k	poll	tokio-e7	send->epoll_return	444173	158.94	20.8	5378.2
+combined-100k	poll	tokio-e7	send->poll	20827	2657.05	2529.2	7777.0
+combined-100k	poll	tokio-e7	total	465000	587.90	177.6	7914.2
+combined-100k	poll	tokio-e7	wake->poll	444173	319.84	117.2	3722.9
+combined-100k	poll	tokio-e7	written->received	465000	2.83	2.2	14.0
+combined-100k	poll	turn7	#polled_on_another_worker(proxy_for_stolen)	463542	0.28	0.0	1.0
+combined-100k	poll	turn7	#polls_between_on_polling_thread(proxy)	463542	22.60	12.0	127.0
+combined-100k	poll	turn7	#polls_between_wake_and_poll	463542	67.71	33.0	361.0
+combined-100k	poll	turn7	#ready_at_wake	463542	60.55	48.0	222.0
+combined-100k	poll	turn7	#woken_by_non_worker	463542	0.00	0.0	0.0
+combined-100k	poll	turn7	epoll_return->wake	463542	3.60	2.5	16.8
+combined-100k	poll	turn7	poll->read	465000	1.00	1.0	1.8
+combined-100k	poll	turn7	read->written	465000	5.50	5.3	10.1
+combined-100k	poll	turn7	send->epoll_return	463542	38.61	22.9	211.3
+combined-100k	poll	turn7	send->poll	1458	1766.04	1208.8	9648.0
+combined-100k	poll	turn7	total	465000	296.77	161.2	1597.1
+combined-100k	poll	turn7	wake->poll	463542	240.27	96.4	1464.9
+combined-100k	poll	turn7	written->received	465000	3.14	2.2	16.4
+== requests between p45 and p55 of each run: case load server share-with-this-chain stage=mean-us
+a2a-live-100k	control	native	100%	send->epoll_return=221.7 epoll_return->wake=13.9 wake->poll=173.4 poll->read=1.2 read->written=6.1 written->received=3.4
+a2a-live-100k	control	slots50	99%	send->epoll_return=31.7 epoll_return->wake=10.0 wake->poll=277.3 poll->read=1.1 read->written=5.7 written->received=3.3
+a2a-live-100k	control	slots50	1%	send->poll=317.7 poll->read=3.3 read->written=26.8 written->received=3.0
+a2a-live-100k	control	tokio	100%	send->epoll_return=123.4 epoll_return->wake=3.9 wake->poll=164.9 poll->read=1.1 read->written=5.8 written->received=3.3
+a2a-live-100k	control	tokio-e7	100%	send->epoll_return=26.7 epoll_return->wake=2.6 wake->poll=212.7 poll->read=1.0 read->written=5.5 written->received=6.2
+a2a-live-100k	control	turn7	100%	send->epoll_return=22.8 epoll_return->wake=6.1 wake->poll=290.5 poll->read=1.0 read->written=7.4 written->received=3.2
+a2a-live-100k	poll	native	100%	send->epoll_return=208.4 epoll_return->wake=18.0 wake->poll=206.5 poll->read=1.1 read->written=5.6 written->received=9.7
+a2a-live-100k	poll	native	0%	send->poll=495.0 poll->read=1.3 read->written=27.7 written->received=11.7
+a2a-live-100k	poll	slots50	100%	send->epoll_return=38.1 epoll_return->wake=14.4 wake->poll=364.5 poll->read=1.1 read->written=5.4 written->received=42.3
+a2a-live-100k	poll	slots50	0%	send->poll=481.6 poll->read=1.6 read->written=8.0 written->received=2.7
+a2a-live-100k	poll	tokio	100%	send->epoll_return=103.5 epoll_return->wake=6.7 wake->poll=277.8 poll->read=1.0 read->written=5.2 written->received=31.3
+a2a-live-100k	poll	tokio	0%	send->poll=445.7 poll->read=1.5 read->written=9.1 written->received=2.0
+a2a-live-100k	poll	tokio-e7	99%	send->epoll_return=25.8 epoll_return->wake=3.8 wake->poll=339.1 poll->read=1.0 read->written=5.3 written->received=42.6
+a2a-live-100k	poll	tokio-e7	1%	send->poll=416.3 poll->read=1.3 read->written=6.7 written->received=2.2
+a2a-live-100k	poll	turn7	100%	send->epoll_return=27.7 epoll_return->wake=11.9 wake->poll=360.9 poll->read=1.0 read->written=5.1 written->received=41.8
+a2a-live-100k	poll	turn7	0%	send->poll=453.6 poll->read=1.4 read->written=5.5 written->received=1.6
+combined-100k	control	native	85%	send->epoll_return=337.9 epoll_return->wake=18.1 wake->poll=2522.1 poll->read=1.2 read->written=6.2 written->received=5.7
+combined-100k	control	native	15%	send->poll=6560.3 poll->read=1.0 read->written=5.4 written->received=4.1
+combined-100k	control	slots50	95%	send->epoll_return=31.9 epoll_return->wake=4.6 wake->poll=1208.9 poll->read=1.1 read->written=13.5 written->received=4.8
+combined-100k	control	slots50	5%	send->poll=1726.2 poll->read=0.9 read->written=4.1 written->received=4.1
+combined-100k	control	tokio	97%	send->epoll_return=4260.5 epoll_return->wake=32.2 wake->poll=3296.9 poll->read=1.1 read->written=5.9 written->received=3.8
+combined-100k	control	tokio	3%	send->poll=6722.9 poll->read=1.2 read->written=6.0 written->received=4.3
+combined-100k	control	tokio-e7	97%	send->epoll_return=4301.6 epoll_return->wake=34.2 wake->poll=3268.0 poll->read=1.1 read->written=5.7 written->received=4.0
+combined-100k	control	tokio-e7	3%	send->poll=4817.6 poll->read=1.2 read->written=5.3 written->received=3.4
+combined-100k	control	turn7	96%	send->epoll_return=75.2 epoll_return->wake=4.3 wake->poll=1449.5 poll->read=1.1 read->written=6.1 written->received=5.5
+combined-100k	control	turn7	4%	send->poll=1993.9 poll->read=1.0 read->written=5.1 written->received=3.3
+combined-100k	poll	native	74%	send->epoll_return=310.0 epoll_return->wake=20.5 wake->poll=2232.7 poll->read=1.1 read->written=6.0 written->received=11.4
+combined-100k	poll	native	26%	send->poll=6990.1 poll->read=1.2 read->written=5.8 written->received=3.2
+combined-100k	poll	slots50	87%	send->epoll_return=35.4 epoll_return->wake=5.6 wake->poll=1595.0 poll->read=1.1 read->written=6.0 written->received=2.9
+combined-100k	poll	slots50	13%	send->poll=3375.9 poll->read=0.9 read->written=4.8 written->received=3.0
+combined-100k	poll	tokio	91%	send->epoll_return=3844.9 epoll_return->wake=38.4 wake->poll=3887.9 poll->read=1.1 read->written=5.7 written->received=4.3
+combined-100k	poll	tokio	9%	send->poll=7234.7 poll->read=1.2 read->written=5.9 written->received=2.9
+combined-100k	poll	tokio-e7	93%	send->epoll_return=4036.7 epoll_return->wake=34.7 wake->poll=3724.0 poll->read=1.1 read->written=5.6 written->received=2.6
+combined-100k	poll	tokio-e7	7%	send->poll=7190.4 poll->read=1.2 read->written=6.4 written->received=3.2
+combined-100k	poll	turn7	95%	send->epoll_return=67.7 epoll_return->wake=7.5 wake->poll=1515.8 poll->read=1.1 read->written=5.8 written->received=3.0
+combined-100k	poll	turn7	5%	send->poll=1941.4 poll->read=1.1 read->written=6.0 written->received=2.9
+== reactor (epoll_wait through a shim; the async-io thread is not seen; blocking calls unless said): case server measure n mean p50 p99
+a2a-live-100k	native	zero-timeout calls a second	5	167.087	157.57	201.21
+a2a-live-100k	native	zero-timeout call us	7654	2.028	0.36	15.82
+a2a-live-100k	native	zero-timeout events	7654	13.136	1.00	97.00
+a2a-live-100k	native	no thread in epoll_wait, gap us	368449	39.565	10.41	296.14
+a2a-live-100k	native	share of window with no thread in epoll_wait	5	0.319	0.29	0.36
+a2a-live-100k	native	epoll_wait us	360795	87.816	4.75	1059.16
+a2a-live-100k	native	events a return	360795	11.287	1.00	97.00
+a2a-live-100k	slots50	zero-timeout calls a second	5	11250.402	10864.55	12234.25
+a2a-live-100k	slots50	zero-timeout call us	483756	0.631	0.14	7.23
+a2a-live-100k	slots50	zero-timeout events	483756	4.372	0.00	62.00
+a2a-live-100k	slots50	no thread in epoll_wait, gap us	906851	14.317	7.32	66.07
+a2a-live-100k	slots50	share of window with no thread in epoll_wait	5	0.302	0.29	0.32
+a2a-live-100k	slots50	epoll_wait us	423095	70.593	4.69	864.37
+a2a-live-100k	slots50	events a return	423095	5.058	1.00	52.00
+a2a-live-100k	tokio	zero-timeout calls a second	5	3209.596	3540.94	3623.70
+a2a-live-100k	tokio	zero-timeout call us	142178	1.410	0.26	10.72
+a2a-live-100k	tokio	zero-timeout events	142178	11.947	1.00	93.00
+a2a-live-100k	tokio	no thread in epoll_wait, gap us	467798	29.759	12.78	184.84
+a2a-live-100k	tokio	share of window with no thread in epoll_wait	5	0.314	0.34	0.36
+a2a-live-100k	tokio	epoll_wait us	325620	95.580	4.91	1058.38
+a2a-live-100k	tokio	events a return	325620	7.639	1.00	66.00
+a2a-live-100k	tokio-e7	zero-timeout calls a second	5	25674.948	25504.16	28752.63
+a2a-live-100k	tokio-e7	zero-timeout call us	1148211	0.419	0.11	4.48
+a2a-live-100k	tokio-e7	zero-timeout events	1148211	2.851	0.00	43.00
+a2a-live-100k	tokio-e7	no thread in epoll_wait, gap us	1403066	9.632	6.09	52.64
+a2a-live-100k	tokio-e7	share of window with no thread in epoll_wait	5	0.302	0.30	0.34
+a2a-live-100k	tokio-e7	epoll_wait us	254855	122.496	24.86	1060.15
+a2a-live-100k	tokio-e7	events a return	254855	3.445	1.00	30.00
+a2a-live-100k	turn7	zero-timeout calls a second	5	22818.709	22420.75	25744.05
+a2a-live-100k	turn7	zero-timeout call us	1021009	0.382	0.11	4.80
+a2a-live-100k	turn7	zero-timeout events	1021009	2.622	0.00	49.00
+a2a-live-100k	turn7	no thread in epoll_wait, gap us	1305470	10.646	6.63	67.82
+a2a-live-100k	turn7	share of window with no thread in epoll_wait	5	0.311	0.30	0.36
+a2a-live-100k	turn7	epoll_wait us	284461	108.846	9.55	1059.23
+a2a-live-100k	turn7	events a return	284461	5.165	1.00	50.00
+combined-100k	native	zero-timeout calls a second	5	788.144	735.11	1128.96
+combined-100k	native	zero-timeout call us	32658	5.543	4.06	21.76
+combined-100k	native	zero-timeout events	32658	33.894	26.00	128.00
+combined-100k	native	no thread in epoll_wait, gap us	265707	118.271	32.14	756.37
+combined-100k	native	share of window with no thread in epoll_wait	5	0.753	0.78	0.80
+combined-100k	native	epoll_wait us	233049	44.901	3.36	710.60
+combined-100k	native	events a return	233049	12.819	2.00	90.00
+combined-100k	slots50	zero-timeout calls a second	5	21340.397	22090.88	22867.36
+combined-100k	slots50	zero-timeout call us	888165	0.746	0.17	6.54
+combined-100k	slots50	zero-timeout events	888165	3.634	0.00	37.00
+combined-100k	slots50	no thread in epoll_wait, gap us	1117304	26.956	19.01	123.53
+combined-100k	slots50	share of window with no thread in epoll_wait	5	0.723	0.75	0.77
+combined-100k	slots50	epoll_wait us	229139	49.184	2.62	743.66
+combined-100k	slots50	events a return	229139	3.904	2.00	31.00
+combined-100k	tokio	zero-timeout calls a second	5	3568.277	3584.63	3690.03
+combined-100k	tokio	zero-timeout call us	142782	2.901	1.33	16.14
+combined-100k	tokio	zero-timeout events	142782	17.725	8.00	96.00
+combined-100k	tokio	no thread in epoll_wait, gap us	347516	89.905	30.50	579.18
+combined-100k	tokio	share of window with no thread in epoll_wait	5	0.781	0.78	0.79
+combined-100k	tokio	epoll_wait us	204734	40.817	3.39	489.92
+combined-100k	tokio	events a return	204734	7.647	2.00	67.00
+combined-100k	tokio-e7	zero-timeout calls a second	5	28684.524	28631.79	28991.90
+combined-100k	tokio-e7	zero-timeout call us	1147721	0.620	0.13	5.73
+combined-100k	tokio-e7	zero-timeout events	1147721	3.154	0.00	35.00
+combined-100k	tokio-e7	no thread in epoll_wait, gap us	1291906	23.896	11.92	147.09
+combined-100k	tokio-e7	share of window with no thread in epoll_wait	5	0.772	0.77	0.79
+combined-100k	tokio-e7	epoll_wait us	144185	58.453	6.39	534.97
+combined-100k	tokio-e7	events a return	144185	3.224	1.00	27.00
+combined-100k	turn7	zero-timeout calls a second	5	27718.469	27978.36	28281.92
+combined-100k	turn7	zero-timeout call us	1109038	0.635	0.12	6.43
+combined-100k	turn7	zero-timeout events	1109038	2.943	0.00	36.00
+combined-100k	turn7	no thread in epoll_wait, gap us	1297074	23.655	11.40	174.38
+combined-100k	turn7	share of window with no thread in epoll_wait	5	0.767	0.77	0.78
+combined-100k	turn7	epoll_wait us	188036	45.870	3.48	510.36
+combined-100k	turn7	events a return	188036	4.356	1.00	38.00
+== per task (bucket floors; ns as us except counts): case server task stage n p50 p99
+a2a-live-100k	native	response_other	bytes	2747249	400.0	400.0
+a2a-live-100k	native	response_other	flushes	2747249	3.0	5.0
+a2a-live-100k	native	response_other	inside_ns	2747249	1.7	6.4
+a2a-live-100k	native	response_other	writes	2747249	1.0	2.0
+a2a-live-100k	native	response_stamped	bytes	1257520	176.0	176.0
+a2a-live-100k	native	response_stamped	flushes	1257520	3.0	3.0
+a2a-live-100k	native	response_stamped	inside_ns	1257520	1.7	4.0
+a2a-live-100k	native	response_stamped	writes	1257520	1.0	1.0
+a2a-live-100k	native	T0	other_worker	7342	0.0	0.0
+a2a-live-100k	native	T0	poll	7347	10.2	294.9
+a2a-live-100k	native	T0	polls_between	7342	0.0	80.0
+a2a-live-100k	native	T0	polls_between_here	7342	0.0	0.0
+a2a-live-100k	native	T0	ready_at_wake	7342	0.0	50.0
+a2a-live-100k	native	T0	spawn_to_poll	5	16.4	28.7
+a2a-live-100k	native	T0	wake_to_poll	7300	0.5	147.5
+a2a-live-100k	native	T0	woken_by_non_worker	7342	0.0	0.0
+a2a-live-100k	native	T0	yield_to_poll	42	1.0	2.0
+a2a-live-100k	native	T1	other_worker	250114	0.0	0.0
+a2a-live-100k	native	T1	poll	502611	0.5	1.9
+a2a-live-100k	native	T1	polls_between	250114	1.0	960.0
+a2a-live-100k	native	T1	polls_between_here	250114	0.0	0.3
+a2a-live-100k	native	T1	ready_at_wake	250114	4.0	1280.0
+a2a-live-100k	native	T1	spawn_to_poll	252497	6.4	221.2
+a2a-live-100k	native	T1	wake_to_poll	249603	2.3	1835.0
+a2a-live-100k	native	T1	woken_by_non_worker	250114	0.0	0.0
+a2a-live-100k	native	T1	yield_to_poll	511	0.4	7.2
+a2a-live-100k	native	T2	other_worker	8541071	0.0	0.0
+a2a-live-100k	native	T2	poll	8575260	4.6	73.7
+a2a-live-100k	native	T2	polls_between	8541071	11.0	160.0
+a2a-live-100k	native	T2	polls_between_here	8541071	0.0	0.1
+a2a-live-100k	native	T2	ready_at_wake	8541071	22.0	100.0
+a2a-live-100k	native	T2	spawn_to_poll	31472	2.6	1638.4
+a2a-live-100k	native	T2	wake_to_poll	4128533	45.1	311.3
+a2a-live-100k	native	T2	woken_by_non_worker	8541071	0.0	0.0
+a2a-live-100k	native	T2	yield_to_poll	4412538	6.7	245.8
+a2a-live-100k	native	T3	other_worker	77325	0.0	0.0
+a2a-live-100k	native	T3	poll	329822	1.7	6.4
+a2a-live-100k	native	T3	polls_between	77325	0.0	1920.0
+a2a-live-100k	native	T3	polls_between_here	77325	0.0	0.5
+a2a-live-100k	native	T3	ready_at_wake	77325	0.0	1600.0
+a2a-live-100k	native	T3	spawn_to_poll	252497	4.9	221.2
+a2a-live-100k	native	T3	wake_to_poll	77325	3.1	5505.0
+a2a-live-100k	native	T3	woken_by_non_worker	77325	0.0	0.0
+a2a-live-100k	slots50	response_other	bytes	2747183	400.0	400.0
+a2a-live-100k	slots50	response_other	flushes	2747183	3.0	5.0
+a2a-live-100k	slots50	response_other	inside_ns	2747183	1.7	6.1
+a2a-live-100k	slots50	response_other	writes	2747183	1.0	2.0
+a2a-live-100k	slots50	response_stamped	bytes	1257520	176.0	176.0
+a2a-live-100k	slots50	response_stamped	flushes	1257520	3.0	3.0
+a2a-live-100k	slots50	response_stamped	inside_ns	1257520	1.7	4.1
+a2a-live-100k	slots50	response_stamped	writes	1257520	1.0	1.0
+a2a-live-100k	slots50	T0	other_worker	7118	0.0	0.0
+a2a-live-100k	slots50	T0	poll	7123	10.2	344.1
+a2a-live-100k	slots50	T0	polls_between	7118	0.0	112.0
+a2a-live-100k	slots50	T0	polls_between_here	7118	0.0	0.0
+a2a-live-100k	slots50	T0	ready_at_wake	7118	0.0	92.0
+a2a-live-100k	slots50	T0	spawn_to_poll	5	27.6	41.0
+a2a-live-100k	slots50	T0	wake_to_poll	7072	0.9	196.6
+a2a-live-100k	slots50	T0	woken_by_non_worker	7118	0.0	0.0
+a2a-live-100k	slots50	T0	yield_to_poll	46	1.0	6.7
+a2a-live-100k	slots50	T1	other_worker	251886	0.0	0.0
+a2a-live-100k	slots50	T1	poll	504380	0.5	2.0
+a2a-live-100k	slots50	T1	polls_between	251886	1.0	11.0
+a2a-live-100k	slots50	T1	polls_between_here	251886	0.0	0.0
+a2a-live-100k	slots50	T1	ready_at_wake	251886	4.0	1088.0
+a2a-live-100k	slots50	T1	spawn_to_poll	252494	6.1	360.4
+a2a-live-100k	slots50	T1	wake_to_poll	251762	2.3	19.5
+a2a-live-100k	slots50	T1	woken_by_non_worker	251886	0.0	0.0
+a2a-live-100k	slots50	T1	yield_to_poll	124	0.5	21.5
+a2a-live-100k	slots50	T2	other_worker	8419993	0.0	0.0
+a2a-live-100k	slots50	T2	poll	8452680	4.9	73.7
+a2a-live-100k	slots50	T2	polls_between	8419993	16.0	240.0
+a2a-live-100k	slots50	T2	polls_between_here	8419993	0.0	0.1
+a2a-live-100k	slots50	T2	ready_at_wake	8419993	30.0	152.0
+a2a-live-100k	slots50	T2	spawn_to_poll	31481	3.1	3670.0
+a2a-live-100k	slots50	T2	wake_to_poll	4023956	47.1	409.6
+a2a-live-100k	slots50	T2	woken_by_non_worker	8419993	0.0	0.0
+a2a-live-100k	slots50	T2	yield_to_poll	4396037	7.7	475.1
+a2a-live-100k	slots50	T3	other_worker	77299	0.0	0.0
+a2a-live-100k	slots50	T3	poll	329793	1.7	6.7
+a2a-live-100k	slots50	T3	polls_between	77299	0.0	1920.0
+a2a-live-100k	slots50	T3	polls_between_here	77299	0.0	0.5
+a2a-live-100k	slots50	T3	ready_at_wake	77299	0.0	1536.0
+a2a-live-100k	slots50	T3	spawn_to_poll	252494	4.1	65.5
+a2a-live-100k	slots50	T3	wake_to_poll	77299	3.7	6553.6
+a2a-live-100k	slots50	T3	woken_by_non_worker	77299	0.0	0.0
+a2a-live-100k	tokio	response_other	bytes	2747310	400.0	400.0
+a2a-live-100k	tokio	response_other	flushes	2747310	3.0	5.0
+a2a-live-100k	tokio	response_other	inside_ns	2747310	1.7	6.1
+a2a-live-100k	tokio	response_other	writes	2747310	1.0	2.0
+a2a-live-100k	tokio	response_stamped	bytes	1257520	176.0	176.0
+a2a-live-100k	tokio	response_stamped	flushes	1257520	3.0	3.0
+a2a-live-100k	tokio	response_stamped	inside_ns	1257520	1.7	4.0
+a2a-live-100k	tokio	response_stamped	writes	1257520	1.0	1.0
+a2a-live-100k	tokio	T0	other_worker	7171	0.0	0.0
+a2a-live-100k	tokio	T0	poll	7176	10.2	278.5
+a2a-live-100k	tokio	T0	polls_between	7171	0.0	84.0
+a2a-live-100k	tokio	T0	polls_between_here	7171	0.0	0.0
+a2a-live-100k	tokio	T0	ready_at_wake	7171	0.0	80.0
+a2a-live-100k	tokio	T0	spawn_to_poll	5	8.7	8.7
+a2a-live-100k	tokio	T0	wake_to_poll	7123	0.5	155.6
+a2a-live-100k	tokio	T0	woken_by_non_worker	7171	0.0	0.0
+a2a-live-100k	tokio	T0	yield_to_poll	48	2.2	6.1
+a2a-live-100k	tokio	T1	other_worker	241042	0.0	0.0
+a2a-live-100k	tokio	T1	poll	493542	0.5	2.0
+a2a-live-100k	tokio	T1	polls_between	241042	1.0	7.0
+a2a-live-100k	tokio	T1	polls_between_here	241042	0.0	0.0
+a2a-live-100k	tokio	T1	ready_at_wake	241042	4.0	768.0
+a2a-live-100k	tokio	T1	spawn_to_poll	252500	3.5	8.7
+a2a-live-100k	tokio	T1	wake_to_poll	241036	2.4	6.9
+a2a-live-100k	tokio	T1	woken_by_non_worker	241042	0.0	0.0
+a2a-live-100k	tokio	T1	yield_to_poll	6	0.6	5.9
+a2a-live-100k	tokio	T2	other_worker	8447690	0.0	0.0
+a2a-live-100k	tokio	T2	poll	8480901	4.6	73.7
+a2a-live-100k	tokio	T2	polls_between	8447690	22.0	216.0
+a2a-live-100k	tokio	T2	polls_between_here	8447690	0.0	0.1
+a2a-live-100k	tokio	T2	ready_at_wake	8447690	26.0	192.0
+a2a-live-100k	tokio	T2	spawn_to_poll	31455	7.4	1769.5
+a2a-live-100k	tokio	T2	wake_to_poll	4046752	45.1	360.4
+a2a-live-100k	tokio	T2	woken_by_non_worker	8447690	0.0	0.0
+a2a-live-100k	tokio	T2	yield_to_poll	4400938	26.6	491.5
+a2a-live-100k	tokio	T3	other_worker	77289	0.0	0.0
+a2a-live-100k	tokio	T3	poll	329789	1.7	6.1
+a2a-live-100k	tokio	T3	polls_between	77289	1.0	928.0
+a2a-live-100k	tokio	T3	polls_between_here	77289	0.0	0.2
+a2a-live-100k	tokio	T3	ready_at_wake	77289	2.0	1280.0
+a2a-live-100k	tokio	T3	spawn_to_poll	252500	10.2	294.9
+a2a-live-100k	tokio	T3	wake_to_poll	77289	3.2	2490.4
+a2a-live-100k	tokio	T3	woken_by_non_worker	77289	0.0	0.0
+a2a-live-100k	tokio	T4	poll	5	43.0	45.1
+a2a-live-100k	tokio	T4	spawn_to_poll	5	90.1	102.4
+a2a-live-100k	tokio-e7	response_other	bytes	2747259	400.0	400.0
+a2a-live-100k	tokio-e7	response_other	flushes	2747259	3.0	5.0
+a2a-live-100k	tokio-e7	response_other	inside_ns	2747259	1.7	5.9
+a2a-live-100k	tokio-e7	response_other	writes	2747259	1.0	2.0
+a2a-live-100k	tokio-e7	response_stamped	bytes	1257520	176.0	176.0
+a2a-live-100k	tokio-e7	response_stamped	flushes	1257520	3.0	3.0
+a2a-live-100k	tokio-e7	response_stamped	inside_ns	1257520	1.7	4.0
+a2a-live-100k	tokio-e7	response_stamped	writes	1257520	1.0	1.0
+a2a-live-100k	tokio-e7	T0	other_worker	7938	0.0	0.0
+a2a-live-100k	tokio-e7	T0	poll	7943	10.2	262.1
+a2a-live-100k	tokio-e7	T0	polls_between	7938	0.0	72.0
+a2a-live-100k	tokio-e7	T0	polls_between_here	7938	0.0	0.0
+a2a-live-100k	tokio-e7	T0	ready_at_wake	7938	0.0	92.0
+a2a-live-100k	tokio-e7	T0	spawn_to_poll	5	8.2	10.2
+a2a-live-100k	tokio-e7	T0	wake_to_poll	7890	0.4	131.1
+a2a-live-100k	tokio-e7	T0	woken_by_non_worker	7938	0.0	0.0
+a2a-live-100k	tokio-e7	T0	yield_to_poll	48	1.8	69.6
+a2a-live-100k	tokio-e7	T1	other_worker	243812	0.0	0.0
+a2a-live-100k	tokio-e7	T1	poll	496307	0.5	2.0
+a2a-live-100k	tokio-e7	T1	polls_between	243812	1.0	7.0
+a2a-live-100k	tokio-e7	T1	polls_between_here	243812	0.0	0.0
+a2a-live-100k	tokio-e7	T1	ready_at_wake	243812	5.0	1088.0
+a2a-live-100k	tokio-e7	T1	spawn_to_poll	252495	3.3	8.2
+a2a-live-100k	tokio-e7	T1	wake_to_poll	243807	2.4	7.7
+a2a-live-100k	tokio-e7	T1	woken_by_non_worker	243812	0.0	0.0
+a2a-live-100k	tokio-e7	T1	yield_to_poll	5	7.7	14.3
+a2a-live-100k	tokio-e7	T2	other_worker	8425386	0.0	0.0
+a2a-live-100k	tokio-e7	T2	poll	8458259	4.6	73.7
+a2a-live-100k	tokio-e7	T2	polls_between	8425386	29.0	224.0
+a2a-live-100k	tokio-e7	T2	polls_between_here	8425386	0.0	0.1
+a2a-live-100k	tokio-e7	T2	ready_at_wake	8425386	34.0	144.0
+a2a-live-100k	tokio-e7	T2	spawn_to_poll	31443	7.4	1900.5
+a2a-live-100k	tokio-e7	T2	wake_to_poll	4027712	57.3	393.2
+a2a-live-100k	tokio-e7	T2	woken_by_non_worker	8425386	0.0	0.0
+a2a-live-100k	tokio-e7	T2	yield_to_poll	4397674	34.8	311.3
+a2a-live-100k	tokio-e7	T3	other_worker	77330	0.0	0.0
+a2a-live-100k	tokio-e7	T3	poll	329825	1.7	6.1
+a2a-live-100k	tokio-e7	T3	polls_between	77330	1.0	1088.0
+a2a-live-100k	tokio-e7	T3	polls_between_here	77330	0.0	0.3
+a2a-live-100k	tokio-e7	T3	ready_at_wake	77330	2.0	1408.0
+a2a-live-100k	tokio-e7	T3	spawn_to_poll	252495	12.3	278.5
+a2a-live-100k	tokio-e7	T3	wake_to_poll	77330	3.7	3538.9
+a2a-live-100k	tokio-e7	T3	woken_by_non_worker	77330	0.0	0.0
+a2a-live-100k	tokio-e7	T4	poll	5	45.1	49.2
+a2a-live-100k	tokio-e7	T4	spawn_to_poll	5	77.8	102.4
+a2a-live-100k	turn7	response_other	bytes	2747188	400.0	400.0
+a2a-live-100k	turn7	response_other	flushes	2747188	3.0	5.0
+a2a-live-100k	turn7	response_other	inside_ns	2747188	1.7	5.9
+a2a-live-100k	turn7	response_other	writes	2747188	1.0	2.0
+a2a-live-100k	turn7	response_stamped	bytes	1257520	176.0	176.0
+a2a-live-100k	turn7	response_stamped	flushes	1257520	3.0	3.0
+a2a-live-100k	turn7	response_stamped	inside_ns	1257520	1.7	4.0
+a2a-live-100k	turn7	response_stamped	writes	1257520	1.0	1.0
+a2a-live-100k	turn7	T0	other_worker	7502	0.0	0.0
+a2a-live-100k	turn7	T0	poll	7507	10.8	262.1
+a2a-live-100k	turn7	T0	polls_between	7502	0.0	116.0
+a2a-live-100k	turn7	T0	polls_between_here	7502	0.0	0.0
+a2a-live-100k	turn7	T0	ready_at_wake	7502	0.0	80.0
+a2a-live-100k	turn7	T0	spawn_to_poll	5	21.5	28.7
+a2a-live-100k	turn7	T0	wake_to_poll	7462	0.5	221.2
+a2a-live-100k	turn7	T0	woken_by_non_worker	7502	0.0	0.0
+a2a-live-100k	turn7	T0	yield_to_poll	40	1.0	3.7
+a2a-live-100k	turn7	T1	other_worker	249896	0.0	0.0
+a2a-live-100k	turn7	T1	poll	502387	0.5	2.0
+a2a-live-100k	turn7	T1	polls_between	249896	2.0	1024.0
+a2a-live-100k	turn7	T1	polls_between_here	249896	0.0	0.3
+a2a-live-100k	turn7	T1	ready_at_wake	249896	4.0	1280.0
+a2a-live-100k	turn7	T1	spawn_to_poll	252491	7.4	278.5
+a2a-live-100k	turn7	T1	wake_to_poll	249475	2.6	2883.6
+a2a-live-100k	turn7	T1	woken_by_non_worker	249896	0.0	0.0
+a2a-live-100k	turn7	T1	yield_to_poll	421	0.4	12.3
+a2a-live-100k	turn7	T2	other_worker	8442899	0.0	0.0
+a2a-live-100k	turn7	T2	poll	8476609	4.6	73.7
+a2a-live-100k	turn7	T2	polls_between	8442899	19.0	224.0
+a2a-live-100k	turn7	T2	polls_between_here	8442899	0.0	0.1
+a2a-live-100k	turn7	T2	ready_at_wake	8442899	30.0	144.0
+a2a-live-100k	turn7	T2	spawn_to_poll	31478	3.1	2752.5
+a2a-live-100k	turn7	T2	wake_to_poll	4037853	47.1	393.2
+a2a-live-100k	turn7	T2	woken_by_non_worker	8442899	0.0	0.0
+a2a-live-100k	turn7	T2	yield_to_poll	4405046	9.7	344.1
+a2a-live-100k	turn7	T3	other_worker	77303	0.0	0.0
+a2a-live-100k	turn7	T3	poll	329794	1.7	6.1
+a2a-live-100k	turn7	T3	polls_between	77303	0.0	1856.0
+a2a-live-100k	turn7	T3	polls_between_here	77303	0.0	0.5
+a2a-live-100k	turn7	T3	ready_at_wake	77303	0.0	1664.0
+a2a-live-100k	turn7	T3	spawn_to_poll	252491	5.6	278.5
+a2a-live-100k	turn7	T3	wake_to_poll	77303	3.1	5767.2
+a2a-live-100k	turn7	T3	woken_by_non_worker	77303	0.0	0.0
+combined-100k	native	response_other	bytes	3364667	400.0	3968.0
+combined-100k	native	response_other	flushes	3364667	3.0	4.0
+combined-100k	native	response_other	inside_ns	3364667	2.2	6.4
+combined-100k	native	response_other	writes	3364667	1.0	2.0
+combined-100k	native	response_stamped	bytes	640000	176.0	176.0
+combined-100k	native	response_stamped	flushes	640000	3.0	3.0
+combined-100k	native	response_stamped	inside_ns	640000	2.0	4.4
+combined-100k	native	response_stamped	writes	640000	1.0	1.0
+combined-100k	native	T0	other_worker	6019	0.0	0.0
+combined-100k	native	T0	poll	6024	10.2	393.2
+combined-100k	native	T0	polls_between	6019	0.0	192.0
+combined-100k	native	T0	polls_between_here	6019	0.0	0.1
+combined-100k	native	T0	ready_at_wake	6019	1.0	120.0
+combined-100k	native	T0	spawn_to_poll	5	25.6	110.6
+combined-100k	native	T0	wake_to_poll	6008	1.3	852.0
+combined-100k	native	T0	woken_by_non_worker	6019	0.0	0.0
+combined-100k	native	T0	yield_to_poll	11	1.1	2.3
+combined-100k	native	T1	other_worker	267998	0.0	0.0
+combined-100k	native	T1	poll	538693	0.5	2.7
+combined-100k	native	T1	polls_between	267998	1.0	1408.0
+combined-100k	native	T1	polls_between_here	267998	0.0	0.4
+combined-100k	native	T1	ready_at_wake	267998	20.0	1408.0
+combined-100k	native	T1	spawn_to_poll	270695	7.4	4980.7
+combined-100k	native	T1	wake_to_poll	267640	2.8	6291.5
+combined-100k	native	T1	woken_by_non_worker	267998	0.0	0.0
+combined-100k	native	T1	yield_to_poll	358	0.4	11.3
+combined-100k	native	T2	other_worker	8167648	0.0	0.0
+combined-100k	native	T2	poll	8201894	5.1	77.8
+combined-100k	native	T2	polls_between	8167648	19.0	1024.0
+combined-100k	native	T2	polls_between_here	8167648	0.0	0.3
+combined-100k	native	T2	ready_at_wake	8167648	30.0	640.0
+combined-100k	native	T2	spawn_to_poll	31518	34.8	5505.0
+combined-100k	native	T2	wake_to_poll	3937655	114.7	3801.1
+combined-100k	native	T2	woken_by_non_worker	8167648	0.0	0.0
+combined-100k	native	T2	yield_to_poll	4229993	38.9	5767.2
+combined-100k	native	T3	other_worker	77353	0.0	0.0
+combined-100k	native	T3	poll	348048	1.7	6.9
+combined-100k	native	T3	polls_between	77353	1.0	2176.0
+combined-100k	native	T3	polls_between_here	77353	0.0	0.6
+combined-100k	native	T3	ready_at_wake	77353	27.0	1920.0
+combined-100k	native	T3	spawn_to_poll	270695	5.6	4980.7
+combined-100k	native	T3	wake_to_poll	77353	11.8	9437.2
+combined-100k	native	T3	woken_by_non_worker	77353	0.0	0.0
+combined-100k	slots50	response_other	bytes	3364664	400.0	3968.0
+combined-100k	slots50	response_other	flushes	3364664	3.0	4.0
+combined-100k	slots50	response_other	inside_ns	3364664	2.3	6.4
+combined-100k	slots50	response_other	writes	3364664	1.0	2.0
+combined-100k	slots50	response_stamped	bytes	640000	176.0	176.0
+combined-100k	slots50	response_stamped	flushes	640000	3.0	3.0
+combined-100k	slots50	response_stamped	inside_ns	640000	2.3	4.4
+combined-100k	slots50	response_stamped	writes	640000	1.0	1.0
+combined-100k	slots50	T0	other_worker	6357	0.0	0.0
+combined-100k	slots50	T0	poll	6362	10.2	409.6
+combined-100k	slots50	T0	polls_between	6357	0.0	256.0
+combined-100k	slots50	T0	polls_between_here	6357	0.0	0.1
+combined-100k	slots50	T0	ready_at_wake	6357	13.0	160.0
+combined-100k	slots50	T0	spawn_to_poll	5	19.5	55.3
+combined-100k	slots50	T0	wake_to_poll	6341	1.1	1048.6
+combined-100k	slots50	T0	woken_by_non_worker	6357	0.0	0.0
+combined-100k	slots50	T0	yield_to_poll	16	1.0	1.9
+combined-100k	slots50	T1	other_worker	270310	0.0	0.0
+combined-100k	slots50	T1	poll	541003	0.4	2.2
+combined-100k	slots50	T1	polls_between	270310	1.0	704.0
+combined-100k	slots50	T1	polls_between_here	270310	0.0	0.2
+combined-100k	slots50	T1	ready_at_wake	270310	42.0	1280.0
+combined-100k	slots50	T1	spawn_to_poll	270693	29.7	4194.3
+combined-100k	slots50	T1	wake_to_poll	270254	2.9	2228.2
+combined-100k	slots50	T1	woken_by_non_worker	270310	0.0	0.0
+combined-100k	slots50	T1	yield_to_poll	56	0.5	17.4
+combined-100k	slots50	T2	other_worker	8150070	0.0	0.0
+combined-100k	slots50	T2	poll	8182193	5.1	77.8
+combined-100k	slots50	T2	polls_between	8150070	31.0	800.0
+combined-100k	slots50	T2	polls_between_here	8150070	0.0	0.2
+combined-100k	slots50	T2	ready_at_wake	8150070	50.0	608.0
+combined-100k	slots50	T2	spawn_to_poll	31483	45.1	8912.9
+combined-100k	slots50	T2	wake_to_poll	3941498	131.1	1769.5
+combined-100k	slots50	T2	woken_by_non_worker	8150070	0.0	0.0
+combined-100k	slots50	T2	yield_to_poll	4208572	65.5	5242.9
+combined-100k	slots50	T3	other_worker	77318	0.0	0.0
+combined-100k	slots50	T3	poll	348011	1.5	6.1
+combined-100k	slots50	T3	polls_between	77318	2.0	1920.0
+combined-100k	slots50	T3	polls_between_here	77318	0.0	0.5
+combined-100k	slots50	T3	ready_at_wake	77318	42.0	1664.0
+combined-100k	slots50	T3	spawn_to_poll	270693	4.9	524.3
+combined-100k	slots50	T3	wake_to_poll	77318	20.5	7077.9
+combined-100k	slots50	T3	woken_by_non_worker	77318	0.0	0.0
+combined-100k	tokio	response_other	bytes	3364642	400.0	3968.0
+combined-100k	tokio	response_other	flushes	3364642	3.0	4.0
+combined-100k	tokio	response_other	inside_ns	3364642	2.2	6.4
+combined-100k	tokio	response_other	writes	3364642	1.0	2.0
+combined-100k	tokio	response_stamped	bytes	640000	176.0	176.0
+combined-100k	tokio	response_stamped	flushes	640000	3.0	3.0
+combined-100k	tokio	response_stamped	inside_ns	640000	2.3	4.4
+combined-100k	tokio	response_stamped	writes	640000	1.0	1.0
+combined-100k	tokio	T0	other_worker	6175	0.0	0.0
+combined-100k	tokio	T0	poll	6180	10.2	360.4
+combined-100k	tokio	T0	polls_between	6175	0.0	288.0
+combined-100k	tokio	T0	polls_between_here	6175	0.0	0.1
+combined-100k	tokio	T0	ready_at_wake	6175	3.0	216.0
+combined-100k	tokio	T0	spawn_to_poll	5	9.7	11.3
+combined-100k	tokio	T0	wake_to_poll	6155	0.9	1179.6
+combined-100k	tokio	T0	woken_by_non_worker	6175	0.0	0.0
+combined-100k	tokio	T0	yield_to_poll	20	2.3	47.1
+combined-100k	tokio	T1	other_worker	260874	0.0	0.0
+combined-100k	tokio	T1	poll	531568	0.4	2.0
+combined-100k	tokio	T1	polls_between	260874	0.0	512.0
+combined-100k	tokio	T1	polls_between_here	260874	0.0	0.1
+combined-100k	tokio	T1	ready_at_wake	260874	32.0	960.0
+combined-100k	tokio	T1	spawn_to_poll	270694	4.1	8.2
+combined-100k	tokio	T1	wake_to_poll	260873	2.8	1376.3
+combined-100k	tokio	T1	woken_by_non_worker	260874	0.0	0.0
+combined-100k	tokio	T1	yield_to_poll	1	1.9	1.9
+combined-100k	tokio	T2	other_worker	8092766	0.0	0.0
+combined-100k	tokio	T2	poll	8125083	5.1	77.8
+combined-100k	tokio	T2	polls_between	8092766	31.0	1024.0
+combined-100k	tokio	T2	polls_between_here	8092766	0.0	0.2
+combined-100k	tokio	T2	ready_at_wake	8092766	38.0	672.0
+combined-100k	tokio	T2	spawn_to_poll	31445	45.1	8912.9
+combined-100k	tokio	T2	wake_to_poll	3882158	114.7	3670.0
+combined-100k	tokio	T2	woken_by_non_worker	8092766	0.0	0.0
+combined-100k	tokio	T2	yield_to_poll	4210608	81.9	4194.3
+combined-100k	tokio	T3	other_worker	77268	0.0	0.0
+combined-100k	tokio	T3	poll	347962	1.5	5.6
+combined-100k	tokio	T3	polls_between	77268	2.0	1344.0
+combined-100k	tokio	T3	polls_between_here	77268	0.0	0.3
+combined-100k	tokio	T3	ready_at_wake	77268	44.0	1472.0
+combined-100k	tokio	T3	spawn_to_poll	270694	55.3	4194.3
+combined-100k	tokio	T3	wake_to_poll	77268	4.6	5505.0
+combined-100k	tokio	T3	woken_by_non_worker	77268	0.0	0.0
+combined-100k	tokio	T4	poll	5	45.1	47.1
+combined-100k	tokio	T4	spawn_to_poll	5	55.3	90.1
+combined-100k	tokio-e7	response_other	bytes	3364732	400.0	3968.0
+combined-100k	tokio-e7	response_other	flushes	3364732	3.0	4.0
+combined-100k	tokio-e7	response_other	inside_ns	3364732	2.0	6.4
+combined-100k	tokio-e7	response_other	writes	3364732	1.0	2.0
+combined-100k	tokio-e7	response_stamped	bytes	640000	176.0	176.0
+combined-100k	tokio-e7	response_stamped	flushes	640000	3.0	3.0
+combined-100k	tokio-e7	response_stamped	inside_ns	640000	2.3	4.4
+combined-100k	tokio-e7	response_stamped	writes	640000	1.0	1.0
+combined-100k	tokio-e7	T0	other_worker	7101	0.0	0.0
+combined-100k	tokio-e7	T0	poll	7106	10.8	311.3
+combined-100k	tokio-e7	T0	polls_between	7101	0.0	232.0
+combined-100k	tokio-e7	T0	polls_between_here	7101	0.0	0.1
+combined-100k	tokio-e7	T0	ready_at_wake	7101	16.0	224.0
+combined-100k	tokio-e7	T0	spawn_to_poll	5	8.2	9.7
+combined-100k	tokio-e7	T0	wake_to_poll	7074	0.4	950.3
+combined-100k	tokio-e7	T0	woken_by_non_worker	7101	0.0	0.0
+combined-100k	tokio-e7	T0	yield_to_poll	27	1.9	221.2
+combined-100k	tokio-e7	T1	other_worker	261959	0.0	0.0
+combined-100k	tokio-e7	T1	poll	532653	0.4	1.9
+combined-100k	tokio-e7	T1	polls_between	261959	0.0	672.0
+combined-100k	tokio-e7	T1	polls_between_here	261959	0.0	0.2
+combined-100k	tokio-e7	T1	ready_at_wake	261959	48.0	992.0
+combined-100k	tokio-e7	T1	spawn_to_poll	270694	4.0	8.2
+combined-100k	tokio-e7	T1	wake_to_poll	261958	2.8	1703.9
+combined-100k	tokio-e7	T1	woken_by_non_worker	261959	0.0	0.0
+combined-100k	tokio-e7	T1	yield_to_poll	1	0.6	0.6
+combined-100k	tokio-e7	T2	other_worker	8119790	0.0	0.0
+combined-100k	tokio-e7	T2	poll	8152080	4.9	77.8
+combined-100k	tokio-e7	T2	polls_between	8119790	42.0	1024.0
+combined-100k	tokio-e7	T2	polls_between_here	8119790	0.0	0.2
+combined-100k	tokio-e7	T2	ready_at_wake	8119790	52.0	704.0
+combined-100k	tokio-e7	T2	spawn_to_poll	31525	63.5	7340.0
+combined-100k	tokio-e7	T2	wake_to_poll	3910767	139.3	3670.0
+combined-100k	tokio-e7	T2	woken_by_non_worker	8119790	0.0	0.0
+combined-100k	tokio-e7	T2	yield_to_poll	4209023	122.9	4194.3
+combined-100k	tokio-e7	T3	other_worker	77322	0.0	0.0
+combined-100k	tokio-e7	T3	poll	348016	1.5	5.4
+combined-100k	tokio-e7	T3	polls_between	77322	2.0	1344.0
+combined-100k	tokio-e7	T3	polls_between_here	77322	0.0	0.3
+combined-100k	tokio-e7	T3	ready_at_wake	77322	52.0	1536.0
+combined-100k	tokio-e7	T3	spawn_to_poll	270694	73.7	4194.3
+combined-100k	tokio-e7	T3	wake_to_poll	77322	4.6	5242.9
+combined-100k	tokio-e7	T3	woken_by_non_worker	77322	0.0	0.0
+combined-100k	tokio-e7	T4	poll	5	47.1	57.3
+combined-100k	tokio-e7	T4	spawn_to_poll	5	98.3	98.3
+combined-100k	turn7	response_other	bytes	3364665	400.0	3968.0
+combined-100k	turn7	response_other	flushes	3364665	3.0	4.0
+combined-100k	turn7	response_other	inside_ns	3364665	2.3	6.7
+combined-100k	turn7	response_other	writes	3364665	1.0	2.0
+combined-100k	turn7	response_stamped	bytes	640000	176.0	176.0
+combined-100k	turn7	response_stamped	flushes	640000	3.0	3.0
+combined-100k	turn7	response_stamped	inside_ns	640000	2.4	4.4
+combined-100k	turn7	response_stamped	writes	640000	1.0	1.0
+combined-100k	turn7	T0	other_worker	6439	0.0	0.0
+combined-100k	turn7	T0	poll	6444	10.8	376.8
+combined-100k	turn7	T0	polls_between	6439	1.0	320.0
+combined-100k	turn7	T0	polls_between_here	6439	0.0	0.1
+combined-100k	turn7	T0	ready_at_wake	6439	11.0	176.0
+combined-100k	turn7	T0	spawn_to_poll	5	16.4	45.1
+combined-100k	turn7	T0	wake_to_poll	6419	1.7	1376.3
+combined-100k	turn7	T0	woken_by_non_worker	6439	0.0	0.0
+combined-100k	turn7	T0	yield_to_poll	20	1.0	4.0
+combined-100k	turn7	T1	other_worker	268539	0.0	0.0
+combined-100k	turn7	T1	poll	539222	0.4	2.4
+combined-100k	turn7	T1	polls_between	268539	5.0	1728.0
+combined-100k	turn7	T1	polls_between_here	268539	0.0	0.4
+combined-100k	turn7	T1	ready_at_wake	268539	44.0	1664.0
+combined-100k	turn7	T1	spawn_to_poll	270683	29.7	2752.5
+combined-100k	turn7	T1	wake_to_poll	268267	7.2	6291.5
+combined-100k	turn7	T1	woken_by_non_worker	268539	0.0	0.0
+combined-100k	turn7	T1	yield_to_poll	272	0.4	30.7
+combined-100k	turn7	T2	other_worker	8205032	0.0	0.0
+combined-100k	turn7	T2	poll	8238189	5.1	77.8
+combined-100k	turn7	T2	polls_between	8205032	34.0	544.0
+combined-100k	turn7	T2	polls_between_here	8205032	0.0	0.2
+combined-100k	turn7	T2	ready_at_wake	8205032	52.0	608.0
+combined-100k	turn7	T2	spawn_to_poll	31525	49.2	9961.5
+combined-100k	turn7	T2	wake_to_poll	3988326	131.1	1835.0
+combined-100k	turn7	T2	woken_by_non_worker	8205032	0.0	0.0
+combined-100k	turn7	T2	yield_to_poll	4216706	69.6	3801.1
+combined-100k	turn7	T3	other_worker	77350	0.0	0.0
+combined-100k	turn7	T3	poll	348033	1.5	6.4
+combined-100k	turn7	T3	polls_between	77350	6.0	2304.0
+combined-100k	turn7	T3	polls_between_here	77350	0.0	0.6
+combined-100k	turn7	T3	ready_at_wake	77350	40.0	1984.0
+combined-100k	turn7	T3	spawn_to_poll	270683	27.6	2752.5
+combined-100k	turn7	T3	wake_to_poll	77350	29.7	8912.9
+combined-100k	turn7	T3	woken_by_non_worker	77350	0.0	0.0
+== task names
+T0	turul_rt_core::scope::ScopeHandle::spawn<turul_http::hyper::server::accept_loop<turul_http_rpc::meter::Listening<turul_rt::net::TcpListener>, turul_http_rpc::start::{{closure}}::{{closure}}>::{{closure}}>::{{closure}}
+T1	turul_rt_core::scope::ScopeHandle::spawn<turul_http::hyper::server::finish::{{closure}}>::{{closure}}
+T2	turul_rt_core::scope::ScopeHandle::spawn<turul_http::hyper::server::serve<turul_http_rpc::meter::Counted<turul_rt::net::TcpStream>, turul_http_rpc::start::{{closure}}::{{closure}}>::{{closure}}>::{{closure}}
+T3	turul_rt_core::scope::ScopeHandle::spawn<turul_http_rpc::handle::{{closure}}::{{closure}}>::{{closure}}
+T4	turul_rt_core::scope::ScopeHandle::spawn<turul_rt_tokio::net::TcpListener::bind::{{closure}}>::{{closure}}

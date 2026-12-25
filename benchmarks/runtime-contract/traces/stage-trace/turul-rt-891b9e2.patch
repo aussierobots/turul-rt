@@ -1,0 +1,507 @@
+diff --git a/crates/turul-rt-core/src/lib.rs b/crates/turul-rt-core/src/lib.rs
+index 03a9f35..028d80b 100644
+--- a/crates/turul-rt-core/src/lib.rs
++++ b/crates/turul-rt-core/src/lib.rs
+@@ -7,6 +7,8 @@
+ //! the handle that spawned it, which [`RuntimeHandle::current`] returns while the task runs; outside a task it returns
+ //! the process default. There is no free-function facade yet.
+ 
++#[doc(hidden)]
++pub mod probe;
+ #[cfg(feature = "conformance")]
+ pub mod conformance;
+ pub mod net;
+diff --git a/crates/turul-rt-core/src/probe.rs b/crates/turul-rt-core/src/probe.rs
+new file mode 100644
+index 0000000..d8ceca7
+--- /dev/null
++++ b/crates/turul-rt-core/src/probe.rs
+@@ -0,0 +1,329 @@
++//! Measurement only: where time goes between a wake and a poll, and between a socket's read and its write.
++
++use std::cell::{Cell, RefCell};
++use std::collections::{HashMap, VecDeque};
++use std::io::Write;
++use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
++use std::sync::{Arc, Mutex, OnceLock};
++use std::task::{Wake, Waker};
++use std::time::{SystemTime, UNIX_EPOCH};
++
++pub fn now() -> u64 {
++    SystemTime::now()
++        .duration_since(UNIX_EPOCH)
++        .map_or(0, |d| d.as_nanos() as u64)
++}
++
++/// Sixteen buckets to each power of two.
++fn bucket(value: u64) -> u32 {
++    if value < 16 {
++        return value as u32;
++    }
++    let shift = 63 - value.leading_zeros() - 4;
++    (shift + 1) * 16 + ((value >> shift) as u32 - 16)
++}
++
++fn floor(bucket: u32) -> u64 {
++    if bucket < 16 {
++        return u64::from(bucket);
++    }
++    u64::from(16 + bucket % 16) << (bucket / 16 - 1)
++}
++
++/// sent, wake, waking thread, polls started since the wake, tasks woken and unpolled at the wake, poll, polling
++/// thread, read, written, polls started on the polling thread since the wake, whether a polling thread woke it.
++type Row = [u64; 11];
++
++#[derive(Default)]
++struct Data {
++    hists: HashMap<(&'static str, &'static str), HashMap<u32, u64>>,
++    requests: Vec<Row>,
++}
++
++/// Tasks woken and not yet polled, and polls started, across every thread.
++static READY: AtomicU64 = AtomicU64::new(0);
++static POLLS: AtomicU64 = AtomicU64::new(0);
++
++/// The kernel's id of this thread.
++fn tid() -> u64 {
++    thread_local! {
++        static TID: u64 = std::fs::read_link("/proc/thread-self")
++            .ok()
++            .and_then(|path| path.file_name()?.to_str()?.parse().ok())
++            .unwrap_or(0);
++    }
++    TID.with(|tid| *tid)
++}
++
++/// The first wake since the last poll began.
++#[derive(Clone, Copy, Default)]
++struct Woken {
++    at: u64,
++    by: u64,
++    polls: u64,
++    ready: u64,
++    during_poll: bool,
++    /// Whether the waking thread polls tasks itself; a timer thread does not.
++    by_worker: bool,
++}
++
++/// The wake behind the poll running on a thread, and when and where that poll began.
++#[derive(Clone, Copy, Default)]
++struct Current {
++    wake: Woken,
++    ahead: u64,
++    own_ahead: u64,
++    began: u64,
++}
++
++static ALL: Mutex<Vec<Arc<Mutex<Data>>>> = Mutex::new(Vec::new());
++
++thread_local! {
++    static LOCAL: RefCell<Option<Arc<Mutex<Data>>>> = const { RefCell::new(None) };
++    /// When this thread's latest polls began, oldest first.
++    static STARTS: RefCell<VecDeque<u64>> = const { RefCell::new(VecDeque::new()) };
++    static CURRENT: Cell<Current> = Cell::new(Current::default());
++}
++
++fn with(f: impl FnOnce(&mut Data)) {
++    let _ = LOCAL.try_with(|local| {
++        let mut local = local.borrow_mut();
++        let data = local.get_or_insert_with(|| {
++            let data = Arc::new(Mutex::new(Data::default()));
++            ALL.lock().expect("probe").push(Arc::clone(&data));
++            data
++        });
++        f(&mut data.lock().expect("probe"));
++    });
++}
++
++fn add(data: &mut Data, task: &'static str, stage: &'static str, value: u64) {
++    *data
++        .hists
++        .entry((task, stage))
++        .or_default()
++        .entry(bucket(value))
++        .or_default() += 1;
++}
++
++/// The one waker a task is polled with for its whole life, so that `will_wake` holds from poll to poll.
++struct Stamping {
++    inner: Mutex<Waker>,
++    woken: Mutex<Option<Woken>>,
++    polling: AtomicBool,
++}
++
++impl Wake for Stamping {
++    fn wake(self: Arc<Self>) {
++        self.wake_by_ref();
++    }
++    fn wake_by_ref(self: &Arc<Self>) {
++        {
++            let mut woken = self.woken.lock().expect("probe");
++            if woken.is_none() {
++                *woken = Some(Woken {
++                    at: now(),
++                    by: tid(),
++                    polls: POLLS.load(Ordering::Relaxed),
++                    ready: READY.fetch_add(1, Ordering::Relaxed),
++                    during_poll: self.polling.load(Ordering::SeqCst),
++                    by_worker: STARTS.with(|s| !s.borrow().is_empty()),
++                });
++            }
++        }
++        let inner = self.inner.lock().expect("probe").clone();
++        inner.wake();
++    }
++}
++
++pub(crate) struct Task {
++    name: &'static str,
++    spawned: u64,
++    own: Arc<Stamping>,
++    waker: Waker,
++}
++
++impl Task {
++    pub(crate) fn new(name: &'static str) -> Self {
++        let own = Arc::new(Stamping {
++            inner: Mutex::new(Waker::noop().clone()),
++            woken: Mutex::new(None),
++            polling: AtomicBool::new(false),
++        });
++        Self {
++            name,
++            spawned: now(),
++            waker: Waker::from(Arc::clone(&own)),
++            own,
++        }
++    }
++
++    fn take(&self) -> Option<Woken> {
++        let woken = self.own.woken.lock().expect("probe").take();
++        if woken.is_some() {
++            READY.fetch_sub(1, Ordering::Relaxed);
++        }
++        woken
++    }
++
++    /// Returns the waker to poll with.
++    pub(crate) fn begin(&mut self, inner: &Waker) -> Waker {
++        {
++            let mut own = self.own.inner.lock().expect("probe");
++            if !own.will_wake(inner) {
++                *own = inner.clone();
++            }
++        }
++        self.own.polling.store(true, Ordering::SeqCst);
++        let woken = self.take();
++        let seen = POLLS.fetch_add(1, Ordering::Relaxed);
++        let began = now();
++        let wake = woken.unwrap_or_default();
++        let ahead = woken.map_or(0, |w| seen.saturating_sub(w.polls));
++        let own_ahead = STARTS.with(|starts| {
++            let mut starts = starts.borrow_mut();
++            let ahead = woken.map_or(0, |w| starts.len() - starts.partition_point(|at| *at < w.at));
++            if starts.len() == 8192 {
++                starts.pop_front();
++            }
++            starts.push_back(began);
++            ahead as u64
++        });
++        let (name, spawned) = (self.name, std::mem::take(&mut self.spawned));
++        let here = tid();
++        with(|data| {
++            if spawned != 0 {
++                add(data, name, "spawn_to_poll", began.saturating_sub(spawned));
++            } else if woken.is_some() {
++                let stage = if wake.during_poll { "yield_to_poll" } else { "wake_to_poll" };
++                add(data, name, stage, began.saturating_sub(wake.at));
++                add(data, name, "polls_between", ahead);
++                add(data, name, "ready_at_wake", wake.ready);
++                add(data, name, "polls_between_here", own_ahead);
++                add(data, name, "woken_by_non_worker", u64::from(!wake.by_worker));
++                add(data, name, "other_worker", u64::from(wake.by_worker && wake.by != here));
++            }
++        });
++        let wake = if wake.during_poll { Woken::default() } else { wake };
++        CURRENT.with(|c| c.set(Current { wake, ahead, own_ahead, began }));
++        self.waker.clone()
++    }
++
++    pub(crate) fn end(&mut self) {
++        let began = CURRENT.with(Cell::get).began;
++        let took = now().saturating_sub(began);
++        let name = self.name;
++        with(|data| add(data, name, "poll", took));
++        self.own.polling.store(false, Ordering::SeqCst);
++    }
++
++    /// Lets go of the runtime's waker, which would otherwise keep its own task alive.
++    pub(crate) fn finish(&mut self) {
++        self.take();
++        *self.own.inner.lock().expect("probe") = Waker::noop().clone();
++    }
++}
++
++/// What one socket has done since its last read.
++#[derive(Default)]
++pub struct Socket {
++    /// A stamped request not yet answered, all but the time of the write.
++    pending: Option<Row>,
++    stamped: bool,
++    writes: u64,
++    flushes: u64,
++    bytes: u64,
++    inside: u64,
++}
++
++const STAMP: &[u8] = b"x-sent-ns: ";
++
++impl Socket {
++    fn response(&mut self) {
++        if self.writes == 0 {
++            return;
++        }
++        let kind = if self.stamped { "response_stamped" } else { "response_other" };
++        let values = [self.writes, self.flushes, self.bytes, self.inside];
++        with(|data| {
++            for (stage, value) in ["writes", "flushes", "bytes", "inside_ns"].into_iter().zip(values) {
++                add(data, kind, stage, value);
++            }
++        });
++        (self.writes, self.flushes, self.bytes, self.inside) = (0, 0, 0, 0);
++    }
++
++    pub fn read(&mut self, bytes: &[u8]) {
++        let read = now();
++        self.response();
++        let sent = bytes
++            .windows(STAMP.len())
++            .position(|window| window == STAMP)
++            .map(|at| {
++                bytes[at + STAMP.len()..]
++                    .iter()
++                    .take_while(|b| b.is_ascii_digit())
++                    .fold(0u64, |n, b| n * 10 + u64::from(b - b'0'))
++            });
++        self.stamped = sent.is_some();
++        let Current { wake, ahead, own_ahead, began } = CURRENT.with(Cell::get);
++        self.pending =
++            sent.map(|sent| [sent, wake.at, wake.by, ahead, wake.ready, began, tid(), read, 0, own_ahead, u64::from(wake.by_worker)]);
++    }
++
++    pub fn wrote(&mut self, began: u64, written: usize) {
++        let done = now();
++        self.writes += 1;
++        self.bytes += written as u64;
++        self.inside += done.saturating_sub(began);
++        if let Some(mut row) = self.pending.take() {
++            row[8] = done;
++            with(|data| data.requests.push(row));
++        }
++    }
++
++    pub fn flushed(&mut self, began: u64) {
++        self.flushes += 1;
++        self.inside += now().saturating_sub(began);
++    }
++}
++
++impl Drop for Socket {
++    fn drop(&mut self) {
++        self.response();
++    }
++}
++
++static OUT: OnceLock<String> = OnceLock::new();
++
++/// Writes `PREFIX.hist.tsv` and `PREFIX.requests.tsv`, where PREFIX is `TURUL_PROBE_OUT`.
++pub fn dump() -> std::io::Result<()> {
++    let Ok(prefix) = std::env::var("TURUL_PROBE_OUT") else {
++        return Ok(());
++    };
++    let prefix = OUT.get_or_init(|| prefix);
++    let mut hists: HashMap<(&str, &str), HashMap<u32, u64>> = HashMap::new();
++    let mut requests = std::io::BufWriter::new(std::fs::File::create(format!("{prefix}.requests.tsv"))?);
++    writeln!(requests, "sent\twake\twaker_tid\tpolls_between\tready_at_wake\tpoll\tpoll_tid\tread\twritten\tpolls_between_here\tby_worker")?;
++    for data in ALL.lock().expect("probe").iter() {
++        let data = data.lock().expect("probe");
++        for (key, buckets) in &data.hists {
++            for (bucket, count) in buckets {
++                *hists.entry(*key).or_default().entry(*bucket).or_default() += count;
++            }
++        }
++        for row in &data.requests {
++            writeln!(requests, "{}", row.map(|v| v.to_string()).join("\t"))?;
++        }
++    }
++    let mut out = std::io::BufWriter::new(std::fs::File::create(format!("{prefix}.hist.tsv"))?);
++    writeln!(out, "task\tstage\tvalue\tcount")?;
++    for ((task, stage), buckets) in &hists {
++        let mut buckets: Vec<_> = buckets.iter().collect();
++        buckets.sort();
++        for (bucket, count) in buckets {
++            writeln!(out, "{task}\t{stage}\t{}\t{count}", floor(*bucket))?;
++        }
++    }
++    Ok(())
++}
+diff --git a/crates/turul-rt-core/src/task.rs b/crates/turul-rt-core/src/task.rs
+index a428eaf..ec1d3d6 100644
+--- a/crates/turul-rt-core/src/task.rs
++++ b/crates/turul-rt-core/src/task.rs
+@@ -356,12 +356,14 @@ pin_project! {
+         // reference count. A task on an executor that its backend's threads have entered holds none: the thread
+         // already has the runtime current.
+         handle: Option<RuntimeHandle>,
++        probe: crate::probe::Task,
+     }
+ 
+     impl<Fut> PinnedDrop for Body<Fut> {
+         fn drop(this: Pin<&mut Self>) {
+             // A task dropped by its backend or its executor drops its future here, with its handle current.
+-            let this = this.project();
++            let mut this = this.project();
++            this.probe.finish();
+             drop_future(this.future, this.handle);
+         }
+     }
+@@ -372,6 +374,7 @@ impl<Fut> Body<Fut> {
+         Self {
+             future: Some(future),
+             handle: Some(handle.clone()),
++            probe: crate::probe::Task::new(std::any::type_name::<Fut>()),
+         }
+     }
+ 
+@@ -381,12 +384,14 @@ impl<Fut> Body<Fut> {
+         Self {
+             future: Some(future),
+             handle: None,
++            probe: crate::probe::Task::new(std::any::type_name::<Fut>()),
+         }
+     }
+ 
+     /// Drops the future now, with the handle installed.
+     fn cancel(self: Pin<&mut Self>) {
+-        let this = self.project();
++        let mut this = self.project();
++        this.probe.finish();
+         drop_future(this.future, this.handle);
+     }
+ }
+@@ -402,6 +407,8 @@ where
+         let Some(future) = this.future.as_mut().as_pin_mut() else {
+             return Poll::Ready(Err(JoinError::Cancelled));
+         };
++        let waker = this.probe.begin(cx.waker());
++        let cx = &mut Context::from_waker(&waker);
+         let polled = match this.handle.take() {
+             Some(own) => {
+                 let previous = context::install(Some(own));
+@@ -411,13 +418,16 @@ where
+             }
+             None => catch_unwind(AssertUnwindSafe(|| future.poll(cx))),
+         };
++        this.probe.end();
+         match polled {
+             Ok(Poll::Pending) => Poll::Pending,
+             Ok(Poll::Ready(result)) => {
++                this.probe.finish();
+                 drop_future(this.future.as_mut(), this.handle);
+                 Poll::Ready(result)
+             }
+             Err(payload) => {
++                this.probe.finish();
+                 drop_future(this.future.as_mut(), this.handle);
+                 Poll::Ready(Err(JoinError::Panicked(PanicPayload::new(payload))))
+             }
+diff --git a/crates/turul-rt/src/lib.rs b/crates/turul-rt/src/lib.rs
+index 6b714b0..818b5d1 100644
+--- a/crates/turul-rt/src/lib.rs
++++ b/crates/turul-rt/src/lib.rs
+@@ -32,6 +32,8 @@ pub mod net;
+ use std::future::Future;
+ use std::io;
+ 
++#[doc(hidden)]
++pub use turul_rt_core::probe;
+ pub use turul_rt_core::*;
+ pub use turul_rt_macros::{main, test};
+ 
+diff --git a/crates/turul-rt/src/net.rs b/crates/turul-rt/src/net.rs
+index eef9072..0fdded3 100644
+--- a/crates/turul-rt/src/net.rs
++++ b/crates/turul-rt/src/net.rs
+@@ -126,7 +126,7 @@ impl Net {
+             #[cfg(target_arch = "wasm32")]
+             Kind::Wasm => return Err(no_sockets()),
+         };
+-        Ok(TcpStream(socket))
++        Ok(TcpStream(socket, Default::default()))
+     }
+ }
+ 
+@@ -174,12 +174,12 @@ impl TcpListener {
+             Listening::Native(ref listener) => listener
+                 .accept()
+                 .await
+-                .map(|(stream, peer)| (TcpStream(Connected::Native(stream)), peer)),
++                .map(|(stream, peer)| (TcpStream(Connected::Native(stream), Default::default()), peer)),
+             #[cfg(tokio_backend)]
+             Listening::Tokio(ref listener) => listener
+                 .accept()
+                 .await
+-                .map(|(stream, peer)| (TcpStream(Connected::Tokio(stream)), peer)),
++                .map(|(stream, peer)| (TcpStream(Connected::Tokio(stream), Default::default()), peer)),
+         }
+     }
+ 
+@@ -218,7 +218,7 @@ enum Connected {
+ }
+ 
+ /// A connected TCP socket, as a `futures-io` byte stream.
+-pub struct TcpStream(Connected);
++pub struct TcpStream(Connected, turul_rt_core::probe::Socket);
+ 
+ impl TcpStream {
+     /// Connects on the current runtime; [`Net::connect`] for another.
+@@ -255,7 +255,13 @@ impl futures_io::AsyncRead for TcpStream {
+         cx: &mut Context<'_>,
+         buf: &mut [u8],
+     ) -> Poll<io::Result<usize>> {
+-        forward!(self, poll_read(cx, buf))
++        let polled = forward!(self, poll_read(cx, buf));
++        if let Poll::Ready(Ok(n)) = polled
++            && n > 0
++        {
++            self.1.read(&buf[..n]);
++        }
++        polled
+     }
+ }
+ 
+@@ -265,11 +271,21 @@ impl futures_io::AsyncWrite for TcpStream {
+         cx: &mut Context<'_>,
+         buf: &[u8],
+     ) -> Poll<io::Result<usize>> {
+-        forward!(self, poll_write(cx, buf))
++        let began = turul_rt_core::probe::now();
++        let polled = forward!(self, poll_write(cx, buf));
++        if let Poll::Ready(Ok(n)) = polled {
++            self.1.wrote(began, n);
++        }
++        polled
+     }
+ 
+     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+-        forward!(self, poll_flush(cx))
++        let began = turul_rt_core::probe::now();
++        let polled = forward!(self, poll_flush(cx));
++        if polled.is_ready() {
++            self.1.flushed(began);
++        }
++        polled
+     }
+ 
+     fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {

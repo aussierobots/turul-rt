@@ -1,0 +1,12 @@
+diff --git a/benchmarks/rpc/src/main.rs b/benchmarks/rpc/src/main.rs
+index 72b9e7e..6a1b1fd 100644
+--- a/benchmarks/rpc/src/main.rs
++++ b/benchmarks/rpc/src/main.rs
+@@ -61,6 +61,7 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
+         drop(reader);
+         stop.cancelled().await;
+         server.shutdown(Duration::from_secs(5)).await;
++        turul_rt::probe::dump()?;
+         let wake_ups = runtime.wake_ups();
+         for (name, count) in runtime
+             .counts()

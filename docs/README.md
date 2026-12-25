@@ -33,5 +33,6 @@ HTTP and event streams are measured in [turul-http](https://github.com/aussierob
 | Document | Subject |
 | --- | --- |
 | [agent-workloads.md](plans/agent-workloads.md) | Design of the agent benchmarks |
+| [architecture-review.md](plans/architecture-review.md) | An independent review of the architecture and the performance method, with the research it cites |
 | [adr-001-evidence.md](plans/adr-001-evidence.md), [adr-001-impact.md](plans/adr-001-impact.md) | The facts behind ADR-001, and what it changes in each framework |
 | [baseline-inventory.md](plans/baseline-inventory.md) | Where the two frameworks use Tokio |
