@@ -303,8 +303,14 @@ pub(crate) trait Source: Send + Sync + 'static {
     /// What only the worker that holds the reactor touches.
     type Polled: Send + 'static;
 
-    /// Waits up to `timeout` for events, records them and collects in `wake` whoever waited for them.
-    fn turn(&self, polled: &mut Self::Polled, timeout: Option<Duration>, wake: &mut Vec<Waker>);
+    /// Waits up to `timeout` for events, records them and collects in `wake` whoever waited for them. Returns whether
+    /// it took as many as a bound allowed, so that more may wait.
+    fn turn(
+        &self,
+        polled: &mut Self::Polled,
+        timeout: Option<Duration>,
+        wake: &mut Vec<Waker>,
+    ) -> bool;
 
     /// No more events will come: nobody is to drive.
     fn failed(&self) -> bool;
@@ -440,9 +446,14 @@ impl<S: Source> Driving<S> {
         self.polled.try_hold()
     }
 
-    fn turn(&self, polled: &mut S::Polled, timeout: Option<Duration>, wake: &mut Vec<Waker>) {
+    fn turn(
+        &self,
+        polled: &mut S::Polled,
+        timeout: Option<Duration>,
+        wake: &mut Vec<Waker>,
+    ) -> bool {
         self.turns.fetch_add(1, Ordering::Relaxed);
-        self.source.turn(polled, timeout, wake);
+        self.source.turn(polled, timeout, wake)
     }
 
     fn leave_standby(&self, signal: &Arc<Signal<S>>) {
@@ -454,10 +465,11 @@ impl<S: Source> Driving<S> {
         let Some(mut polled) = self.try_polled() else {
             return;
         };
-        self.turn(&mut polled, Some(Duration::ZERO), wake);
+        let more = self.turn(&mut polled, Some(Duration::ZERO), wake);
         drop(polled);
         wake_all(wake);
-        self.let_go(!self.watched);
+        // What a bounded look left is for a worker that stands by, if any does.
+        self.let_go(!self.watched || (more && self.tuning.summon != Summon::Never));
     }
 
     /// Returns once `signal` is notified, driving meanwhile if no other worker does.
@@ -489,6 +501,7 @@ impl<S: Source> Driving<S> {
             // Driving, which is all a summons asks. One that turns out to leave again passes it on.
             let summoned = signal.summoned.swap(false, Ordering::SeqCst);
             if signal.change(RUNNING, DRIVING) {
+                // A wait takes all it can hold.
                 self.turn(&mut polled, None, wake);
                 // Not waiting any more, so that the wake-ups below need no interrupt.
                 signal.change(DRIVING, RUNNING);
@@ -505,9 +518,9 @@ impl<S: Source> Driving<S> {
     }
 
     #[cfg(all(test, not(readiness_model)))]
-    pub(crate) fn look_once(&self, wake: &mut Vec<Waker>) {
+    pub(crate) fn look_once(&self, wake: &mut Vec<Waker>) -> bool {
         let mut polled = self.try_polled().expect("not held");
-        self.turn(&mut polled, Some(Duration::ZERO), wake);
+        self.turn(&mut polled, Some(Duration::ZERO), wake)
     }
 
     #[cfg(all(test, not(readiness_model)))]
@@ -659,7 +672,7 @@ mod model {
     impl Source for Events {
         type Polled = ();
 
-        fn turn(&self, (): &mut (), timeout: Option<Duration>, wake: &mut Vec<Waker>) {
+        fn turn(&self, (): &mut (), timeout: Option<Duration>, wake: &mut Vec<Waker>) -> bool {
             let mut inbox = lock(&self.inbox);
             while timeout.is_none() && inbox.events.is_empty() && !inbox.interrupted {
                 inbox = self
@@ -669,6 +682,7 @@ mod model {
             }
             inbox.interrupted = false;
             wake.append(&mut inbox.events);
+            false
         }
 
         fn failed(&self) -> bool {

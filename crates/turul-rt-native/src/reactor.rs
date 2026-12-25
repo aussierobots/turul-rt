@@ -113,10 +113,10 @@ fn waited(result: io::Result<()>) -> io::Result<bool> {
 impl driving::Source for Reactor {
     type Polled = Polled;
 
-    fn turn(&self, polled: &mut Polled, timeout: Option<Duration>, wake: &mut Vec<Waker>) {
-        let events = match &mut polled.looked {
-            Some(looked) if timeout == Some(Duration::ZERO) => looked,
-            _ => &mut polled.events,
+    fn turn(&self, polled: &mut Polled, timeout: Option<Duration>, wake: &mut Vec<Waker>) -> bool {
+        let (events, bounded) = match &mut polled.looked {
+            Some(looked) if timeout == Some(Duration::ZERO) => (looked, true),
+            _ => (&mut polled.events, false),
         };
         let result = polled.poll.poll(events, timeout);
         #[cfg(test)]
@@ -127,10 +127,14 @@ impl driving::Source for Reactor {
         };
         match waited(result) {
             Ok(true) => {}
-            Ok(false) => return,
-            Err(error) => return self.fail(&error, wake),
+            Ok(false) => return false,
+            Err(error) => {
+                self.fail(&error, wake);
+                return false;
+            }
         }
         let sockets = lock(&self.sockets);
+        let full = bounded && events.iter().count() >= events.capacity();
         for event in &*events {
             let Some(socket) = sockets.get(&event.token().0) else {
                 continue;
@@ -143,6 +147,7 @@ impl driving::Source for Reactor {
                 socket.write.event(event.is_write_closed() || failed, wake);
             }
         }
+        full
     }
 
     fn failed(&self) -> bool {
@@ -423,7 +428,7 @@ mod tests {
         };
         for looks in 1..=3 {
             let mut wake = Vec::new();
-            reactor.look_once(&mut wake);
+            assert!(reactor.look_once(&mut wake), "a full look says so");
             wake.into_iter().for_each(Waker::wake);
             assert_eq!(woken(), looks);
         }

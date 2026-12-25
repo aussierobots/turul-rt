@@ -337,7 +337,7 @@ impl Options {
     }
 
     /// The most socket events a busy worker takes when it looks at its reactor without waiting; the rest stay for a
-    /// later look or wait. A setting of the `mio` drivers: `TURUL_RT_NATIVE_BUSY_EVENTS`.
+    /// later look or wait, and a full look summons a worker that stands by unless [`Summon::Never`] is set. A setting of the `mio` drivers: `TURUL_RT_NATIVE_BUSY_EVENTS`.
     #[must_use]
     pub fn busy_events(mut self, most: usize) -> Self {
         self.busy_events = Some(most);
