@@ -68,9 +68,9 @@ Not shown then: outgoing `wasi:http`, streaming bodies, a WASI command, that can
 
 **Shown through the facade** (2026-12-24, `scripts/check-wasm.sh`, Wasmtime 52.0.1, headless Chrome 159): a runtime built and settings without a meaning refused on both targets; `#[turul_rt::main]` running its body under `block_on` on WASI, and on the browser returning before the body runs, which then runs, with an `Err` reported; the examples that use no sockets and no Tokio building unchanged for both targets, and four of the five run as WASI commands. The other asks for worker threads, which is refused.
 
-An aborted task's timer is released: the browser is told to clear it, and on WASI `block_on` does not wait for it.
+The timer of a task aborted while the host holds it is released: the browser is told to clear it, and on WASI `block_on` does not wait for it.
 
-HTTP is shown in `turul-http`, which runs its `wasi:http` and `fetch` adapters on the facade (its ADR-003, where what they do not yet show is listed). The contract checks of the conformance suite run on both targets (`crates/turul-rt/tests/wasm.rs`), all but `check_panic`, since a panic aborts there. Not shown: the stress set.
+HTTP is shown in `turul-http`, which runs its `wasi:http` and `fetch` adapters on the facade (its ADR-003, where what they do not yet show is listed). The contract checks of the conformance suite run on both targets (`crates/turul-rt/tests/wasm.rs`), all but `check_panic`, since a panic aborts there. The stress set is not run there; the maintainer deferred it on 2026-12-25.
 
 Read from `wstd` 0.6.8's source and not observed, both bearing on D6: its `block_on` returns only when no pollable is pending, so the backend has to cancel detached tasks itself once the root future completes; and it panics, where one would expect it to wait, if the root future is pending with nothing ready and no pollable outstanding.
 
@@ -82,6 +82,7 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | Approved for acceptance once a WASI test aborts a task whose timer the host holds, and `turul-http` builds against the current revision here. The test is added. The stress set on these targets is deferred. The maintainer's decisions. |
 | 2026-12-24 | HTTP adapters shown on the facade in `turul-http`. |
 | 2026-12-24 | D5 to D6a built: the facade reaches the backend on `wasm32`; a browser's `main` may return a `Result`. |
 | 2026-12-24 | D3: `js-sys` directly. `wstd` needs `anyhow` and a licence exception, both scoped to it in `deny.toml`; the browser test runner declares Tokio for Emscripten only, allowed for its parent alone. |

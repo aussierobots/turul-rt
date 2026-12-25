@@ -85,7 +85,42 @@ mod wasi {
         runtime.block_on(spawns_sleeps_and_joins(handle.clone()));
         let began = handle.now();
         runtime.block_on(times_out_abort_and_scope(handle.clone()));
-        // `block_on` returns only once the host has nothing pending, so the 30 s timers were released.
+        // `block_on` returns only once the host has nothing pending, so the timed-out 30 s sleep was released.
+        assert!(handle.now().duration_since(began) < Duration::from_secs(5));
+    }
+
+    /// The task is aborted only once its sleep has been polled, so that the host holds its timer.
+    #[test]
+    fn an_aborted_task_releases_the_timer_the_host_holds() {
+        let runtime = Runtime::new();
+        let handle = runtime.handle();
+        let (released, guard) = flag();
+        let armed = Rc::new(Cell::new(false));
+        let began = handle.now();
+        runtime.block_on(async {
+            let sleeper = handle.clone();
+            let polled = Rc::clone(&armed);
+            let task = handle.spawn(async move {
+                let _guard = guard;
+                let deadline = sleeper.now() + Duration::from_secs(30);
+                let mut sleep = std::pin::pin!(sleeper.sleep_until(deadline));
+                std::future::poll_fn(|cx| {
+                    let poll = sleep.as_mut().poll(cx);
+                    polled.set(true);
+                    poll
+                })
+                .await;
+            });
+            while !armed.get() {
+                handle
+                    .sleep_until(handle.now() + Duration::from_millis(1))
+                    .await;
+            }
+            task.abort();
+            assert!(matches!(task.await, Err(JoinError::Cancelled)));
+        });
+        assert!(released.get());
+        // `block_on` returns only once the host has nothing pending.
         assert!(handle.now().duration_since(began) < Duration::from_secs(5));
     }
 
