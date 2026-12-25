@@ -1,0 +1,86 @@
+== uncapped: 4 runs, 12.0 s traced, unparsed 2
+time with two workers on one CPU, % per run: ['4.1', '4.2', '3.3', '2.1']
+preemptions of workers /s 792
+-- wakes of workers: 22312 /s
+   83.2%  another worker  (moved 5.0% of its wakes)
+   11.1%  load generator  (moved 1.8% of its wakes)
+    5.7%  async-io  (moved 18.6% of its wakes)
+    0.0%  watcher  (moved 10.0% of its wakes)
+-- worker migrations: 1657 /s
+   56.3%  wake by another worker
+   25.0%  stopper moving a running worker
+   14.2%  wake by async-io
+    2.7%  wake by load generator
+    0.9%  no wake, other
+    0.8%  balancer moving a woken worker not yet run
+    0.1%  balancer moving a preempted worker
+    0.0%  wake by watcher
+-- onsets of sharing: 141 /s
+   48.0%  stopper moving a running worker
+   46.2%  wake by another worker, not moved
+    2.7%  wake by load generator, not moved
+    1.8%  wake by another worker, moved
+    0.9%  wake by async-io, not moved
+    0.4%  balancer moving a woken worker not yet run
+-- shared time by what started the episode: 34145 /s
+   75.8%  wake by another worker, not moved
+   14.5%  stopper moving a running worker
+    5.7%  wake by load generator, not moved
+    2.7%  wake by async-io, not moved
+    1.3%  wake by another worker, moved
+    0.0%  balancer moving a woken worker not yet run
+-- what preempts a worker: 792 /s
+   52.6%  the stopper (migration/N)
+   38.1%  async-io
+    6.1%  watcher
+    2.8%  another worker
+    0.4%  other
+  per run ('move', 'wake by another worker') ['980/s', '1072/s', '1020/s', '662/s']
+  per run ('move', 'stopper moving a running worker') ['473/s', '494/s', '473/s', '214/s']
+  per run ('move', 'wake by async-io') ['230/s', '249/s', '246/s', '219/s']
+  per run ('preempter', 'the stopper (migration/N)') ['475/s', '499/s', '477/s', '216/s']
+  per run ('preempter', 'async-io') ['289/s', '283/s', '298/s', '337/s']
+  per run share of shared time started by wake by another worker, not moved ['75%', '78%', '74%', '76%']
+  per run share of shared time started by stopper moving a running worker ['12%', '17%', '17%', '11%']
+  sharing episodes over 10 us: 59.0% of episodes, 100% of shared time
+  sharing episodes over 100 us: 33.6% of episodes, 96% of shared time
+  sharing episodes over 500 us: 15.3% of episodes, 75% of shared time
+  sharing episodes over 1000 us: 6.3% of episodes, 49% of shared time
+== tokio-e7: 4 runs, 12.0 s traced, unparsed 19
+time with two workers on one CPU, % per run: ['1.5', '0.4', '0.3', '0.4']
+preemptions of workers /s 74
+-- wakes of workers: 19642 /s
+   86.3%  another worker  (moved 0.6% of its wakes)
+   13.7%  load generator  (moved 0.4% of its wakes)
+    0.0%  idle CPU (timer or interrupt)  (moved 0.0% of its wakes)
+-- worker migrations: 190 /s
+   57.6%  wake by another worker
+   36.4%  stopper moving a running worker
+    5.6%  wake by load generator
+    0.4%  balancer moving a woken worker not yet run
+    0.0%  no wake, other
+-- onsets of sharing: 17 /s
+   53.6%  wake by another worker, not moved
+   38.8%  stopper moving a running worker
+    4.3%  wake by load generator, not moved
+    3.3%  wake by another worker, moved
+-- shared time by what started the episode: 6651 /s
+   78.1%  wake by another worker, not moved
+   11.7%  stopper moving a running worker
+    8.4%  wake by load generator, not moved
+    1.7%  wake by another worker, moved
+-- what preempts a worker: 74 /s
+   93.3%  the stopper (migration/N)
+    3.6%  other
+    3.1%  another worker
+  per run ('move', 'wake by another worker') ['217/s', '84/s', '71/s', '66/s']
+  per run ('move', 'stopper moving a running worker') ['134/s', '57/s', '47/s', '39/s']
+  per run ('move', 'wake by async-io') ['0/s', '0/s', '0/s', '0/s']
+  per run ('preempter', 'the stopper (migration/N)') ['134/s', '57/s', '47/s', '40/s']
+  per run ('preempter', 'async-io') ['0/s', '0/s', '0/s', '0/s']
+  per run share of shared time started by wake by another worker, not moved ['73%', '90%', '79%', '83%']
+  per run share of shared time started by stopper moving a running worker ['14%', '10%', '10%', '7%']
+  sharing episodes over 10 us: 74.6% of episodes, 100% of shared time
+  sharing episodes over 100 us: 43.5% of episodes, 97% of shared time
+  sharing episodes over 500 us: 16.3% of episodes, 80% of shared time
+  sharing episodes over 1000 us: 12.0% of episodes, 71% of shared time

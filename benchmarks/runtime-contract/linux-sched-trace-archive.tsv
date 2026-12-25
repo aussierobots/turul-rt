@@ -1,0 +1,11 @@
+key	value
+what	scheduler trace of the native and Tokio servers, a2a-live-100k, CPU mask
+archive	/u01/turul-evidence/sched-trace-2026-12-26-fa678a975701a514f986b2121c977c8150e657eb69cfa508d8019454b4aff25f.tar.zst
+archive_sha256	fa678a975701a514f986b2121c977c8150e657eb69cfa508d8019454b4aff25f
+archive_bytes	45806340
+stored_on	oats, and a copy on the development host (external volume, turul-evidence/), hash checked there
+host	oats
+measured	2026-12-26
+turul_rt_revision	a6b20ef
+turul_http_revision	de80308
+code_directory	~/turul-evidence/sched-trace-2026-12-26 on oats

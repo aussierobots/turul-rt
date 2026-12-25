@@ -735,4 +735,21 @@ Measured, without the bound: under the mask two runnable workers share a CPU in 
 
 Inferred, not shown: the kernel leaves two workers on one CPU, and the one waiting holds its queue and whatever its look took, which the bound keeps small. Pinning removes migration together with sharing, so the two are not separated, and why native's workers move twelve times as often as Tokio's is not established. The `no mask` runs put the load on the server's CPUs too, so they do not test this.
 
-By setting, same load and mask, 12 rounds ([`traces/stacking`](../../benchmarks/runtime-contract/traces/stacking), raw samples in `linux-stacking-archive.tsv`), in order as is / watcher period 100 ms / no second wake-up / shared `mio` / `reactor` / Tokio: worker migrations a second 1,680 / 1,561 / 1,765 / 1,859 / 1,230 / 140; samples with two runnable workers on one CPU 4.0 / 4.0 / 4.9 / 7.0 / 7.1 / 0.4 per cent; `poll` p99 484 / 637 / 693 / 1,167 / 1,204 / 318 µs. So the watcher is not what stacks the workers, and no existing setting brings native near Tokio. Which thread's wakes move workers is not established; it needs scheduler tracing. Every native arm also runs an `async-io` thread that Tokio has no like of, neither shown to matter nor ruled out.
+By setting, same load and mask, 12 rounds ([`traces/stacking`](../../benchmarks/runtime-contract/traces/stacking), raw samples in `linux-stacking-archive.tsv`), in order as is / watcher period 100 ms / no second wake-up / shared `mio` / `reactor` / Tokio: worker migrations a second 1,680 / 1,561 / 1,765 / 1,859 / 1,230 / 140; samples with two runnable workers on one CPU 4.0 / 4.0 / 4.9 / 7.0 / 7.1 / 0.4 per cent; `poll` p99 484 / 637 / 693 / 1,167 / 1,204 / 318 µs. So the watcher is not what stacks the workers, and no existing setting brings native near Tokio. Which thread's wakes move workers, and the part the `async-io` thread plays, are in the next section.
+
+## Which wakes move workers under the CPU mask (2026-12-26)
+
+A trace of scheduler wake, migration and switch events on the same load, mask and revisions: hand-off with 7-task turns as it is, against Tokio with `event_interval` 7, 4 runs of 3 s each. Report and scripts in [`traces/sched-trace`](../../benchmarks/runtime-contract/traces/sched-trace), raw trace as in [`linux-sched-trace-archive.tsv`](../../benchmarks/runtime-contract/linux-sched-trace-archive.tsv).
+
+Native's workers moved 1,657 times a second against Tokio's 190.
+
+| Native's moves by cause | Share | Tokio's share |
+| --- | --- | --- |
+| Another worker's wake | 56% | 58% |
+| The kernel's stopper thread moving a running worker, consistent with load balancing | 25% | 36% |
+| A wake by the `async-io` timer thread | 14% | none (it has no such thread) |
+| The load generator's wake, and other | 5% | 6% |
+
+Per wake, another worker's moves the woken worker 5.0% of the time in native and 0.6% in Tokio, at a similar rate of wakes (22,300 and 19,600 a second, all sources). That is where most of the excess is. An `async-io` wake moves a worker 18.6% of the time; its direct moves are about 240 a second of an excess of about 1,470. Three quarters of the time two workers share a CPU, in both, the episode began with another worker's wake that left the woken worker on its previous CPU, which was busy. A move within 50 µs of a wake, by the waking thread, counts as that wake's.
+
+Not shown: why native's wakes move workers so much more readily; whether `async-io`, which also preempts workers (38% of 792 preemptions a second), causes other moves indirectly; who asks the stopper to run. So moving timers into the reactor is not shown to close the gap, and no change is proposed from this trace.
