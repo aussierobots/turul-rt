@@ -250,7 +250,11 @@ impl Core {
     /// shared queue. A task that cannot be queued because the executor has shut down is dropped.
     /// `yielded` says that the task was woken while it ran.
     fn push(&self, runnable: Runnable, yielded: bool) {
-        match self.own_index() {
+        // Inside `keeping_first` only the first of a worker's woken tasks takes the local path.
+        let own = self.own_index().filter(|_| {
+            yielded || KEPT.with(|kept| kept.replace(kept.get().map(|_| true))) != Some(true)
+        });
+        match own {
             Some(index) => match self.push_local_after_shared(index, runnable, yielded) {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
@@ -653,12 +657,27 @@ thread_state! {
     static WORKER: Cell<Option<(usize, usize)>> = Cell::new(None);
     /// Set while the thread is a worker between polls of its [`Run`]: see [`Run::hold_identity`].
     static BETWEEN_POLLS: Cell<bool> = Cell::new(false);
+    /// Set inside [`keeping_first`]: whether a task has been kept yet.
+    static KEPT: Cell<Option<bool>> = Cell::new(None);
     /// The shard that tasks first polled on this thread are listed in, set while a worker or a tick runs tasks.
     static HOME: RefCell<Option<Arc<Shard>>> = RefCell::new(None);
     /// The worker that tasks spawned on this thread are to belong to, set by [`placed_on`].
     static PLACE: Cell<Option<usize>> = Cell::new(None);
     /// Each executor whose tasks this thread is destroying, with those left for that call to destroy in turn.
     static DESTROYING: RefCell<Vec<(usize, VecDeque<Runnable>)>> = RefCell::new(Vec::new());
+}
+
+/// Runs `wake`, in which the first task woken on this worker is queued on it and the later ones on the shared queue,
+/// for any worker to take.
+pub fn keeping_first<R>(wake: impl FnOnce() -> R) -> R {
+    struct Before(Option<bool>);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            KEPT.with(|kept| kept.set(self.0));
+        }
+    }
+    let _before = Before(KEPT.with(|kept| kept.replace(Some(false))));
+    wake()
 }
 
 /// Marks the thread as destroying tasks of one executor until dropped. A thread that is ending has no list left, and
@@ -1320,6 +1339,7 @@ impl Future for Run {
 #[cfg(test)]
 mod tests {
     use std::future::{pending, poll_fn};
+    use std::pin::pin;
     use std::sync::atomic::AtomicBool;
 
     use super::*;
@@ -1440,6 +1460,36 @@ mod tests {
         assert_eq!(polls.load(Ordering::SeqCst), 2);
         drop(identity);
         assert!(executor.core.own_index().is_none());
+    }
+
+    #[test]
+    fn keeping_first_queues_one_woken_task_on_the_worker_and_the_rest_shared() {
+        let executor = Executor::with_local_queues(2);
+        let mut run = pin!(executor.run());
+        let mut cx = Context::from_waker(Waker::noop());
+        let wakers = Arc::new(Mutex::new(Vec::new()));
+        for _ in 0..3 {
+            let wakers = Arc::clone(&wakers);
+            let mut registered = false;
+            executor
+                .spawn(poll_fn(move |cx| {
+                    if !registered {
+                        registered = true;
+                        wakers.lock().unwrap().push(cx.waker().clone());
+                    }
+                    Poll::<()>::Pending
+                }))
+                .detach();
+        }
+        let identity = run.hold_identity();
+        while wakers.lock().unwrap().len() < 3 {
+            assert!(run.as_mut().poll(&mut cx).is_pending());
+        }
+        assert_eq!(executor.core.queue.len(), 0);
+        keeping_first(|| wakers.lock().unwrap().drain(..).for_each(Waker::wake));
+        assert_eq!(executor.core.queue.len(), 2);
+        assert_eq!(executor.core.waiting_for(0), 1);
+        drop(identity);
     }
 
     /// What a task spawns during a tick goes to the shared queue, which every worker looks at: the caller is not a worker.

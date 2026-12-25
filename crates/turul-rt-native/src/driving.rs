@@ -253,6 +253,8 @@ pub(crate) struct Tuning {
     /// Which turns have a driver that leaves with work of its own summon another worker to drive at once, instead of
     /// leaving that to the watcher.
     pub(crate) summon: Summon,
+    /// Whether the driver's worker keeps only the first task a turn wakes, and puts the rest on the shared queue.
+    pub(crate) share_woken: bool,
 }
 
 impl Default for Tuning {
@@ -260,6 +262,7 @@ impl Default for Tuning {
         Self {
             watch_period: Duration::from_millis(1),
             summon: Summon::default(),
+            share_woken: false,
         }
     }
 }
@@ -445,6 +448,14 @@ impl<S: Source> Driving<S> {
         lock(&self.standby).retain(|waiting| !Arc::ptr_eq(waiting, signal));
     }
 
+    fn wake_woken(&self, wake: &mut Vec<Waker>) {
+        if self.tuning.share_woken {
+            turul_rt_executor::keeping_first(|| wake_all(wake));
+        } else {
+            wake_all(wake);
+        }
+    }
+
     /// Looks without waiting, so that workers with work to run do not starve the sockets.
     fn look(&self, wake: &mut Vec<Waker>) {
         let Some(mut polled) = self.try_polled() else {
@@ -452,7 +463,7 @@ impl<S: Source> Driving<S> {
         };
         self.turn(&mut polled, Some(Duration::ZERO), wake);
         drop(polled);
-        wake_all(wake);
+        self.wake_woken(wake);
         self.let_go(!self.watched);
     }
 
@@ -491,7 +502,7 @@ impl<S: Source> Driving<S> {
             }
             drop(polled);
             let woken = wake.len();
-            wake_all(wake);
+            self.wake_woken(wake);
             // With nothing of its own to run, it drives again.
             if signal.state.load(Ordering::SeqCst) == NOTIFIED {
                 self.let_go(!self.watched || self.tuning.summon.after(woken) || summoned);

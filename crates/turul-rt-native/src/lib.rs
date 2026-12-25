@@ -533,7 +533,7 @@ impl Options {
             },
         };
 
-        let watched = driver == Driver::MioFew;
+        let watched = driver.watched();
         if !watched && (self.watch_period.is_some() || self.summon.is_some()) {
             return Err(inapplicable(format!(
                 "the watcher period and the second wake-up are settings of mio-few, and the driver is {}",
@@ -694,6 +694,9 @@ pub enum Driver {
     /// worker to drive at once only when a turn woke several tasks, so that light load stays on few workers; a watcher
     /// thread wakes one when nobody has looked at the sockets for a millisecond or two.
     MioFew,
+    /// As `MioFew`, except that of the tasks one turn wakes the driving worker keeps the first and the rest go on the
+    /// shared queue.
+    MioFewShare,
 }
 
 impl Driver {
@@ -707,17 +710,24 @@ impl Driver {
             Self::Mio => "mio",
             Self::MioPerWorker => "mio-per-worker",
             Self::MioFew => "mio-few",
+            Self::MioFewShare => "mio-few-share",
         }
     }
 
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Reactor,
         Self::Park,
         Self::ReactorHome,
         Self::Mio,
         Self::MioPerWorker,
         Self::MioFew,
+        Self::MioFewShare,
     ];
+
+    /// Whether few workers drive and a watcher looks after the sockets.
+    pub(crate) fn watched(self) -> bool {
+        matches!(self, Self::MioFew | Self::MioFewShare)
+    }
 
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
@@ -895,7 +905,10 @@ fn worker(
                 let _entered = current.as_ref().map(RuntimeHandle::enter);
                 let _identity = matches!(
                     driver,
-                    Driver::ReactorHome | Driver::MioPerWorker | Driver::MioFew
+                    Driver::ReactorHome
+                        | Driver::MioPerWorker
+                        | Driver::MioFew
+                        | Driver::MioFewShare
                 )
                 .then(|| run.hold_identity());
                 driver.run(reactor.as_ref(), async {
