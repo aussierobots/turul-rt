@@ -144,9 +144,9 @@ The handle holds the executor's task (the `FallibleTask` of either executor, wra
 
 ### D6. `CancellationToken`
 
-A token is a clone-shared flag. Cancelling a token cancels every descendant; cancelling a child never reaches its parent. `child_token` of a cancelled token starts cancelled. `cancelled()` is a future that completes once the token is cancelled, and a cancel between a check and a wait is not lost. `is_cancelled` is one atomic load. The token depends on `event-listener`, which has no runtime dependency, and has no tokio type in its API.
+A token is a clone-shared flag. Cancelling a token cancels every descendant; cancelling a child never reaches its parent. `child_token` of a cancelled token starts cancelled. `cancelled()` is a future that completes once the token is cancelled, and a cancel between a check and a wait is not lost. `is_cancelled` is one atomic load. Neither `cancel` nor freeing a token takes stack in proportion to the depth of a tree of tokens. The token depends on `event-listener`, which has no runtime dependency, and has no tokio type in its API.
 
-The invariants are written in `cancel.rs`, and checked by five loom models (run with at most four pre-emptions), a property test, a differential test against `tokio-util`'s token on the tokio backend, and wake-up tests. Two limits are recorded in runtime-contract.md and stay: deep nesting recurses in `cancel` and in drop, and `child_token` clears dropped children only when its list is full.
+The invariants are written in `cancel.rs`, and checked by five loom models (run with at most four pre-emptions), a property test, a differential test against `tokio-util`'s token on the tokio backend, and wake-up tests. Freeing without recursion, which the models do not run, is checked in `token_api.rs` with deep chains on a small stack and, under Miri, with threads that drop and cancel a tree at once. One limit is recorded in runtime-contract.md and stays: `child_token` clears dropped children only when its list is full.
 
 ### D7. `MaybeSend`, `MaybeSync` and `BoxFuture`
 
@@ -217,7 +217,7 @@ Good:
 Drawbacks and risks:
 
 - `async_executor::Executor` is part of `turul-rt-core`'s public API on native targets. A backend that wants a different executor uses the wrapped form and the cost that comes with it. A change of executor crate is a breaking change.
-- Loom cannot model `async-task`. The executor form is covered by its upstream tests, the conformance checks, the executor-form task tests (concurrent aborts, abort racing completion, shutdown), and Miri (`scripts/check-miri.sh`) over the parts of `turul-rt-core` that use no sockets, threads or timers, which includes the executor-form tests on a hand-ticked executor; Miri is single-threaded there, so the concurrent aborts are checked only by the native backend's tests. Seven mutants of the executor handle were each killed by a test when the handle was written; the mutants were hand edits and are not kept in the repository, so that claim cannot be repeated from the tree.
+- Loom cannot model `async-task`. The executor form is covered by its upstream tests, the conformance checks, the executor-form task tests (concurrent aborts, abort racing completion, shutdown), and Miri (`scripts/check-miri.sh`) over the parts of `turul-rt-core` that use no sockets or timers, which includes the executor-form tests on a hand-ticked executor; Miri is single-threaded there, so the concurrent aborts are checked only by the native backend's tests. Seven mutants of the executor handle were each killed by a test when the handle was written; the mutants were hand edits and are not kept in the repository, so that claim cannot be repeated from the tree.
 - No loom model covers the executor handle's five states, because loom cannot model `async-task`; the single-threaded Miri run and the native tests of concurrent aborts stand in for it.
 - The executor handle takes a lock for `abort` and `is_finished`. The lock is `parking_lot::Mutex`, a dependency of `turul-rt-core` on native targets, and it is the cheapest lock that allocates nothing here.
 - `abort` allocates a box. `is_finished` after an abort polls the cancellation, which can wake the awaiting task.
@@ -277,3 +277,4 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-22 | ADR-013 (Proposed) renames the crate this contract lives in to `turul-rt-core`, behind a `turul-rt` facade. The contract itself, `Backend` included, is unchanged. |
 | 2026-12-22 | `Backend` requires `Any`, and `RuntimeHandle::backend::<B>()` gives the backend behind a handle by type (ADR-013 D5). |
 | 2026-12-24 | D9: a task's priority is its class; classes are inherited, scheduling policy and thread priority are separate runtime settings, and the reserved `Control` worker is a setting rather than a rule. Proposed, not built. |
+| 2026-12-26 | D6: neither `cancel` nor freeing a token takes stack in proportion to depth. Both recursed, and a chain of 100,000 tokens aborted the process; that recorded limit is removed. The maintainer's decision. |

@@ -89,6 +89,18 @@ impl Inner {
     }
 }
 
+// Freeing a token frees the parents that only it kept alive, one after another and not each from within the last.
+// Loom has no `Arc::into_inner`, so under a model a chain is freed by recursion; the models are a few tokens deep.
+#[cfg(not(loom))]
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let mut parent = self._parent.take();
+        while let Some(mut inner) = parent.and_then(Arc::into_inner) {
+            parent = inner._parent.take();
+        }
+    }
+}
+
 impl CancellationToken {
     pub fn new() -> Self {
         Self {
@@ -138,7 +150,20 @@ impl Default for CancellationToken {
     }
 }
 
+/// Cancels `inner` and its descendants. The descendants still to be done are kept in a list, not on the stack: a chain
+/// of tokens each derived from the last has no bound on its depth.
 fn cancel_inner(inner: &Inner) {
+    let mut waiting = Vec::new();
+    cancel_one(inner, &mut waiting);
+    while let Some(link) = waiting.pop() {
+        if let Some(child) = upgrade(&link) {
+            cancel_one(&child, &mut waiting);
+        }
+    }
+}
+
+/// Cancels one token and adds its children to `waiting`.
+fn cancel_one(inner: &Inner, waiting: &mut Vec<ChildLink>) {
     let children = {
         let mut children = inner
             .children
@@ -151,9 +176,8 @@ fn cancel_inner(inner: &Inner) {
     };
     // Woken after the lock is released, so a waker may use the token.
     inner.event.notify(usize::MAX);
-    for child in children.iter().filter_map(upgrade) {
-        cancel_inner(&child);
-    }
+    // Added in reverse, as they are taken from the end: each child and its tree are cancelled in the order it was made.
+    waiting.extend(children.into_iter().rev());
 }
 
 /// Future returned by [`CancellationToken::cancelled`].

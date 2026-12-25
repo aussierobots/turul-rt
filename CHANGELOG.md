@@ -46,6 +46,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Cancelling or dropping a long chain of `CancellationToken` children no longer overflows the stack, which aborted the process: both recursed once a level.
 - With a first-party scheduler, tasks woken by a worker's own look at its reactor woke no other worker, so a ready task could wait behind a long one while other workers slept.
 - A `block_on` entered again on a current-thread native runtime, after the outer one had slept, waited for ever on a task it spawned. The reference scheduler still does.
 - A runtime dropped or shut down by one of its own tasks, or by code a task runs, no longer panics (tokio backend) or fails to join its own thread (native backend). Such a drop does not wait for the workers. A native worker that starts after the runtime has gone no longer panics. A shared suite holds both backends to this.

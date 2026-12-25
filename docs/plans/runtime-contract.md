@@ -7,7 +7,7 @@ What the runtime contract costs over plain tokio, how it is checked, and where i
 - `broadcast_fanout` is not run. ADR-001 specifies broadcast as an own primitive, which needs invariants, loom, property and cancellation tests. That is a separate slice.
 - `idle_memory` parks tasks on `CancellationToken::cancelled()` instead of the baseline's `tokio::sync::Notify`. The per-task cost is therefore that of this design, not of Notify.
 - The tokio backend enables `rt`, `rt-multi-thread`, `net` and `time`. The baseline enabled `full`. Runtime paths for spawn and timers are the same; the difference is recorded as a confound.
-- Miri runs over the socket-free tests of `turul-rt` (`scripts/check-miri.sh`); the tests that need threads, sockets or timers cannot run under it.
+- Miri runs over the socket-free tests of `turul-rt` (`scripts/check-miri.sh`); the tests that need sockets or timers cannot run under it.
 - `JoinHandle` and `CancelledFuture` take no part in tokio's cooperative budget, so a task that polls them in a loop while they stay ready is not forced to yield by tokio.
 - The `compile_fail` fixtures record the compiler's messages, which change between compiler releases; regenerate them with `TRYBUILD=overwrite`. A bound error from `#[turul_rt::test(runtime = T)]` for a `T` that is not a `TestRuntime` cannot be a fixture, because a `#[test]` function is not compiled outside a test build; the test macro's own tests show the success cases.
 - The wasm32 fixtures are compile checks only: nothing runs them. The contract checks, all but the panic check, run on both targets from the facade's tests (`scripts/check-wasm.sh`).
@@ -167,7 +167,7 @@ The maintainer's decisions on the first round's findings, and what was done:
 - **Stale ADR wording** in the repository copy is replaced with the amended text.
 - **Deferred:** the `rt-tokio` named feature, to the framework ports.
 
-Still open: deep token nesting recurses in `cancel` and in drop, and `child_token` prunes dead children only when it pushes (neither fixed); the cooperative budget, deferred (ADR-002 D10).
+Still open: `child_token` prunes dead children only when it pushes (not fixed); the cooperative budget, deferred (ADR-002 D10).
 
 From the second review, not changed:
 
