@@ -1,0 +1,11 @@
+key	value
+what	per-thread scheduling samples by setting, a2a-live-100k under oha, CPU mask
+archive	/u01/turul-evidence/stacking-2026-12-25-eb6eec9a09b8884de7bb03186331c38cf3d23c31d0b4d61bd416094c5e0e5d33.tar.zst
+archive_sha256	eb6eec9a09b8884de7bb03186331c38cf3d23c31d0b4d61bd416094c5e0e5d33
+archive_bytes	617464
+stored_on	oats, and a copy on the development host (external volume, turul-evidence/), hash checked there
+host	oats
+measured	2026-12-25
+turul_rt_revision	a6b20ef
+turul_http_revision	de80308
+code_directory	~/turul-evidence/stacking-2026-12-25 on oats

@@ -1,0 +1,43 @@
+rounds 12 failures 0
+median [range]	asis	watch100ms	never	mio	reactor	tokio-e7
+poll p50	83 [78-97]	82 [77-92]	82 [79-96]	82 [79-96]	90 [87-128]	74 [72-77]
+poll p99	484 [443-701]	637 [386-963]	693 [431-820]	1167 [1075-1332]	1204 [893-1409]	318 [296-433]
+poll p999	1266 [1132-1501]	1464 [1068-1878]	1408 [1071-1671]	1960 [1851-2137]	2008 [1704-2247]	608 [410-1384]
+send p50	142 [140-145]	142 [138-152]	145 [143-149]	138 [136-147]	150 [145-166]	132 [130-137]
+send p99	554 [487-761]	650 [449-1026]	742 [532-848]	1286 [1100-1371]	1296 [1046-1474]	398 [372-529]
+send p999	1370 [1136-1602]	1462 [1157-1878]	1482 [1106-1715]	2024 [1895-2235]	2039 [1713-2377]	734 [475-1491]
+stream p50	52 [50-54]	53 [51-56]	53 [51-58]	49 [49-52]	54 [52-61]	49 [48-53]
+stream p99	634 [529-1011]	876 [482-1504]	870 [566-1161]	1221 [981-1356]	1267 [991-1597]	360 [336-537]
+stream p999	2171 [1662-2732]	2230 [1807-2845]	2288 [1815-2840]	2068 [1828-2241]	2258 [1858-2475]	690 [448-1695]
+== median	asis	watch100ms	never	mio	reactor	tokio-e7
+worker migrations /s	1679.63	1561.03	1765.13	1859.33	1229.50	140.19
+worker run-queue wait ms/s	42.23	45.66	49.57	77.40	68.35	3.38
+worker voluntary switches /s	22676.33	22739.45	23511.14	30180.50	25163.92	19989.36
+worker involuntary switches /s	810.83	716.82	809.72	868.52	440.56	55.59
+worker cpu cores	1.60	1.60	1.60	1.61	1.67	1.59
+% samples two runnable workers on one CPU	4.02	4.00	4.88	7.00	7.08	0.40
+% of moved worker-intervals with a runnable async-io on the old CPU	6.35	6.61	6.59	5.89	5.79	-
+% of stayed worker-intervals with a runnable async-io on the old CPU	5.48	5.91	5.72	5.26	3.85	-
+% of moved worker-intervals with a runnable native on the old CPU	0.00	0.00	0.00	0.00	0.00	-
+% of stayed worker-intervals with a runnable native on the old CPU	0.00	0.00	0.00	0.00	0.00	-
+% of moved worker-intervals with a runnable watcher on the old CPU	1.67	0.00	1.66	-	-	-
+% of stayed worker-intervals with a runnable watcher on the old CPU	2.15	0.02	2.18	-	-	-
+% of moved worker-intervals with a runnable worker on the old CPU	44.22	44.78	44.11	44.32	47.29	47.03
+% of stayed worker-intervals with a runnable worker on the old CPU	3.84	3.97	5.29	6.44	5.49	0.38
+% of moved worker-intervals with a runnable tokio on the old CPU	-	-	-	-	-	0.00
+% of stayed worker-intervals with a runnable tokio on the old CPU	-	-	-	-	-	0.00
+== other threads, median
+asis	native	timeslices /s=0.000	cpu cores=0.000	wait ms/s=0.000	migrations /s=0.000
+asis	watcher	timeslices /s=920.313	cpu cores=0.001	wait ms/s=35.998	migrations /s=188.281
+asis	async-io	timeslices /s=4752.953	cpu cores=0.011	wait ms/s=118.407	migrations /s=433.659
+watch100ms	native	timeslices /s=0.000	cpu cores=0.000	wait ms/s=0.000	migrations /s=0.000
+watch100ms	watcher	timeslices /s=9.999	cpu cores=0.000	wait ms/s=0.371	migrations /s=2.200
+watch100ms	async-io	timeslices /s=4720.421	cpu cores=0.011	wait ms/s=120.191	migrations /s=384.460
+never	native	timeslices /s=0.000	cpu cores=0.000	wait ms/s=0.000	migrations /s=0.000
+never	watcher	timeslices /s=921.007	cpu cores=0.001	wait ms/s=35.003	migrations /s=189.979
+never	async-io	timeslices /s=4788.349	cpu cores=0.011	wait ms/s=112.399	migrations /s=479.555
+mio	native	timeslices /s=0.000	cpu cores=0.000	wait ms/s=0.000	migrations /s=0.000
+mio	async-io	timeslices /s=4816.853	cpu cores=0.011	wait ms/s=100.274	migrations /s=348.367
+reactor	native	timeslices /s=0.000	cpu cores=0.000	wait ms/s=0.000	migrations /s=0.000
+reactor	async-io	timeslices /s=2485.865	cpu cores=0.004	wait ms/s=86.003	migrations /s=397.465
+tokio-e7	tokio	timeslices /s=0.000	cpu cores=0.000	wait ms/s=0.000	migrations /s=0.000

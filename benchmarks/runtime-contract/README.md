@@ -536,4 +536,4 @@ Raw rows of the HTTP stage trace of 2026-12-25 are not in git: [`linux-stage-tra
 The same for the measurements of short turns and of queue wait: [`linux-short-turns-archive.tsv`](linux-short-turns-archive.tsv) and [`linux-queue-wait-archive.tsv`](linux-queue-wait-archive.tsv).
 
 
-The raw samples of the CPU placement study are listed in `linux-placement-archive.tsv`; its scripts and report are in [`traces/placement`](traces/placement).
+The raw samples of the CPU placement study are listed in `linux-placement-archive.tsv`; its scripts and report are in [`traces/placement`](traces/placement). The follow-up by setting is in `linux-stacking-archive.tsv` and [`traces/stacking`](traces/stacking).
