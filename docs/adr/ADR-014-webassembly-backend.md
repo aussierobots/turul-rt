@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-24). The maintainer approved the direction and building it, with `wstd` 0.6 provisionally and Rust 1.94; it stays Proposed until both targets are shown working. The backend crate and its place in the facade (D5 to D6a) are built and tested on both targets; the HTTP adapters and streaming bodies are built in `turul-http` and run there on the facade (its ADR-003). Both targets are now shown working (Confirmation), and it waits for the maintainer's acceptance.
+Accepted (2026-12-25; proposed 2026-12-24). The backend crate and its place in the facade (D5 to D6a) are built and tested on both targets; the HTTP adapters and streaming bodies are built in `turul-http` and run there on the facade (its ADR-003, which lists what they have not yet shown). The stress set is not run on these targets; the maintainer deferred it. `wstd` 0.6 is the maintainer's provisional choice, held by Rust 1.94.
 
 ## Context
 
@@ -82,6 +82,7 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | Accepted: the WASI timer test is in, and `turul-http` at `03bca0f` pins `db4632a` with hosted CI green. |
 | 2026-12-25 | Approved for acceptance once a WASI test aborts a task whose timer the host holds, and `turul-http` builds against the current revision here. The test is added. The stress set on these targets is deferred. The maintainer's decisions. |
 | 2026-12-24 | HTTP adapters shown on the facade in `turul-http`. |
 | 2026-12-24 | D5 to D6a built: the facade reaches the backend on `wasm32`; a browser's `main` may return a `Result`. |
