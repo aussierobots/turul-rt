@@ -36,7 +36,7 @@ Stopped: chasing saturated loopback throughput, full gates during experiments, n
 | FAIL | Default against default Tokio on the combined workload | http | 15 ratios over unpinned and 14 pinned, 10 of each with the interval above 1 (`turul-http` `e852430`) |
 | FAIL | Default within limits on each single workload against default Tokio | rt, http | A2A over; `mcp-long` within (`turul-http` `e852430`) |
 | UNVERIFIED | `mixed-compute` profile beats tuned stable Tokio | rt, http | the preset (`summon` `any`) is screened only, 3 runs, against `worker-local-slots` with `adaptive:50`, which passed pinned and unpinned: control p50 3.8 times as high unpinned (`turul-http` `1c0eff6`) |
-| FAIL | `io-responsive` profile beats tuned stable Tokio | rt, http | no existing setting passes A2A; of the candidate ingredients, screened without HTTP only, a yielded-task bound of 8 helps the default and owned connections with lending do not (`benchmarks/runtime-contract/README.md`) |
+| FAIL | `io-responsive` profile beats tuned stable Tokio | rt, http | no existing setting passes A2A; owned connections with lending have long held-stream tails over HTTP (`turul-http` `482e6f7`); a bound on what a busy look takes is being validated on a branch (`performance-investigation.md`) |
 | PASS | Profiles settable by builder, macro and environment, with precedence and errors on other backends | rt | built and tested: `native/src/tests.rs`, `turul-rt/src/tests.rs`; ADR-013 D7 and D11 |
 
 ## What the unverified rows are waiting for
