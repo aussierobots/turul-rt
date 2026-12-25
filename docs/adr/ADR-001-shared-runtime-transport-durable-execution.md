@@ -653,6 +653,7 @@ Open questions for the deciders:
 - [ ] Who owns `Interval`, tracing, `RuntimeMetrics` and the logging of a `Control` panic? None is built and no follow-on ADR has them. Recommended: `Interval` to the time ADR (ADR-008) and the rest to ADR-012, or drop them from the 1.0 surface.
 - [ ] Should concurrent name lookups be bounded before `spawn_blocking` lands? It is a new control and a separate yes.
 - [ ] Where are raw benchmark archives kept? No store is set up.
+- [ ] Confirmation requires a configured limit on every work queue, and the native scheduler's shared, local and yielded queues have none: a queued entry is a task already spawned, so a limit there would have to refuse or block a wake. Should the requirement be met by limiting what admits work (connections, handlers), or should the queues be limited?
 
 Follow-on ADRs, each one decision:
 
@@ -680,6 +681,7 @@ Follow-on ADRs, each one decision:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-26 | Open questions gain the conflict between the queue limit requirement and the scheduler's unlimited run queues. Nothing is decided. |
 | 2026-12-25 | Performance ratios are judged pass, fail or inconclusive by their confidence interval, with the limits unchanged. The maintainer's decision. |
 | 2026-12-25 | The maintainer's approved corrections and amendments: tokio's empty `default` feature allowed; name lookup stated as built; what is built set apart from what is not; the task table is ADR-002 D3's and the check list `conformance::CHECKS`'s; no `Control` worker reserved by rule, its responsiveness mandatory (scheduler requirements 4, 6 and 7, and no budget in requirement 3); soak tiers; evidence retention. The proposed core performance qualification is not adopted, and the fixed-rate criteria stand. Still Proposed, pending review of the wording. |
 | 2026-12-24 | The wasm backend is in the facade; no retained-policy setting is separate from the scheduler settings; the planned ADR-011 excludes the adapters `turul-http` decided. |
