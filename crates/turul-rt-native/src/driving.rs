@@ -253,6 +253,9 @@ pub(crate) struct Tuning {
     /// Which turns have a driver that leaves with work of its own summon another worker to drive at once, instead of
     /// leaving that to the watcher.
     pub(crate) summon: Summon,
+    /// The most events a look that does not wait takes; with none, as many as a wait does. The rest stay with the
+    /// system for the next look or wait.
+    pub(crate) busy_events: Option<usize>,
 }
 
 impl Default for Tuning {
@@ -260,6 +263,7 @@ impl Default for Tuning {
         Self {
             watch_period: Duration::from_millis(1),
             summon: Summon::default(),
+            busy_events: None,
         }
     }
 }
@@ -498,6 +502,12 @@ impl<S: Source> Driving<S> {
                 return;
             }
         }
+    }
+
+    #[cfg(all(test, not(readiness_model)))]
+    pub(crate) fn look_once(&self, wake: &mut Vec<Waker>) {
+        let mut polled = self.try_polled().expect("not held");
+        self.turn(&mut polled, Some(Duration::ZERO), wake);
     }
 
     #[cfg(all(test, not(readiness_model)))]

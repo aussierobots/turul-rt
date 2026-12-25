@@ -247,6 +247,7 @@ const DRIVER: &str = "TURUL_RT_NATIVE_DRIVER";
 const TURN: &str = "TURUL_RT_NATIVE_TURN";
 const YIELDED: &str = "TURUL_RT_NATIVE_YIELDED";
 const WATCH: &str = "TURUL_RT_NATIVE_WATCH";
+const BUSY_EVENTS: &str = "TURUL_RT_NATIVE_BUSY_EVENTS";
 const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
 const FRESH: &str = "TURUL_RT_NATIVE_FRESH_FIRST";
 const PROFILE: &str = "TURUL_RT_NATIVE_PROFILE";
@@ -283,6 +284,7 @@ pub struct Options {
     admit_shared: Option<bool>,
     fresh_first: Option<usize>,
     watch_period: Option<Duration>,
+    busy_events: Option<usize>,
     summon: Option<Summon>,
 }
 
@@ -331,6 +333,14 @@ impl Options {
     #[must_use]
     pub fn turn(mut self, turn: Turn) -> Self {
         self.turn = Some(turn);
+        self
+    }
+
+    /// The most socket events a busy worker takes when it looks at its reactor without waiting; the rest stay for a
+    /// later look or wait. A setting of the `mio` drivers: `TURUL_RT_NATIVE_BUSY_EVENTS`.
+    #[must_use]
+    pub fn busy_events(mut self, most: usize) -> Self {
+        self.busy_events = Some(most);
         self
     }
 
@@ -573,6 +583,23 @@ impl Options {
         if let Some(summon) = summon.or(preset.map(|preset| preset.summon)) {
             tuning.summon = summon;
         }
+        let polls_mio = matches!(driver, Driver::Mio | Driver::MioPerWorker | Driver::MioFew);
+        if self.busy_events.is_some() && !polls_mio {
+            return Err(inapplicable(format!(
+                "a bound on the events of a look is a setting of the mio drivers, and the driver is {}",
+                driver.name()
+            )));
+        }
+        let busy_events = match self.busy_events {
+            Some(most) => Some(most),
+            None => named(variable, BUSY_EVENTS, |value| value.parse().ok())?.filter(|_| polls_mio),
+        };
+        if busy_events == Some(0) {
+            return Err(inapplicable(
+                "a look that takes no events would serve no socket".to_owned(),
+            ));
+        }
+        tuning.busy_events = busy_events;
 
         let handoff = scheduler == Scheduler::WorkerLocalHandoff && has_workers;
         if self.fresh_first == Some(0) {
