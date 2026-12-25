@@ -213,13 +213,14 @@ The bound on yielded tasks under the queued hand-off (`fresh_first`) was screene
 4. Decided 2026-12-24: the choice is public and experimental, through `native::Options` (D10). The driver, turn and admission are also settable by name on the facade's builder and `#[turul_rt::main]` ([ADR-013](ADR-013-runtime-facade-and-bootstrap.md) D7).
 5. Whether worker affinity or adaptive placement and class-aware scheduling are built, and in which order (D3); neither exists today.
 6. Decided 2026-12-23: the reactor wake-up experiment and alternative reactor designs go ahead (D7).
-7. Decided 2026-12-24: requirements 2, 4 and 5 do not gate the development default; a final selection needs D10 and requirements 2 to 6 (D10).
-8. Open: requirement 3 is a cooperative budget, which ADR-002 D10 defers until a starvation case exists. Whether a final default still waits for it.
+7. Decided 2026-12-24: requirements 2, 4 and 5 do not gate the development default; a final selection needs D10 and requirements 2 to 6 (D10), less the cooperative budget (decision 8).
+8. Decided 2026-12-25: requirement 3, a cooperative budget, which ADR-002 D10 defers until a starvation case exists, does not gate a final selection.
 
 ## Revision log
 
 | Date | Change |
 | --- | --- |
+| 2026-12-25 | Decision 8: the deferred cooperative budget does not gate a final selection. The maintainer's decision. |
 | 2026-12-25 | ADR-001's requirement 4 as amended: a `Control` reservation is a setting. The budget is deferred (ADR-002 D10), which raises decision 8. |
 | 2026-12-24 | Driver 5, D8 and decision 4 match the public settings; measured columns name turns of 200 tasks. |
 | 2026-12-24 | D10: the development default is `worker-local-handoff` with short turns, admission and `mio-few`; decision 7 adopted; selecting a default no longer deletes anything. D2, D3, D4, D7 and the options follow. The maintainer's approval. |
