@@ -28,7 +28,7 @@ pub mod prelude {
     pub use crate::sync::mpsc;
     pub use crate::{
         BoxFuture, CancellationToken, Duration, Elapsed, Instant, JoinError, JoinHandle, MaybeSend,
-        MaybeSync, RuntimeHandle, ScopeHandle, SystemTime, TaskClass, TaskScope,
+        MaybeSync, RuntimeHandle, ScopeHandle, SystemTime, TaskScope,
     };
 }
 
