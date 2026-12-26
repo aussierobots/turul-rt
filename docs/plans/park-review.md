@@ -10,27 +10,27 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 
 ## Current work
 
-| Task | Work | Owner | Stops when |
+One order of priority (maintainer, 2026-12-26). The aim is native ahead on representative A2A and MCP workloads. Investigations are time-boxed, settings are not swept broadly, and configurable policies are kept.
+
+| Priority | Work | Owner | Stops when |
 | --- | --- | --- | --- |
-| 1 | Why native wakes a worker while its previous CPU is busy: when it wakes and which one | rt | a mechanism is named from the code and the trace, or a minimal capture that would name it is specified |
-| 2 | Screen Tokio's bound on a busy worker's events (8 and 32) in the tuned Tokio arm | http | screened before any further comparison |
-| 3 | A write timeout, and a shutdown that a silent TLS peer cannot hold | http | both reproduced, and each fixed |
-| 4 | Admission limits (ADR-001, `turul-http`'s ADR-005), the operations and rates of the next campaign | maintainer | decided |
+| 1 | Wake placement: why native wakes workers whose previous CPU is busy ten times as often as Tokio, then one targeted change measured on A2A over HTTP, latency and CPU | rt, validated by http | 45 minutes to name the mechanism, 45 to build; the change is measured and kept or dropped |
+| 2 | Message passing with many pairs ([performance-investigation.md](performance-investigation.md), Message passing on Linux): establish the cause before changing code | rt | 45 minutes; a cause is shown by a profile, or what is not known is said |
+| 3 | A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)), and the plain Tokio baseline at the workspace's Tokio version (1.54.1 now) | rt | 60 minutes; on Linux a spawned pair takes 1.48 and 1.80 times plain Tokio before |
+| 4 | Classes of work, protected control and bounded compute, prototyped on the existing mechanisms | rt | measured beside the current default for control responsiveness |
+| 5 | Every setting an application may choose reachable alike by builder, macro and variable (ADR-013): the name-lookup limits and the busy-look bound are not yet | rt | done while measurements of the above run |
 
-### Promised or approved, not done
-
-Anything promised to the maintainer, or approved by them, is added here when it is said, and leaves only when it is done or they drop it.
+Also open, outside that order:
 
 | Item | Owner | State on 2026-12-26 |
 | --- | --- | --- |
-| A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)) | rt | approved 2026-12-24; not started; next. On Linux a spawned pair takes 1.48 and 1.80 times plain Tokio |
-| Why native passes messages slower with many pairs ([performance-investigation.md](performance-investigation.md), Message passing on Linux) | rt | measured on Linux; slower at 8 and 64 pairs on every native scheduler with almost no wake-ups; not profiled |
-| Run a woken task next on the same worker, waking another only if that worker stays busy | rt, http | approved 2026-12-26; it exists as `worker-local-watched`. Screened over HTTP with 7-task turns (`turul-http` `962a965`): over more limits than `worker-local-slots` (27 against 15 of 68), nearer Tokio on some A2A tails under a mask. For messages on Linux it matches Tokio with one pair and not with many |
-| Classes of work (protected control, bounded compute) prototyped ([roadmap.md](roadmap.md)) | rt | requested 2026-12-23, to follow the Tokio comparisons; not built |
+| A write timeout, and a shutdown that a silent TLS peer cannot hold | http | both reproduced (`turul-http` `docs/plans/park-review.md`), not fixed |
 | An example application combining the agent workloads ([agent-workloads.md](agent-workloads.md)) | rt | not built |
-| The plain Tokio baseline at the workspace's Tokio version | rt | still 1.54.1 |
+| Admission limits (ADR-001, `turul-http`'s ADR-005), and the operations and rates of the next campaign | maintainer | to be decided |
 | Whether the executor's cleanup thread stays there or moves to the native backend | maintainer | `CLAUDE.md` keeps thread creation to backend crates |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
+
+Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.
 
 No default changes in this phase. ADR-002, ADR-006, ADR-013 and ADR-014 were accepted on 2026-12-25.
 

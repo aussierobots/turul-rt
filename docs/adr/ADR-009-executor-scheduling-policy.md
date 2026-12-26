@@ -167,6 +167,16 @@ The bound on yielded tasks under the queued hand-off (`fresh_first`) was screene
 
 *Retention.* Selecting a default deletes nothing. Every scheduler, driver and setting stays configurable while there is a use a user would choose it for. Removing one is a decision of its own, the maintainer's, after the Linux validation and a review of what each target host offers, and it takes the policy's tests with it. The reason to keep several is that no single placement has won every class measured: tasks that belong to a worker pass messages fastest when placed together and lose badly when placed apart, while stealing does neither.
 
+*Direction and standing* (confirmed by the maintainer 2026-12-26). The work finds which configuration suits which kind of workload and keeps the viable alternatives. A default is the value an unset setting takes: choosing or changing one removes no other policy. Implementations and the evidence about them are preserved, and each has one of three standings.
+
+| Standing | Meaning | What has it on 2026-12-26 |
+| --- | --- | --- |
+| Supported | meant to stay, and not marked experimental | the facade's choice of backend, `worker_threads` and `current_thread` (ADR-013) |
+| Experimental | on `main`, selectable and covered by the suites; may change | everything in `native::Options`: the schedulers, the development default among them, the drivers, turns, admission, the yielded-task bound, the watcher period, the second wake-up, the busy-look bound, the name-lookup limits and the profiles. `reference` is for comparison only and is not eligible as a final default |
+| Archived | built and measured, not on `main`; kept as a branch on `origin` with its evidence, and brought back by merging it | `mio-few-share` (branch `driver-shares-woken`, `e5e66ee`), stealing half a queue (`steal-half`, `65353e8`), the switch that leaves out a full look's wake (`bounded-busy-poll`, `8ecbd84`) |
+
+A setting becomes supported when the maintainer says so. A branch that holds an archived option is not deleted, and the result rows that measured an option stay while it is listed here.
+
 **D11. Destroying a task.** `async-task` documents that a schedule function should queue its runnable and neither run nor drop it: the function may be running under a lock of whoever woke the task, and a destructor inside it can wake or spawn another task.
 
 - Shutdown stops tasks being run, wakes every waiting one, and destroys what is queued with the queues still open. A wake made by a destructor is queued like any other and destroyed in its turn; a task is destroyed once, so wakes come to an end. It then closes the queues and takes what was queued while they closed.
@@ -223,6 +233,7 @@ The bound on yielded tasks under the queued hand-off (`fresh_first`) was screene
 
 | Date | Change |
 | --- | --- |
+| 2026-12-26 | D10: the direction is confirmed and each option has a standing, supported, experimental or archived. The maintainer's direction. |
 | 2026-12-26 | D11 and C11: a task whose wake or spawn races the closing is no longer destroyed inside the schedule function; approved by the maintainer. |
 | 2026-12-25 | Decision 8: the deferred cooperative budget does not gate a final selection. The maintainer's decision. |
 | 2026-12-25 | ADR-001's requirement 4 as amended: a `Control` reservation is a setting. The budget is deferred (ADR-002 D10), which raises decision 8. |
