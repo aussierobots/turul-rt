@@ -23,7 +23,6 @@ Also open, outside that order:
 
 | Item | Owner | State on 2026-12-26 |
 | --- | --- | --- |
-| A write timeout, and a shutdown that a silent TLS peer cannot hold | http | both reproduced (`turul-http` `docs/plans/park-review.md`), not fixed |
 | Whether Tokio's tuning variables (`TURUL_RT_TOKIO_*`) also get builder and attribute access, as every native setting has | maintainer | variables only; they serve equally tuned comparisons ([policy-inventory.md](policy-inventory.md)) |
 | An example application combining the agent workloads ([agent-workloads.md](agent-workloads.md)) | rt | not built |
 | Admission limits (ADR-001, `turul-http`'s ADR-005), and the operations and rates of the next campaign | maintainer | to be decided |
