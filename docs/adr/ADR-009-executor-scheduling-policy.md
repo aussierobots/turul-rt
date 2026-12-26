@@ -272,3 +272,4 @@ The bound on yielded tasks under the queued hand-off (`fresh_first`) was screene
 | 2026-12-25 | D12: `worker-local-slots` with `adaptive:50` passed `mcp-long` on Linux, unpinned included; the `mixed-compute` preset is unchanged until screened against it. |
 | 2026-12-25 | D7: both experiments screened on Linux without HTTP: worker-owned connections with lending do not beat shared `mio-few`; a yielded-task bound of 8 improves on the default and stays well behind Tokio's p50 beside fixed computing. No default changes. |
 | 2026-12-25 | D7: the maintainer approved a bound on the events a busy look takes as a `mio` setting, off by default. |
+| 2026-12-26 | Native can give `Cpu` tasks workers of their own (`compute_workers`, off by default; ADR-002 D9): a second executor with one shared queue, whose workers serve no socket and take no other task. Lending idle capacity is not built. |

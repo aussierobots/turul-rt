@@ -14,6 +14,7 @@ pub mod sync;
 pub mod testing;
 
 mod cancel;
+mod class;
 mod context;
 mod handle;
 mod marker;
@@ -27,11 +28,12 @@ pub mod prelude {
     pub use crate::sync::mpsc;
     pub use crate::{
         BoxFuture, CancellationToken, Duration, Elapsed, Instant, JoinError, JoinHandle, MaybeSend,
-        MaybeSync, RuntimeHandle, ScopeHandle, SystemTime, TaskScope,
+        MaybeSync, RuntimeHandle, ScopeHandle, SystemTime, TaskClass, TaskScope,
     };
 }
 
 pub use cancel::{CancellationToken, CancelledFuture};
+pub use class::{TaskBuilder, TaskClass};
 #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
 pub use handle::Lent;
 pub use handle::{Backend, EnterGuard, ErasedTask, RuntimeHandle, Sleep};

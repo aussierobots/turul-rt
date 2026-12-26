@@ -10,6 +10,7 @@ use std::sync::mpsc;
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread;
 use std::time::Duration;
+use turul_rt_core::TaskClass;
 
 use futures_io::AsyncRead;
 
@@ -37,6 +38,7 @@ fn runtime_taking(driver: Driver, workers: usize, turns: Turns) -> Runtime {
         workers,
         Tuning::default(),
         Lookups::default(),
+        None,
     )
     .unwrap()
 }
@@ -52,6 +54,7 @@ fn a_connections_task_is_owned_by_the_worker_whose_reactor_has_its_socket() {
             WORKERS,
             Tuning::default(),
             Lookups::default(),
+            None,
         )
         .unwrap();
         let (bound, address) = mpsc::channel();
@@ -1223,4 +1226,103 @@ fn with_none_allowed_to_wait_a_free_place_is_still_taken() {
     assert!(async_io::block_on(lookups.place()).is_err());
     drop(held);
     assert!(async_io::block_on(lookups.place()).is_ok());
+}
+
+fn computing() -> Runtime {
+    let mut options = Options::new().compute_workers(1);
+    // The reference has no compute workers, so where the variable names it these run on a first-party scheduler.
+    if std::env::var("TURUL_RT_NATIVE_CANDIDATE").is_ok_and(|named| named == "reference") {
+        options = options.scheduler(Scheduler::WorkerLocal);
+    }
+    Runtime::multi_thread_with(options, 1).expect("starts")
+}
+
+fn name() -> String {
+    std::thread::current().name().unwrap_or_default().to_owned()
+}
+
+/// A computing task that never yields holds no worker that the other tasks need.
+#[test]
+fn a_cpu_task_leaves_the_workers_to_the_rest() {
+    let runtime = computing();
+    let handle = runtime.handle();
+    assert!(handle.schedules(TaskClass::Cpu));
+    assert!(!handle.schedules(TaskClass::Control));
+    let (release, held) = std::sync::mpsc::channel();
+    let cpu = handle.task().class(TaskClass::Cpu).spawn(async move {
+        let released = held.recv_timeout(std::time::Duration::from_secs(10));
+        (name(), released.is_ok())
+    });
+    let user = handle.spawn(async move {
+        release.send(()).expect("the computing task waits");
+        name()
+    });
+    let (user, cpu) = runtime.block_on(async { (user.await, cpu.await) });
+    assert_eq!(user.expect("ran"), "turul-rt-native-0");
+    assert_eq!(
+        cpu.expect("ran"),
+        ("turul-rt-native-compute-0".to_owned(), true)
+    );
+}
+
+/// The class is the task's own, and its runtime is current in it: what it spawns runs on the other workers.
+#[test]
+fn what_a_cpu_task_spawns_is_an_ordinary_task() {
+    let runtime = computing();
+    let spawned = runtime.handle().task().class(TaskClass::Cpu).spawn(async {
+        turul_rt_core::RuntimeHandle::current()
+            .spawn(async { name() })
+            .await
+    });
+    let ran = runtime.block_on(spawned).expect("ran").expect("ran");
+    assert_eq!(ran, "turul-rt-native-0");
+}
+
+#[test]
+fn shutdown_cancels_a_pending_cpu_task() {
+    let mut runtime = computing();
+    let pending = runtime
+        .handle()
+        .task()
+        .class(TaskClass::Cpu)
+        .spawn(std::future::pending::<()>());
+    runtime.shutdown();
+    let ended = async_io::block_on(pending).expect_err("cancelled");
+    assert!(ended.is_cancelled());
+}
+
+#[test]
+fn a_cpu_task_runs_with_the_rest_where_there_are_no_compute_workers() {
+    let runtime = Runtime::multi_thread(1).expect("starts");
+    let handle = runtime.handle();
+    assert!(!handle.schedules(TaskClass::Cpu));
+    let task = handle.task().class(TaskClass::Cpu).spawn(async { name() });
+    assert_eq!(runtime.block_on(task).expect("ran"), "turul-rt-native-0");
+}
+
+#[test]
+fn compute_workers_that_cannot_be_had_are_refused() {
+    let one = Options::new().compute_workers(1);
+    assert!(Runtime::current_thread_with(one).is_err());
+    assert!(Runtime::multi_thread_with(Options::new().compute_workers(0), 1).is_err());
+    assert!(Runtime::multi_thread_with(one.scheduler(Scheduler::Reference), 1).is_err());
+}
+
+/// What the schedulers of the other workers take is not asked of the compute workers.
+#[test]
+fn compute_workers_stand_beside_a_scheduler_with_settings_of_its_own() {
+    let options = Options::new()
+        .scheduler(Scheduler::WorkerLocalHandoff)
+        .fresh_first(8)
+        .admit_shared(true)
+        .steal_half(true)
+        .compute_workers(1);
+    let runtime = Runtime::multi_thread_with(options, 1).expect("starts");
+    let task = runtime
+        .handle()
+        .task()
+        .class(TaskClass::Cpu)
+        .spawn(async { name() });
+    let ran = runtime.block_on(task).expect("ran");
+    assert_eq!(ran, "turul-rt-native-compute-0");
 }

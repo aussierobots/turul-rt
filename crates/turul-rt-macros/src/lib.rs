@@ -151,6 +151,7 @@ fn facade_path(given: Option<Path>) -> proc_macro2::TokenStream {
 /// - `tokio_event_interval = <n>`, `tokio_global_queue_interval = <n>`, `tokio_busy_events = <n>`,
 ///   `tokio_eager_driver_handoff = <bool>` and `tokio_lifo_slot = <bool>`: the tokio backend's settings, the last two of
 ///   which need a build with `--cfg tokio_unstable`.
+/// - `compute_workers = <n>`: the native backend's workers for `TaskClass::Cpu` tasks, beside the worker threads.
 /// - `worker_threads = <n>`: the workers of a multi-thread runtime.
 /// - `current_thread`: tasks run on the main thread.
 /// - `crate = <path>`: where `turul-rt` is, for a dependency renamed in `Cargo.toml`.
@@ -192,6 +193,7 @@ fn expand_main(
     let mut max_waiting_dns_lookups: Option<syn::LitInt> = None;
     let mut worker_threads: Option<usize> = None;
     let mut current_thread = false;
+    let mut compute_workers: Option<syn::LitInt> = None;
     let mut tokio_event_interval: Option<syn::LitInt> = None;
     let mut tokio_global_queue_interval: Option<syn::LitInt> = None;
     let mut tokio_busy_events: Option<syn::LitInt> = None;
@@ -259,6 +261,9 @@ fn expand_main(
         } else if argument.path.is_ident("tokio_lifo_slot") {
             once(&argument, tokio_lifo_slot.is_some())?;
             tokio_lifo_slot = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("compute_workers") {
+            once(&argument, compute_workers.is_some())?;
+            compute_workers = Some(argument.value()?.parse()?);
         } else if argument.path.is_ident("worker_threads") {
             once(&argument, worker_threads.is_some())?;
             worker_threads = Some(workers(&argument)?);
@@ -267,7 +272,7 @@ fn expand_main(
             current_thread = true;
         } else {
             return Err(argument.error(
-                "unknown argument; expected `backend`, `profile`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon`, `fresh_first`, `busy_events`, `busy_wake`, `steal_half`, `max_dns_lookups`, `max_waiting_dns_lookups`, `tokio_event_interval`, `tokio_global_queue_interval`, `tokio_busy_events`, `tokio_eager_driver_handoff`, `tokio_lifo_slot`, `worker_threads`, `current_thread` or `crate`",
+                "unknown argument; expected `backend`, `profile`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon`, `fresh_first`, `busy_events`, `busy_wake`, `steal_half`, `max_dns_lookups`, `max_waiting_dns_lookups`, `tokio_event_interval`, `tokio_global_queue_interval`, `tokio_busy_events`, `tokio_eager_driver_handoff`, `tokio_lifo_slot`, `compute_workers`, `worker_threads`, `current_thread` or `crate`",
             ));
         }
         if current_thread && worker_threads.is_some() {
@@ -327,6 +332,7 @@ fn expand_main(
     let tokio_eager_driver_handoff =
         tokio_eager_driver_handoff.map(|value| quote!(.tokio_eager_driver_handoff(#value)));
     let tokio_lifo_slot = tokio_lifo_slot.map(|value| quote!(.tokio_lifo_slot(#value)));
+    let compute_workers = compute_workers.map(|workers| quote!(.compute_workers(#workers)));
     let worker_threads = worker_threads.map(|workers| quote!(.worker_threads(#workers)));
     let current_thread = current_thread.then(|| quote!(.current_thread()));
 
@@ -354,6 +360,7 @@ fn expand_main(
                 #tokio_busy_events
                 #tokio_eager_driver_handoff
                 #tokio_lifo_slot
+                #compute_workers
                 #worker_threads
                 #current_thread
                 .build()

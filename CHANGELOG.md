@@ -6,6 +6,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- `TaskClass` (`Control`, `User`, `Cpu`, `Blocking`), `RuntimeHandle::task()` and `RuntimeHandle::schedules`. The native backend can give `Cpu` tasks workers of their own (`compute_workers`, off unless set); no other class is treated apart yet, and defaults are unchanged.
 - A wrapped task (the Tokio and WebAssembly backends) registers its abort waker only when it changes, not on every poll.
 - The Tokio backend's tuning can be set in code (`turul_rt_tokio::Options`, the builder's `tokio_*` methods and the arguments of those names to `#[turul_rt::main]`), not by variable alone. Defaults are unchanged.
 

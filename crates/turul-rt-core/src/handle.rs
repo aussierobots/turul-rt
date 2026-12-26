@@ -9,6 +9,7 @@ use std::task::{Context, Poll};
 #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
 use turul_rt_executor::Executor;
 
+use crate::class::{TaskBuilder, TaskClass};
 use crate::context;
 use crate::marker::{BoxFuture, MaybeSend, MaybeSync};
 use crate::scope::TaskScope;
@@ -60,9 +61,45 @@ pub trait Backend: Any + MaybeSend + MaybeSync {
         None
     }
 
+    /// A second executor, for [`TaskClass::Cpu`] tasks, on threads that serve no I/O. It is lent as
+    /// [`Backend::executor`] is, and its threads keep the same promises.
+    #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+    fn compute_executor(&self) -> Option<Lent<'_>> {
+        None
+    }
+
+    /// Whether tasks of `class` are treated apart from ordinary ones. [`TaskClass::User`] is the ordinary one.
+    fn schedules(&self, class: TaskClass) -> bool {
+        let _ = class;
+        false
+    }
+
     fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()>;
     fn now(&self) -> Instant;
     fn wall_now(&self) -> SystemTime;
+}
+
+/// A task that the executor discards is destroyed with its runtime current, on whichever thread finds the executor
+/// closed. The executor holds the backend weakly: the backend owns the executor.
+#[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+fn discard_with_runtime(backend: &Arc<dyn Backend>, executor: &Executor) {
+    let weak = Arc::downgrade(backend);
+    let first = executor.on_discard(move |runnable| match weak.upgrade() {
+        Some(backend) => {
+            let _entered = RuntimeHandle { backend }.enter();
+            drop(runnable);
+        }
+        None => {
+            // The runtime is gone. No handle is current while the future drops, so that it does not see the runtime
+            // of whatever thread found the executor closed.
+            let _none = EnterGuard {
+                previous: context::install(None),
+                _not_send: std::marker::PhantomData,
+            };
+            drop(runnable);
+        }
+    });
+    assert!(first, "an executor is lent by one backend");
 }
 
 /// The unit of runtime ownership. Cheap to clone; every clone drives the same backend.
@@ -76,28 +113,11 @@ impl RuntimeHandle {
     pub fn new<B: Backend>(backend: B) -> Self {
         let backend: Arc<dyn Backend> = Arc::new(backend);
         #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
-        if let Some(lent) = backend.executor() {
-            // A task that the executor discards is destroyed with its runtime current, on whichever thread finds the
-            // executor closed. The executor holds the backend weakly: the backend owns the executor.
-            let weak = Arc::downgrade(&backend);
-            let first = lent
-                .executor
-                .on_discard(move |runnable| match weak.upgrade() {
-                    Some(backend) => {
-                        let _entered = Self { backend }.enter();
-                        drop(runnable);
-                    }
-                    None => {
-                        // The runtime is gone. No handle is current while the future drops, so that it does not see
-                        // the runtime of whatever thread found the executor closed.
-                        let _none = EnterGuard {
-                            previous: context::install(None),
-                            _not_send: std::marker::PhantomData,
-                        };
-                        drop(runnable);
-                    }
-                });
-            assert!(first, "an executor is lent by one backend");
+        for lent in [backend.executor(), backend.compute_executor()]
+            .into_iter()
+            .flatten()
+        {
+            discard_with_runtime(&backend, lent.executor);
         }
         Self { backend }
     }
@@ -143,7 +163,18 @@ impl RuntimeHandle {
         F: Future + MaybeSend + 'static,
         F::Output: MaybeSend + 'static,
     {
-        self.spawn_fallible(async move { Ok(future.await) })
+        self.spawn_fallible(TaskClass::User, async move { Ok(future.await) })
+    }
+
+    /// A task to spawn with what is said about it, such as its [`TaskClass`].
+    pub fn task(&self) -> TaskBuilder<'_> {
+        TaskBuilder::new(self)
+    }
+
+    /// Whether this runtime's backend treats tasks of `class` apart from ordinary ones.
+    #[must_use]
+    pub fn schedules(&self, class: TaskClass) -> bool {
+        self.backend.schedules(class)
     }
 
     /// Opens a task scope on this handle.
@@ -187,19 +218,27 @@ impl RuntimeHandle {
     }
 
     /// Spawns a task whose result may be an error imposed by the caller (a scope's cancellation).
-    pub(crate) fn spawn_fallible<T, Fut>(&self, future: Fut) -> JoinHandle<T>
+    pub(crate) fn spawn_fallible<T, Fut>(&self, class: TaskClass, future: Fut) -> JoinHandle<T>
     where
         T: MaybeSend + 'static,
         Fut: Future<Output = Result<T, JoinError>> + MaybeSend + 'static,
     {
         #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
-        if let Some(lent) = self.backend.executor() {
+        if let Some(lent) = match class {
+            TaskClass::Cpu => self
+                .backend
+                .compute_executor()
+                .or_else(|| self.backend.executor()),
+            _ => self.backend.executor(),
+        } {
             return task::spawn_on(lent.executor, self, lent.scoped, future);
         }
         #[cfg(all(feature = "reference-executor", not(any(loom, target_arch = "wasm32"))))]
         if let Some(executor) = self.backend.reference_executor() {
             return task::spawn_on_reference(&executor, self, future);
         }
+        // Where there is one executor or none, every class runs alike.
+        let _ = class;
         let (task, join) = task::new(self, future);
         self.backend.spawn(task);
         join

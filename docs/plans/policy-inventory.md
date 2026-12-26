@@ -65,6 +65,10 @@ The executor's lifecycle suite runs on a shared queue, local queues, slots, hand
 | `max_dns_lookups`, `max_waiting_dns_lookups` | 64, no limit | safety limits, not measured for speed | the lookup tests of `turul-rt-native` |
 | `profile` | none | `mixed-compute` is the only one, a candidate ([ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D12) | option tests |
 
+## Workload classes
+
+`compute_workers` (native, experimental, off): workers of their own for `TaskClass::Cpu` tasks, without lending. Tested for isolation, inheritance, shutdown and refusal in `turul-rt-native`; not measured.
+
 ## The other backends
 
 Tokio's tuning (`TURUL_RT_TOKIO_*`, in [`turul-rt-tokio`](../../crates/turul-rt-tokio/src/lib.rs) with its `tuning` feature for the variables) is set by code, builder, attribute or variable and exists so that comparisons are tuned alike. WebAssembly has no scheduling settings.

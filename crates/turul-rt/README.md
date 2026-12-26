@@ -36,6 +36,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Native stealing half a queue | `steal_half(true)`, or `native::Options::steal_half` | `TURUL_RT_NATIVE_STEAL` (`one`, `half`) | `one`; schedulers whose workers steal only |
 | Native name lookups under way at once, for each runtime | `max_dns_lookups(64)`, or `native::Options::max_dns_lookups` | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |
 | Native name lookups waiting for one of those | `max_waiting_dns_lookups(n)`, or `native::Options::max_waiting_dns_lookups`; one over it fails | `TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS` | no limit |
+| Native workers for `TaskClass::Cpu` tasks, beside the worker threads | `compute_workers(1)`, or `native::Options::compute_workers` | `TURUL_RT_NATIVE_COMPUTE_WORKERS` | none: such tasks run with the rest |
 | Native `mio-few` and `mio-few-share` second wake-up | `summon("any")`, or `native::Options::summon` | `TURUL_RT_NATIVE_SUMMON` (`never`, `several`, `any`) | `several` |
 | Tokio event interval | `tokio_event_interval(7)` | `TURUL_RT_TOKIO_EVENT_INTERVAL` | tokio's own |
 | Tokio global queue interval | `tokio_global_queue_interval(31)` | `TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL` | tokio's own |

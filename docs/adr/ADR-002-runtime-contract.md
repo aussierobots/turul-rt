@@ -185,7 +185,8 @@ Staged: the interface, inheritance, reservation, blocking execution and capabili
 - *Inheritance.* A class is set where work starts. A scope or a builder sets it, and `spawn` stays as it is. By default only `User` is inherited: a task spawned from a `Control`, `Cpu` or `Blocking` task without a class is `User`, so that handlers spawned by connection handling, and I/O spawned by heavy work, do not take a class that does not fit them. Which classes are inherited, and the class of a task spawned outside any task (`User`), are settings.
 - *Policy* is configuration of the runtime, not of the code that spawns: each class's share of the workers (with a minimum that keeps `User` from starving), its turn, whether workers are reserved for `Control` and how many, the sizes of the `Blocking` and `Cpu` pools and whether idle workers are lent. Each has a default and is set as the other native settings are: in the builder, by the macro or by variable. Code that configures nothing behaves as today.
 - *Reservation.* None is reserved by default until measurement shows one is needed, and ADR-009 D10's criteria are judged with whatever setting meets them.
-- Not settled: how a class reaches a backend (`Backend::spawn` and `executor()` carry none today), what looking it up costs each spawn, and what a spawn onto another runtime takes with it. The design of the first build answers these.
+- *Built so far (2026-12-26).* `TaskClass` with the four classes, `RuntimeHandle::task().class(..).spawn(..)` and `RuntimeHandle::schedules(class)`. A class reaches a backend as a choice of executor: `Backend::compute_executor()` lends a second executor for `Cpu`, and `Backend::schedules` says which classes are treated apart. No class is inherited. Only native with compute workers set treats one apart, `Cpu`; `Control` and `Blocking` run as `User` does everywhere, and `spawn_blocking`, `.name(..)`, `capabilities()`, class shares, a `Control` reservation, lending and inheritance settings are not built.
+- Not settled: what looking a class up costs a spawn on a backend without an executor, and what a spawn onto another runtime takes with it.
 - Operating system thread priority is a separate setting of a pool of threads, unset by default. It does not stand for a class. How far it can be raised or set at all depends on the platform, and a setting the platform cannot honour is an error.
 - *Capabilities and blocking execution.* A backend says through `capabilities()`, which gains a field for it, what it schedules by. One that does not schedule by class (Tokio, WebAssembly) accepts `Control`, `User` and `Cpu`, keeps the class for inheritance and runs the task; `Blocking` follows ADR-001, so `spawn_blocking` is `Unsupported` where there are no threads. A reservation is a setting of the native backend, so another backend passes it over (ADR-013 D7).
 - Built first on the native backend, as experimental settings, with a test on every backend.
@@ -223,7 +224,7 @@ Drawbacks and risks:
 - The executor handle takes a lock for `abort` and `is_finished`. The lock is `parking_lot::Mutex`, a dependency of `turul-rt-core` on native targets, and it is the cheapest lock that allocates nothing here.
 - `abort` allocates a box. `is_finished` after an abort polls the cancellation, which can wake the awaiting task.
 - The tokio backend stays at three allocations per spawn. Nick accepted that (option A).
-- There is no budget (D10, deferred), and of execution classes (D9) only the semantics, and that a `Control` reservation is a setting, are decided; nothing of them is built.
+- There is no budget (D10, deferred), and of execution classes (D9) only the part its last bullets list is built.
 
 ## Confirmation
 
@@ -280,3 +281,4 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-22 | `Backend` requires `Any`, and `RuntimeHandle::backend::<B>()` gives the backend behind a handle by type (ADR-013 D5). |
 | 2026-12-24 | D9: a task's priority is its class; classes are inherited, scheduling policy and thread priority are separate runtime settings, and the reserved `Control` worker is a setting rather than a rule. Proposed, not built. |
 | 2026-12-26 | D6: neither `cancel` nor freeing a token takes stack in proportion to depth. Both recursed, and a chain of 100,000 tokens aborted the process; that recorded limit is removed. The maintainer's decision. |
+| 2026-12-26 | D9: the first part of the execution classes is built, and how a class reaches a backend is settled for executors; approved by the maintainer. |

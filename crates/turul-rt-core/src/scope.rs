@@ -5,6 +5,7 @@ use std::pin::pin;
 use std::task::Poll;
 
 use crate::cancel::{CancellationToken, CancelledFuture};
+use crate::class::TaskClass;
 use crate::handle::RuntimeHandle;
 use crate::marker::MaybeSend;
 use crate::task::{JoinError, JoinHandle};
@@ -69,7 +70,7 @@ impl ScopeHandle {
         F::Output: MaybeSend + 'static,
     {
         let token = self.token.clone();
-        self.runtime.spawn_fallible(async move {
+        self.runtime.spawn_fallible(TaskClass::User, async move {
             let mut work = pin!(future);
             let mut stop = pin!(token.cancelled());
             poll_fn(|cx| {
