@@ -794,3 +794,18 @@ Rows in [`linux-messages.tsv`](../../benchmarks/runtime-contract/linux-messages.
 - With 8 or 64 pairs every native scheduler is slower than plain Tokio, `watched` included, with almost no wake-ups: the difference there is not cross-worker wake-ups, and its cause has not been profiled.
 - Turul on Tokio takes 1.04 to 1.21 times plain Tokio a message in all cells but one (1.35), and 1.48 and 1.80 times for a spawned pair, which is the layer's cost on spawning and joining.
 
+**Profiled with 8 and 64 pairs (2026-12-26).** The same binaries (`0f0518e`), 12 workers, the `slot` channel, one 3 s run each under `perf stat`, then sampled. Counts cover the whole process over its messages, start-up and warm-up included, so read them as sizes. The misses and symbols come from separate sampled runs; the raw samples are kept outside the repository (archive `message-profile-2026-12-26-90d94487….tar.zst`).
+
+| Pairs | Scheduler | ns a message | moves a message | instructions | cycles | cache misses |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 | plain Tokio | 12.7 | 0.017 | 663 | 513 | 0.82 |
+| 8 | `handoff` | 31.7 | 0.61 | 1,213 | 1,692 | 16.7 |
+| 8 | `watched` | 17.7 | 0.0005 | 981 | 653 | 0.43 |
+| 64 | plain Tokio | 7.8 | 0.002 | 618 | 461 | 0.18 |
+| 64 | `handoff` | 14.7 | 0.013 | 945 | 869 | 1.87 |
+| 64 | `watched` | 14.5 | 0.001 | 966 | 864 | 1.52 |
+
+- **With fewer pairs than would fill the workers, `handoff` keeps moving tasks.** 61% of messages move a task between workers; 35% of its cache misses are in taking a task from a run queue. It wakes a sleeping worker for every task a worker queues for itself, and that worker takes it. `watched` does not do so and does not move them.
+- **With the tasks staying put, native's path is still longer.** About 950 to 980 instructions a message against 620 to 660, and at 64 pairs eight to ten times the cache misses, the most in the run queue's `push` or `pop`. Plain Tokio runs a woken partner from its next-task slot, which touches no queue. Not yet broken down: how much of the extra path is the `turul-rt` task wrapper (Turul on Tokio takes about 1.2 times plain Tokio) and how much the executor, or why the queue misses when nothing moves. That needs a build with debug information and call graphs.
+- No code was changed. This is a message-passing benchmark: it says nothing by itself about A2A or MCP.
+

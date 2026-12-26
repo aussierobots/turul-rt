@@ -15,7 +15,7 @@ One order of priority (maintainer, 2026-12-26). The aim is native ahead on repre
 | Priority | Work | Owner | Stops when |
 | --- | --- | --- | --- |
 | 1 | Wake placement: why native wakes workers whose previous CPU is busy ten times as often as Tokio. The time box is used and no mechanism is named: workers waking each other is ruled out, and no one route to sharing a CPU stands out ([`traces/sched-chain`](../../benchmarks/runtime-contract/traces/sched-chain)). No change made. Narrowed to wakes sent within 10 µs of waking, and CPUs held by threads other than workers | rt | maintainer to say whether it gets more time |
-| 2 | Message passing with many pairs ([performance-investigation.md](performance-investigation.md), Message passing on Linux): establish the cause before changing code | rt | 45 minutes; a cause is shown by a profile, or what is not known is said |
+| 2 | Message passing with many pairs ([performance-investigation.md](performance-investigation.md), Message passing on Linux). Profiled: hand-off moves tasks between workers when there are spare ones, and with tasks staying put native runs about 1.5 times the instructions of plain Tokio a message. No code changed | rt | next step would split the longer path between the task wrapper and the executor; taken up with priority 3, which is that wrapper |
 | 3 | A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)), and the plain Tokio baseline at the workspace's Tokio version (1.54.1 now) | rt | 60 minutes; on Linux a spawned pair takes 1.48 and 1.80 times plain Tokio before |
 | 4 | Classes of work, protected control and bounded compute, prototyped on the existing mechanisms | rt | measured beside the current default for control responsiveness |
 
