@@ -37,6 +37,13 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Native name lookups under way at once, for each runtime | `max_dns_lookups(64)`, or `native::Options::max_dns_lookups` | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |
 | Native name lookups waiting for one of those | `max_waiting_dns_lookups(n)`, or `native::Options::max_waiting_dns_lookups`; one over it fails | `TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS` | no limit |
 | Native `mio-few` and `mio-few-share` second wake-up | `summon("any")`, or `native::Options::summon` | `TURUL_RT_NATIVE_SUMMON` (`never`, `several`, `any`) | `several` |
+| Tokio event interval | `tokio_event_interval(7)` | `TURUL_RT_TOKIO_EVENT_INTERVAL` | tokio's own |
+| Tokio global queue interval | `tokio_global_queue_interval(31)` | `TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL` | tokio's own |
+| Tokio events a busy worker takes in one look | `tokio_busy_events(32)` | `TURUL_RT_TOKIO_BUSY_EVENTS` | tokio's own |
+| Tokio eager driver hand-off (`--cfg tokio_unstable`) | `tokio_eager_driver_handoff(true)` | `TURUL_RT_TOKIO_EAGER_DRIVER_HANDOFF` | tokio's own |
+| Tokio LIFO slot (`--cfg tokio_unstable` to turn it off) | `tokio_lifo_slot(false)` | `TURUL_RT_TOKIO_DISABLE_LIFO_SLOT` | tokio's own |
+
+The Tokio variables are read only with `turul-rt-tokio`'s `tuning` feature; the last two take `1`. A program that uses `turul-rt-tokio` directly sets the same with `turul_rt_tokio::Options`.
 
 A profile is a complete set of the native settings for a kind of workload. For each setting the first of these decides: code that sets it, the profile named in code, its variable, the profile that the environment names, the default. So no variable changes a profile named in code. Naming one in code on a runtime that is not on native is an error, unlike the other native settings; a program that names none runs anywhere, and other backends do not read `TURUL_RT_NATIVE_PROFILE`. `mixed-compute`, for requests beside handlers that compute for milliseconds, is an experimental candidate and not yet a recommendation.
 

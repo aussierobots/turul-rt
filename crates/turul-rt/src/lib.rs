@@ -95,6 +95,8 @@ struct Settings {
     /// What only the native backend takes.
     #[cfg(native_backend)]
     native: Option<turul_rt_native::Options>,
+    #[cfg(tokio_backend)]
+    tokio: turul_rt_tokio::Options,
 }
 
 type Start = fn(&Settings) -> io::Result<Inner>;
@@ -237,9 +239,10 @@ fn twice(setting: &str) -> io::Error {
 
 #[cfg(tokio_backend)]
 fn start_tokio(settings: &Settings) -> io::Result<Inner> {
+    let options = settings.tokio;
     Ok(Inner::Tokio(match settings.workers {
-        Some(workers) => turul_rt_tokio::Runtime::multi_thread(workers)?,
-        None => turul_rt_tokio::Runtime::current_thread()?,
+        Some(workers) => turul_rt_tokio::Runtime::multi_thread_with(options, workers)?,
+        None => turul_rt_tokio::Runtime::current_thread_with(options)?,
     }))
 }
 
@@ -335,6 +338,11 @@ pub struct Builder {
     max_waiting_dns_lookups: Option<usize>,
     worker_threads: Option<usize>,
     current_thread: bool,
+    tokio_event_interval: Option<u32>,
+    tokio_global_queue_interval: Option<u32>,
+    tokio_busy_events: Option<usize>,
+    tokio_eager_driver_handoff: Option<bool>,
+    tokio_lifo_slot: Option<bool>,
     #[cfg(native_backend)]
     native: Option<native::Options>,
 }
@@ -441,6 +449,36 @@ impl Builder {
         self
     }
 
+    /// How many tasks a tokio worker runs before it looks for I/O and timers. Tokio's alone.
+    pub fn tokio_event_interval(mut self, value: u32) -> Self {
+        self.tokio_event_interval = Some(value);
+        self
+    }
+
+    /// How many tasks a tokio worker runs before it takes one from the shared queue. Tokio's alone.
+    pub fn tokio_global_queue_interval(mut self, value: u32) -> Self {
+        self.tokio_global_queue_interval = Some(value);
+        self
+    }
+
+    /// The most events a busy tokio worker takes in one look. Tokio's alone.
+    pub fn tokio_busy_events(mut self, value: usize) -> Self {
+        self.tokio_busy_events = Some(value);
+        self
+    }
+
+    /// Whether tokio hands its drivers on eagerly. Needs a build with `--cfg tokio_unstable`. Tokio's alone.
+    pub fn tokio_eager_driver_handoff(mut self, value: bool) -> Self {
+        self.tokio_eager_driver_handoff = Some(value);
+        self
+    }
+
+    /// Whether a tokio worker keeps its LIFO slot. Turning it off needs a build with `--cfg tokio_unstable`. Tokio's alone.
+    pub fn tokio_lifo_slot(mut self, value: bool) -> Self {
+        self.tokio_lifo_slot = Some(value);
+        self
+    }
+
     /// The number of worker threads of a multi-thread runtime.
     pub fn worker_threads(mut self, workers: usize) -> Self {
         self.worker_threads = Some(workers);
@@ -485,6 +523,26 @@ impl Builder {
             (false, Some(workers)) => Some(workers),
             (false, None) => default_workers()?,
         };
+        #[cfg(tokio_backend)]
+        let tokio = {
+            let mut tokio = turul_rt_tokio::Options::new();
+            if let Some(value) = self.tokio_event_interval {
+                tokio = tokio.event_interval(value);
+            }
+            if let Some(value) = self.tokio_global_queue_interval {
+                tokio = tokio.global_queue_interval(value);
+            }
+            if let Some(value) = self.tokio_busy_events {
+                tokio = tokio.busy_events(value);
+            }
+            if let Some(value) = self.tokio_eager_driver_handoff {
+                tokio = tokio.eager_driver_handoff(value);
+            }
+            if let Some(value) = self.tokio_lifo_slot {
+                tokio = tokio.lifo_slot(value);
+            }
+            tokio
+        };
         start(&Settings {
             workers,
             #[cfg(native_backend)]
@@ -515,6 +573,8 @@ impl Builder {
             max_waiting_dns_lookups: self.max_waiting_dns_lookups,
             #[cfg(native_backend)]
             native: self.native,
+            #[cfg(tokio_backend)]
+            tokio,
         })
         .map(Runtime)
     }

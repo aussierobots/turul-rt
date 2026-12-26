@@ -67,4 +67,4 @@ The executor's lifecycle suite runs on a shared queue, local queues, slots, hand
 
 ## The other backends
 
-Tokio's tuning (`TURUL_RT_TOKIO_*`, in [`turul-rt-tokio`](../../crates/turul-rt-tokio/src/lib.rs) with its `tuning` feature) is by variable only and exists so that comparisons are tuned alike. WebAssembly has no scheduling settings.
+Tokio's tuning (`TURUL_RT_TOKIO_*`, in [`turul-rt-tokio`](../../crates/turul-rt-tokio/src/lib.rs) with its `tuning` feature for the variables) is set by code, builder, attribute or variable and exists so that comparisons are tuned alike. WebAssembly has no scheduling settings.

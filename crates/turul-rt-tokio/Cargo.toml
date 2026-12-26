@@ -19,10 +19,8 @@ exclude = ["tests/virtual_time.rs"]
 # A runtime whose clock starts stopped and moves when a test advances it. tokio's own `test-util` slows every clock
 # read, so it is never on by default.
 test-util = ["tokio/test-util"]
-# Reads tokio's `event_interval`, `global_queue_interval` and `max_io_events_per_busy_tick` from
-# `TURUL_RT_TOKIO_EVENT_INTERVAL`, `TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL` and `TURUL_RT_TOKIO_BUSY_EVENTS` when a
-# runtime is built. A build with `--cfg tokio_unstable` also reads
-# `TURUL_RT_TOKIO_EAGER_DRIVER_HANDOFF` and `TURUL_RT_TOKIO_DISABLE_LIFO_SLOT`. For measurement, never on by default.
+# Lets the `TURUL_RT_TOKIO_*` variables that `Options` lists fill what code leaves unset when a runtime is built.
+# Off by default; code sets the same without it.
 tuning = []
 
 [dependencies]

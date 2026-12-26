@@ -9,6 +9,9 @@ use std::future::Future;
 use std::io;
 
 pub mod net;
+mod options;
+
+pub use options::Options;
 
 use turul_rt_core::testing::{TestOptions, TestRuntime};
 use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
@@ -32,98 +35,33 @@ fn no_workers() -> io::Error {
     )
 }
 
-/// The interval `name` asks for, from its value: `None` when it is not set.
-#[cfg(feature = "tuning")]
-fn interval(name: &str, value: Option<std::ffi::OsString>) -> io::Result<Option<u32>> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    match value.to_str().and_then(|text| text.parse().ok()) {
-        // Tokio panics on a `global_queue_interval` of nought, and nought is no interval for either.
-        Some(ticks) if ticks > 0 => Ok(Some(ticks)),
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("{name} takes a whole number above nought, not {value:?}"),
-        )),
-    }
-}
-
-/// Whether `name` switches on a setting that tokio offers only to a build with `--cfg tokio_unstable`.
-#[cfg(feature = "tuning")]
-fn switch(name: &str, value: Option<std::ffi::OsString>) -> io::Result<bool> {
-    match value {
-        None => Ok(false),
-        Some(value) if value == "1" && cfg!(tokio_unstable) => Ok(true),
-        Some(value) => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("{name} takes 1, in a build with `--cfg tokio_unstable`, not {value:?}"),
-        )),
-    }
-}
-
-#[cfg(feature = "tuning")]
-fn tune(builder: &mut tokio::runtime::Builder) -> io::Result<()> {
-    let read = |name| interval(name, std::env::var_os(name));
-    if let Some(ticks) = read("TURUL_RT_TOKIO_EVENT_INTERVAL")? {
-        builder.event_interval(ticks);
-    }
-    if let Some(ticks) = read("TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL")? {
-        builder.global_queue_interval(ticks);
-    }
-    if let Some(events) = read("TURUL_RT_TOKIO_BUSY_EVENTS")? {
-        builder.max_io_events_per_busy_tick(events as usize);
-    }
-    let on = |name| switch(name, std::env::var_os(name));
-    let eager_handoff = on("TURUL_RT_TOKIO_EAGER_DRIVER_HANDOFF")?;
-    let no_lifo_slot = on("TURUL_RT_TOKIO_DISABLE_LIFO_SLOT")?;
-    #[cfg(tokio_unstable)]
-    {
-        if eager_handoff {
-            builder.enable_eager_driver_handoff();
-        }
-        if no_lifo_slot {
-            builder.disable_lifo_slot();
-        }
-    }
-    #[cfg(not(tokio_unstable))]
-    let _ = (eager_handoff, no_lifo_slot);
-    Ok(())
-}
-
-#[cfg(all(test, feature = "tuning"))]
-mod tests {
-    use super::interval;
-
-    #[test]
-    fn an_interval_is_a_whole_number_above_nought() {
-        let of = |text: &str| interval("NAME", Some(text.into()));
-        assert_eq!(interval("NAME", None).ok(), Some(None));
-        assert_eq!(of("31").ok(), Some(Some(31)));
-        for wrong in ["0", "", "-1", "1.5", "often"] {
-            assert!(of(wrong).is_err(), "{wrong:?} was taken");
-        }
-    }
-}
-
 impl Runtime {
     /// A work-stealing runtime with `workers` worker threads.
     pub fn multi_thread(workers: usize) -> io::Result<Self> {
+        Self::multi_thread_with(Options::new(), workers)
+    }
+
+    /// The same, set up as `options` say.
+    pub fn multi_thread_with(options: Options, workers: usize) -> io::Result<Self> {
         if workers == 0 {
             return Err(no_workers());
         }
         let mut builder = tokio::runtime::Builder::new_multi_thread();
         builder.worker_threads(workers).enable_all();
-        #[cfg(feature = "tuning")]
-        tune(&mut builder)?;
+        options.apply(&mut builder, true)?;
         Ok(Self::new(builder.build()?))
     }
 
     /// A single-threaded runtime, driven by [`Runtime::block_on`].
     pub fn current_thread() -> io::Result<Self> {
+        Self::current_thread_with(Options::new())
+    }
+
+    /// The same, set up as `options` say.
+    pub fn current_thread_with(options: Options) -> io::Result<Self> {
         let mut builder = tokio::runtime::Builder::new_current_thread();
         builder.enable_all();
-        #[cfg(feature = "tuning")]
-        tune(&mut builder)?;
+        options.apply(&mut builder, false)?;
         Ok(Self::new(builder.build()?))
     }
 

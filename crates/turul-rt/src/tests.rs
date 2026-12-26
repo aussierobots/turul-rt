@@ -182,6 +182,60 @@ fn another_backends_settings_are_ignored() {
     }
 }
 
+/// Tokio's settings, given by name in code or to the attribute, reach tokio's backend, which refuses what it cannot
+/// take.
+#[cfg(feature = "tokio")]
+#[test]
+fn a_tokio_setting_reaches_tokio() {
+    let tokio = || Runtime::builder().backend("tokio").worker_threads(2);
+    for builder in [
+        tokio().tokio_event_interval(0),
+        tokio().tokio_global_queue_interval(0),
+        tokio().tokio_busy_events(0),
+    ] {
+        assert!(builder.build().is_err());
+    }
+    // Another backend passes them over.
+    #[cfg(feature = "native")]
+    Runtime::builder()
+        .backend("native")
+        .worker_threads(2)
+        .tokio_event_interval(0)
+        .tokio_lifo_slot(false)
+        .build()
+        .expect("ignored");
+    let set = tokio()
+        .tokio_event_interval(7)
+        .tokio_global_queue_interval(31)
+        .tokio_busy_events(32)
+        .tokio_lifo_slot(true)
+        .tokio_eager_driver_handoff(false);
+    set.build().expect("applies");
+    // A current-thread runtime has no slot to take away, and a build without `tokio_unstable` cannot.
+    let current = Runtime::builder().backend("tokio").current_thread();
+    assert!(current.tokio_lifo_slot(false).build().is_err());
+
+    #[turul_rt::main(backend = "tokio", tokio_event_interval = 0, worker_threads = 2)]
+    async fn event_interval() {}
+    #[turul_rt::main(backend = "tokio", tokio_global_queue_interval = 0, worker_threads = 2)]
+    async fn global_queue_interval() {}
+    #[turul_rt::main(backend = "tokio", tokio_busy_events = 0, worker_threads = 2)]
+    async fn busy_events() {}
+    #[turul_rt::main(backend = "tokio", tokio_eager_driver_handoff = true, current_thread)]
+    async fn eager() {}
+    #[turul_rt::main(backend = "tokio", tokio_lifo_slot = false, current_thread)]
+    async fn lifo_slot() {}
+    for main in [
+        event_interval as fn(),
+        global_queue_interval,
+        busy_events,
+        eager,
+        lifo_slot,
+    ] {
+        assert!(std::panic::catch_unwind(main).is_err());
+    }
+}
+
 /// The attribute passes the native settings to the builder.
 #[test]
 #[cfg_attr(not(feature = "native"), ignore = "names settings of native")]

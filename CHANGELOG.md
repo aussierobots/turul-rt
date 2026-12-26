@@ -6,6 +6,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- The Tokio backend's tuning can be set in code (`turul_rt_tokio::Options`, the builder's `tokio_*` methods and the arguments of those names to `#[turul_rt::main]`), not by variable alone. Defaults are unchanged.
+
 ### Added
 
 - The `mio-few-share` driver: as `mio-few`, except that the driving worker keeps the first task a turn wakes and shares the rest. Experimental.

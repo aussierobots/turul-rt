@@ -148,6 +148,9 @@ fn facade_path(given: Option<Path>) -> proc_macro2::TokenStream {
 /// - `busy_events = <n>`, `busy_wake = <bool>` and `steal_half = <bool>`: the native backend's experimental bound on the
 ///   events of a busy look, the wake-up after a full one and the stealing of half a queue.
 /// - `max_dns_lookups = <n>` and `max_waiting_dns_lookups = <n>`: the native backend's limits on name lookups.
+/// - `tokio_event_interval = <n>`, `tokio_global_queue_interval = <n>`, `tokio_busy_events = <n>`,
+///   `tokio_eager_driver_handoff = <bool>` and `tokio_lifo_slot = <bool>`: the tokio backend's settings, the last two of
+///   which need a build with `--cfg tokio_unstable`.
 /// - `worker_threads = <n>`: the workers of a multi-thread runtime.
 /// - `current_thread`: tasks run on the main thread.
 /// - `crate = <path>`: where `turul-rt` is, for a dependency renamed in `Cargo.toml`.
@@ -189,6 +192,12 @@ fn expand_main(
     let mut max_waiting_dns_lookups: Option<syn::LitInt> = None;
     let mut worker_threads: Option<usize> = None;
     let mut current_thread = false;
+    let mut tokio_event_interval: Option<syn::LitInt> = None;
+    let mut tokio_global_queue_interval: Option<syn::LitInt> = None;
+    let mut tokio_busy_events: Option<syn::LitInt> = None;
+    let mut tokio_eager_driver_handoff: Option<syn::LitBool> = None;
+    let mut tokio_lifo_slot: Option<syn::LitBool> = None;
+
     syn::meta::parser(|argument| {
         if argument.path.is_ident("crate") {
             once(&argument, facade.is_some())?;
@@ -235,6 +244,21 @@ fn expand_main(
         } else if argument.path.is_ident("max_waiting_dns_lookups") {
             once(&argument, max_waiting_dns_lookups.is_some())?;
             max_waiting_dns_lookups = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("tokio_event_interval") {
+            once(&argument, tokio_event_interval.is_some())?;
+            tokio_event_interval = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("tokio_global_queue_interval") {
+            once(&argument, tokio_global_queue_interval.is_some())?;
+            tokio_global_queue_interval = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("tokio_busy_events") {
+            once(&argument, tokio_busy_events.is_some())?;
+            tokio_busy_events = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("tokio_eager_driver_handoff") {
+            once(&argument, tokio_eager_driver_handoff.is_some())?;
+            tokio_eager_driver_handoff = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("tokio_lifo_slot") {
+            once(&argument, tokio_lifo_slot.is_some())?;
+            tokio_lifo_slot = Some(argument.value()?.parse()?);
         } else if argument.path.is_ident("worker_threads") {
             once(&argument, worker_threads.is_some())?;
             worker_threads = Some(workers(&argument)?);
@@ -243,7 +267,7 @@ fn expand_main(
             current_thread = true;
         } else {
             return Err(argument.error(
-                "unknown argument; expected `backend`, `profile`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon`, `fresh_first`, `busy_events`, `busy_wake`, `steal_half`, `max_dns_lookups`, `max_waiting_dns_lookups`, `worker_threads`, `current_thread` or `crate`",
+                "unknown argument; expected `backend`, `profile`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon`, `fresh_first`, `busy_events`, `busy_wake`, `steal_half`, `max_dns_lookups`, `max_waiting_dns_lookups`, `tokio_event_interval`, `tokio_global_queue_interval`, `tokio_busy_events`, `tokio_eager_driver_handoff`, `tokio_lifo_slot`, `worker_threads`, `current_thread` or `crate`",
             ));
         }
         if current_thread && worker_threads.is_some() {
@@ -295,6 +319,14 @@ fn expand_main(
     let max_dns_lookups = max_dns_lookups.map(|most| quote!(.max_dns_lookups(#most)));
     let max_waiting_dns_lookups =
         max_waiting_dns_lookups.map(|most| quote!(.max_waiting_dns_lookups(#most)));
+    let tokio_event_interval =
+        tokio_event_interval.map(|value| quote!(.tokio_event_interval(#value)));
+    let tokio_global_queue_interval =
+        tokio_global_queue_interval.map(|value| quote!(.tokio_global_queue_interval(#value)));
+    let tokio_busy_events = tokio_busy_events.map(|value| quote!(.tokio_busy_events(#value)));
+    let tokio_eager_driver_handoff =
+        tokio_eager_driver_handoff.map(|value| quote!(.tokio_eager_driver_handoff(#value)));
+    let tokio_lifo_slot = tokio_lifo_slot.map(|value| quote!(.tokio_lifo_slot(#value)));
     let worker_threads = worker_threads.map(|workers| quote!(.worker_threads(#workers)));
     let current_thread = current_thread.then(|| quote!(.current_thread()));
 
@@ -317,6 +349,11 @@ fn expand_main(
                 #steal_half
                 #max_dns_lookups
                 #max_waiting_dns_lookups
+                #tokio_event_interval
+                #tokio_global_queue_interval
+                #tokio_busy_events
+                #tokio_eager_driver_handoff
+                #tokio_lifo_slot
                 #worker_threads
                 #current_thread
                 .build()
