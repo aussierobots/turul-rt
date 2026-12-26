@@ -118,18 +118,22 @@ impl Sockets {
         tuning: Tuning,
         lookups: Lookups,
     ) -> io::Result<Self> {
+        let tuning = Tuning {
+            share_woken: driver == Driver::MioFewShare,
+            ..tuning
+        };
         let sockets = Self {
             lookups,
             reactors: (0..match driver {
-                Driver::Mio | Driver::MioFew => workers.min(1),
+                Driver::Mio | Driver::MioFew | Driver::MioFewShare => workers.min(1),
                 Driver::MioPerWorker => workers,
                 _ => 0,
             })
-                .map(|_| Reactor::driven(driver == Driver::MioFew, tuning))
+                .map(|_| Reactor::driven(driver.watched(), tuning))
                 .collect::<io::Result<_>>()?,
             ..Self::default()
         };
-        if driver == Driver::MioFew {
+        if driver.watched() {
             let watchers = sockets.reactors.iter().map(Driven::watch);
             *sockets
                 .watchers

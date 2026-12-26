@@ -89,7 +89,12 @@ fn a_connections_task_is_owned_by_the_worker_whose_reactor_has_its_socket() {
 
 #[test]
 fn a_dropped_runtime_releases_its_reactor() {
-    for driver in [Driver::Mio, Driver::MioPerWorker, Driver::MioFew] {
+    for driver in [
+        Driver::Mio,
+        Driver::MioPerWorker,
+        Driver::MioFew,
+        Driver::MioFewShare,
+    ] {
         let runtime = runtime(driver, 2);
         let reactor = Arc::downgrade(&runtime.sockets.reactor_of(0).unwrap());
         // A task still computes as the runtime is dropped, so that shutting down takes longer than a watcher's period.
@@ -149,7 +154,12 @@ fn a_reader_that_is_replaced_keeps_no_waker() {
 #[test]
 #[allow(clippy::disallowed_methods)]
 fn a_task_that_blocks_on_a_socket_is_served() {
-    for driver in [Driver::Mio, Driver::MioPerWorker, Driver::MioFew] {
+    for driver in [
+        Driver::Mio,
+        Driver::MioPerWorker,
+        Driver::MioFew,
+        Driver::MioFewShare,
+    ] {
         let runtime = Arc::new(runtime(driver, 1));
         let (answer, answered) = mpsc::channel();
         let inner = Arc::clone(&runtime);
@@ -177,7 +187,12 @@ fn a_task_that_blocks_on_a_socket_is_served() {
 #[test]
 fn a_failed_reactor_fails_its_sockets() {
     const PATIENCE: Duration = Duration::from_secs(5);
-    for driver in [Driver::Mio, Driver::MioPerWorker, Driver::MioFew] {
+    for driver in [
+        Driver::Mio,
+        Driver::MioPerWorker,
+        Driver::MioFew,
+        Driver::MioFewShare,
+    ] {
         let name = driver.name();
         let runtime = runtime(driver, 2);
         let (waits, waiting) = mpsc::channel();
@@ -246,7 +261,12 @@ fn a_failed_reactor_fails_its_sockets() {
 #[test]
 #[allow(clippy::disallowed_methods)]
 fn a_task_that_panics_leaves_the_sockets_served() {
-    for driver in [Driver::Mio, Driver::MioPerWorker, Driver::MioFew] {
+    for driver in [
+        Driver::Mio,
+        Driver::MioPerWorker,
+        Driver::MioFew,
+        Driver::MioFewShare,
+    ] {
         let runtime = runtime(driver, 1);
         let panicked = runtime
             .handle()
