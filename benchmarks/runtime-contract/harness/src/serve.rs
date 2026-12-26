@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use turul_rt_core::CancellationToken;
+use crate::CancellationToken;
 
 use crate::sites::{Rt, yield_now};
 

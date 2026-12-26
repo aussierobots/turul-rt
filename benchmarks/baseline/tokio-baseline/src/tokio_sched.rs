@@ -152,7 +152,7 @@ pub fn serve(series: &str, workers: usize) -> bool {
             .collect(),
         _ => return false,
     };
-    serve::announce(port);
+    serve::announce(port, Vec::new);
     for (index, stream) in listener.incoming().enumerate() {
         adopt(stream.expect("accepts"), &runtimes[index % runtimes.len()]);
     }

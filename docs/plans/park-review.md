@@ -23,9 +23,9 @@ Anything promised to the maintainer, or approved by them, is added here when it 
 
 | Item | Owner | State on 2026-12-26 |
 | --- | --- | --- |
-| A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)) | rt | approved 2026-12-24; not started; next |
-| Message passing between tasks, native and Tokio, measured on Linux | rt | only measured on macOS; waits for the Linux machine |
-| Run a woken task next on the same worker, waking another only if that worker stays busy | rt, http | approved 2026-12-26; it exists as `worker-local-watched`. Screened over HTTP with 7-task turns (`turul-http` `962a965`): over more limits than `worker-local-slots` (27 against 15 of 68), nearer Tokio on some A2A tails under a mask. Message passing on Linux still to be measured |
+| A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)) | rt | approved 2026-12-24; not started; next. On Linux a spawned pair takes 1.48 and 1.80 times plain Tokio |
+| Why native passes messages slower with many pairs ([performance-investigation.md](performance-investigation.md), Message passing on Linux) | rt | measured on Linux; slower at 8 and 64 pairs on every native scheduler with almost no wake-ups; not profiled |
+| Run a woken task next on the same worker, waking another only if that worker stays busy | rt, http | approved 2026-12-26; it exists as `worker-local-watched`. Screened over HTTP with 7-task turns (`turul-http` `962a965`): over more limits than `worker-local-slots` (27 against 15 of 68), nearer Tokio on some A2A tails under a mask. For messages on Linux it matches Tokio with one pair and not with many |
 | Classes of work (protected control, bounded compute) prototyped ([roadmap.md](roadmap.md)) | rt | requested 2026-12-23, to follow the Tokio comparisons; not built |
 | An example application combining the agent workloads ([agent-workloads.md](agent-workloads.md)) | rt | not built |
 | The plain Tokio baseline at the workspace's Tokio version | rt | still 1.54.1 |

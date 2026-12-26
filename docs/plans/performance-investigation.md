@@ -767,3 +767,28 @@ On the bins both fill (98.6% of native's wakes) the gap is 4.34 points, and -0.0
 
 So by the rule the next thing to examine is when native wakes a worker and which one, not the kernel's placement. That the moves are a symptom of where native's threads are when it wakes is an inference: a busy previous CPU is the kernel's own input to placement, so its explaining the moves is expected, and it may itself be fed by earlier moves, a loop this trace does not separate. Nothing is changed.
 
+## Message passing on Linux (2026-12-26)
+
+Rows in [`linux-messages.tsv`](../../benchmarks/runtime-contract/linux-messages.tsv) and [`linux-messages-pingpong.tsv`](../../benchmarks/runtime-contract/linux-messages-pingpong.tsv), measured at `0f0518e` (plain Tokio built at `e8610b8`, its harness not compiling at the later revision; since fixed), 5 processes each, held to one core die (6 cores, so 12 workers share them as SMT siblings). The native schedulers are as the harness compares them, not native's defaults: the `reactor` driver, 200-task turns. Nanoseconds a message, medians; lower is better.
+
+| Channel, workers, pairs | Plain Tokio | Turul on Tokio | `handoff` | `watched` | `slots` |
+| --- | --- | --- | --- | --- | --- |
+| slot, 4, 1 | 100 | 111 | 223 | 104 | 195 |
+| slot, 4, 8 | 21 | 25 | 42 | 37 | 49 |
+| slot, 4, 64 | 18 | 22 | 34 | 34 | 41 |
+| slot, 12, 1 | 101 | 113 | 217 | 104 | 213 |
+| slot, 12, 8 | 13 | 18 | 32 | 18 | 43 |
+| slot, 12, 64 | 8.1 | 9.9 | 15 | 15 | 22 |
+| async-channel, 4, 1 | 230 | 243 | 298 | 202 | 335 |
+| async-channel, 4, 8 | 51 | 54 | 65 | 63 | 79 |
+| async-channel, 4, 64 | 44 | 46 | 58 | 59 | 68 |
+| async-channel, 12, 1 | 236 | 250 | 293 | 202 | 333 |
+| async-channel, 12, 8 | 32 | 34 | 46 | 36 | 51 |
+| async-channel, 12, 64 | 20 | 21 | 25 | 25 | 30 |
+| spawned pair, 4, per task | 609 | 904 | 778 | 724 | 776 |
+| spawned pair, 12, per task | 550 | 991 | 623 | 599 | 605 |
+
+- With one pair, `watched` keeps both tasks on one worker (no moves, about no wake-ups): level with plain Tokio on the hand-written `slot` channel and lower on `async-channel` (202 against 230 and 237 ns), at about half `handoff`'s time on `slot`. `handoff` wakes another worker on roughly one message in two to three, and `slots` is as slow.
+- With 8 or 64 pairs every native scheduler is slower than plain Tokio, `watched` included, with almost no wake-ups: the difference there is not cross-worker wake-ups, and its cause has not been profiled.
+- Turul on Tokio takes 1.04 to 1.21 times plain Tokio a message in all cells but one (1.35), and 1.48 and 1.80 times for a spawned pair, which is the layer's cost on spawning and joining.
+
