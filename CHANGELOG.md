@@ -8,10 +8,14 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `native::Options::max_dns_lookups`: the most name lookups under way at once on the native backend, 64 unless set.
+- `TURUL_RT_TOKIO_BUSY_EVENTS`, with `turul-rt-tokio`'s `tuning` feature: Tokio's `max_io_events_per_busy_tick`, for equally tuned comparisons.
 - `native::Options::busy_events`, or `TURUL_RT_NATIVE_BUSY_EVENTS`: the most socket events a busy worker takes when it looks at a `mio` reactor without waiting. A look that fills the bound also wakes a worker that stands by on `mio-few`. Off unless set, and experimental.
 
 ### Changed
 
+- The native backend runs at most 64 name lookups at once for each runtime, where it started a thread for every one; a lookup over that waits.
+- `turul-rt-tokio` needs tokio 1.54.1 or later.
 - The native backend passes over a profile's bound on yielded tasks where the scheduler has none, and refuses `TURUL_RT_NATIVE_WATCH` and `TURUL_RT_NATIVE_SUMMON` beside `TURUL_RT_NATIVE_CANDIDATE=reference`, which used to be accepted and ignored.
 - ADR-002 (runtime contract), ADR-006 (native backend), ADR-013 (facade and bootstrap) and ADR-014 (WebAssembly backend) are accepted.
 - A cancellation future polled again with the waker it already registered returns without locking the token's event. A task spawned on a scope polls its token on each of its own polls, so tasks sharing a token queued on that lock.

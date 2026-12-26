@@ -597,3 +597,451 @@ That is a specific, measurable hypothesis supported by existing evidence and mat
 #### Verification limitations
 
 I reviewed the pinned source, relevant ADR sections, measurement scripts, external trace reports and both prototype diffs. I independently recomputed the latest paired results. I did not extract the large raw trace archives, reproduce the probes, run builds, execute benchmarks or modify either repository. The steal-half results remain pending.
+
+# Second review, 2026-12-26
+
+A second independent review, of `turul-rt` `643416e` and `turul-http` `166a317`, with what was checked afterwards first.
+
+## Checked against the sources
+
+- The medians of its section 3 are reproduced from the committed rows, to within a microsecond of rounding.
+- Held streams on `combined-100k` under the mask: created to read, p99 862 against 23 µs; due to read, 2,646 against 11,310 µs. The harness dropped events still undelivered at the end of its window, fixed in `turul-http` `525ff28`.
+- Tokio's `max_io_events_per_busy_tick` is stable, and was not run because `turul-rt-tokio` had no setting for it (`linux-busy.env`). It has one now.
+- The trace script discards `perf script`'s standard error and return code. The wake-time analysis checks both.
+- Both interval methods are in use. ADR-001 now says which is used where.
+
+## Where this repository differs from the review
+
+- A framework's quota cannot keep cancel and status working under an HTTP handler limit: the quota runs inside the handler, after the limit has refused. They get through by a second server, or by a predicate on the request head.
+- The number of name lookups waiting is not bounded. A waiter is part of a task already accepted, so a bound fails its connect and saves little memory. It is put to the maintainer (ADR-001, Open questions).
+- The task limit is proposed as `max_reserved_tasks`, not `max_admitted_tasks`: "admission" already names a scheduler setting.
+- Which time a held stream is judged from is not changed after seeing which runtime each favours. It is put to the maintainer before the next campaign.
+
+## The review as received
+
+### Independent architecture review — 26 December
+
+Overall verdict: the architecture is sound, but the performance investigation needs tightening. I would continue development with the existing architecture, retain configurability and hold off parking or selecting a final scheduler.
+
+The most important finding is that we have been optimising individual scheduling mechanisms without adequately measuring why runnable work waits when CPU capacity is available.
+
+I reviewed turul-rt at 643416e and turul-http at 166a317, including source, ADRs, benchmark harnesses, committed Linux results and scheduler trace analysis. Both revisions have green hosted workflows.
+
+#### 1. Findings by severity
+
+| Severity | Finding | Recommendation |
+|---|---|---|
+| High | A2A tail latency remains materially worse than tuned Tokio. | Investigate worker placement and wake-up behaviour before further scheduler changes. |
+| High | Held-stream measurement can reverse the apparent performance winner depending on when timing begins. | Establish end-to-end latency as the primary application metric. |
+| High | HTTP has no write-progress timeout. Slow readers can exhaust connection capacity. | Add configurable write-stall protection. |
+| High | Native DNS creates unbounded operating-system threads. | Introduce bounded admission before framework migration. |
+| High | The current statistical precision cannot reliably establish every 3–5% performance criterion. | Preserve the targets, improve measurement and distinguish inconclusive results. |
+| Important | TLS shutdown may consume the entire grace period on silent connections. | Reproduce and fix if confirmed. |
+| Important | Admission proposals leave significant resource consumption unbounded by default. | Amend both proposals. |
+| Important | Hosted HTTP CI tests an older runtime revision. | Verify the current pair together. |
+| Important | Research candidates are accumulating without consistent retention criteria. | Distinguish supported policies from experimental controls. |
+| Positive | Iterative cancellation addresses a genuine process-aborting defect. | Keep the fix. |
+
+
+#### 2. Architecture, stage by stage
+
+| Stage | Assessment | Verdict |
+|---|---|---|
+| Socket readiness | The mio implementation correctly separates busy polling from blocking waits. Readiness tracking protects against stale observations. | Keep |
+| Reactor ownership | Short turns improve responsiveness. Busy-event caps help under particular CPU placements. | Keep configurable |
+| Wake-up and queue placement | Newly runnable work can accumulate on a busy worker while other workers are available. | Investigate first |
+| Work stealing | Half-stealing has failed to demonstrate a consistent advantage. | Close experiment |
+| Scheduling turns | Seven-task turns recover substantial median latency, with workload-dependent tail costs. | Keep configurable |
+| Task abstraction | No recent evidence establishes wrapper overhead as the principal HTTP bottleneck. | Keep |
+| Timers | Independent async-io timers remain a plausible source of interference. | Measure before replacing |
+| Cancellation | Iterative traversal removes deep-chain recursion. | Keep |
+| Socket adapters | Backend-independent contracts remain appropriate. | Keep |
+| HTTP and SSE | Strong separation from runtime policy. Resource limits and stalled connections need attention. | Improve |
+| Configuration | Facade, macro, builder and separate core contract remain appropriate. | Keep |
+
+##### Source evidence
+
+- Reactor polling and wake-up — turul-rt-native/src/driving.rs:409–425,464–514.
+- Event processing — turul-rt-native/src/reactor.rs:117–145.
+- Readiness — turul-rt-native/src/readiness.rs:45–92.
+- Queue placement and stealing — turul-rt-executor/src/lib.rs:252–283,350–387.
+- Turn enforcement — turul-rt-executor/src/turn.rs:94–130.
+- Task wrapper — turul-rt-core/src/task.rs:400–444.
+- Runtime handle — turul-rt-core/src/handle.rs:141–190.
+- Timer implementation — turul-rt-native/src/lib.rs:877.
+- Socket handling — turul-rt-native/src/net.rs:453–522.
+
+The architecture does not justify a scheduler rewrite, another abstraction layer, unsafe Rust or replacing the current macro system.
+
+
+#### 3. What the Linux results actually demonstrate
+
+I independently recomputed selected medians from the committed TSV files. These are medians of individual runs, rather than the reports' paired geometric ratios.
+
+##### A2A with persistent streams, 100,000 requests/s
+
+Four-worker CPU mask, latency in microseconds.
+
+| Configuration | Poll p99 | Control p99 |
+|---|---:|---:|
+| Native default | 448 | 295 |
+| Hand-off, seven-task turns | 576 | 414 |
+| Hand-off, seven-task turns, cap 32 | 363 | 267 |
+| Tuned Tokio | 316 | 188 |
+
+The cap is a genuine improvement over uncapped short turns. Native still trails tuned Tokio.
+
+##### Same workload, individually pinned workers
+
+| Configuration | Poll p99 | Control p99 |
+|---|---:|---:|
+| Native default | 405 | 307 |
+| Hand-off, seven-task turns | 338 | 219 |
+| Hand-off, cap 32 | 328 | 249 |
+| Tuned Tokio | 298 | 172 |
+
+Pinning substantially reduces the advantage of the cap.
+
+##### MCP long-running handlers, 60,000 requests/s, pinned
+
+| Configuration | Control p99 |
+|---|---:|
+| Native default | 1.682 ms |
+| Worker-local-slots, seven-task turns | 0.775 ms |
+| Worker-local-slots, cap 32 | 0.799 ms |
+| Tokio, event interval 7 | 12.071 ms |
+
+This remains an extremely promising result for the workloads we care about. It does not establish superiority over every workload-specific Tokio configuration.
+
+Evidence: turul-http/benchmarks/rpc/results/linux-busy-validate-{handoff,slots}-*.tsv and docs/plans/performance.md:687–709.
+
+##### Recommended policy direction
+
+| Workload | Current leading approach |
+|---|---|
+| MCP with expensive, non-yielding tools | Worker-local-slots with short turns |
+| Combined A2A and MCP | Short turns, with slots worth retaining |
+| A2A persistent streams | No qualified winner yet |
+| General application default | Retain current development default |
+| Browser and WASI | Host-specific execution policies |
+
+This reinforces the original configurable-framework design.
+
+
+#### 4. The biggest research opportunity — worker migration
+
+The scheduler trace is the most interesting outstanding evidence.
+
+| Linux scheduler behaviour | Native | Tokio |
+|---|---:|---:|
+| Worker migrations/s | 1,657 | 190 |
+| Worker wakes/s | 22,312 | 19,642 |
+| Another worker's wakes resulting in migration | 5.0% | 0.6% |
+| Worker preemptions/s | 792 | 74 |
+| Time sharing a CPU with another runnable worker | 3.41% | 0.67% |
+
+Source: benchmarks/runtime-contract/traces/sched-trace/an.txt.
+
+The number of wakes alone does not explain this difference.
+
+##### What I think we may have missed
+
+1. The state of the target CPU when a worker is woken.
+
+Linux considers the waking CPU, previous CPU, cache locality and idle capacity when choosing placement. Different wake-up sequences can produce different placement decisions even with similar total wake counts.
+
+Linux scheduler implementation — wake affinity
+
+2. Native has multiple overlapping wake-up mechanisms.
+
+The executor maintains idle-worker wakers, while the reactor maintains its own standby workers. Both can request progress. The timer thread introduces another source.
+
+- turul-rt-executor/src/idle.rs:64
+- turul-rt-native/src/driving.rs:409–425
+- turul-rt-native/src/driving.rs:475–514
+
+Tokio also uses a last-in-first-out sleeper list. Simply changing the order of native's idle-worker selection is therefore insufficiently justified.
+
+3. Migrations may be a symptom.
+
+The trace attributes 75.8% of native's shared-CPU time to wakes that did not migrate the worker. Linux may subsequently migrate workers to correct an earlier placement imbalance.
+
+Optimising migration counts directly could make responsiveness worse.
+
+##### The single next experiment
+
+Time box: 45 minutes. Analyse existing scheduler traces on oats before collecting anything else.
+
+For native and Tokio, classify each worker wake by:
+
+- Waker CPU and previous worker CPU.
+- Whether the previous CPU already had a runnable worker.
+- Time the target worker had been asleep.
+- Destination CPU and time until execution.
+- Whether another eligible CPU was idle.
+- Whether the wake originated from an executor worker, reactor worker or timer thread, where distinguishable.
+
+Compare matched conditions between runtimes.
+
+Stop condition: if conditioning on CPU occupancy and sleep duration removes most of the migration difference, investigate native's wake timing and worker selection. If it persists, investigate the kernel's placement decisions and wake topology. If existing traces cannot distinguish these conditions reliably, specify one minimal follow-up capture.
+
+Do not implement another scheduling policy yet.
+
+##### Trace reliability
+
+traces/sched-trace/an.py:43–51,63,82–97 uses a 50 µs attribution window and inferred worker states. It discards perf script stderr and does not check its return code.
+
+Consequently, the migration counts are useful evidence, but the attribution percentages remain estimates. Check lost events and sensitivity to the attribution window.
+
+
+#### 5. Performance evaluation — changes needed
+
+##### A. The same-binary A/A study has been done
+
+Confirmed. I checked the Linux A/A files for both CPU-masked and pinned runs.
+
+The resulting precision is summarised in turul-http/docs/plans/performance.md:660–665.
+
+| Workload | Can reliably resolve 3–5% differences? |
+|---|---|
+| CPU/request | Generally yes |
+| A2A selected median latencies | Sometimes |
+| A2A tail latency | Frequently inconclusive |
+| Combined tail latency | Generally no |
+
+The new pass/fail/inconclusive approach in RT ADR-001:597–617 is correct.
+
+However, requiring every one of 73 ratios to demonstrate equivalence independently makes qualification exceptionally difficult when many metrics are noisy.
+
+Keep the limits. Separate primary qualification metrics from diagnostic metrics before running the next campaign. Require no demonstrated material regression in the secondary metrics.
+
+Do not retrospectively redefine success.
+
+##### B. Held-stream latency is measuring two different things
+
+This is particularly important for A2A.
+
+I checked the producer timestamps and receiver calculation in benchmarks/rpc/src/lib.rs:571–583,1710–1715,1778–1793.
+
+For combined workloads under the CPU mask, the linux-wake-cpu-mask.tsv medians are:
+
+| p99 measurement | Native cap 32 | Tokio e7 |
+|---|---:|---:|
+| Event created to received | 862 µs | 23 µs |
+| Event due to received | 2,646 µs | 11,310 µs |
+
+Depending on the metric, native appears approximately 37 times worse or four times better.
+
+My recommendation
+
+- Primary application metric: scheduled due time to receipt, for periodically generated updates.
+- Primary transport metric: event creation to receipt, for externally generated updates.
+- Diagnostic: timer lateness and queueing separately.
+
+Both application patterns occur in A2A and MCP. Neither measurement should disappear.
+
+I would also check measurement-window boundaries. follow_one stops at the end of the window and includes events according to their creation timestamp. Delayed events outstanding at the end can be omitted. Count expected, produced, received and outstanding events explicitly.
+
+##### C. CPU placement needs separate qualification
+
+Use three categories:
+
+| Placement | Purpose |
+|---|---|
+| Unpinned worker threads within an isolated server CPU mask | Primary representative Linux comparison |
+| Individually pinned workers | Architecture and locality diagnosis |
+| Ordinary unrestricted execution | Deployment realism and regression checks |
+
+The unrestricted comparison should still isolate the load generator from the server wherever possible.
+
+Do not choose the placement retrospectively according to which runtime wins.
+
+##### D. Equally tuned Tokio
+
+Tokio 1.55 provides max_io_events_per_busy_tick. This directly overlaps the native busy-event experiment.
+
+I found the option in the locked Tokio source at runtime/builder.rs:2088. I did not find evidence that the equivalent Tokio setting was included in the HTTP validation campaign.
+
+Tokio runtime builder documentation
+
+That remains a gap in claiming equally tuned comparisons.
+
+##### E. HTTP response correctness
+
+turul-http/benchmarks/rpc/ceiling.py:291–312 checks HTTP statuses and errors for the oha workload. It does not establish semantic correctness of every returned JSON-RPC response.
+
+Retain the independent response-validation harness. Make correctness a prerequisite for performance qualification and record which measurement arms checked response contents.
+
+
+#### 6. Admission limits — recommended amendments
+
+I agree with the decision to avoid bounding scheduler run queues directly. Dropping or blocking a wake-up can break accepted work, cancellation or cleanup.
+
+I disagree with leaving nearly every admission limit disabled without a documented resource policy.
+
+##### Ownership
+
+| Limit | Owner | Recommendation |
+|---|---|---|
+| Worker threads | turul-rt | Configurable |
+| Application task permits | turul-rt | Configurable, explicit reservation |
+| Scope task permits | turul-rt | Configurable |
+| DNS concurrency | turul-rt | Bounded by default |
+| Blocking work | turul-rt | Bound thread count and waiting work |
+| HTTP connections | turul-http | Retain configurable 1,024 default |
+| Concurrent HTTP handlers | turul-http | Add optional independent limit |
+| Persistent streams | turul-http | Configurable, documented headroom |
+| TLS handshakes | turul-http | Connection limit plus handshake deadline initially |
+| Outbound connections | turul-http | Global and per-authority limits |
+| Agent tasks and tool execution | A2A/MCP | Framework-specific quotas |
+
+##### max_application_tasks
+
+Approve the reservation model with clearer semantics.
+
+RuntimeHandle::try_reserve() should acquire a permit before accepting externally initiated work. Ordinary spawn retains its existing contract.
+
+Consider naming the limit max_admitted_tasks to make its coverage explicit.
+
+A permit must survive until the actual work is destroyed, including cancellation, panic and shutdown.
+
+##### max_handlers
+
+I would amend HTTP ADR-005 to include it.
+
+1,024 open connections and 32 concurrent expensive handlers are entirely legitimate independent requirements.
+
+HTTP can enforce generic concurrency limits without inspecting JSON-RPC methods. Frameworks retain responsibility for protecting cancellation and control traffic through separate quotas or reserved capacity.
+
+##### DNS
+
+turul-rt-native/src/net.rs:432–447 creates a thread per lookup.
+
+Approve the proposed initial ceiling of 64 as a provisional configurable safety limit. The permit must remain held until the blocking resolver exits, even if its caller is cancelled.
+
+Bound the waiting population as well. Limiting active threads alone still permits unbounded pending work.
+
+Verdict: RT ADR-001 admission proposal and HTTP ADR-005 should remain Proposed pending these amendments.
+
+
+#### 7. Correctness review
+
+##### Cancellation — fixed appropriately
+
+turul-rt-core/src/cancel.rs:93–102,155–180
+
+The implementation now:
+
+- Iteratively releases parent ownership using Arc::into_inner.
+- Iteratively traverses descendants during cancellation.
+- Releases the child-list mutex before notifying waiters.
+
+The deep-chain tests are at tests/token_api.rs:113–154.
+
+One qualification: the 100,000-token tests use 40 tokens under Miri. Loom excludes the production Drop implementation. Both limitations are legitimate, but the evidence should describe them precisely.
+
+Keep the fix and the ADR-002 amendment.
+
+##### HTTP stalled writes — high priority
+
+turul-http/src/hyper/server.rs:283–302,334–396
+
+The request deadline does not provide a general response-write deadline.
+
+Add configurable write-progress timeout semantics. Reset the timeout on actual progress so that healthy, long-lived SSE connections remain valid.
+
+##### Silent TLS shutdown — high priority
+
+turul-http/src/tls.rs:89–107,155–161
+
+TLS flushing can involve completing the pending handshake. The server initiates graceful shutdown through Hyper.
+
+This is a credible shutdown problem from inspection. It remains unconfirmed until a failing test demonstrates it.
+
+##### HTTP frame and event limits
+
+HTTP ADR-001:195–204 and ADR-005:36 expose an important inconsistency.
+
+The configured frame and SSE limits are not automatically applied by the Hyper transport paths. The individual channel or encoder controls them.
+
+Clarify their ownership and remove misleading configuration semantics before accepting the admission ADR.
+
+
+#### 8. ADR and research drift
+
+| Area | Finding |
+|---|---|
+| RT ADR-001:502–530 | Resource-bound language is stronger than the current implementation. The proposed exemption for run queues is appropriate. |
+| RT ADR-001:597–621 | Confirmation uses confidence intervals, while the document also references bootstrap intervals and HTTP summary.py:6–15,49 uses paired log-ratio t intervals. Define which method applies. |
+| RT ADR-002 | Iterative cancellation amendment is consistent with the inspected implementation. |
+| RT ADR-006 | Correctly distinguishes the reference implementation from the current development default. |
+| RT ADR-009:84 | Busy-event cap is consistent with the implementation and appropriately experimental. |
+| RT ADR-013:69,122 | Busy-event configuration exists in native Options, but lacks the equivalent direct facade/macro setting. Record this distinction while experimental. |
+| HTTP ADR-001:195–204 | Frame and SSE limit enforcement needs clarification. |
+| HTTP ADR-005:62–80 | Handler limits are omitted despite being independently useful. |
+| Cross-repository CI | HTTP ci/turul-rt.rev:1 points to db4632a, preceding cancellation and reactor changes. |
+
+The earlier research remains relevant:
+
+- Tokio scheduling architecture supports local queues, periodic I/O checks and bounded scheduling preferences.
+- Linux epoll supports the fairness concerns behind bounded event processing.
+- Shenango, USENIX NSDI supports investigating CPU allocation and latency together.
+
+Work-stealing theory alone does not guarantee better network tail latency. The unsuccessful half-stealing experiment is consistent with that distinction.
+
+The largest research gap now is interaction with the operating-system scheduler. Earlier work concentrated heavily on the Rust executor but considerably less on how its workers become runnable and are placed.
+
+
+#### 9. What to stop doing
+
+- Stop broad scheduler parameter sweeps without a specific causal hypothesis.
+- Stop treating a noisy 3–5% difference as a definitive regression or improvement.
+- Stop reopening half-stealing, driver sharing or worker ownership without new evidence.
+- Stop adding experimental combinations to the supported public surface automatically.
+- Stop duplicating runtime and HTTP performance investigations.
+- Keep large raw archives on oats, with hashes, scripts, summaries and reproducibility metadata in Git.
+
+#### 10. What I verified
+
+Verified independently
+
+- Both requested Git revisions and their hosted workflow results.
+- HTTP's older runtime pin.
+- Relevant runtime, cancellation, HTTP, TLS and benchmark code.
+- Selected Linux result tables and independently recomputed medians.
+- Scheduler trace analysis scripts and committed summaries.
+- A/A study existence and coverage.
+- Relevant ADRs and external scheduling references.
+
+Not independently verified
+
+- Raw perf archives on oats.
+- The cause of kernel migration decisions.
+- Runtime behaviour under a stalled TLS handshake or blocked response write.
+- Every confidence interval across all 73 metrics.
+- Fresh builds, tests or benchmarks.
+
+No files were changed and no benchmarks were run.
+
+
+### Instructions to send to turul-rt
+
+> Continue autonomously. Keep current defaults and configurable candidates. No scheduler rewrite.
+>
+> 1. Prioritise wake placement. Spend 45 minutes analysing existing oats traces by previous CPU occupancy, sleep duration, idle CPU availability, wake source, migration and wake-to-run delay. Check trace loss and attribution assumptions. Establish whether migration is a cause or symptom before changing scheduling.
+> 2. Amend ADR-001 admission proposals. Preserve infallible spawn, explicitly bound admitted work through reservations, and implement configurable DNS concurrency with an initial default of 64, including bounded waiting and permits held until resolution actually finishes.
+> 3. Reconcile statistical methods and qualification metrics with turul-http. Check Tokio's stable busy-event setting for equal tuning. Keep the existing performance targets.
+> 4. Preserve the iterative cancellation fix. Coordinate updated CI pins with turul-http.
+>
+> Commit and push verified development work. No final scheduler selection, parking or publishing.
+
+### Instructions to send to turul-http
+
+> Continue autonomously and coordinate measurement windows with turul-rt.
+>
+> 1. Reproduce failing-first and address stalled writes and silent TLS shutdown. Add configurable write-progress protection.
+> 2. Amend ADR-005 to include optional independent handler concurrency, stream headroom and global plus per-authority outbound limits. Clarify frame and SSE limit enforcement.
+> 3. Record held-stream due-to-receipt, creation-to-receipt and timer lateness separately. Account for outstanding events at measurement boundaries. Preserve equal completed work and response correctness checks.
+> 4. Coordinate primary performance metrics and equivalent Tokio tuning with turul-rt. Update the runtime pin and verify the current pair.
+>
+> Leave scheduler experiments to turul-rt. Commit and push verified development work. No parking or publishing.

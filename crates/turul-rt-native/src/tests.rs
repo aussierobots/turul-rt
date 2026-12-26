@@ -2,6 +2,7 @@
 
 use std::future::{Future, poll_fn};
 use std::io::{self, Write};
+use std::net::SocketAddr;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -14,7 +15,7 @@ use futures_io::AsyncRead;
 
 use crate::driving::{Source, Tuning};
 
-use crate::net::TcpListener;
+use crate::net::{DNS_LOOKUPS, Lookups, TcpListener, TcpStream, resolve};
 use crate::{Driver, Options, Preset, Profile, Runtime, Scheduler, Settled, Summon, Turn, Turns};
 
 /// Counted by who still holds it, which `Waker::noop` cannot be.
@@ -35,6 +36,7 @@ fn runtime_taking(driver: Driver, workers: usize, turns: Turns) -> Runtime {
         driver,
         workers,
         Tuning::default(),
+        DNS_LOOKUPS,
     )
     .unwrap()
 }
@@ -49,6 +51,7 @@ fn a_connections_task_is_owned_by_the_worker_whose_reactor_has_its_socket() {
             Driver::MioPerWorker,
             WORKERS,
             Tuning::default(),
+            DNS_LOOKUPS,
         )
         .unwrap();
         let (bound, address) = mpsc::channel();
@@ -939,4 +942,168 @@ fn a_profile_fills_in_what_neither_code_nor_a_variable_says() {
     // Without worker threads it is refused from code and passed over from a variable.
     assert!(settled(in_code, 0, &[]).is_err());
     assert!(settled(Options::new(), 0, named).is_ok());
+}
+
+/// A resolver that says when it has started and returns when it is told to.
+struct Held {
+    release: mpsc::Sender<()>,
+    lookup: Box<dyn FnOnce() -> io::Result<Vec<SocketAddr>> + Send>,
+}
+
+fn held(name: usize, started: &mpsc::Sender<usize>) -> Held {
+    let (release, released) = mpsc::channel();
+    let started = started.clone();
+    Held {
+        release,
+        lookup: Box::new(move || {
+            started.send(name).unwrap();
+            released.recv().unwrap();
+            Ok(Vec::new())
+        }),
+    }
+}
+
+/// Whether `future` has nothing to give yet.
+fn waits<F: Future>(future: Pin<&mut F>) -> bool {
+    future
+        .poll(&mut Context::from_waker(Waker::noop()))
+        .is_pending()
+}
+
+/// Long enough for a thread that is going to run to have run.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+#[test]
+fn no_more_lookups_run_at_once_than_there_are_places() {
+    let lookups = Lookups::new(2);
+    let (started, starts) = mpsc::channel();
+    let [first, second, third] = [0, 1, 2].map(|name| held(name, &started));
+    let mut a = pin!(resolve(&lookups, first.lookup));
+    let mut b = pin!(resolve(&lookups, second.lookup));
+    let mut c = pin!(resolve(&lookups, third.lookup));
+    assert!(waits(a.as_mut()) && waits(b.as_mut()) && waits(c.as_mut()));
+    let mut running = [
+        starts.recv_timeout(PATIENCE).unwrap(),
+        starts.recv_timeout(PATIENCE).unwrap(),
+    ];
+    running.sort_unstable();
+    assert_eq!(running, [0, 1]);
+    assert!(starts.recv_timeout(Duration::from_millis(100)).is_err());
+    first.release.send(()).unwrap();
+    async_io::block_on(a).unwrap();
+    assert!(waits(c.as_mut()));
+    assert_eq!(starts.recv_timeout(PATIENCE).unwrap(), 2);
+    second.release.send(()).unwrap();
+    third.release.send(()).unwrap();
+    async_io::block_on(b).unwrap();
+    async_io::block_on(c).unwrap();
+}
+
+#[test]
+fn a_lookup_given_up_holds_its_place_until_the_resolver_returns() {
+    let lookups = Lookups::new(1);
+    let (started, starts) = mpsc::channel();
+    let [first, second] = [0, 1].map(|name| held(name, &started));
+    let mut a = Box::pin(resolve(&lookups, first.lookup));
+    assert!(waits(a.as_mut()));
+    assert_eq!(starts.recv_timeout(PATIENCE).unwrap(), 0);
+    drop(a);
+    let mut b = pin!(resolve(&lookups, second.lookup));
+    assert!(waits(b.as_mut()));
+    assert!(starts.recv_timeout(Duration::from_millis(100)).is_err());
+    first.release.send(()).unwrap();
+    second.release.send(()).unwrap();
+    async_io::block_on(b).unwrap();
+    assert_eq!(starts.recv_timeout(PATIENCE).unwrap(), 1);
+}
+
+/// Says whether it has been woken.
+#[derive(Default)]
+struct Flagged(AtomicBool);
+
+impl Wake for Flagged {
+    fn wake(self: Arc<Self>) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn a_waiter_that_gives_up_after_its_wake_passes_the_place_on() {
+    let lookups = Lookups::new(1);
+    let (started, _starts) = mpsc::channel();
+    let [first, second, third] = [0, 1, 2].map(|name| held(name, &started));
+    let mut a = pin!(resolve(&lookups, first.lookup));
+    let mut b = Box::pin(resolve(&lookups, second.lookup));
+    let mut c = pin!(resolve(&lookups, third.lookup));
+    let woken = Arc::new(Flagged::default());
+    let waker = Waker::from(woken.clone());
+    assert!(waits(a.as_mut()) && waits(b.as_mut()));
+    assert!(
+        c.as_mut()
+            .poll(&mut Context::from_waker(&waker))
+            .is_pending()
+    );
+    first.release.send(()).unwrap();
+    async_io::block_on(a).unwrap();
+    // The place is free, and the wake for it went to the first in line.
+    assert!(!woken.0.load(Ordering::SeqCst));
+    drop(b);
+    assert!(woken.0.load(Ordering::SeqCst));
+    third.release.send(()).unwrap();
+    async_io::block_on(c).unwrap();
+}
+
+/// Whether `future` finishes within `limit`.
+async fn ends_within<F: Future>(future: F, limit: Duration) -> bool {
+    let mut future = pin!(future);
+    let mut late = pin!(async_io::Timer::after(limit));
+    poll_fn(|cx| {
+        if future.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(true);
+        }
+        late.as_mut().poll(cx).map(|_| false)
+    })
+    .await
+}
+
+#[test]
+fn a_runtimes_lookups_are_limited_and_an_ip_literal_is_not_one() {
+    let runtime = Runtime::multi_thread_with(Options::new().max_dns_lookups(1), 1).unwrap();
+    assert_eq!(runtime.sockets.lookups.most(), 1);
+    let lookups = runtime.sockets.lookups.clone();
+    runtime.block_on(async move {
+        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let taken = lookups.place().await;
+        TcpStream::connect("127.0.0.1", port).await.unwrap();
+        let by_name = TcpStream::connect("localhost", port);
+        assert!(!ends_within(by_name, Duration::from_millis(200)).await);
+        drop(taken);
+        TcpStream::connect("localhost", port).await.unwrap();
+    });
+}
+
+#[test]
+fn name_lookups_default_to_sixty_four_and_none_at_all_is_refused() {
+    let most = |options| settled(options, 2, &[]).map(|chosen| chosen.dns_lookups);
+    assert_eq!(most(Options::new()).unwrap(), 64);
+    assert_eq!(most(Options::new().max_dns_lookups(3)).unwrap(), 3);
+    assert!(most(Options::new().max_dns_lookups(0)).is_err());
+    let current = Runtime::current_thread().unwrap();
+    assert_eq!(current.sockets.lookups.most(), 64);
+    let unbounded = Options::new().max_dns_lookups(usize::MAX);
+    let current = Runtime::current_thread_with(unbounded).unwrap();
+    assert_eq!(current.sockets.lookups.most(), usize::MAX);
+}
+
+#[test]
+fn a_freed_place_goes_to_the_first_in_line_and_not_to_a_newcomer() {
+    let lookups = Lookups::new(1);
+    let held = async_io::block_on(lookups.place());
+    let mut first = pin!(lookups.place());
+    assert!(waits(first.as_mut()));
+    drop(held);
+    let mut newcomer = pin!(lookups.place());
+    assert!(waits(newcomer.as_mut()));
+    assert!(!waits(first.as_mut()));
 }

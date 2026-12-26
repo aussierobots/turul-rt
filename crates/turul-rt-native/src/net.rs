@@ -1,12 +1,13 @@
 //! TCP sockets as `futures-io` streams, on `async-io` or on the runtime's own reactor where it has one.
 
+use std::collections::VecDeque;
 use std::future::{Future, poll_fn};
 use std::io::{self, Read};
 use std::net::{Shutdown, SocketAddr, ToSocketAddrs};
 use std::pin::{Pin, pin};
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
 use std::task::{Context, Poll, Wake, Waker, ready};
 
 use crate::driving::Source as _;
@@ -104,13 +105,21 @@ pub(crate) struct Sockets {
     watchers: Mutex<Vec<JoinHandle<()>>>,
     /// The sockets given a reactor so far.
     placed: AtomicUsize,
+    /// The places for its name lookups.
+    pub(crate) lookups: Lookups,
 }
 
 impl Sockets {
     /// The sockets of a runtime with `workers` threads. Its workers serve reactors of its own, so without any there are
     /// none.
-    pub(crate) fn new(driver: Driver, workers: usize, tuning: Tuning) -> io::Result<Self> {
+    pub(crate) fn new(
+        driver: Driver,
+        workers: usize,
+        tuning: Tuning,
+        dns_lookups: usize,
+    ) -> io::Result<Self> {
         let sockets = Self {
+            lookups: Lookups::new(dns_lookups),
             reactors: (0..match driver {
                 Driver::Mio | Driver::MioFew => workers.min(1),
                 Driver::MioPerWorker => workers,
@@ -190,6 +199,12 @@ impl Owner {
 
     fn reactor(&self) -> Option<Arc<Driven>> {
         self.place().map(|(_, reactor)| reactor)
+    }
+
+    fn lookups(&self) -> Lookups {
+        self.0
+            .as_ref()
+            .map_or_else(|| UNOWNED.clone(), |sockets| sockets.lookups.clone())
     }
 
     /// As [`Owner::reactor`], with the worker that serves it.
@@ -396,7 +411,8 @@ impl TcpStream {
         owner.open()?;
         let waiter = owner.waiter();
         let reactor = owner.reactor();
-        let mut connecting = pin!(Self::connect_socket(host, port, reactor.as_ref()));
+        let lookups = owner.lookups();
+        let mut connecting = pin!(Self::connect_socket(host, port, reactor.as_ref(), &lookups));
         let socket =
             poll_fn(|cx| owner.poll(&waiter, cx, |cx| connecting.as_mut().poll(cx))).await?;
         Ok(Self::new(socket, false, owner))
@@ -406,10 +422,19 @@ impl TcpStream {
         host: &str,
         port: u16,
         reactor: Option<&Arc<Driven>>,
+        lookups: &Lookups,
     ) -> io::Result<Connected> {
         let addresses = match host.parse::<std::net::IpAddr>() {
             Ok(ip) => vec![SocketAddr::new(ip, port)],
-            Err(_) => resolve(host.to_owned(), port).await?,
+            Err(_) => {
+                let host = host.to_owned();
+                resolve(lookups, move || {
+                    (host.as_str(), port)
+                        .to_socket_addrs()
+                        .map(Iterator::collect)
+                })
+                .await?
+            }
         };
         let mut last = io::Error::new(io::ErrorKind::NotFound, "the host resolved to no address");
         for address in addresses {
@@ -429,18 +454,159 @@ impl TcpStream {
     }
 }
 
-/// Name resolution blocks, so it runs on its own thread and the caller waits on a channel.
+/// The most name lookups a runtime has under way at once, each on a thread of its own, unless its options say
+/// otherwise.
+pub(crate) const DNS_LOOKUPS: usize = 64;
+
+/// The places for the name lookups under way, given out in the order they were asked for.
+///
+/// A waiter is woken with no lock held. A wake may drop the task it wakes there and then, and that task's wait takes
+/// this lock to leave the queue.
+#[derive(Clone)]
+pub(crate) struct Lookups(Arc<Mutex<Places>>);
+
+struct Places {
+    most: usize,
+    taken: usize,
+    /// Those waiting, the first to have asked first.
+    waiting: VecDeque<(u64, Waker)>,
+    asked: u64,
+}
+
+/// One lookup's place, freed when it is dropped.
+pub(crate) struct Place(Lookups);
+
+/// A wait for a place.
+struct Asking<'a> {
+    lookups: &'a Lookups,
+    /// Its turn, while it is or was in the queue and has not taken the place given to it.
+    turn: Option<u64>,
+}
+
+impl Lookups {
+    pub(crate) fn new(most: usize) -> Self {
+        Self(Arc::new(Mutex::new(Places {
+            most,
+            taken: 0,
+            waiting: VecDeque::new(),
+            asked: 0,
+        })))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn most(&self) -> usize {
+        self.places().most
+    }
+
+    /// Waits for a place. Dropping the future leaves the queue.
+    pub(crate) fn place(&self) -> impl Future<Output = Place> + Send + '_ {
+        Asking {
+            lookups: self,
+            turn: None,
+        }
+    }
+
+    fn places(&self) -> std::sync::MutexGuard<'_, Places> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Passes a freed place to the first in the queue, or counts it free.
+    fn free(&self) {
+        let next = {
+            let mut places = self.places();
+            let next = places.waiting.pop_front();
+            if next.is_none() {
+                places.taken -= 1;
+            }
+            next
+        };
+        if let Some((_, waker)) = next {
+            waker.wake();
+        }
+    }
+}
+
+impl Future for Asking<'_> {
+    type Output = Place;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Place> {
+        let lookups = self.lookups;
+        let mut places = lookups.places();
+        // Dropped after the lock is let go: a waker's destructor may come back here.
+        let mut replaced = None;
+        match self.turn {
+            None if places.taken < places.most => places.taken += 1,
+            None => {
+                let turn = places.asked;
+                places.asked += 1;
+                places.waiting.push_back((turn, cx.waker().clone()));
+                self.turn = Some(turn);
+                return Poll::Pending;
+            }
+            // Out of the queue means that a place was passed to it.
+            Some(turn) => {
+                if let Some((_, waker)) = places.waiting.iter_mut().find(|(at, _)| *at == turn) {
+                    replaced = Some(std::mem::replace(waker, cx.waker().clone()));
+                    drop(places);
+                    drop(replaced);
+                    return Poll::Pending;
+                }
+                self.turn = None;
+            }
+        }
+        drop(places);
+        drop(replaced);
+        Poll::Ready(Place(lookups.clone()))
+    }
+}
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        let Some(turn) = self.turn else {
+            return;
+        };
+        let left = {
+            let mut places = self.lookups.places();
+            let at = places.waiting.iter().position(|(at, _)| *at == turn);
+            at.and_then(|at| places.waiting.remove(at))
+        };
+        // Not in the queue, so a place was passed to it that it will not take.
+        if left.is_none() {
+            self.lookups.free();
+        }
+    }
+}
+
+impl Default for Lookups {
+    fn default() -> Self {
+        Self::new(DNS_LOOKUPS)
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.free();
+    }
+}
+
+/// The places of lookups made outside a runtime of this backend.
+static UNOWNED: LazyLock<Lookups> = LazyLock::new(Lookups::default);
+
+/// Name resolution blocks, so it runs on its own thread and the caller waits on a channel. The lookup holds its place
+/// until the resolver returns, whether or not its caller still waits.
 #[allow(clippy::disallowed_methods)]
-async fn resolve(host: String, port: u16) -> io::Result<Vec<SocketAddr>> {
+pub(crate) async fn resolve(
+    lookups: &Lookups,
+    lookup: impl FnOnce() -> io::Result<Vec<SocketAddr>> + Send + 'static,
+) -> io::Result<Vec<SocketAddr>> {
+    let place = lookups.place().await;
     let (send, receive) = async_channel::bounded(1);
     std::thread::Builder::new()
         .name("turul-rt-native-resolve".into())
         .spawn(move || {
-            let _ = send.send_blocking(
-                (host.as_str(), port)
-                    .to_socket_addrs()
-                    .map(Iterator::collect),
-            );
+            let answer = lookup();
+            drop(place);
+            let _ = send.send_blocking(answer);
         })?;
     receive.recv().await.unwrap_or_else(|_| {
         Err(io::Error::other(

@@ -12,10 +12,10 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 
 | Task | Work | Owner | Stops when |
 | --- | --- | --- | --- |
-| 1 | Write the approved amendments (ADR-001, 009, 013, 014) as Proposed, and make profiles settable by builder, macro and environment | rt | written, tested and pushed |
-| 2 | Woken tasks ahead of yielded ones, within a bound (`fresh_first`, off by default) | rt, then Linux | pushed and screened on Linux |
-| 3 | Worker-owned connections with lending, each socket on its owner's reactor | rt, then Linux | screened against shared `mio`, `mio-few` and tuned Tokio |
-| 4 | Screen and confirm the default on the combined workload and each profile on its own, pinned and unpinned, with persistent streams | http | each passes or its blocker is named |
+| 1 | From the recorded scheduler trace, what differs when a native worker is woken and moved (previous CPU, sleep, idle CPUs, waker) | rt, on `oats` | the conditions explain more than half of the gap to Tokio, or do not, or the trace cannot decide |
+| 2 | Screen Tokio's bound on a busy worker's events (8 and 32) in the tuned Tokio arm | http | screened before any further comparison |
+| 3 | A write timeout, and a shutdown that a silent TLS peer cannot hold | http | both reproduced; each fix waits for the maintainer |
+| 4 | Admission limits (ADR-001, `turul-http`'s ADR-005), the metrics that decide a comparison, the timing of held streams | maintainer | decided |
 
 No default changes in this phase. ADR-002, ADR-006, ADR-013 and ADR-014 were accepted on 2026-12-25.
 
@@ -25,7 +25,7 @@ Where it stands on 2026-12-25, over HTTP on Linux (`turul-http` `e852430`, `docs
 - **MCP against tuned stable Tokio:** passes, unpinned too, with `worker-local-slots` and `adaptive:50` turns: control p99 0.092 times at 60,000 a second unpinned, at 1.01 times the CPU. Behind Tokio's unstable eager hand-off in the screen. The `mixed-compute` preset is another setting: in a 3-run screen (`turul-http` `1c0eff6`) its control p50 on `mcp-long` at 60,000 a second unpinned was 3.8 times this one's, with no difference shown in control p99.
 - **Newer settings against default Tokio** (`turul-http` `1c0eff6`, "Linux, newer turul-rt settings", crates as at `11c7e17`, 10 paired runs): `SUMMON=any`, `TURN=adaptive:250` and `FRESH_FIRST` 1 and 8 leave fewer ratios over than the default, and none passes the combined workload.
 - **A2A against tuned stable Tokio:** fails. The screen's choice is worse unpinned than the native default (stream p99 2.35 times at 100,000). No setting passes.
-- **Without HTTP** (`benchmarks/runtime-contract/README.md`): 250 µs turns do not win against `event_interval` 3, and p50 is 4 to 5 times beside fixed computing, where woken requests wait behind computations that have yielded (`performance-investigation.md`). A screen of task 2, without HTTP, narrows that wait and does not close it: with the default 1 ms turn, a bound of 8 takes short and control p50 there from 7.2 and 9.6 times Tokio's to 4.6 and 6.1; it was not run with 250 µs turns. The wait does not explain the A2A gap. A screen of task 3 found `owned-lending` behind shared `mio-few`.
+- **Without HTTP** (`benchmarks/runtime-contract/README.md`): 250 µs turns do not win against `event_interval` 3, and p50 is 4 to 5 times beside fixed computing, where woken requests wait behind computations that have yielded (`performance-investigation.md`). A screen of `fresh_first`, without HTTP, narrows that wait and does not close it: with the default 1 ms turn, a bound of 8 takes short and control p50 there from 7.2 and 9.6 times Tokio's to 4.6 and 6.1; it was not run with 250 µs turns. The wait does not explain the A2A gap. A screen of worker-owned connections found `owned-lending` behind shared `mio-few`.
 
 Stopped: chasing saturated loopback throughput, full gates during experiments, new subsystems, and explaining superseded results. Scheduling by execution class waits.
 
@@ -67,6 +67,8 @@ Stopped: chasing saturated loopback throughput, full gates during experiments, n
 | PASS | Reference executor excluded from default eligibility while it loses tasks | rt | ADR-009 D10(f) and C9 (Proposed) |
 | DEFERRED | Reference executor drop race fixed | rt | the released `async-executor` 1.14.1 still loses the task. It is no longer the development default and is excluded from final default eligibility (ADR-009 D10). Filed upstream as [smol-rs/async-executor#167](https://github.com/smol-rs/async-executor/issues/167); the fix tried on a throwaway copy is not carried |
 | PASS | Recursive destruction and cancellation chains | rt | `destruction.rs` and lifecycle tests; hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Chains of cancellation tokens recursed until 2026-12-26 and are covered by `token_api.rs`. Bounded models and tests, not a proof of liveness |
+| PASS | Name lookup threads bounded on native | rt | at most 64 at once, configurable, tested in `turul-rt-native`. Lookups waiting for a place are not bounded (ADR-001, open) |
+| FAIL | A wake from another thread during shutdown cannot deadlock that thread | rt | a task found after the queues closed is destroyed inside the schedule function, under whatever lock the waker holds; reproduced with `async-channel` wakes, older than the lookup bound |
 | UNVERIFIED | No lost wake-ups, stranded tasks or unresolved join handles | rt | the first-party schedulers pass the foreign-wake-against-shutdown race in tests on every policy and in loom models of the shared, owned and lending queues; the released reference strands a task (row above) |
 | PASS | Runtime ownership, socket lifecycle and shutdown semantics | rt | ADR-013 D5 and its tests; hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Bounded models and tests, not a proof of liveness |
 | PASS | Scheduler fairness and self-wake behaviour | rt | `fairness.rs`; hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Bounded models and tests, not a proof of liveness |
@@ -110,6 +112,7 @@ The passes in this section are measurements from before the `mio` reactors and t
 | PASS | Timer overhead | rt | lateness for every candidate and CPU for each fired timer for six: [scheduler-results.md](scheduler-results.md). Finding: native costs more CPU a timer than the Tokio backend, whatever the scheduling policy |
 | PASS | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation | http | batch, stream, mixed, cancel and disconnect at 64 clients (`turul-http` C3) and SSE with coalescing and event latency (S1). Cancel and disconnect were each the only load: see the next row |
 | FAIL | Control and cancellation responsiveness while other load saturates the server | rt, http | Linux x86_64, 10 paired runs against the best stable Tokio setting of each study, 2026-12-25: over HTTP the default's `a2a` control p99 is 1.44 times at 50,000 requests a second and its `mcp-long` control p99 0.16 times; against default Tokio its `a2a` control p99 is 1.37 to 1.46 times at 100,000 and 165,000 (`turul-http` `30269dd`); without HTTP, 250 µs turns give control p99 1.20 times beside cancellable computing (`linux-paired-summary.tsv`) |
+| UNVERIFIED | Why native workers are moved between CPUs far more often than Tokio's under a CPU mask | rt | scheduler trace in `performance-investigation.md`: most moves follow another worker's wake; the cause is not known |
 | PASS | Retained scheduling policies identified and justified | rt | shortlist decided by the maintainer: `worker-local-watched` and `worker-local-handoff` lead, `worker-local` is the baseline, no candidate deleted before Linux validation. Which policy to keep is open; figures in [scheduler-results.md](scheduler-results.md) and `turul-http` C2, C4 |
 
 ## Evidence and reliability

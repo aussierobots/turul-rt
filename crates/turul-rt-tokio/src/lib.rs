@@ -70,6 +70,9 @@ fn tune(builder: &mut tokio::runtime::Builder) -> io::Result<()> {
     if let Some(ticks) = read("TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL")? {
         builder.global_queue_interval(ticks);
     }
+    if let Some(events) = read("TURUL_RT_TOKIO_BUSY_EVENTS")? {
+        builder.max_io_events_per_busy_tick(events as usize);
+    }
     let on = |name| switch(name, std::env::var_os(name));
     let eager_handoff = on("TURUL_RT_TOKIO_EAGER_DRIVER_HANDOFF")?;
     let no_lifo_slot = on("TURUL_RT_TOKIO_DISABLE_LIFO_SLOT")?;

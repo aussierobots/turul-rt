@@ -271,6 +271,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | watcher period | [`watch_period`](Self::watch_period) | `TURUL_RT_NATIVE_WATCH`, in microseconds | a millisecond; [`Driver::MioFew`] only |
 /// | woken tasks ahead of yielded ones | [`fresh_first`](Self::fresh_first) | `TURUL_RT_NATIVE_FRESH_FIRST`: how many | none; [`Scheduler::WorkerLocalHandoff`] only |
 /// | second wake-up | [`summon`](Self::summon) | `TURUL_RT_NATIVE_SUMMON`: `never`, `several` or `any` | [`Summon::Several`]; [`Driver::MioFew`] only |
+/// | name lookups under way at once | [`max_dns_lookups`](Self::max_dns_lookups) | | 64 |
 ///
 /// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
 /// apply together. A variable is for every runtime of the process: it is passed over where code chose a scheduler or
@@ -286,6 +287,7 @@ pub struct Options {
     watch_period: Option<Duration>,
     busy_events: Option<usize>,
     summon: Option<Summon>,
+    dns_lookups: Option<usize>,
 }
 
 impl From<Scheduler> for Options {
@@ -341,6 +343,14 @@ impl Options {
     #[must_use]
     pub fn busy_events(mut self, most: usize) -> Self {
         self.busy_events = Some(most);
+        self
+    }
+
+    /// The most name lookups under way at once, each on a thread of its own: 64 unless set. A lookup over it waits for a
+    /// place, and keeps one until the resolver returns, even if its caller has given up.
+    #[must_use]
+    pub fn max_dns_lookups(mut self, most: usize) -> Self {
+        self.dns_lookups = Some(most);
         self
     }
 
@@ -600,6 +610,12 @@ impl Options {
             ));
         }
         tuning.busy_events = busy_events;
+        let dns_lookups = self.dns_lookups.unwrap_or(net::DNS_LOOKUPS);
+        if dns_lookups == 0 {
+            return Err(inapplicable(
+                "with no name lookups at a time, no name would ever be resolved".to_owned(),
+            ));
+        }
 
         let handoff = scheduler == Scheduler::WorkerLocalHandoff && has_workers;
         if self.fresh_first == Some(0) {
@@ -642,6 +658,7 @@ impl Options {
                 fresh_first,
             },
             tuning,
+            dns_lookups,
         })
     }
 }
@@ -653,6 +670,7 @@ struct Settled {
     driver: Driver,
     turns: Turns,
     tuning: Tuning,
+    dns_lookups: usize,
 }
 
 fn parse_watch(value: &str) -> Option<Duration> {
@@ -964,8 +982,14 @@ pub struct Runtime {
 impl Runtime {
     /// A runtime with `workers` threads. Zero workers is the current-thread form.
     #[allow(clippy::disallowed_methods)]
-    fn start(engine: Engine, driver: Driver, workers: usize, tuning: Tuning) -> io::Result<Self> {
-        let sockets = Arc::new(net::Sockets::new(driver, workers, tuning)?);
+    fn start(
+        engine: Engine,
+        driver: Driver,
+        workers: usize,
+        tuning: Tuning,
+        dns_lookups: usize,
+    ) -> io::Result<Self> {
+        let sockets = Arc::new(net::Sockets::new(driver, workers, tuning, dns_lookups)?);
         let handle = RuntimeHandle::new(NativeBackend(engine.clone(), sockets.clone()));
         let (stop, stopped) = async_channel::bounded::<()>(1);
         let mut threads = Vec::with_capacity(workers);
@@ -1004,7 +1028,13 @@ impl Runtime {
     ) -> io::Result<Self> {
         let chosen = options.settle(workers, variable)?;
         let engine = chosen.scheduler.engine_with(workers, chosen.turns);
-        Self::start(engine, chosen.driver, workers, chosen.tuning)
+        Self::start(
+            engine,
+            chosen.driver,
+            workers,
+            chosen.tuning,
+            chosen.dns_lookups,
+        )
     }
 
     /// A runtime on `workers` threads (at least one), with the settings the environment and the defaults give.

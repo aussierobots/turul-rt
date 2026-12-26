@@ -82,7 +82,7 @@ gloo-timers = { version = "0.4", default-features = false, features = ["futures"
 wasm-bindgen-test = "0.3"
 wstd = { version = "=0.6.8", default-features = false }
 # Only turul-rt-tokio depends on tokio. `net` is what lets its runtimes enable the I/O driver.
-tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time"] }
 
 # JSON for the examples and the RPC benchmark.
 serde_json = { version = "1", default-features = false, features = ["std"] }

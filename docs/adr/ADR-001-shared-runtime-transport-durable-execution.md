@@ -276,7 +276,7 @@ Every own primitive lands with written invariants, loom tests of its atomic path
 | Executor | `async-executor` (multi-thread) and `async-task` | Own: worker-local ready queues, a cross-thread injection queue, configurable work stealing |
 | Reactor | `async-io` 2 (dedicated reactor thread or driven on park) | Measured choice among dedicated thread, shared, per-worker (`polling` 3), and Linux io\_uring |
 | Timers | `async-io` timers | Per-worker hierarchical wheel |
-| Blocking | None yet: a host name is resolved on a thread per lookup, with no bound | Own bounded pool |
+| Blocking | None yet: a host name is resolved on a thread per lookup, at most 64 at once on native unless set otherwise | Own bounded pool |
 | Default for the frameworks? | Only if it passes the benchmark gate against tokio | Only if it beats the reference backend and tokio under the gate |
 | Design record | This ADR | ADR-006 (reference backend) and ADR-009 (scheduler), written from M3 measurements |
 
@@ -500,7 +500,7 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 | Signals | Native host adapter only (SIGTERM, SIGINT → shutdown); not part of `turul-rt` |
 | Panics | Captured per task on native; documented as aborting on wasm32-unknown; a panic in a`  Control ` task is logged at error level |
 | Memory bounds | What a server, client or framework lets in can be limited by configuration, and every channel, SSE buffer and task map that the runtime or a framework creates has a limit and a documented overflow behaviour (reject, lag, or disconnect). A scheduler's run queues and its registry of live tasks have no limit (Admission limits, below) |
-| DNS | The native backend resolves a host name on a thread per lookup, so that no worker is blocked, until `spawn_blocking` lands (ADR-002 D9, ADR-006). The lookup threads are not bounded, a known limitation |
+| DNS | The native backend resolves a host name on a thread per lookup, so that no worker is blocked, until `spawn_blocking` lands (ADR-002 D9, ADR-006). At most 64 lookups are under way at once in each runtime unless `native::Options::max_dns_lookups` says otherwise. One over that waits, and how many wait is not bounded |
 | Platforms | First host: macOS aarch64 on fig (M5 Mac Studio), where all development, tests and benchmarks run first. Linux x86\_64 and aarch64 and AWS Lambda follow once fig results exist and Nick approves the hosts. Windows: open question. wasm32-unknown-unknown and wasm32-wasip2: tested per host. |
 | MSRV | One policy for all turul crates: the higher of the two frameworks’ (A2A declares Rust 1.94, edition 2024; MCP declares none today) |
 | Unsafe code | None in first-party crates; exceptions by ADR only (Native runtime) |
@@ -512,7 +512,7 @@ Memory is bounded by limiting what is let in, never by limiting a run queue. Lim
 | Owner | Limits |
 | --- | --- |
 | `turul-rt` | Workers and scheduling; places for application tasks and for a task scope; blocking work; name lookups |
-| `turul-http` | Connections, streaming responses, outbound connections, request, body and frame sizes (its ADR-005) |
+| `turul-http` | Connections, active handlers (optional), streaming responses, the TLS handshake's deadline, outbound connections in all and by authority, request, body and frame sizes (its ADR-005) |
 | A2A and MCP frameworks | Agent tasks and tool executions |
 | The application | Quotas by user or tenant |
 
@@ -520,18 +520,19 @@ Memory is bounded by limiting what is let in, never by limiting a run queue. Lim
 - **`spawn` is neither counted nor refused.** Its accepted contract stays (ADR-002), and the tasks that serve and clean up accepted work cannot be turned away. So a runtime limit on tasks covers reserved work only, and memory is bounded as far as what lets work in reserves. Refusing inside `spawn` would drop accepted connections, and a task holding a body's sender that never ran would end the body as if complete.
 - **Waiting is only for work that needs no second place**, such as a name lookup. Anything whose holder may need another fails instead, so a parent never waits for a place its children hold.
 - **Accepted work is always scheduled.** While the runtime runs, no wake is refused, dropped or made to wait. A run-queue entry points to a task that exists, at most once.
-- **Cancel and status.** A framework applies its quota after routing and never to a cancel or status request. HTTP cannot promise that a new connection carrying one gets through a full connection limit: headroom makes it likelier, and only a second listener guarantees it.
+- **Cancel and status.** A framework applies its quota after routing and never to a cancel or status request. HTTP cannot promise that a new connection carrying one gets through a full connection limit: headroom makes it likelier, and only a second listener guarantees it. A full HTTP handler limit refuses one too, since HTTP does not read the method, and a framework's quota runs inside the handler, too late to undo that.
+- **What is bounded unless set otherwise:** server connections (1,024), a client's idle connections per authority (8) and native name lookups under way (64). No other count of work has a bound by default: not tasks, handlers, streams, outbound connections in use or lookups waiting.
 
 | Runtime limit | Proposed shape | Default | When full |
 | --- | --- | --- | --- |
-| Application tasks | `max_application_tasks`, builder and macro, sizing `RuntimeHandle::try_reserve` | None | Fails at once |
+| Application tasks | `max_reserved_tasks`, builder and macro, sizing `RuntimeHandle::try_reserve`. It is named for what it counts, and "admission" already names a scheduler setting | None | Fails at once |
 | Scope | The same kind of place, set where the scope is made | None | Fails at once |
-| Name lookups | `max_dns_lookups`, builder and macro, native and Tokio; the place is held by the lookup, which outlives a cancelled caller | 64 (chosen, not measured) | Waits, within the caller's deadline or cancel |
-| Blocking work | With `spawn_blocking`: a bound on its threads and on its queue | With it | With it |
+| Name lookups | Built on native: `native::Options::max_dns_lookups`, the place held until the resolver returns, its caller cancelled or not. Proposed: the same on the builder and macro. Tokio resolves on its blocking pool, which caps the threads and not the wait | 64 (chosen, not measured) | Waits, within the caller's deadline or cancel |
+| Blocking work | With `spawn_blocking`: a bound on its threads and on the work waiting for them | With it | With it |
 
-The one primitive is a semaphore with owned permits in `turul-rt-core`, on `async-lock` (a new dependency), which the other owners may use. A limit a backend cannot honour is refused and not ignored, so that no limit is silently absent. That differs from ADR-013 D7, which ignores another backend's tuning settings, needs D7 amended, and stops a program that sets such a limit running there. The frameworks' own limits are theirs to design.
+The one primitive for the places is a semaphore with owned permits in `turul-rt-core`, on `async-lock` (a new dependency), which the other owners may use. The lookup bound does not wait for it: it is a bounded `async-channel`. A proposed limit that a backend cannot honour is refused and not ignored, so that no limit is silently absent. That differs from ADR-013 D7, which ignores another backend's tuning settings, needs D7 amended, and stops a program that sets such a limit running there. The lookup bound that is built is a native setting and, like the others, is ignored on Tokio. The frameworks' own limits are theirs to design.
 
-Built today: worker and scheduling settings; `turul-http`'s connection limit (`Config::max_connections`, 1,024, one over it closed at once), its limit on idle client connections, and its limits on header and body sizes. None of the runtime limits in the table above is built, nor the semaphore.
+Built today: worker and scheduling settings; `turul-http`'s connection limit (`Config::max_connections`, 1,024, one over it closed at once), its limit on idle client connections, and its limits on header and body sizes; and the native bound on name lookups. Nothing else in the table above is built, nor the semaphore.
 
 ## Versioning and governance
 
@@ -601,6 +602,8 @@ The current performance work has its own criteria, ahead of this gate and not re
 | Pass | The whole interval is at or within the limit |
 | Fail | The whole interval is beyond the limit |
 | Inconclusive | The interval takes in the limit |
+
+The HTTP comparisons take a paired log-ratio t interval (`turul-http`'s `benchmarks/rpc/summary.py`); the runtime's own benchmarks and the framework gate take bootstrap intervals, over per-run medians or run-by-run ratios as each benchmark's README says.
 
 An inconclusive ratio is not a pass: a criterion is met only when every ratio it covers passes, and an inconclusive one is settled by more runs or left open. The metrics are named before the runs, and no limit is relaxed after its result is seen. An absolute tolerance for very short timings is added only once a comparison of a server with itself shows what it must be. The limits are:
 
@@ -680,7 +683,10 @@ Open questions for the deciders:
 - [ ] Should MCP adopt the A2A minimum Rust version (1.94) now, or at M1?
 - [ ] Who owns `Interval`, tracing, `RuntimeMetrics` and the logging of a `Control` panic? None is built and no follow-on ADR has them. Recommended: `Interval` to the time ADR (ADR-008) and the rest to ADR-012, or drop them from the 1.0 surface.
 - [ ] Where are raw benchmark archives kept? No store is set up.
-- [ ] Admission limits: may `max_application_tasks` cover only work that reserves a place (recommended; counting every `spawn` reopens ADR-002)? Should concurrent name lookups be bounded before `spawn_blocking` lands (a new control and a separate yes), and if so at 64? Are other new limits off by default? `turul-http`'s ADR-005 holds its own open questions, among them a handler limit, which it does not propose.
+- [ ] Admission limits: may `max_reserved_tasks` cover only work that reserves a place (recommended; counting every `spawn` reopens ADR-002)? Are the other new limits off by default? `turul-http`'s ADR-005 holds its own questions, the default of a write timeout among them.
+- [ ] Should the name lookups waiting for a place be bounded in number too? A bound fails connects inside work already accepted, and needs a second figure.
+- [ ] Which metrics decide a comparison and which only diagnose it? A split proposed by the `turul-http` work: CPU a request and correctness gate; A2A poll and control p99 at 50,000 and 100,000 unpinned, MCP control p99 at 60,000 and combined control p99 at 100,000 decide; the rest are reported and must show no material regression, which needs a figure. It loosens what gates, so it is settled before the next campaign or not at all.
+- [ ] Is a held stream judged from when an event was due or from when it was created? Both are recorded. Under a CPU mask native is ahead from due and behind from creation; pinned, no lead from due is shown. so a change is settled before the next campaign.
 
 Follow-on ADRs, each one decision:
 
@@ -711,6 +717,7 @@ Follow-on ADRs, each one decision:
 | 2026-12-26 | Open questions gain the conflict between the queue limit requirement and the scheduler's unlimited run queues. Nothing is decided. |
 | 2026-12-26 | Proposed, awaiting review: memory is bounded by limits on what is admitted and on outstanding tasks; run queues have none and no wake is refused. The maintainer supports bounding admission at connections, handlers and task creation; nothing new is built. |
 | 2026-12-26 | The proposal, revised after review against both repositories: owners, a place reserved before work, `spawn` neither counted nor refused, a name-lookup default of 64, and `turul-http`'s part in its ADR-005. It proposes no handler limit and does not bound plain `spawn`, both narrower than the direction given. Still proposed. |
+| 2026-12-26 | After a second review, passed on by the maintainer: native name lookups are bounded at 64, configurable; the interval method of each comparison is named; admission gains HTTP handler and outbound limits and renames the task limit `max_reserved_tasks` (proposed); the open questions gain the waiting lookups, the deciding metrics and the held-stream timing. |
 | 2026-12-25 | Performance ratios are judged pass, fail or inconclusive by their confidence interval, with the limits unchanged. The maintainer's decision. |
 | 2026-12-25 | The maintainer's approved corrections and amendments: tokio's empty `default` feature allowed; name lookup stated as built; what is built set apart from what is not; the task table is ADR-002 D3's and the check list `conformance::CHECKS`'s; no `Control` worker reserved by rule, its responsiveness mandatory (scheduler requirements 4, 6 and 7, and no budget in requirement 3); soak tiers; evidence retention. The proposed core performance qualification is not adopted, and the fixed-rate criteria stand. Still Proposed, pending review of the wording. |
 | 2026-12-24 | The wasm backend is in the facade; no retained-policy setting is separate from the scheduler settings; the planned ADR-011 excludes the adapters `turul-http` decided. |
