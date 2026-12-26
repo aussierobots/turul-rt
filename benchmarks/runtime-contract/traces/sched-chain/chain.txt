@@ -1,0 +1,18 @@
+1.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+1.mask.uncapped.perf perf script rc 0 stderr lines 7
+2.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+2.mask.uncapped.perf perf script rc 0 stderr lines 7
+3.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+3.mask.uncapped.perf perf script rc 0 stderr lines 7
+4.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+4.mask.uncapped.perf perf script rc 0 stderr lines 7
+== native: 222427 wakes of a worker by a worker
+  all: n=222427 share=100.00% moved=5.0% | waker was last woken by the wakee 11.5% | waker woken after the wakee slept 36.6% | waker woken p50=31us before | waker sleeps again within 5us 13.6%, 20us 31.1%, p50/p90=78/1059us
+  previous CPU idle: n=206712 share=92.93% moved=0.2% | waker was last woken by the wakee 11.5% | waker woken after the wakee slept 34.7% | waker woken p50=35us before | waker sleeps again within 5us 13.3%, 20us 29.8%, p50/p90=81/1108us
+  waker on previous CPU: n=7188 share=3.23% moved=90.7% | waker was last woken by the wakee 5.2% | waker woken after the wakee slept 75.6% | waker woken p50=5us before | waker sleeps again within 5us 9.6%, 20us 45.9%, p50/p90=26/636us
+  another worker on it: n=4196 share=1.89% moved=86.7% | waker was last woken by the wakee 5.7% | waker woken after the wakee slept 82.7% | waker woken p50=3us before | waker sleeps again within 5us 8.5%, 20us 38.4%, p50/p90=29/344us
+== tokio-e7: 203019 wakes of a worker by a worker
+  all: n=203019 share=100.00% moved=0.6% | waker was last woken by the wakee 12.9% | waker woken after the wakee slept 34.2% | waker woken p50=59us before | waker sleeps again within 5us 15.2%, 20us 27.7%, p50/p90=132/1145us
+  previous CPU idle: n=201548 share=99.28% moved=0.0% | waker was last woken by the wakee 13.0% | waker woken after the wakee slept 33.8% | waker woken p50=61us before | waker sleeps again within 5us 15.3%, 20us 27.8%, p50/p90=132/1147us
+  waker on previous CPU: n=838 share=0.41% moved=91.8% | waker was last woken by the wakee 3.2% | waker woken after the wakee slept 70.9% | waker woken p50=4us before | waker sleeps again within 5us 4.7%, 20us 19.9%, p50/p90=108/1111us
+  another worker on it: n=550 share=0.27% moved=86.0% | waker was last woken by the wakee 4.9% | waker woken after the wakee slept 87.5% | waker woken p50=3us before | waker sleeps again within 5us 9.6%, 20us 29.1%, p50/p90=59/300us

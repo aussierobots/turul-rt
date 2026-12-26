@@ -1,0 +1,18 @@
+1.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+1.mask.uncapped.perf perf script rc 0 stderr lines 7
+2.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+2.mask.uncapped.perf perf script rc 0 stderr lines 7
+3.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+3.mask.uncapped.perf perf script rc 0 stderr lines 7
+4.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+4.mask.uncapped.perf perf script rc 0 stderr lines 7
+== native: 222427 wakes of a worker by a worker
+  wake sent <10us after the waker was woken: n=75913 share=34.1% previous CPU busy=11.9% moved=10.8% busy-and-moved points of all=3.55
+  wake sent 10-50us after the waker was woken: n=48039 share=21.6% previous CPU busy=6.1% moved=2.9% busy-and-moved points of all=0.57
+  wake sent 50-200us after the waker was woken: n=23430 share=10.5% previous CPU busy=6.8% moved=2.3% busy-and-moved points of all=0.22
+  wake sent >200us after the waker was woken: n=75045 share=33.7% previous CPU busy=2.9% moved=1.5% busy-and-moved points of all=0.46
+== tokio-e7: 203019 wakes of a worker by a worker
+  wake sent <10us after the waker was woken: n=67768 share=33.4% previous CPU busy=1.5% moved=1.4% busy-and-moved points of all=0.46
+  wake sent 10-50us after the waker was woken: n=31543 share=15.5% previous CPU busy=0.4% moved=0.3% busy-and-moved points of all=0.05
+  wake sent 50-200us after the waker was woken: n=25136 share=12.4% previous CPU busy=0.3% moved=0.2% busy-and-moved points of all=0.03
+  wake sent >200us after the waker was woken: n=78572 share=38.7% previous CPU busy=0.3% moved=0.3% busy-and-moved points of all=0.10

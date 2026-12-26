@@ -1,0 +1,18 @@
+1.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+1.mask.uncapped.perf perf script rc 0 stderr lines 7
+2.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+2.mask.uncapped.perf perf script rc 0 stderr lines 7
+3.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+3.mask.uncapped.perf perf script rc 0 stderr lines 7
+4.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+4.mask.uncapped.perf perf script rc 0 stderr lines 7
+== native: 222427 wakes of a worker by a worker
+  previous CPU held by a worker: another worker (not the waker): 4203 = 36.9% of those, 1.89 points of all wakes
+  previous CPU held by a worker: waker: woke in place, so it shares this home CPU: 3107 = 27.3% of those, 1.40 points of all wakes
+  previous CPU held by a worker: waker: its own wake moved it there: 2600 = 22.8% of those, 1.17 points of all wakes
+  previous CPU held by a worker: waker: moved there since its wake (balancer): 1481 = 13.0% of those, 0.67 points of all wakes
+== tokio-e7: 203019 wakes of a worker by a worker
+  previous CPU held by a worker: another worker (not the waker): 550 = 39.6% of those, 0.27 points of all wakes
+  previous CPU held by a worker: waker: woke in place, so it shares this home CPU: 368 = 26.5% of those, 0.18 points of all wakes
+  previous CPU held by a worker: waker: moved there since its wake (balancer): 238 = 17.1% of those, 0.12 points of all wakes
+  previous CPU held by a worker: waker: its own wake moved it there: 232 = 16.7% of those, 0.11 points of all wakes

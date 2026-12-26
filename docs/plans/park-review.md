@@ -14,17 +14,17 @@ One order of priority (maintainer, 2026-12-26). The aim is native ahead on repre
 
 | Priority | Work | Owner | Stops when |
 | --- | --- | --- | --- |
-| 1 | Wake placement: why native wakes workers whose previous CPU is busy ten times as often as Tokio, then one targeted change measured on A2A over HTTP, latency and CPU | rt, validated by http | 45 minutes to name the mechanism, 45 to build; the change is measured and kept or dropped |
+| 1 | Wake placement: why native wakes workers whose previous CPU is busy ten times as often as Tokio. The time box is used and no mechanism is named: workers waking each other is ruled out, and no one route to sharing a CPU stands out ([`traces/sched-chain`](../../benchmarks/runtime-contract/traces/sched-chain)). No change made. Narrowed to wakes sent within 10 µs of waking, and CPUs held by threads other than workers | rt | maintainer to say whether it gets more time |
 | 2 | Message passing with many pairs ([performance-investigation.md](performance-investigation.md), Message passing on Linux): establish the cause before changing code | rt | 45 minutes; a cause is shown by a profile, or what is not known is said |
 | 3 | A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)), and the plain Tokio baseline at the workspace's Tokio version (1.54.1 now) | rt | 60 minutes; on Linux a spawned pair takes 1.48 and 1.80 times plain Tokio before |
 | 4 | Classes of work, protected control and bounded compute, prototyped on the existing mechanisms | rt | measured beside the current default for control responsiveness |
-| 5 | Every setting an application may choose reachable alike by builder, macro and variable (ADR-013): the name-lookup limits and the busy-look bound are not yet | rt | done while measurements of the above run |
 
 Also open, outside that order:
 
 | Item | Owner | State on 2026-12-26 |
 | --- | --- | --- |
 | A write timeout, and a shutdown that a silent TLS peer cannot hold | http | both reproduced (`turul-http` `docs/plans/park-review.md`), not fixed |
+| Whether Tokio's tuning variables (`TURUL_RT_TOKIO_*`) also get builder and attribute access, as every native setting has | maintainer | variables only; they serve equally tuned comparisons ([policy-inventory.md](policy-inventory.md)) |
 | An example application combining the agent workloads ([agent-workloads.md](agent-workloads.md)) | rt | not built |
 | Admission limits (ADR-001, `turul-http`'s ADR-005), and the operations and rates of the next campaign | maintainer | to be decided |
 | Whether the executor's cleanup thread stays there or moves to the native backend | maintainer | `CLAUDE.md` keeps thread creation to backend crates |

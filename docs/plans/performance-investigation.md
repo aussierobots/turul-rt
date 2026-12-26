@@ -677,7 +677,7 @@ wake was not measured and nothing was traced per request. Computing that never y
 
 ## Sharing what a driver wakes, and short turns, over HTTP (2026-12-25)
 
-The variant proposed above was built as `DRIVER=mio-few-share` on the branch `driver-shares-woken` (`e5e66ee`) and measured in `turul-http` (10 rounds; `linux-share-*` and the last section of its `performance.md`, at `482e6f7`). It is not merged. Against the native default it took 8 to 9 per cent off A2A `poll` p99 and 14 to 19 per cent off stream p99, showed no difference in control p99, barely moved the combined p50, and raised A2A delivery p99 to 1.49 times at 100,000 a second. `worker-local-slots` with turns of 7 tasks matched Tokio with `event_interval` 7 on combined control p50 at 100,000 (1.03 times), had a lower combined control p99 (0.15 times) and nothing over on long MCP calls, and roughly doubled A2A `poll` p99. No setting passes, and no default changed.
+The variant proposed above was built as `DRIVER=mio-few-share` on the branch `driver-shares-woken` (`e5e66ee`) and measured in `turul-http` (10 rounds; `linux-share-*` and the last section of its `performance.md`, at `482e6f7`). It was merged on 2026-12-26 as a driver to choose ([`policy-inventory.md`](policy-inventory.md)). Against the native default it took 8 to 9 per cent off A2A `poll` p99 and 14 to 19 per cent off stream p99, showed no difference in control p99, barely moved the combined p50, and raised A2A delivery p99 to 1.49 times at 100,000 a second. `worker-local-slots` with turns of 7 tasks matched Tokio with `event_interval` 7 on combined control p50 at 100,000 (1.03 times), had a lower combined control p99 (0.15 times) and nothing over on long MCP calls, and roughly doubled A2A `poll` p99. No setting passes, and no default changed.
 
 ## Where short turns lose A2A p99 (2026-12-25)
 
@@ -692,7 +692,7 @@ The time is after the wake and not before it. So the likely cause, inferred and 
 
 ## Stealing half a queue (2026-12-25)
 
-Built as `TURUL_RT_NATIVE_STEAL=half` (at most 32 tasks) on the branch `steal-half` (`65353e8`), not merged, and compared with stealing one, over HTTP at `turul-http` `482e6f7`, 6 rounds, with 7-task turns. **These runs put no CPU mask on server or load**, unlike the day's earlier ones, so figures do not compare across. Files: [`traces/steal-half`](../../benchmarks/runtime-contract/traces/steal-half).
+Built as `TURUL_RT_NATIVE_STEAL=half` (at most 32 tasks) at `65353e8`, and compared with stealing one, over HTTP at `turul-http` `482e6f7`, 6 rounds, with 7-task turns. **These runs put no CPU mask on server or load**, unlike the day's earlier ones, so figures do not compare across. Files: [`traces/steal-half`](../../benchmarks/runtime-contract/traces/steal-half).
 
 It fails the bar fixed beforehand (lower A2A `poll` and `send` p99 at 100,000 a second by more than the spread between runs, no MCP p50 or p99 above 1.05 times):
 
@@ -702,11 +702,11 @@ It fails the bar fixed beforehand (lower A2A `poll` and `send` p99 at 100,000 a 
 
 Without the mask the rise in `poll` p99 that short turns showed did not appear (416 µs with hand-off and 396 with slots, against 440 for the default); `send` still rose with hand-off (478 against 430). So the placement is part of that finding, and runs name it.
 
-Stealing half is closed as a line of work; the branch is not merged.
+Stealing half did not meet that bar. Since 2026-12-26 it is on `main` behind a setting that is off unless chosen, with one difference from the code measured here: a steal that moves tasks now wakes a worker, because a worker going to sleep could miss a moved task ([`policy-inventory.md`](policy-inventory.md)).
 
 ## Bounding what a busy look takes (2026-12-25)
 
-Built as `TURUL_RT_NATIVE_BUSY_EVENTS` on the branch `bounded-busy-poll` (`aab89a6`); since merged as an off-by-default setting, without the branch's later switch for the wake. A full bounded look also wakes a standby worker. Screen over HTTP (`turul-http` `35c34c9`, `linux-busy-*`): 8 rounds, the server held to CPUs 0-3, hand-off, 7-task turns. With a bound of 32 against none, `a2a-live-100k` p99: `poll` 0.70 (95% interval 0.62 to 0.80), control 0.67 (0.60 to 0.74), `send` 0.74. Against Tokio with `event_interval` 7 that leaves `poll` at 1.15 and control at 1.52, from 1.63 and 2.27. A bound of 8 with the wake switched off by `SUMMON=never` was worse than none, which does not separate the bound from the wake, since that setting changes more than the one wake.
+Built as `TURUL_RT_NATIVE_BUSY_EVENTS` at `aab89a6`; since merged as an off-by-default setting, with a switch for the wake. A full bounded look also wakes a standby worker. Screen over HTTP (`turul-http` `35c34c9`, `linux-busy-*`): 8 rounds, the server held to CPUs 0-3, hand-off, 7-task turns. With a bound of 32 against none, `a2a-live-100k` p99: `poll` 0.70 (95% interval 0.62 to 0.80), control 0.67 (0.60 to 0.74), `send` 0.74. Against Tokio with `event_interval` 7 that leaves `poll` at 1.15 and control at 1.52, from 1.63 and 2.27. A bound of 8 with the wake switched off by `SUMMON=never` was worse than none, which does not separate the bound from the wake, since that setting changes more than the one wake.
 
 **The screen's rule was not met.** It required combined and MCP ratios within 1.05 as measured; some were above, all with intervals taking in the limit and none failing. The fresh validation was run nevertheless, and this is that exception.
 
@@ -766,6 +766,8 @@ The same trace, read again with no new capture: each wake of a server worker by 
 On the bins both fill (98.6% of native's wakes) the gap is 4.34 points, and -0.02 after reweighting: given the same conditions the kernel moves a woken worker alike in both. Native meets the condition that moves it about ten times as often. Of the 5.03 points, 2.93 are wakes where the thread on the previous CPU is the waker itself, 1.63 where it is another worker, 0.17 `async-io` and 0.03 the watcher. Wake-to-run delay does not differ.
 
 So by the rule the next thing to examine is when native wakes a worker and which one, not the kernel's placement. That the moves are a symptom of where native's threads are when it wakes is an inference: a busy previous CPU is the kernel's own input to placement, so its explaining the moves is expected, and it may itself be fed by earlier moves, a loop this trace does not separate. Nothing is changed.
+
+**How a CPU comes to be busy (2026-12-26, the same trace again).** Two explanations did not hold. Workers waking each other back and forth: where the waker holds the woken worker's previous CPU, it had last been woken by that worker in 5.2% of cases, under the 11.5% of all native wakes. Native passing on more wakes at once: 34.1% of its wakes are sent within 10 µs of the waker waking, against Tokio's 33.4%, though within 50 µs native sends more (55.7% against 48.9%). The difference is concentrated in the quick ones, which find the previous CPU busy 11.9% of the time against 1.5% and make 3.09 of the 4.16 points between the runtimes among wakes both busy and moved. No single route puts one worker on another's CPU: native has 5.7 to 10.2 times as many of each. Busy CPUs with no worker running there are 1.95 points of native's wakes and 0.04 of Tokio's. No mechanism is named and nothing was changed. Figures, scripts and limits: [`traces/sched-chain`](../../benchmarks/runtime-contract/traces/sched-chain).
 
 ## Message passing on Linux (2026-12-26)
 
