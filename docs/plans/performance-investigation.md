@@ -809,3 +809,17 @@ Rows in [`linux-messages.tsv`](../../benchmarks/runtime-contract/linux-messages.
 - **With the tasks staying put, native's path is still longer.** About 950 to 980 instructions a message against 620 to 660 (`watched` at 8 pairs, both at 64), and at 64 pairs eight to ten times plain Tokio's cache misses. For `watched` at 64 pairs the largest single share of them, 30%, is in the run queue's `push`; `handoff` was not sampled there. Plain Tokio can run a woken partner from its next-task slot without its queue, for a few polls in a row. Not yet broken down: how much of the extra path is the `turul-rt` task wrapper (Turul on Tokio took 1.22 times plain Tokio's time at 64 pairs and 1.35 at 8, in the table of medians above) and how much the executor, or why the queue misses when nothing moves. That needs a build with debug information and call graphs.
 - No code was changed. This is a message-passing benchmark: it says nothing by itself about A2A or MCP.
 
+## The spawn path on the Tokio backend (2026-12-26)
+
+The binaries of the message runs (`0f0518e`), `sched/…/inside/immediate/trivial`, 6 workers on one core die, Linux, one run each under `perf stat` and one sampled: single runs, so sizes only. Raw samples are kept outside the repository.
+
+| Per task | plain Tokio | Turul on Tokio |
+| --- | --- | --- |
+| spawn | 137 ns | 593 ns |
+| join | 76 ns | 61 ns |
+
+- The whole process took 2.7 times the instructions and 4.3 times the cache misses of plain Tokio's.
+- The extra time is in spawning. Of Turul's samples 49% are unresolved kernel addresses and 25% are in the C library, much of it allocating and freeing; plain Tokio's are 24% and 15%.
+- A wrapped spawn allocates three times: the record the handle shares, the boxed task and Tokio's own task (`task::new`, then `tokio::spawn`). Plain Tokio allocates once. That the two extra allocations are most of the cost is the likely reading, not yet shown by removing one.
+- These times are not those of the macOS table under Compile-time specialisation (322 against 207 ns).
+
