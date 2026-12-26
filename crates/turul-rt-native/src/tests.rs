@@ -39,6 +39,7 @@ fn runtime_taking(driver: Driver, workers: usize, turns: Turns) -> Runtime {
         Tuning::default(),
         Lookups::default(),
         None,
+        None,
     )
     .unwrap()
 }
@@ -54,6 +55,7 @@ fn a_connections_task_is_owned_by_the_worker_whose_reactor_has_its_socket() {
             WORKERS,
             Tuning::default(),
             Lookups::default(),
+            None,
             None,
         )
         .unwrap();
@@ -1349,4 +1351,59 @@ fn a_scope_owns_its_cpu_tasks() {
         .spawn(async { panic!("a task of a cancelled scope was polled") });
     let ended: Result<(), _> = runtime.block_on(late);
     assert!(ended.expect_err("cancelled").is_cancelled());
+}
+
+/// While the compute worker is held, a lent worker runs what waits for it; no more than were lent.
+#[test]
+fn an_idle_worker_is_lent_to_waiting_computing() {
+    let mut options = Options::new().compute_workers(1).compute_lending(1);
+    if std::env::var("TURUL_RT_NATIVE_CANDIDATE").is_ok_and(|named| named == "reference") {
+        options = options.scheduler(Scheduler::WorkerLocal);
+    }
+    let runtime = Runtime::multi_thread_with(options, 2).expect("starts");
+    let held = |started: std::sync::mpsc::Sender<String>| {
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let task = runtime
+            .handle()
+            .task()
+            .class(TaskClass::Cpu)
+            .spawn(async move {
+                started.send(name()).expect("the test waits");
+                released.recv().expect("the test releases");
+            });
+        (release, task)
+    };
+    let (started, seen) = std::sync::mpsc::channel();
+    let wait = std::time::Duration::from_secs(10);
+    let (first, on_compute) = held(started.clone());
+    let compute = seen.recv_timeout(wait).expect("started");
+    assert_eq!(compute, "turul-rt-native-compute-0");
+    let (second, on_lent) = held(started.clone());
+    let lent = seen.recv_timeout(wait).expect("a worker was lent");
+    assert!(!lent.contains("compute"), "ran on {lent}");
+    // One worker was lent, so a third waits.
+    let (third, waiting) = held(started);
+    assert!(
+        seen.recv_timeout(std::time::Duration::from_millis(200))
+            .is_err()
+    );
+    for release in [first, second, third] {
+        release.send(()).expect("held");
+    }
+    for task in [on_compute, on_lent, waiting] {
+        runtime.block_on(task).expect("ran");
+    }
+}
+
+/// Lending needs compute workers to lend to, and leaves a worker free of computing.
+#[test]
+fn lending_is_refused_without_compute_workers_or_a_worker_left_free() {
+    for options in [
+        Options::new().compute_lending(1),
+        Options::new().compute_workers(1).compute_lending(0),
+        Options::new().compute_workers(1).compute_lending(2),
+    ] {
+        let refused = Runtime::multi_thread_with(options, 2);
+        assert!(refused.is_err());
+    }
 }

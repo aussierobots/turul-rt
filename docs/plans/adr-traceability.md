@@ -56,7 +56,7 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 | Scopes | A scope cancels everything it owns on close or drop; scopes nest | `scope.rs` (9), `check_scope_cancels_on_drop`, `check_scope_nesting`, `stress_cancellation_storm` | ✓ | ✓ | **Verified** | The storm's nested scope was cancelled before use until review found it |
 | Lifetimes | Request scope ends on client disconnect or deadline and cancels request work only; service `shutdown(grace)` drains requests | traced in the `turul-http` repository | – | – | **Elsewhere** | Subscription and durable lifetimes: **Deferred** (frameworks, M5) |
 | Stream close vs durable task | Closing a response stream never cancels an accepted durable task | traced in the `turul-http` repository | – | – | **Elsewhere** | The protocol-level case needs `turul-task` |
-| Execution classes | `Control`, `User`, `Blocking`, `Cpu`, weighted | none | – | – | **Deferred** | ADR-002 D9, ADR-009 |
+| Execution classes | `Control`, `User`, `Blocking`, `Cpu`, weighted | `core/src/class.rs`; native compute workers and lending | `turul-rt-native/src/tests.rs` (isolation, scope ownership, lending bound, refusals) | – | **Partial** | Weights, `Blocking` and inheritance settings not built (ADR-002 D9) |
 | Time: clocks | Monotonic and wall through the handle; no direct `Instant::now` outside backends | `handle_api` clocks, `check_time`; `clippy.toml` (gate) | ✓ | ✓ | **Verified** | |
 | Time rule 3 | After a gap all overdue timers fire once, in deadline order | tokio `timers_due_in_one_advance_fire_in_deadline_order` | no | ✓ (paused clock) | **Partial** | No gap test on native; `Interval` is not built |
 | Time rule 4 | Signed or leased values re-validated after a gap | none | – | – | **Deferred** | Framework behaviour |
@@ -101,7 +101,7 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 | D6 | Token semantics | as ADR-001 | ✓ | ✓ | **Verified** | `token_api` covers deep and branching trees; `child_token` clears dropped children only when its list is full (ADR-002 D6) |
 | D7 | `MaybeSend`, `MaybeSync`, `BoxFuture` | `markers.rs`, trybuild, wasm32 fixtures | – | – | **Verified** | |
 | D8 | Conformance by capability: `CHECKS` (12) for every backend, `STRESS` (3) for native's schedulers | `conformance.rs` and `stress.rs` of the two native-target backends; `crates/turul-rt/tests/wasm.rs` | ✓ | ✓ | **Verified** | On WebAssembly `check_panic` cannot run and `STRESS` is not required |
-| D9 | Classes, `spawn_local`, `spawn_blocking`, `capabilities`, `shutdown(grace)` staged | none (not built) | – | – | **Deferred** | Stated as deferred in the ADR |
+| D9 | Classes, `spawn_local`, `spawn_blocking`, `capabilities`, `shutdown(grace)` staged | classes in part (`TaskClass`, scoped spawning, compute workers, lending) | `turul-rt-native/src/tests.rs` | – | **Partial** | The rest is stated as deferred in the ADR |
 | D10 | Cooperative budget: deferred by decision | none | – | – | **Deferred** | A task that never yields starves its worker on every backend; no test shows it |
 | Dependencies | `async-executor`, `async-task`, `concurrent-queue`, `parking_lot` gated by target and feature | `cargo deny`, gates | ✓ | ✓ | **Verified** | |
 | Exit | All gates pass | `scripts/ci-gates.sh` | | | Hosted CI runs them | |

@@ -261,6 +261,7 @@ const BUSY_WAKE: &str = "TURUL_RT_NATIVE_BUSY_WAKE";
 const DNS: &str = "TURUL_RT_NATIVE_MAX_DNS_LOOKUPS";
 const DNS_WAITING: &str = "TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS";
 const COMPUTE: &str = "TURUL_RT_NATIVE_COMPUTE_WORKERS";
+const LENDING: &str = "TURUL_RT_NATIVE_COMPUTE_LENDING";
 const STEAL: &str = "TURUL_RT_NATIVE_STEAL";
 const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
 const FRESH: &str = "TURUL_RT_NATIVE_FRESH_FIRST";
@@ -290,6 +291,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | stealing half a queue | [`steal_half`](Self::steal_half) | `TURUL_RT_NATIVE_STEAL`: `one` or `half` | one task; schedulers whose workers steal only |
 /// | name lookups under way at once | [`max_dns_lookups`](Self::max_dns_lookups) | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |
 /// | workers for [`TaskClass::Cpu`] tasks | [`compute_workers`](Self::compute_workers) | `TURUL_RT_NATIVE_COMPUTE_WORKERS` | none |
+/// | idle workers lent to computing | [`compute_lending`](Self::compute_lending) | `TURUL_RT_NATIVE_COMPUTE_LENDING` | none |
 /// | name lookups waiting for one of those | [`max_waiting_dns_lookups`](Self::max_waiting_dns_lookups) | `TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS` | no limit |
 ///
 /// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
@@ -311,6 +313,7 @@ pub struct Options {
     dns_lookups: Option<usize>,
     dns_waiting: Option<usize>,
     compute_workers: Option<usize>,
+    compute_lending: Option<usize>,
 }
 
 impl From<Scheduler> for Options {
@@ -379,11 +382,21 @@ impl Options {
     }
 
     /// Workers for [`TaskClass::Cpu`] tasks, beside the workers that serve I/O: none unless set, and then such tasks run
-    /// with the others. They run no other task, and lend themselves to none. First-party schedulers with worker
+    /// with the others. They run no other task. First-party schedulers with worker
     /// threads only: `TURUL_RT_NATIVE_COMPUTE_WORKERS`.
     #[must_use]
     pub fn compute_workers(mut self, workers: usize) -> Self {
         self.compute_workers = Some(workers);
+        self
+    }
+
+    /// How many idle workers that serve I/O may run waiting [`TaskClass::Cpu`] tasks at once, while every compute worker
+    /// is busy: none unless set. It is below the number of those workers, so at least one stays free of computing. A
+    /// task taken this way holds its worker until it gives it back. Needs compute workers:
+    /// `TURUL_RT_NATIVE_COMPUTE_LENDING`.
+    #[must_use]
+    pub fn compute_lending(mut self, workers: usize) -> Self {
+        self.compute_lending = Some(workers);
         self
     }
 
@@ -500,6 +513,12 @@ impl Options {
     #[must_use]
     pub fn named_compute_workers(&self) -> Option<usize> {
         self.compute_workers
+    }
+
+    /// The number of workers lent to computing set in code, if it was.
+    #[must_use]
+    pub fn named_compute_lending(&self) -> Option<usize> {
+        self.compute_lending
     }
 
     /// The limit on name lookups under way set in code, if it was.
@@ -755,6 +774,22 @@ impl Options {
             ));
         }
 
+        let compute_lending = match self.compute_lending {
+            Some(_) if compute_workers.is_none() => {
+                return Err(inapplicable(
+                    "lending workers to computing needs compute workers".to_owned(),
+                ));
+            }
+            Some(most) => Some(most),
+            None => named(variable, LENDING, |value| value.parse().ok())?
+                .filter(|_| compute_workers.is_some()),
+        };
+        if compute_lending.is_some_and(|most| most == 0 || most >= workers) {
+            return Err(inapplicable(format!(
+                "of {workers} workers, at least one and at most all but one can be lent to computing"
+            )));
+        }
+
         let handoff = scheduler == Scheduler::WorkerLocalHandoff && has_workers;
         if self.fresh_first == Some(0) {
             return Err(inapplicable(
@@ -827,6 +862,7 @@ impl Options {
             tuning,
             dns_lookups,
             compute_workers,
+            compute_lending,
             dns_waiting: match self.dns_waiting {
                 Some(most) => Some(most),
                 None => named(variable, DNS_WAITING, |value| value.parse().ok())?,
@@ -845,6 +881,7 @@ struct Settled {
     dns_lookups: usize,
     dns_waiting: Option<usize>,
     compute_workers: Option<usize>,
+    compute_lending: Option<usize>,
 }
 
 fn parse_watch(value: &str) -> Option<Duration> {
@@ -1193,6 +1230,7 @@ impl Runtime {
         tuning: Tuning,
         lookups: net::Lookups,
         compute: Option<(usize, Turns)>,
+        lending: Option<usize>,
     ) -> io::Result<Self> {
         let compute_count = compute.map_or(0, |(workers, _)| workers);
         // The compute workers share one queue, so of the settings for turns only their length applies.
@@ -1203,6 +1241,12 @@ impl Runtime {
             };
             Arc::new(turns.apply(Executor::new(workers)))
         });
+        // Before any worker of either starts.
+        if let (Some(compute), Some(most), Engine::Own { executor, .. }) =
+            (&compute, lending, &engine)
+        {
+            compute.lend_to(executor, most);
+        }
         let sockets = Arc::new(net::Sockets::new(driver, workers, tuning, lookups)?);
         let handle = RuntimeHandle::new(NativeBackend(
             engine.clone(),
@@ -1281,6 +1325,7 @@ impl Runtime {
             chosen.tuning,
             net::Lookups::new(chosen.dns_lookups, chosen.dns_waiting),
             chosen.compute_workers.map(|count| (count, chosen.turns)),
+            chosen.compute_lending,
         )
     }
 

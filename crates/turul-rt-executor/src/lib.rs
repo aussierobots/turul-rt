@@ -179,6 +179,14 @@ struct Core {
     counts: Counts,
     /// Set when shutdown begins: from then on no task is run.
     stopping: AtomicBool,
+    /// The executor whose waiting tasks this one's idle workers take, and how many may run them at once.
+    source: OnceLock<(Arc<Core>, usize)>,
+    /// How many of this executor's workers are running a task of `source`.
+    lent: AtomicUsize,
+    /// The executor whose workers take this one's waiting tasks.
+    borrower: OnceLock<std::sync::Weak<Core>>,
+    /// How many of this executor's workers are running a task, counted only when there is a `borrower`.
+    running: AtomicUsize,
 }
 
 impl Core {
@@ -217,6 +225,52 @@ impl Core {
             Some(discard) => discard(runnable),
             None => drop(runnable),
         }
+    }
+
+    /// Wakes a worker of the borrower when every worker here is running a task, so that what waits can be taken.
+    fn ask_borrower(&self) {
+        let Some(borrower) = self.borrower.get().and_then(std::sync::Weak::upgrade) else {
+            return;
+        };
+        if self.running.load(Ordering::SeqCst) >= self.shards.len()
+            && let Some((_, most)) = borrower.source.get()
+            && borrower.lent.load(Ordering::SeqCst) < *most
+        {
+            borrower.wake_a_worker();
+        }
+    }
+
+    /// A waiting task of `source` for a worker here to run: only when the source's own workers are all running one, and
+    /// fewer than the bound here are.
+    fn borrow(&self) -> Option<Runnable> {
+        let (source, most) = self.source.get()?;
+        if source.running.load(Ordering::SeqCst) < source.shards.len() || source.queue.is_empty() {
+            return None;
+        }
+        if self.lent.fetch_add(1, Ordering::SeqCst) >= *most {
+            self.lent.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
+        let taken = source.queue.pop().ok();
+        if taken.is_none() {
+            self.lent.fetch_sub(1, Ordering::SeqCst);
+        }
+        taken
+    }
+
+    /// Runs a task taken by [`Core::borrow`], as a tick of the source would: it is listed there, and what it wakes goes
+    /// to a shared queue.
+    fn run_borrowed(&self, runnable: Runnable) {
+        if let Some((source, _)) = self.source.get() {
+            if source.is_stopping() {
+                source.discard(runnable);
+            } else {
+                let home = source.a_shard();
+                let _home = HomeGuard::enter_unbound(&home);
+                runnable.run();
+            }
+        }
+        self.lent.fetch_sub(1, Ordering::SeqCst);
     }
 
     /// The next registry shard in turn.
@@ -298,6 +352,7 @@ impl Core {
             },
             None => match self.queue.push(runnable) {
                 Ok(()) => {
+                    self.ask_borrower();
                     self.note(Event::QueuedShared);
                     self.wake_a_worker();
                 }
@@ -681,6 +736,8 @@ fn take(queue: &ConcurrentQueue<Runnable>, closed: &mut bool) -> Option<Runnable
 
 enum Found {
     Task(Runnable),
+    /// A task of the executor this one borrows from.
+    Borrowed(Runnable),
     Empty,
     Closed,
 }
@@ -1140,6 +1197,10 @@ impl Executor {
                 next_home: AtomicUsize::new(0),
                 next_runner: AtomicUsize::new(0),
                 discard: OnceLock::new(),
+                source: OnceLock::new(),
+                lent: AtomicUsize::new(0),
+                borrower: OnceLock::new(),
+                running: AtomicUsize::new(0),
                 counts: Counts::new(shards),
                 stopping: AtomicBool::new(false),
             }),
@@ -1218,7 +1279,8 @@ impl Executor {
                 }
                 true
             }
-            Found::Empty | Found::Closed => false,
+            // A tick borrows nothing.
+            Found::Borrowed(_) | Found::Empty | Found::Closed => false,
         }
     }
 
@@ -1235,6 +1297,20 @@ impl Executor {
             pace: Pace::default(),
             sleeping: 0,
             watcher: None,
+        }
+    }
+
+    /// Lets idle workers of `borrower` run tasks waiting here while every worker here is running one, at most `most` at
+    /// once. Taking them is opportunistic: a task not taken is run here as before. Set it before either executor's workers
+    /// start; the first call stays. Only tasks on the shared queue are taken.
+    pub fn lend_to(&self, borrower: &Executor, most: usize) {
+        if borrower
+            .core
+            .source
+            .set((Arc::clone(&self.core), most))
+            .is_ok()
+        {
+            let _ = self.core.borrower.set(Arc::downgrade(&borrower.core));
         }
     }
 
@@ -1357,7 +1433,10 @@ impl Future for Run {
             quiet |= watching && this.watcher.is_none();
             let found = match held {
                 Some(runnable) => Found::Task(runnable),
-                None => this.core.find(Some(this.index), this.ticks),
+                None => match this.core.find(Some(this.index), this.ticks) {
+                    Found::Empty => this.core.borrow().map_or(Found::Empty, Found::Borrowed),
+                    found => found,
+                },
             };
             match found {
                 Found::Task(runnable) => {
@@ -1372,12 +1451,34 @@ impl Future for Run {
                     } else {
                         this.core.note(Event::Ran);
                         this.pace.before(&this.core.budget);
+                        let counted = this.core.borrower.get().is_some();
+                        if counted {
+                            this.core.running.fetch_add(1, Ordering::SeqCst);
+                            if !this.core.queue.is_empty() {
+                                this.core.ask_borrower();
+                            }
+                        }
                         runnable.run();
+                        if counted {
+                            this.core.running.fetch_sub(1, Ordering::SeqCst);
+                        }
                         // What a task said of its own spawns does not hold for the next task's.
                         if matches!(this.core.policy, Policy::Owned | Policy::Lending) {
                             place_next(None);
                         }
                     }
+                    if this.pace.after(&this.core.budget) {
+                        cx.waker().wake_by_ref();
+                        return Poll::Pending;
+                    }
+                }
+                Found::Borrowed(runnable) => {
+                    this.core.took_a_task(&mut this.sleeping, this.index);
+                    if this.watcher.take().is_some() {
+                        this.core.end_watch();
+                    }
+                    this.pace.before(&this.core.budget);
+                    this.core.run_borrowed(runnable);
                     if this.pace.after(&this.core.budget) {
                         cx.waker().wake_by_ref();
                         return Poll::Pending;

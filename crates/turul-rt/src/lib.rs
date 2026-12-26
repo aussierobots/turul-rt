@@ -94,6 +94,8 @@ struct Settings {
     max_waiting_dns_lookups: Option<usize>,
     #[cfg(native_backend)]
     compute_workers: Option<usize>,
+    #[cfg(native_backend)]
+    compute_lending: Option<usize>,
     /// What only the native backend takes.
     #[cfg(native_backend)]
     native: Option<turul_rt_native::Options>,
@@ -226,6 +228,12 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
         }
         options = options.compute_workers(workers);
     }
+    if let Some(workers) = settings.compute_lending {
+        if options.named_compute_lending().is_some() {
+            return Err(twice("number of workers lent to computing"));
+        }
+        options = options.compute_lending(workers);
+    }
     if let Some(most) = settings.max_waiting_dns_lookups {
         if options.named_max_waiting_dns_lookups().is_some() {
             return Err(twice("limit on name lookups waiting"));
@@ -347,6 +355,7 @@ pub struct Builder {
     worker_threads: Option<usize>,
     current_thread: bool,
     compute_workers: Option<usize>,
+    compute_lending: Option<usize>,
     tokio_event_interval: Option<u32>,
     tokio_global_queue_interval: Option<u32>,
     tokio_busy_events: Option<usize>,
@@ -495,6 +504,13 @@ impl Builder {
         self
     }
 
+    /// How many of native's idle worker threads may run waiting [`TaskClass::Cpu`] tasks at once, fewer than all of
+    /// them. Needs [`compute_workers`](Self::compute_workers).
+    pub fn compute_lending(mut self, workers: usize) -> Self {
+        self.compute_lending = Some(workers);
+        self
+    }
+
     /// The number of worker threads of a multi-thread runtime.
     pub fn worker_threads(mut self, workers: usize) -> Self {
         self.worker_threads = Some(workers);
@@ -589,6 +605,8 @@ impl Builder {
             max_waiting_dns_lookups: self.max_waiting_dns_lookups,
             #[cfg(native_backend)]
             compute_workers: self.compute_workers,
+            #[cfg(native_backend)]
+            compute_lending: self.compute_lending,
             #[cfg(native_backend)]
             native: self.native,
             #[cfg(tokio_backend)]

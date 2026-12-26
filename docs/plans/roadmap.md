@@ -11,6 +11,18 @@ The milestones and their exit criteria are in [ADR-001](../adr/ADR-001-shared-ru
 | 3 | Linux ARM64 validation (below) | recorded, deferred |
 | 4 | Turul A2A, then Turul MCP Framework migration | not started; waits for 3 |
 
+## Framework integration of task classes
+
+For the A2A and MCP frameworks when their migration starts; neither repository changes before then. A framework spawns each operation on the request's scope with `task().class(..)`. The class comes from the most specific of the registration, the application's default and this table; protocol control operations are always `Control`.
+
+| Operation | Class | Scope that owns it |
+| --- | --- | --- |
+| MCP tool, resource and prompt calls | `User`; a tool registered as computing is `Cpu` | request |
+| MCP ping and cancellation | `Control` | request |
+| A2A message send and streaming | `User`; a skill registered as computing is `Cpu` | agent task |
+| A2A get, list and cancel | `Control` | request |
+| Background and durable work | as registered | its own, never a request's |
+
 ## Queued tasks
 
 - **Workload-aware scheduling** (requested 2026-12-23): the Control, User, Cpu and Blocking classes with protected control, bounded compute capacity and lending of idle capacity, prototyped on the existing mechanisms. It follows the current comparisons with Tokio. Approved to build on 2026-12-26; the scope is row 4 of [park-review.md](park-review.md).

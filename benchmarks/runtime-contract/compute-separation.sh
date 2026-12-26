@@ -26,6 +26,10 @@ native-io4-class1 4 native default,$class=1
 native-io4-class2 4 native default,$class=2
 native-io4-class4 4 native default,$class=4
 native-short-class2 4 native default,$short,$class=2
+native-io4-class2-lend1 4 native default,$class=2,COMPUTE_LENDING=1
+native-io4-class2-lend2 4 native default,$class=2,COMPUTE_LENDING=2
+native-io4-class2-lend3 4 native default,$class=2,COMPUTE_LENDING=3
+native-short-class2-lend2 4 native default,$short,$class=2,COMPUTE_LENDING=2
 native-io4-pool2  4 native default,$pool=2
 tokio             4 tokio -
 tokio-e7          4 tokio EVENT_INTERVAL=7
@@ -81,13 +85,13 @@ for line in open(sys.argv[1]):
     rows[r["case"], r["server"]].append(r)
 keys = [("computed/s", "long_per_s"), ("computed p99", "long_p99_us"), ("short p50", "short_during_p50_us"),
         ("short p99", "short_during_p99_us"), ("control p99", "control_p99_us"), ("cancel p99", "release_p99_us"),
-        ("stream p99", "tick_delivery_p99_us"), ("cores", "server_cores"), ("failures", "failures")]
+        ("stream p99", "tick_delivery_p99_us"), ("cores", "server_cores"), ("cpu s", "burst_cpu_s"), ("backlog s", "backlog_s"), ("failures", "failures")]
 for case in dict.fromkeys(c for c, _ in rows):
     print(f"\n{case}", *(k for k, _ in keys), "control p99 range", "runs", sep="\t")
     for (c, server), found in rows.items():
         if c != case:
             continue
-        medians = [round(statistics.median(float(r[key]) for r in found), 2) for _, key in keys]
+        medians = [round(statistics.median(float(r[key]) for r in found), 2) if key in found[0] else "-" for _, key in keys]
         control = [float(r["control_p99_us"]) for r in found]
         print(server, *medians, f"{min(control):.0f}-{max(control):.0f}", len(found), sep="\t")
 PY
