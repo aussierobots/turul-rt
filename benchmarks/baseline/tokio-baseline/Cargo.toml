@@ -1,6 +1,6 @@
 # Tokio microbenchmark harness. Standalone: its own (empty) workspace, so it is not a
-# member of turul-rt and its tokio pin does not enter turul-rt's graph. Versions match turul-a2a's
-# locked tokio and tokio-util (see docs/plans/baseline-benchmarks.md).
+# member of turul-rt and its tokio pin does not enter turul-rt's graph. Tokio is the version this
+# repository locks, so that the two sides of a comparison run one Tokio; tokio-util matches turul-a2a's lock (see docs/plans/baseline-benchmarks.md).
 [package]
 name = "tokio-baseline"
 version = "0.0.0"
@@ -12,7 +12,7 @@ name = "tokio-baseline"
 path = "src/main.rs"
 
 [dependencies]
-tokio = { version = "=1.54.1", features = ["full"] }
+tokio = { version = "=1.55.0", features = ["full"] }
 tokio-util = { version = "=0.7.20", features = ["rt"] }
 async-channel = "2"
 turul-rpc = { version = "=0.2.5", default-features = false, features = ["async", "streams"] }

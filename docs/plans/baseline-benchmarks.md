@@ -23,7 +23,7 @@ Every result in this report is measured on **fig**, the first host (ADR-001 Plat
 | cargo_stable | cargo 1.100.1 (3acc79c0c 2026-11-05) |
 <!-- END GENERATED: env -->
 
-- Harness: `benchmarks/baseline/tokio-baseline/`, a standalone crate pinned to tokio 1.54.1 and tokio-util 0.7.20, the versions in turul-a2a's lock. Multi-thread uses 6 worker threads, the host's performance-core count. Current-thread uses one thread.
+- Harness: `benchmarks/baseline/tokio-baseline/`, a standalone crate. The figures here were taken with tokio 1.54.1 and tokio-util 0.7.20, the versions then in turul-a2a's lock; it is now pinned to tokio 1.55.0, the version this repository locks. Multi-thread uses 6 worker threads, the host's performance-core count. Current-thread uses one thread.
 - Each workload runs in 5 independent processes per flavour, each with its own warm-up. `run_micro.sh` drives the set; `analyse_micro.py` computes each run's median and p99, then the median across runs with a 95% bootstrap CI (10,000 resamples, fixed seed). The CI is over five runs, so it is approximate.
 - Run on a quiet machine, with nothing else of this work running. The full set was run twice; the second set replaced the first after two harness fixes (noted below), so the numbers here come from one command.
 
