@@ -1,0 +1,15 @@
+plain	spawn_ns	125.0	join_ns	50.5
+boxed	spawn_ns	316.9	join_ns	52.9
+record	spawn_ns	314.9	join_ns	53.4
+both	spawn_ns	506.1	join_ns	54.5
+handle	spawn_ns	151.0	join_ns	52.0
+plain	spawn_ns	122.7	join_ns	51.0
+boxed	spawn_ns	317.1	join_ns	53.4
+record	spawn_ns	327.4	join_ns	54.0
+both	spawn_ns	462.6	join_ns	53.9
+handle	spawn_ns	151.8	join_ns	52.6
+plain	spawn_ns	124.5	join_ns	51.2
+boxed	spawn_ns	301.4	join_ns	51.7
+record	spawn_ns	322.8	join_ns	53.8
+both	spawn_ns	451.6	join_ns	54.3
+handle	spawn_ns	151.6	join_ns	52.7

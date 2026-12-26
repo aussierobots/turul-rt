@@ -1,0 +1,13 @@
+[package]
+name = "spawn-allocations"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tokio = { version = "=1.55.0", features = ["rt-multi-thread"] }
+
+[profile.release]
+debug = 1
+
+[workspace]

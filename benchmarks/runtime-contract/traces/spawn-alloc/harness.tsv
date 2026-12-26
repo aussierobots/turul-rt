@@ -1,0 +1,12 @@
+plain	glibc	join_ns_per_task=75.1	ns_per_task=224.7	spawn_ns_per_task=149.5
+plain	jemalloc	join_ns_per_task=50.0	ns_per_task=159.3	spawn_ns_per_task=109.1
+turul-tokio	glibc	join_ns_per_task=55.0	ns_per_task=660.8	spawn_ns_per_task=604.7
+turul-tokio	jemalloc	join_ns_per_task=43.9	ns_per_task=223.4	spawn_ns_per_task=179.2
+plain	glibc	join_ns_per_task=75.9	ns_per_task=225.0	spawn_ns_per_task=149.1
+plain	jemalloc	join_ns_per_task=50.5	ns_per_task=160.6	spawn_ns_per_task=109.8
+turul-tokio	glibc	join_ns_per_task=55.4	ns_per_task=670.4	spawn_ns_per_task=614.0
+turul-tokio	jemalloc	join_ns_per_task=44.3	ns_per_task=227.4	spawn_ns_per_task=183.1
+plain	glibc	join_ns_per_task=75.4	ns_per_task=224.6	spawn_ns_per_task=149.1
+plain	jemalloc	join_ns_per_task=50.7	ns_per_task=160.4	spawn_ns_per_task=109.4
+turul-tokio	glibc	join_ns_per_task=55.3	ns_per_task=683.9	spawn_ns_per_task=627.9
+turul-tokio	jemalloc	join_ns_per_task=44.3	ns_per_task=226.9	spawn_ns_per_task=182.6

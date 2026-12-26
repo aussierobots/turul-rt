@@ -16,14 +16,14 @@ One order of priority (maintainer, 2026-12-26). The aim is native ahead on repre
 | --- | --- | --- | --- |
 | 1 | Wake placement: why native wakes workers whose previous CPU is busy ten times as often as Tokio. The time box is used and no mechanism is named: workers waking each other is ruled out, and no one route to sharing a CPU stands out ([`traces/sched-chain`](../../benchmarks/runtime-contract/traces/sched-chain)). No change made. Narrowed to wakes sent within 10 µs of waking, and CPUs held by threads other than workers | rt | maintainer to say whether it gets more time |
 | 2 | Message passing with many pairs ([performance-investigation.md](performance-investigation.md), Message passing on Linux). Profiled: with 8 pairs hand-off keeps moving tasks between workers, and where tasks stay put native runs about 1.5 times the instructions of plain Tokio a message. No code changed | rt | next step would split the longer path between the task wrapper and the executor; taken up with priority 3, which is that wrapper |
-| 3 | A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)). Baseline moved to Tokio 1.55.0; measured on Linux: spawn takes 593 ns against 137, with three allocations to plain Tokio's one. Wrapper unchanged | rt | next: remove an allocation, measure, with the loom and Miri runs the task record needs |
+| 3 | A lighter spawn wrapper on the Tokio backend. Cause measured: three allocations, costly under glibc (spawn 614 ns against 149), cheap under jemalloc (183 against 109). Specialisation asked for 2026-12-26: cannot reach Tokio's concrete spawn through the backend-independent handle. Wrapper unchanged | rt | waits on whether core may take a pinned-lock dependency to allocate record and future once |
 | 4 | Classes of work, protected control and bounded compute, prototyped on the existing mechanisms | rt | measured beside the current default for control responsiveness |
 
 Also open, outside that order:
 
 | Item | Owner | State on 2026-12-26 |
 | --- | --- | --- |
-| Whether Tokio's tuning variables (`TURUL_RT_TOKIO_*`) also get builder and attribute access, as every native setting has | maintainer | variables only; they serve equally tuned comparisons ([policy-inventory.md](policy-inventory.md)) |
+| Tokio tuning set alike by builder, attribute and variable, backend-specific settings explicit (maintainer, 2026-12-26) | rt | approved; variables only so far |
 | An example application combining the agent workloads ([agent-workloads.md](agent-workloads.md)) | rt | not built |
 | Admission limits (ADR-001, `turul-http`'s ADR-005), and the operations and rates of the next campaign | maintainer | to be decided |
 | Whether the executor's cleanup thread stays there or moves to the native backend | maintainer | `CLAUDE.md` keeps thread creation to backend crates |
