@@ -753,3 +753,17 @@ Native's workers moved 1,657 times a second against Tokio's 190.
 Per wake, another worker's moves the woken worker 5.0% of the time in native and 0.6% in Tokio, at a similar rate of wakes (22,300 and 19,600 a second, all sources). That is where most of the excess is. An `async-io` wake moves a worker 18.6% of the time; its direct moves are about 240 a second of an excess of about 1,470. Three quarters of the time two workers share a CPU, in both, the episode began with another worker's wake that left the woken worker on its previous CPU, which was busy. A move within 50 µs of a wake, by the waking thread, counts as that wake's.
 
 Not shown: why native's wakes move workers so much more readily; whether `async-io`, which also preempts workers (38% of 792 preemptions a second), causes other moves indirectly; who asks the stopper to run. So moving timers into the reactor is not shown to close the gap, and no change is proposed from this trace.
+
+### The conditions at the wake
+
+The same trace, read again with no new capture: each wake of a server worker by another, binned by whether the worker's previous CPU was busy, how long it had slept and whether one of the four CPUs was idle. The rule was fixed beforehand: if Tokio's moves, reweighted to native's mix of bins, leave less than half the gap, the conditions explain it. Report, script and tables in [`traces/sched-wake`](../../benchmarks/runtime-contract/traces/sched-wake).
+
+| | Native | Tokio |
+| --- | --- | --- |
+| Worker wakes that move the worker | 5.03% | 0.65% |
+| Worker wakes that find the previous CPU busy | 7.1% (5.4 to 8.0 by run) | 0.7% (0.46 to 1.44) |
+
+On the bins both fill (98.6% of native's wakes) the gap is 4.34 points, and -0.02 after reweighting: given the same conditions the kernel moves a woken worker alike in both. Native meets the condition that moves it about ten times as often. Of the 5.03 points, 2.93 are wakes where the thread on the previous CPU is the waker itself, 1.63 where it is another worker, 0.17 `async-io` and 0.03 the watcher. Wake-to-run delay does not differ.
+
+So by the rule the next thing to examine is when native wakes a worker and which one, not the kernel's placement. That the moves are a symptom of where native's threads are when it wakes is an inference: a busy previous CPU is the kernel's own input to placement, so its explaining the moves is expected, and it may itself be fed by earlier moves, a loop this trace does not separate. Nothing is changed.
+

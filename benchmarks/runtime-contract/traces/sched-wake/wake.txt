@@ -1,0 +1,131 @@
+1.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+1.mask.uncapped.perf perf script rc 0 stderr lines 7
+2.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+2.mask.uncapped.perf perf script rc 0 stderr lines 7
+3.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+3.mask.uncapped.perf perf script rc 0 stderr lines 7
+4.mask.tokio-e7.perf perf script rc 0 stderr lines 7
+4.mask.uncapped.perf perf script rc 0 stderr lines 7
+== native: 267230 wakes, 0 with a condition unknown
+  another worker: n=222427 moved=5.03% prev_busy=7.1% worker_on_prev=5.2% idle_cpu=98.7% waker_on_prev=3.2% slept p50/p90=45/261us delay p50/p99=1/5us moved_to_waker_cpu=0%
+  async-io: n=15191 moved=18.62% prev_busy=23.2% worker_on_prev=1.0% idle_cpu=99.3% waker_on_prev=22.0% slept p50/p90=37/121us delay p50/p99=1/3us moved_to_waker_cpu=0%
+  load generator: n=29602 moved=1.82% prev_busy=1.9% worker_on_prev=1.4% idle_cpu=99.9% waker_on_prev=0.0% slept p50/p90=113/535us delay p50/p99=2/4us moved_to_waker_cpu=0%
+  watcher: n=10 moved=10.00% prev_busy=30.0% worker_on_prev=0.0% idle_cpu=90.0% waker_on_prev=20.0% slept p50/p90=74/369us delay p50/p99=2/2us moved_to_waker_cpu=0%
+== tokio-e7: 235167 wakes, 0 with a condition unknown
+  another worker: n=203019 moved=0.65% prev_busy=0.7% worker_on_prev=0.7% idle_cpu=99.9% waker_on_prev=0.4% slept p50/p90=70/333us delay p50/p99=1/3us moved_to_waker_cpu=1%
+  idle CPU: n=24 moved=0.00% prev_busy=0.0% worker_on_prev=0.0% idle_cpu=100.0% waker_on_prev=100.0% slept p50/p90=1049/1050us delay p50/p99=1/2us moved_to_waker_cpu=0%
+  load generator: n=32124 moved=0.40% prev_busy=0.4% worker_on_prev=0.4% idle_cpu=100.0% waker_on_prev=0.0% slept p50/p90=113/534us delay p50/p99=2/3us moved_to_waker_cpu=0%
+== wakes by another worker; bins: previous CPU busy x sleep x idle CPU
+bin	native_n	native_moved%	tokio_n	tokio_moved%
+(False, '50-200us', True)	78030	0.23	84045	0.01
+(False, '<10us', True)	74952	0.26	64213	0.01
+(False, '10-50us', True)	31167	0.15	23011	0.00
+(False, '0.2-1ms', True)	21962	0.39	29914	0.00
+(True, '0.2-1ms', True)	4204	96.81	608	99.84
+(True, '50-200us', True)	3262	97.67	437	99.31
+(True, '<10us', True)	3151	41.29	117	52.14
+(True, '<10us', False)	2525	0.40	32	3.12  (not comparable)
+(True, '10-50us', True)	1925	95.90	175	96.57
+(False, '>1ms', True)	601	0.50	365	0.00
+(True, '>1ms', True)	260	96.15	18	100.00  (not comparable)
+(True, '0.2-1ms', False)	175	4.00	50	6.00  (not comparable)
+(True, '50-200us', False)	112	5.36	16	18.75  (not comparable)
+(True, '10-50us', False)	83	6.02	14	7.14  (not comparable)
+(True, '>1ms', False)	18	22.22	4	25.00  (not comparable)
+native wakes in comparable bins 98.6%; on those: native 4.98%, tokio 0.63%, tokio reweighted to native's mix 5.00%
+gap 4.34 points; after reweighting -0.02 points; over all wakes native 5.03% tokio 0.65%
+== wakes by another worker; bins: previous CPU idle / busy with a server worker / busy otherwise x sleep x idle CPU
+bin	native_n	native_moved%	tokio_n	tokio_moved%
+('idle', '50-200us', True)	78030	0.23	84045	0.01
+('idle', '<10us', True)	74952	0.26	64213	0.01
+('idle', '10-50us', True)	31167	0.15	23011	0.00
+('idle', '0.2-1ms', True)	21962	0.39	29914	0.00
+('worker', '0.2-1ms', True)	4158	96.92	594	100.00
+('worker', '50-200us', True)	3057	98.53	411	100.00
+('other', '<10us', False)	2478	0.16	8	12.50  (not comparable)
+('worker', '<10us', True)	1919	57.11	109	48.62
+('worker', '10-50us', True)	1808	96.79	168	97.02
+('other', '<10us', True)	1232	16.64	8	100.00  (not comparable)
+('idle', '>1ms', True)	601	0.50	365	0.00
+('worker', '>1ms', True)	259	96.14	18	100.00  (not comparable)
+('other', '50-200us', True)	205	84.88	26	88.46  (not comparable)
+('other', '10-50us', True)	117	82.05	7	85.71  (not comparable)
+('other', '0.2-1ms', False)	101	0.00	10	30.00  (not comparable)
+('other', '50-200us', False)	82	0.00	5	20.00  (not comparable)
+('worker', '0.2-1ms', False)	74	9.46	40	0.00  (not comparable)
+('other', '10-50us', False)	52	0.00	4	25.00  (not comparable)
+('worker', '<10us', False)	47	12.77	24	0.00  (not comparable)
+('other', '0.2-1ms', True)	46	86.96	14	92.86  (not comparable)
+('worker', '10-50us', False)	31	16.13	10	0.00  (not comparable)
+('worker', '50-200us', False)	30	20.00	11	18.18  (not comparable)
+('other', '>1ms', False)	10	0.00	1	0.00  (not comparable)
+('worker', '>1ms', False)	8	50.00	3	33.33  (not comparable)
+('other', '>1ms', True)	1	100.00	0	0.00  (not comparable)
+native wakes in comparable bins 97.9%; on those: native 4.78%, tokio 0.61%, tokio reweighted to native's mix 4.56%
+gap 4.17 points; after reweighting 0.22 points; over all wakes native 5.03% tokio 0.65%
+== all wakes; bins: previous CPU busy x sleep x idle CPU
+bin	native_n	native_moved%	tokio_n	tokio_moved%
+(False, '50-200us', True)	91116	0.23	93659	0.01
+(False, '<10us', True)	81382	0.26	68630	0.01
+(False, '10-50us', True)	40907	0.16	29064	0.00
+(False, '0.2-1ms', True)	33203	0.35	41727	0.01
+(True, '0.2-1ms', True)	4586	96.97	702	99.29
+(True, '50-200us', True)	4285	97.71	460	99.13
+(True, '<10us', True)	4258	40.98	121	51.24
+(True, '10-50us', True)	3369	97.48	183	96.17
+(True, '<10us', False)	2653	0.49	32	3.12  (not comparable)
+(False, '>1ms', True)	807	0.37	485	0.00
+(True, '>1ms', True)	264	95.83	19	100.00  (not comparable)
+(True, '0.2-1ms', False)	180	4.44	51	5.88  (not comparable)
+(True, '50-200us', False)	114	6.14	16	18.75  (not comparable)
+(True, '10-50us', False)	88	5.68	14	7.14  (not comparable)
+(True, '>1ms', False)	18	22.22	4	25.00  (not comparable)
+native wakes in comparable bins 98.8%; on those: native 5.41%, tokio 0.60%, tokio reweighted to native's mix 5.40%
+gap 4.81 points; after reweighting 0.01 points; over all wakes native 5.45% tokio 0.61%
+== all wakes; bins: previous CPU idle / busy with a server worker / busy otherwise x sleep x idle CPU
+bin	native_n	native_moved%	tokio_n	tokio_moved%
+('idle', '50-200us', True)	91116	0.23	93659	0.01
+('idle', '<10us', True)	81382	0.26	68630	0.01
+('idle', '10-50us', True)	40907	0.16	29064	0.00
+('idle', '0.2-1ms', True)	33203	0.35	41727	0.01
+('worker', '0.2-1ms', True)	4338	96.98	678	99.56
+('worker', '50-200us', True)	3167	98.55	428	99.77
+('other', '<10us', False)	2601	0.23	8	12.50  (not comparable)
+('other', '<10us', True)	2232	26.16	8	100.00  (not comparable)
+('worker', '<10us', True)	2026	57.31	113	47.79
+('worker', '10-50us', True)	1910	96.86	173	96.53
+('other', '10-50us', True)	1459	98.29	10	90.00  (not comparable)
+('other', '50-200us', True)	1118	95.35	32	90.62  (not comparable)
+('idle', '>1ms', True)	807	0.37	485	0.00
+('worker', '>1ms', True)	262	96.18	19	100.00  (not comparable)
+('other', '0.2-1ms', True)	248	96.77	24	91.67  (not comparable)
+('other', '0.2-1ms', False)	105	0.00	11	27.27  (not comparable)
+('other', '50-200us', False)	84	1.19	5	20.00  (not comparable)
+('worker', '0.2-1ms', False)	75	10.67	40	0.00  (not comparable)
+('other', '10-50us', False)	57	0.00	4	25.00  (not comparable)
+('worker', '<10us', False)	52	13.46	24	0.00  (not comparable)
+('worker', '10-50us', False)	31	16.13	10	0.00  (not comparable)
+('worker', '50-200us', False)	30	20.00	11	18.18  (not comparable)
+('other', '>1ms', False)	10	0.00	1	0.00  (not comparable)
+('worker', '>1ms', False)	8	50.00	3	33.33  (not comparable)
+('other', '>1ms', True)	2	50.00	0	0.00  (not comparable)
+native wakes in comparable bins 96.9%; on those: native 4.23%, tokio 0.57%, tokio reweighted to native's mix 3.98%
+gap 3.66 points; after reweighting 0.25 points; over all wakes native 5.45% tokio 0.61%
+native worker wakes with previous CPU busy, what runs there: {'the waker itself': '45.7%', 'a server worker': '26.7%', 'async-io': '23.4%', 'watcher': '3.4%', 'other': '0.7%'}
+tokio worker wakes with previous CPU busy, what runs there: {'the waker itself': '57.0%', 'a server worker': '37.4%', 'other': '5.6%'}
+per run 1.mask.tokio-e7.perf previous CPU busy 1.44% of worker wakes; moved 88% of those, 0.02% otherwise
+per run 1.mask.uncapped.perf previous CPU busy 7.20% of worker wakes; moved 69% of those, 0.26% otherwise
+per run 2.mask.tokio-e7.perf previous CPU busy 0.52% of worker wakes; moved 92% of those, 0.00% otherwise
+per run 2.mask.uncapped.perf previous CPU busy 8.00% of worker wakes; moved 70% of those, 0.26% otherwise
+per run 3.mask.tokio-e7.perf previous CPU busy 0.46% of worker wakes; moved 91% of those, 0.00% otherwise
+per run 3.mask.uncapped.perf previous CPU busy 7.66% of worker wakes; moved 69% of those, 0.23% otherwise
+per run 4.mask.tokio-e7.perf previous CPU busy 0.48% of worker wakes; moved 81% of those, 0.00% otherwise
+per run 4.mask.uncapped.perf previous CPU busy 5.39% of worker wakes; moved 63% of those, 0.22% otherwise
+per run 1.mask.tokio-e7.perf worker wakes moved 1.29%
+per run 1.mask.uncapped.perf worker wakes moved 5.22%
+per run 2.mask.tokio-e7.perf worker wakes moved 0.49%
+per run 2.mask.uncapped.perf worker wakes moved 5.81%
+per run 3.mask.tokio-e7.perf worker wakes moved 0.42%
+per run 3.mask.uncapped.perf worker wakes moved 5.49%
+per run 4.mask.tokio-e7.perf worker wakes moved 0.39%
+per run 4.mask.uncapped.perf worker wakes moved 3.60%

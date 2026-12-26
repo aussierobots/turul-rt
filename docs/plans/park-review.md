@@ -12,7 +12,7 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 
 | Task | Work | Owner | Stops when |
 | --- | --- | --- | --- |
-| 1 | From the recorded scheduler trace, what differs when a native worker is woken and moved (previous CPU, sleep, idle CPUs, waker) | rt, on `oats` | the conditions explain more than half of the gap to Tokio, or do not, or the trace cannot decide |
+| 1 | Why native wakes a worker while its previous CPU is busy: when it wakes and which one | rt | a mechanism is named from the code and the trace, or a minimal capture that would name it is specified |
 | 2 | Screen Tokio's bound on a busy worker's events (8 and 32) in the tuned Tokio arm | http | screened before any further comparison |
 | 3 | A write timeout, and a shutdown that a silent TLS peer cannot hold | http | both reproduced, and each fixed |
 | 4 | Admission limits (ADR-001, `turul-http`'s ADR-005), the operations and rates of the next campaign | maintainer | decided |
@@ -112,7 +112,7 @@ The passes in this section are measurements from before the `mio` reactors and t
 | PASS | Timer overhead | rt | lateness for every candidate and CPU for each fired timer for six: [scheduler-results.md](scheduler-results.md). Finding: native costs more CPU a timer than the Tokio backend, whatever the scheduling policy |
 | PASS | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation | http | batch, stream, mixed, cancel and disconnect at 64 clients (`turul-http` C3) and SSE with coalescing and event latency (S1). Cancel and disconnect were each the only load: see the next row |
 | FAIL | Control and cancellation responsiveness while other load saturates the server | rt, http | Linux x86_64, 10 paired runs against the best stable Tokio setting of each study, 2026-12-25: over HTTP the default's `a2a` control p99 is 1.44 times at 50,000 requests a second and its `mcp-long` control p99 0.16 times; against default Tokio its `a2a` control p99 is 1.37 to 1.46 times at 100,000 and 165,000 (`turul-http` `30269dd`); without HTTP, 250 µs turns give control p99 1.20 times beside cancellable computing (`linux-paired-summary.tsv`) |
-| UNVERIFIED | Why native workers are moved between CPUs far more often than Tokio's under a CPU mask | rt | scheduler trace in `performance-investigation.md`: most moves follow another worker's wake; the cause is not known |
+| UNVERIFIED | Why native workers are moved between CPUs far more often than Tokio's under a CPU mask | rt | scheduler trace in `performance-investigation.md`: given the conditions at a wake the kernel moves both alike; native wakes workers whose previous CPU is busy ten times as often. Why it does is not known |
 | PASS | Retained scheduling policies identified and justified | rt | shortlist decided by the maintainer: `worker-local-watched` and `worker-local-handoff` lead, `worker-local` is the baseline, no candidate deleted before Linux validation. Which policy to keep is open; figures in [scheduler-results.md](scheduler-results.md) and `turul-http` C2, C4 |
 
 ## Evidence and reliability
