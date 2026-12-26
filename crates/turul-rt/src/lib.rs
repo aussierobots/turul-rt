@@ -96,6 +96,8 @@ struct Settings {
     compute_workers: Option<usize>,
     #[cfg(native_backend)]
     compute_lending: Option<usize>,
+    #[cfg(native_backend)]
+    control_workers: Option<usize>,
     /// What only the native backend takes.
     #[cfg(native_backend)]
     native: Option<turul_rt_native::Options>,
@@ -234,6 +236,12 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
         }
         options = options.compute_lending(workers);
     }
+    if let Some(workers) = settings.control_workers {
+        if options.named_control_workers().is_some() {
+            return Err(twice("number of control workers"));
+        }
+        options = options.control_workers(workers);
+    }
     if let Some(most) = settings.max_waiting_dns_lookups {
         if options.named_max_waiting_dns_lookups().is_some() {
             return Err(twice("limit on name lookups waiting"));
@@ -356,6 +364,7 @@ pub struct Builder {
     current_thread: bool,
     compute_workers: Option<usize>,
     compute_lending: Option<usize>,
+    control_workers: Option<usize>,
     tokio_event_interval: Option<u32>,
     tokio_global_queue_interval: Option<u32>,
     tokio_busy_events: Option<usize>,
@@ -511,6 +520,13 @@ impl Builder {
         self
     }
 
+    /// Workers of native for [`TaskClass::Control`] tasks, which run nothing else, beside the worker threads. Native's
+    /// alone: other backends run such tasks with the rest.
+    pub fn control_workers(mut self, workers: usize) -> Self {
+        self.control_workers = Some(workers);
+        self
+    }
+
     /// The number of worker threads of a multi-thread runtime.
     pub fn worker_threads(mut self, workers: usize) -> Self {
         self.worker_threads = Some(workers);
@@ -607,6 +623,8 @@ impl Builder {
             compute_workers: self.compute_workers,
             #[cfg(native_backend)]
             compute_lending: self.compute_lending,
+            #[cfg(native_backend)]
+            control_workers: self.control_workers,
             #[cfg(native_backend)]
             native: self.native,
             #[cfg(tokio_backend)]

@@ -68,6 +68,13 @@ pub trait Backend: Any + MaybeSend + MaybeSync {
         None
     }
 
+    /// An executor for [`TaskClass::Control`] tasks, on threads that run nothing else. It is lent as
+    /// [`Backend::executor`] is, and its threads keep the same promises.
+    #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
+    fn control_executor(&self) -> Option<Lent<'_>> {
+        None
+    }
+
     /// Whether tasks of `class` are treated apart from ordinary ones. [`TaskClass::User`] is the ordinary one.
     fn schedules(&self, class: TaskClass) -> bool {
         let _ = class;
@@ -113,9 +120,13 @@ impl RuntimeHandle {
     pub fn new<B: Backend>(backend: B) -> Self {
         let backend: Arc<dyn Backend> = Arc::new(backend);
         #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
-        for lent in [backend.executor(), backend.compute_executor()]
-            .into_iter()
-            .flatten()
+        for lent in [
+            backend.executor(),
+            backend.compute_executor(),
+            backend.control_executor(),
+        ]
+        .into_iter()
+        .flatten()
         {
             discard_with_runtime(&backend, lent.executor);
         }
@@ -228,6 +239,10 @@ impl RuntimeHandle {
             TaskClass::Cpu => self
                 .backend
                 .compute_executor()
+                .or_else(|| self.backend.executor()),
+            TaskClass::Control => self
+                .backend
+                .control_executor()
                 .or_else(|| self.backend.executor()),
             _ => self.backend.executor(),
         } {

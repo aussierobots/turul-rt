@@ -262,6 +262,7 @@ const DNS: &str = "TURUL_RT_NATIVE_MAX_DNS_LOOKUPS";
 const DNS_WAITING: &str = "TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS";
 const COMPUTE: &str = "TURUL_RT_NATIVE_COMPUTE_WORKERS";
 const LENDING: &str = "TURUL_RT_NATIVE_COMPUTE_LENDING";
+const CONTROL: &str = "TURUL_RT_NATIVE_CONTROL_WORKERS";
 const STEAL: &str = "TURUL_RT_NATIVE_STEAL";
 const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
 const FRESH: &str = "TURUL_RT_NATIVE_FRESH_FIRST";
@@ -292,6 +293,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | name lookups under way at once | [`max_dns_lookups`](Self::max_dns_lookups) | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |
 /// | workers for [`TaskClass::Cpu`] tasks | [`compute_workers`](Self::compute_workers) | `TURUL_RT_NATIVE_COMPUTE_WORKERS` | none |
 /// | idle workers lent to computing | [`compute_lending`](Self::compute_lending) | `TURUL_RT_NATIVE_COMPUTE_LENDING` | none |
+/// | workers for [`TaskClass::Control`] tasks | [`control_workers`](Self::control_workers) | `TURUL_RT_NATIVE_CONTROL_WORKERS` | none |
 /// | name lookups waiting for one of those | [`max_waiting_dns_lookups`](Self::max_waiting_dns_lookups) | `TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS` | no limit |
 ///
 /// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
@@ -314,6 +316,7 @@ pub struct Options {
     dns_waiting: Option<usize>,
     compute_workers: Option<usize>,
     compute_lending: Option<usize>,
+    control_workers: Option<usize>,
 }
 
 impl From<Scheduler> for Options {
@@ -387,6 +390,15 @@ impl Options {
     #[must_use]
     pub fn compute_workers(mut self, workers: usize) -> Self {
         self.compute_workers = Some(workers);
+        self
+    }
+
+    /// Workers for [`TaskClass::Control`] tasks, which run nothing else: none unless set, and then such tasks run with
+    /// the others. A `Control` task then runs although every other worker is held. Sockets are still read by the
+    /// workers that serve I/O. First-party schedulers with worker threads only: `TURUL_RT_NATIVE_CONTROL_WORKERS`.
+    #[must_use]
+    pub fn control_workers(mut self, workers: usize) -> Self {
+        self.control_workers = Some(workers);
         self
     }
 
@@ -519,6 +531,12 @@ impl Options {
     #[must_use]
     pub fn named_compute_lending(&self) -> Option<usize> {
         self.compute_lending
+    }
+
+    #[doc(hidden)]
+    #[must_use]
+    pub fn named_control_workers(&self) -> Option<usize> {
+        self.control_workers
     }
 
     /// The limit on name lookups under way set in code, if it was.
@@ -790,6 +808,23 @@ impl Options {
             )));
         }
 
+        let control_workers = match self.control_workers {
+            Some(_) if !has_workers || !first_party => {
+                return Err(inapplicable(
+                    "control workers stand beside the worker threads of a first-party scheduler"
+                        .to_owned(),
+                ));
+            }
+            Some(count) => Some(count),
+            None => named(variable, CONTROL, |value| value.parse().ok())?
+                .filter(|_| has_workers && first_party),
+        };
+        if control_workers == Some(0) {
+            return Err(inapplicable(
+                "with no control workers, leave the setting out".to_owned(),
+            ));
+        }
+
         let handoff = scheduler == Scheduler::WorkerLocalHandoff && has_workers;
         if self.fresh_first == Some(0) {
             return Err(inapplicable(
@@ -863,12 +898,22 @@ impl Options {
             dns_lookups,
             compute_workers,
             compute_lending,
+            control_workers,
             dns_waiting: match self.dns_waiting {
                 Some(most) => Some(most),
                 None => named(variable, DNS_WAITING, |value| value.parse().ok())?,
             },
         })
     }
+}
+
+/// The workers beside those that serve I/O.
+#[derive(Default)]
+struct Side {
+    compute: Option<(usize, Turns)>,
+    /// How many serving workers may be lent to the compute workers.
+    lending: Option<usize>,
+    control: Option<(usize, Turns)>,
 }
 
 /// [`Options`] with every choice made.
@@ -882,6 +927,7 @@ struct Settled {
     dns_waiting: Option<usize>,
     compute_workers: Option<usize>,
     compute_lending: Option<usize>,
+    control_workers: Option<usize>,
 }
 
 fn parse_watch(value: &str) -> Option<Duration> {
@@ -1077,7 +1123,12 @@ fn reference_executor(slot: &Slot) -> Option<Arc<ReferenceExecutor<'static>>> {
     slot.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-struct NativeBackend(Engine, Arc<net::Sockets>, Option<Arc<Executor>>);
+struct NativeBackend(
+    Engine,
+    Arc<net::Sockets>,
+    Option<Arc<Executor>>,
+    Option<Arc<Executor>>,
+);
 
 /// The socket state of the runtime `handle` belongs to, if it is one of this backend's.
 pub(crate) fn sockets_of(handle: &RuntimeHandle) -> Option<Arc<net::Sockets>> {
@@ -1114,8 +1165,17 @@ impl Backend for NativeBackend {
         self.2.as_ref().map(|executor| Lent { executor, scoped })
     }
 
+    fn control_executor(&self) -> Option<Lent<'_>> {
+        let scoped = matches!(&self.0, Engine::Own { scoped: true, .. });
+        self.3.as_ref().map(|executor| Lent { executor, scoped })
+    }
+
     fn schedules(&self, class: TaskClass) -> bool {
-        class == TaskClass::Cpu && self.2.is_some()
+        match class {
+            TaskClass::Cpu => self.2.is_some(),
+            TaskClass::Control => self.3.is_some(),
+            _ => false,
+        }
     }
 
     fn reference_executor(&self) -> Option<Arc<ReferenceExecutor<'static>>> {
@@ -1217,7 +1277,10 @@ pub struct Runtime {
     workers: Vec<JoinHandle<()>>,
     /// Runs [`TaskClass::Cpu`] tasks on workers of its own, which serve no I/O.
     compute: Option<Arc<Executor>>,
-    compute_workers: Vec<JoinHandle<()>>,
+    /// Runs [`TaskClass::Control`] tasks on workers of its own, which run nothing else.
+    control: Option<Arc<Executor>>,
+    /// The threads of both.
+    side_workers: Vec<JoinHandle<()>>,
 }
 
 impl Runtime {
@@ -1229,18 +1292,25 @@ impl Runtime {
         workers: usize,
         tuning: Tuning,
         lookups: net::Lookups,
-        compute: Option<(usize, Turns)>,
-        lending: Option<usize>,
+        side: Side,
     ) -> io::Result<Self> {
+        let Side {
+            compute,
+            lending,
+            control,
+        } = side;
         let compute_count = compute.map_or(0, |(workers, _)| workers);
-        // The compute workers share one queue, so of the settings for turns only their length applies.
-        let compute = compute.map(|(workers, turns)| {
+        let control_count = control.map_or(0, |(workers, _)| workers);
+        // The workers of each share one queue, so of the settings for turns only their length applies.
+        let shared_queue = |(workers, turns): (usize, Turns)| {
             let turns = Turns {
                 turn: turns.turn,
                 ..Turns::default()
             };
             Arc::new(turns.apply(Executor::new(workers)))
-        });
+        };
+        let compute = compute.map(shared_queue);
+        let control = control.map(shared_queue);
         // Before any worker of either starts.
         if let (Some(compute), Some(most), Engine::Own { executor, .. }) =
             (&compute, lending, &engine)
@@ -1252,6 +1322,7 @@ impl Runtime {
             engine.clone(),
             sockets.clone(),
             compute.clone(),
+            control.clone(),
         ));
         let (stop, stopped) = async_channel::bounded::<()>(1);
         let mut threads = Vec::with_capacity(workers);
@@ -1270,14 +1341,18 @@ impl Runtime {
             threads.push(thread.inspect_err(|_| sockets.close())?);
         }
         let scoped = matches!(&engine, Engine::Own { scoped: true, .. });
-        let mut compute_threads = Vec::with_capacity(compute_count);
-        if let Some(executor) = &compute {
-            for index in 0..compute_count {
+        let mut side_workers = Vec::with_capacity(compute_count + control_count);
+        for (role, executor, count) in [
+            ("compute", &compute, compute_count),
+            ("control", &control, control_count),
+        ] {
+            let Some(executor) = executor else { continue };
+            for index in 0..count {
                 let run = executor.run();
                 let current = scoped.then(|| handle.clone());
                 let stopped = stopped.clone();
                 let thread = thread::Builder::new()
-                    .name(format!("turul-rt-native-compute-{index}"))
+                    .name(format!("turul-rt-native-{role}-{index}"))
                     .spawn(move || {
                         let _entered = current.as_ref().map(RuntimeHandle::enter);
                         async_io::block_on(async {
@@ -1292,7 +1367,7 @@ impl Runtime {
                             .await;
                         });
                     });
-                compute_threads.push(thread.inspect_err(|_| sockets.close())?);
+                side_workers.push(thread.inspect_err(|_| sockets.close())?);
             }
         }
         Ok(Self {
@@ -1302,7 +1377,8 @@ impl Runtime {
             stop,
             workers: threads,
             compute,
-            compute_workers: compute_threads,
+            control,
+            side_workers,
         })
     }
 
@@ -1324,8 +1400,11 @@ impl Runtime {
             workers,
             chosen.tuning,
             net::Lookups::new(chosen.dns_lookups, chosen.dns_waiting),
-            chosen.compute_workers.map(|count| (count, chosen.turns)),
-            chosen.compute_lending,
+            Side {
+                compute: chosen.compute_workers.map(|count| (count, chosen.turns)),
+                lending: chosen.compute_lending,
+                control: chosen.control_workers.map(|count| (count, chosen.turns)),
+            },
         )
     }
 
@@ -1422,14 +1501,14 @@ impl Runtime {
     /// left queued for ever, so that its future is not dropped and its handle does not resolve.
     pub fn shutdown(&mut self) {
         let current = thread::current().id();
-        let on_compute = self
-            .compute_workers
+        let on_side = self
+            .side_workers
             .iter()
             .any(|worker| worker.thread().id() == current);
-        if on_compute || self.own_worker().is_some() {
+        if on_side || self.own_worker().is_some() {
             // Dropping a join handle detaches its thread.
             self.workers.clear();
-            self.compute_workers.clear();
+            self.side_workers.clear();
         }
         match &self.engine {
             Engine::Reference(slot) => {
@@ -1447,8 +1526,8 @@ impl Runtime {
                 self.stop.close();
                 self.join_workers();
                 executor.shutdown();
-                if let Some(compute) = &self.compute {
-                    compute.shutdown();
+                for side in [&self.compute, &self.control].into_iter().flatten() {
+                    side.shutdown();
                 }
             }
         }
@@ -1465,7 +1544,7 @@ impl Runtime {
     }
 
     fn join_workers(&mut self) {
-        for worker in self.workers.drain(..).chain(self.compute_workers.drain(..)) {
+        for worker in self.workers.drain(..).chain(self.side_workers.drain(..)) {
             // A worker that panicked has already reported it; shutdown must still finish.
             let _ = worker.join();
         }

@@ -6,6 +6,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- `control_workers` (native, off by default): workers of their own for `Control` tasks, so one runs while every other worker is held.
 - `compute_lending` (native, off by default): idle serving workers run waiting `Cpu` tasks while every compute worker is busy, always fewer than all of them.
 - `TaskClass` (`Control`, `User`, `Cpu`, `Blocking`), `RuntimeHandle::task()`, `TaskScope::task()`, `ScopeHandle::task()` and `RuntimeHandle::schedules`. The native backend can give `Cpu` tasks workers of their own (`compute_workers`, off unless set); no other class is treated apart yet, and defaults are unchanged.
 - A wrapped task (the Tokio and WebAssembly backends) registers its abort waker only when it changes, not on every poll.

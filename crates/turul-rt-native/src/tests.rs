@@ -38,8 +38,7 @@ fn runtime_taking(driver: Driver, workers: usize, turns: Turns) -> Runtime {
         workers,
         Tuning::default(),
         Lookups::default(),
-        None,
-        None,
+        super::Side::default(),
     )
     .unwrap()
 }
@@ -55,8 +54,7 @@ fn a_connections_task_is_owned_by_the_worker_whose_reactor_has_its_socket() {
             WORKERS,
             Tuning::default(),
             Lookups::default(),
-            None,
-            None,
+            super::Side::default(),
         )
         .unwrap();
         let (bound, address) = mpsc::channel();
@@ -1406,4 +1404,52 @@ fn lending_is_refused_without_compute_workers_or_a_worker_left_free() {
         let refused = Runtime::multi_thread_with(options, 2);
         assert!(refused.is_err());
     }
+}
+
+/// A `Control` task runs on a worker of its own while every other worker is held.
+#[test]
+fn a_control_task_runs_while_every_other_worker_is_held() {
+    let mut options = Options::new().compute_workers(1).control_workers(1);
+    if std::env::var("TURUL_RT_NATIVE_CANDIDATE").is_ok_and(|named| named == "reference") {
+        options = options.scheduler(Scheduler::WorkerLocal);
+    }
+    let runtime = Runtime::multi_thread_with(options, 1).expect("starts");
+    let handle = runtime.handle();
+    assert!(handle.schedules(TaskClass::Control));
+    let wait = std::time::Duration::from_secs(10);
+    let held: Vec<_> = [TaskClass::User, TaskClass::Cpu]
+        .into_iter()
+        .map(|class| {
+            let (started, seen) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
+            let task = handle.task().class(class).spawn(async move {
+                started.send(()).expect("the test waits");
+                released.recv().expect("the test releases");
+            });
+            seen.recv_timeout(wait).expect("started");
+            (release, task)
+        })
+        .collect();
+    let (ran, seen) = std::sync::mpsc::channel();
+    let control = handle
+        .task()
+        .class(TaskClass::Control)
+        .spawn(async move { ran.send(name()).expect("the test waits") });
+    assert_eq!(
+        seen.recv_timeout(wait).expect("ran"),
+        "turul-rt-native-control-0"
+    );
+    for (release, task) in held {
+        release.send(()).expect("held");
+        runtime.block_on(task).expect("ran");
+    }
+    runtime.block_on(control).expect("ran");
+}
+
+#[test]
+fn control_workers_that_cannot_be_had_are_refused() {
+    let one = Options::new().control_workers(1);
+    assert!(Runtime::current_thread_with(one).is_err());
+    assert!(Runtime::multi_thread_with(Options::new().control_workers(0), 1).is_err());
+    assert!(Runtime::multi_thread_with(one.scheduler(Scheduler::Reference), 1).is_err());
 }
