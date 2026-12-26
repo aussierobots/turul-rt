@@ -429,6 +429,7 @@ fn short_turns() -> Turns {
         turn: Some(Turn::Adaptive(Duration::from_millis(1))),
         admit_shared: true,
         fresh_first: None,
+        steal_half: false,
     }
 }
 
@@ -487,6 +488,7 @@ fn slices_before_a_read_under_each_setting() {
                     turn,
                     admit_shared,
                     fresh_first: None,
+                    steal_half: false,
                 };
                 let delays = slices_before_a_read(&runtime_taking(driver, 2, settings));
                 let yielded = if admit_shared { "admit-shared" } else { "own" };
@@ -746,6 +748,21 @@ fn a_variable_about_workers_is_passed_over_by_a_runtime_without_them() {
             false
         )
     );
+}
+
+#[test]
+fn half_stealing_is_set_in_code_or_by_variable_where_workers_steal() {
+    let half: &[_] = &[("TURUL_RT_NATIVE_STEAL", "half")];
+    let steals =
+        |options: Options, set| settled(options, 2, set).map(|chosen| chosen.turns.steal_half);
+    assert!(!steals(Options::new(), &[]).unwrap());
+    assert!(steals(Options::new(), half).unwrap());
+    assert!(!steals(Options::new().steal_half(false), half).unwrap());
+    let owned = || Options::new().scheduler(Scheduler::Owned);
+    assert!(steals(owned().steal_half(true), &[]).is_err());
+    // A variable is for every runtime of the process: where code chose a scheduler that does not steal, it is passed
+    // over.
+    assert!(!steals(owned(), half).unwrap());
 }
 
 #[test]

@@ -900,6 +900,9 @@ suite!(queued_handoff, Executor::with_queued_handoff);
 suite!(queued_handoff_with_yielded_waiting, |workers| {
     Executor::with_queued_handoff(workers).with_yielded_waiting(2)
 });
+suite!(queued_handoff_with_half_stealing, |workers| {
+    Executor::with_queued_handoff(workers).with_half_stealing()
+});
 suite!(owned_queues, Executor::with_owned_queues);
 suite!(lending_queues, Executor::with_lending_queues);
 suite!(watched_queues, watched);

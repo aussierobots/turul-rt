@@ -116,6 +116,20 @@ fn queued_handoff() {
     a_task_queued_behind_a_long_task_runs_on_an_idle_worker(Executor::with_queued_handoff(2));
 }
 
+fn half_stealing(workers: usize) -> Executor {
+    Executor::with_queued_handoff(workers).with_half_stealing()
+}
+
+#[test]
+fn half_stealing_runs_a_queued_task_on_an_idle_worker() {
+    a_task_queued_behind_a_long_task_runs_on_an_idle_worker(half_stealing(2));
+}
+
+#[test]
+fn half_stealing_does_not_starve_an_outside_task() {
+    an_outside_task_runs_while_workers_stay_busy(half_stealing(2));
+}
+
 /// Starts `count` workers and lets them go to sleep.
 fn workers(executor: &Executor, count: usize) -> Vec<thread::JoinHandle<()>> {
     let workers = (0..count)
@@ -212,7 +226,8 @@ fn woken_between_polls_with_selective_wakes() {
 fn long_tasks_queued_together_each_reach_a_worker() {
     const WORKERS: usize = 4;
     type Make = fn(usize) -> Executor;
-    let makers: [(&str, Make); 4] = [
+    let makers: [(&str, Make); 5] = [
+        ("half stealing", half_stealing),
         ("shared queue", Executor::new),
         ("local queues", Executor::with_local_queues),
         ("stealable slots", Executor::with_stealable_slots),
@@ -415,7 +430,8 @@ fn wait_for_count(count: &AtomicUsize, wanted: usize) -> bool {
 #[test]
 fn long_tasks_queued_on_a_held_worker_each_reach_another() {
     type Make = fn(usize) -> Executor;
-    let makers: [(&str, Make); 3] = [
+    let makers: [(&str, Make); 4] = [
+        ("half stealing", half_stealing),
         ("local queues", Executor::with_local_queues),
         ("stealable slots", Executor::with_stealable_slots),
         ("queued handoff", Executor::with_queued_handoff),
