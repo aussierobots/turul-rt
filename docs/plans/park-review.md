@@ -25,7 +25,7 @@ Anything promised to the maintainer, or approved by them, is added here when it 
 | --- | --- | --- |
 | A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)) | rt | approved 2026-12-24; not started; next |
 | Message passing between tasks, native and Tokio, measured on Linux | rt | only measured on macOS; waits for the Linux machine |
-| Run a woken task next on the same worker, waking another only if that worker stays busy | rt, http | approved 2026-12-26. It exists as `worker-local-watched`, so nothing new is built; to be measured on Linux, for message passing and over HTTP with 7-task turns |
+| Run a woken task next on the same worker, waking another only if that worker stays busy | rt, http | approved 2026-12-26; it exists as `worker-local-watched`. Screened over HTTP with 7-task turns (`turul-http` `962a965`): over more limits than `worker-local-slots` (27 against 15 of 68), nearer Tokio on some A2A tails under a mask. Message passing on Linux still to be measured |
 | Classes of work (protected control, bounded compute) prototyped ([roadmap.md](roadmap.md)) | rt | requested 2026-12-23, to follow the Tokio comparisons; not built |
 | An example application combining the agent workloads ([agent-workloads.md](agent-workloads.md)) | rt | not built |
 | The plain Tokio baseline at the workspace's Tokio version | rt | still 1.54.1 |
@@ -36,7 +36,7 @@ No default changes in this phase. ADR-002, ADR-006, ADR-013 and ADR-014 were acc
 
 Where it stands on 2026-12-26, over HTTP on Linux, 4 server workers (`turul-http` `docs/plans/performance.md`, "Linux, twenty rounds of slots with and without a bound" and "Linux, default and profiles").
 
-- **Tuned against tuned** (`turul-rt` `8ecbd84`, 20 paired rounds; `worker-local-slots` with 7-task turns and 32 events a busy look, against `event_interval` 7): no MCP measure fails. On A2A request p99s are up to 1.24 times pinned and 1.58 times under a processor mask. On the combined workload request p99s are far below Tokio's and held-stream delivery p99, counted from the send, is 1.26 times pinned and 2.15 under the mask. Tokio's own bound on events per look is not in these rows.
+- **Tuned against tuned** (`turul-rt` `8ecbd84`, 20 paired rounds; `worker-local-slots` with 7-task turns and 32 events a busy look, against `event_interval` 7): no MCP measure fails. On A2A request p99s are up to 1.24 times pinned and 1.58 times under a processor mask. On the combined workload request p99s are far below Tokio's and held-stream delivery p99, counted from the send, is 1.26 times pinned and 2.15 under the mask. Tokio's own bound on events per look is not in these rows; a 3-round screen of it under a mask found neither 8 nor 32 better everywhere (`turul-http` `962a965`).
 - **Default against default Tokio** (`turul-rt` `be68808`, 10 paired runs): fails on the combined workload and on A2A; passes `mcp-long`.
 
 Stopped: chasing saturated loopback throughput, full gates during experiments, new subsystems, and explaining superseded results. Scheduling by execution class waits.
