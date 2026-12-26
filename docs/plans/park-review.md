@@ -17,6 +17,21 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | 3 | A write timeout, and a shutdown that a silent TLS peer cannot hold | http | both reproduced, and each fixed |
 | 4 | Admission limits (ADR-001, `turul-http`'s ADR-005), the operations and rates of the next campaign | maintainer | decided |
 
+### Promised or approved, not done
+
+Anything promised to the maintainer, or approved by them, is added here when it is said, and leaves only when it is done or they drop it.
+
+| Item | Owner | State on 2026-12-26 |
+| --- | --- | --- |
+| A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)) | rt | approved 2026-12-24; not started; next |
+| Message passing between tasks, native and Tokio, measured on Linux | rt | only measured on macOS; waits for the Linux machine |
+| An experimental scheduler option that runs a woken task next on the same worker | maintainer | proposed, awaiting approval |
+| Classes of work (protected control, bounded compute) prototyped ([roadmap.md](roadmap.md)) | rt | requested 2026-12-23, to follow the Tokio comparisons; not built |
+| An example application combining the agent workloads ([agent-workloads.md](agent-workloads.md)) | rt | not built |
+| The plain Tokio baseline at the workspace's Tokio version | rt | still 1.54.1 |
+| Whether the executor's cleanup thread stays there or moves to the native backend | maintainer | `CLAUDE.md` keeps thread creation to backend crates |
+| The wording of ADR-001 | maintainer | stays Proposed until reviewed |
+
 No default changes in this phase. ADR-002, ADR-006, ADR-013 and ADR-014 were accepted on 2026-12-25.
 
 Where it stands on 2026-12-26, over HTTP on Linux, 4 server workers (`turul-http` `docs/plans/performance.md`, "Linux, twenty rounds of slots with and without a bound" and "Linux, default and profiles").
