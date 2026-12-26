@@ -714,6 +714,14 @@ Follow-on ADRs, each one decision:
 - Public API changes, migration size and dependency audit: [adr-001-impact.md](../plans/adr-001-impact.md)
 - Baseline facts with sources, unverified items and external review disposition: [adr-001-evidence.md](../plans/adr-001-evidence.md)
 
+## Execution environments and providers (architecture only)
+
+Three things are kept apart. A **class** (`TaskClass`, ADR-002 D9) says how the runtime schedules a task. An **execution environment** says what runs an operation: a runtime task, a sandboxed WebAssembly tool, an accelerator such as a GPU, or another machine. **Resource requirements** (memory, accelerator, concurrency) are data for admission, not classes. `TaskClass` gains no variant for an environment or a resource.
+
+A future environment is added by an execution provider owned by a framework or a host, not by the scheduler. The runtime owns only the task that awaits the provider, with its scope, deadline and cancellation; whether cancelling also ends the work outside is for the provider to say, and is never assumed. Hosting a whole application on WebAssembly (ADR-014) is not the same as running one sandboxed tool inside a server.
+
+In the A2A and MCP frameworks, protocol and schema crates stay independent of any runtime: what they declare about an operation is plain data, and the framework maps it to a class, an environment and requirements, with application overrides. Consumers need declare nothing. No API, crate or dependency exists for providers, and none is added before its first implementation.
+
 ## Revision log
 
 | Date | Change |
@@ -741,3 +749,4 @@ Follow-on ADRs, each one decision:
 | 2026-12-22 | Native runtime: backend, scheduler candidate and retained policy are set apart, and what a selected default deletes follows ADR-009 D10. |
 | 2026-12-21 | The transport foundation (`turul-http`, `turul-sse`, the hyper adapter and ADR-003) is owned by the `turul-http` repository, which depends on this repository's runtime crates. The dependency directions and rules stated here for HTTP and SSE are unchanged and are gated there. |
 | 2026-12-25 | Confirmation: the current performance work makes two comparisons, default against default on a combined workload with each workload within limits, and native profiles against tuned stable Tokio, recommended only once they pass unpinned. They replace one configuration a runtime for every workload. The maintainer's decision. |
+| 2026-12-27 | Execution environments and providers: classes, environments and resource requirements are kept apart, as architecture only; required by the maintainer. |

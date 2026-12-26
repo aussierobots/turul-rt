@@ -23,6 +23,8 @@ For the A2A and MCP frameworks when their migration starts; neither repository c
 | A2A get, list and cancel | `Control` | request |
 | Background and durable work | as registered | its own, never a request's |
 
+What a framework knows about an operation is declarative metadata and optional: without it every operation is `User`. Execution providers for sandboxed WebAssembly tools, GPU work and remote execution are architecture only (ADR-001) and are not queued.
+
 ## Queued tasks
 
 - **Workload-aware scheduling** (requested 2026-12-23): the Control, User, Cpu and Blocking classes with protected control, bounded compute capacity and lending of idle capacity, prototyped on the existing mechanisms. It follows the current comparisons with Tokio. Approved to build on 2026-12-26; the scope is row 4 of [park-review.md](park-review.md).

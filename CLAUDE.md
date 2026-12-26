@@ -88,6 +88,7 @@ Errors:
 - Consumers hold no selection logic: no `#[cfg]` on a backend, feature list or backend test in a binary or example. Only a harness that measures one backend's internals, or an example of one backend's own facility, names it.
 - A macro expands only to paths of the crate that exports it.
 - Consumers never name a task class for each operation: an unnamed spawn is `User`, frameworks classify at dispatch with application and registration overrides, and scheduling knows no protocol (ADR-002 D9).
+- `TaskClass` is scheduling only. Execution environments (sandboxed tools, accelerators, remote) and resource requirements are not classes, and have no API until first implemented (ADR-001).
 
 ## Dependencies
 

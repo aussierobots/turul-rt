@@ -244,3 +244,4 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 - 2026-12-26: D6 and D11: the Tokio backend's settings can be set in code, by the attribute and by variable, as native's can; asked for by the maintainer.
 | 2026-12-26 | D6: `compute_workers`, set as the other native settings are. |
 | 2026-12-27 | D6: `compute_lending` and `control_workers`, set as the other native settings are. |
+| 2026-12-27 | D11 precedence and validation apply to every class setting; capability reporting is `RuntimeHandle::schedules` (ADR-002 D9). |

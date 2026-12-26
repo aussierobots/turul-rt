@@ -274,3 +274,4 @@ The bound on yielded tasks under the queued hand-off (`fresh_first`) was screene
 | 2026-12-25 | D7: the maintainer approved a bound on the events a busy look takes as a `mio` setting, off by default. |
 | 2026-12-26 | Native can give `Cpu` tasks workers of their own (`compute_workers`, off by default; ADR-002 D9): a second executor with one shared queue, whose workers serve no socket and take no other task. Lending idle capacity is not built. |
 | 2026-12-27 | D9: idle serving workers can be lent to compute tasks (`compute_lending`), and `Control` tasks can have workers of their own (`control_workers`); both off by default. |
+| 2026-12-27 | Scope: scheduling only. Work run by a future execution provider (ADR-001) is outside the executor, which sees only the task awaiting it. |
