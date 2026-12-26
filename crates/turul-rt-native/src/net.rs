@@ -1,6 +1,6 @@
 //! TCP sockets as `futures-io` streams, on `async-io` or on the runtime's own reactor where it has one.
 
-use std::collections::VecDeque;
+use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
 use std::io::{self, Read};
 use std::net::{Shutdown, SocketAddr, ToSocketAddrs};
@@ -116,10 +116,10 @@ impl Sockets {
         driver: Driver,
         workers: usize,
         tuning: Tuning,
-        dns_lookups: usize,
+        lookups: Lookups,
     ) -> io::Result<Self> {
         let sockets = Self {
-            lookups: Lookups::new(dns_lookups),
+            lookups,
             reactors: (0..match driver {
                 Driver::Mio | Driver::MioFew => workers.min(1),
                 Driver::MioPerWorker => workers,
@@ -468,8 +468,10 @@ pub(crate) struct Lookups(Arc<Mutex<Places>>);
 struct Places {
     most: usize,
     taken: usize,
-    /// Those waiting, the first to have asked first.
-    waiting: VecDeque<(u64, Waker)>,
+    /// Those waiting, by the order in which they asked.
+    waiting: BTreeMap<u64, Waker>,
+    /// How many may wait, where that is limited.
+    most_waiting: Option<usize>,
     asked: u64,
 }
 
@@ -484,11 +486,13 @@ struct Asking<'a> {
 }
 
 impl Lookups {
-    pub(crate) fn new(most: usize) -> Self {
+    /// `most` places, and at most `most_waiting` waiting for one, where that is given.
+    pub(crate) fn new(most: usize, most_waiting: Option<usize>) -> Self {
         Self(Arc::new(Mutex::new(Places {
             most,
             taken: 0,
-            waiting: VecDeque::new(),
+            waiting: BTreeMap::new(),
+            most_waiting,
             asked: 0,
         })))
     }
@@ -498,8 +502,13 @@ impl Lookups {
         self.places().most
     }
 
-    /// Waits for a place. Dropping the future leaves the queue.
-    pub(crate) fn place(&self) -> impl Future<Output = Place> + Send + '_ {
+    #[cfg(test)]
+    pub(crate) fn most_waiting(&self) -> Option<usize> {
+        self.places().most_waiting
+    }
+
+    /// Waits for a place, or fails at once if as many as may wait already do. Dropping the future leaves the queue.
+    pub(crate) fn place(&self) -> impl Future<Output = io::Result<Place>> + Send + '_ {
         Asking {
             lookups: self,
             turn: None,
@@ -514,7 +523,7 @@ impl Lookups {
     fn free(&self) {
         let next = {
             let mut places = self.places();
-            let next = places.waiting.pop_front();
+            let next = places.waiting.pop_first();
             if next.is_none() {
                 places.taken -= 1;
             }
@@ -527,25 +536,34 @@ impl Lookups {
 }
 
 impl Future for Asking<'_> {
-    type Output = Place;
+    type Output = io::Result<Place>;
 
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Place> {
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<Place>> {
         let lookups = self.lookups;
         let mut places = lookups.places();
         // Dropped after the lock is let go: a waker's destructor may come back here.
         let mut replaced = None;
         match self.turn {
             None if places.taken < places.most => places.taken += 1,
+            None if places
+                .most_waiting
+                .is_some_and(|most| places.waiting.len() >= most) =>
+            {
+                return Poll::Ready(Err(io::Error::new(
+                    io::ErrorKind::ResourceBusy,
+                    "as many name lookups are waiting for a place as may",
+                )));
+            }
             None => {
                 let turn = places.asked;
                 places.asked += 1;
-                places.waiting.push_back((turn, cx.waker().clone()));
+                places.waiting.insert(turn, cx.waker().clone());
                 self.turn = Some(turn);
                 return Poll::Pending;
             }
             // Out of the queue means that a place was passed to it.
             Some(turn) => {
-                if let Some((_, waker)) = places.waiting.iter_mut().find(|(at, _)| *at == turn) {
+                if let Some(waker) = places.waiting.get_mut(&turn) {
                     replaced = Some(std::mem::replace(waker, cx.waker().clone()));
                     drop(places);
                     drop(replaced);
@@ -556,7 +574,7 @@ impl Future for Asking<'_> {
         }
         drop(places);
         drop(replaced);
-        Poll::Ready(Place(lookups.clone()))
+        Poll::Ready(Ok(Place(lookups.clone())))
     }
 }
 
@@ -567,8 +585,7 @@ impl Drop for Asking<'_> {
         };
         let left = {
             let mut places = self.lookups.places();
-            let at = places.waiting.iter().position(|(at, _)| *at == turn);
-            at.and_then(|at| places.waiting.remove(at))
+            places.waiting.remove(&turn)
         };
         // Not in the queue, so a place was passed to it that it will not take.
         if left.is_none() {
@@ -579,7 +596,7 @@ impl Drop for Asking<'_> {
 
 impl Default for Lookups {
     fn default() -> Self {
-        Self::new(DNS_LOOKUPS)
+        Self::new(DNS_LOOKUPS, None)
     }
 }
 
@@ -599,7 +616,7 @@ pub(crate) async fn resolve(
     lookups: &Lookups,
     lookup: impl FnOnce() -> io::Result<Vec<SocketAddr>> + Send + 'static,
 ) -> io::Result<Vec<SocketAddr>> {
-    let place = lookups.place().await;
+    let place = lookups.place().await?;
     let (send, receive) = async_channel::bounded(1);
     std::thread::Builder::new()
         .name("turul-rt-native-resolve".into())

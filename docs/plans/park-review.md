@@ -14,8 +14,8 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 | --- | --- | --- | --- |
 | 1 | From the recorded scheduler trace, what differs when a native worker is woken and moved (previous CPU, sleep, idle CPUs, waker) | rt, on `oats` | the conditions explain more than half of the gap to Tokio, or do not, or the trace cannot decide |
 | 2 | Screen Tokio's bound on a busy worker's events (8 and 32) in the tuned Tokio arm | http | screened before any further comparison |
-| 3 | A write timeout, and a shutdown that a silent TLS peer cannot hold | http | both reproduced; each fix waits for the maintainer |
-| 4 | Admission limits (ADR-001, `turul-http`'s ADR-005), the metrics that decide a comparison, the timing of held streams | maintainer | decided |
+| 3 | A write timeout, and a shutdown that a silent TLS peer cannot hold | http | both reproduced, and each fixed |
+| 4 | Admission limits (ADR-001, `turul-http`'s ADR-005), the operations and rates of the next campaign | maintainer | decided |
 
 No default changes in this phase. ADR-002, ADR-006, ADR-013 and ADR-014 were accepted on 2026-12-25.
 
@@ -67,8 +67,8 @@ Stopped: chasing saturated loopback throughput, full gates during experiments, n
 | PASS | Reference executor excluded from default eligibility while it loses tasks | rt | ADR-009 D10(f) and C9 (Proposed) |
 | DEFERRED | Reference executor drop race fixed | rt | the released `async-executor` 1.14.1 still loses the task. It is no longer the development default and is excluded from final default eligibility (ADR-009 D10). Filed upstream as [smol-rs/async-executor#167](https://github.com/smol-rs/async-executor/issues/167); the fix tried on a throwaway copy is not carried |
 | PASS | Recursive destruction and cancellation chains | rt | `destruction.rs` and lifecycle tests; hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Chains of cancellation tokens recursed until 2026-12-26 and are covered by `token_api.rs`. Bounded models and tests, not a proof of liveness |
-| PASS | Name lookup threads bounded on native | rt | at most 64 at once, configurable, tested in `turul-rt-native`. Lookups waiting for a place are not bounded (ADR-001, open) |
-| FAIL | A wake from another thread during shutdown cannot deadlock that thread | rt | a task found after the queues closed is destroyed inside the schedule function, under whatever lock the waker holds; reproduced with `async-channel` wakes, older than the lookup bound |
+| PASS | Name lookup threads bounded on native | rt | at most 64 at once, configurable, and optionally how many wait; tested in `turul-rt-native` |
+| PASS | A wake from another thread during shutdown cannot deadlock that thread | rt | the task goes to a cleanup thread, one at a time in a process (ADR-002 D2); a unit test and the loom wake models fail without it |
 | UNVERIFIED | No lost wake-ups, stranded tasks or unresolved join handles | rt | the first-party schedulers pass the foreign-wake-against-shutdown race in tests on every policy and in loom models of the shared, owned and lending queues; the released reference strands a task (row above) |
 | PASS | Runtime ownership, socket lifecycle and shutdown semantics | rt | ADR-013 D5 and its tests; hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Bounded models and tests, not a proof of liveness |
 | PASS | Scheduler fairness and self-wake behaviour | rt | `fairness.rs`; hosted CI and Loom pass at `94590cf`; local Miri and Loom of the executor at `0f65aa0`. Bounded models and tests, not a proof of liveness |

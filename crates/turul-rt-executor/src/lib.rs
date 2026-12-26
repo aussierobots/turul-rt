@@ -28,6 +28,8 @@
 //! - A task whose waker is held somewhere else (a timer, a channel) is dropped the same way. When that waker is woken
 //!   or dropped later, the task's memory is freed and nothing runs.
 //! - A task taken from a queue after shutdown began is dropped and not run.
+//! - A wake or a spawn that races the closing of the queues may be running under a lock of its caller, so its task is
+//!   destroyed by a thread started for that, not inside the call.
 //! - A detached task is a task like any other. A task that is cancelled is dropped by the next worker to take it, and
 //!   leaves its shard when its future drops.
 //! - The executor is not leaked. Its state is shared by the tasks and workers that hold it and is freed with the last
@@ -53,6 +55,7 @@ use sync::{AtomicBool, Mutex, fence, lock};
 use turn::{Budget, Pace};
 use watch::{Look, Watch, Watcher};
 
+mod cleanup;
 mod counts;
 mod idle;
 #[cfg(all(test, loom))]
@@ -175,8 +178,8 @@ struct Core {
 
 impl Core {
     /// Destroys a task that is not going to run, which drops its future. This is for a task found outside shutdown: one
-    /// taken once shutdown began, one spawned after it, and one whose wake-up raced the closing of the queues. The thread
-    /// that discards it is whichever one found the executor closed, so it need not be a worker.
+    /// taken once shutdown began and one spawned after it, destroyed by the thread that found that, which need not be a
+    /// worker; and one whose wake-up raced the closing of the queues, destroyed by [`cleanup`].
     ///
     /// A future's destructor can bring another such task here from inside this call. It waits for the call already
     /// destroying, so that a chain of tasks takes no stack.
@@ -190,6 +193,17 @@ impl Core {
             while let Some(runnable) = destroying.next() {
                 self.destroy(runnable);
             }
+        }
+    }
+
+    /// Takes a task whose schedule function found the queues closed. A task woken while it ran (`yielded`) is scheduled
+    /// by the thread that ran it, with no waker's lock held, and is destroyed there. Any other call may be inside a wake,
+    /// so the task goes to [`cleanup`], unless this thread is destroying this executor's tasks and takes it in turn.
+    fn unqueued(self: &Arc<Self>, runnable: Runnable, yielded: bool) {
+        if yielded {
+            self.discard(runnable);
+        } else if let Some(runnable) = Destroying::defer(self.id, runnable) {
+            cleanup::leave(Arc::clone(self), runnable);
         }
     }
 
@@ -229,7 +243,7 @@ impl Core {
     }
 
     /// Queues a task for the worker that owns it.
-    fn push_owned(&self, owner: usize, runnable: Runnable) {
+    fn push_owned(self: &Arc<Self>, owner: usize, runnable: Runnable, yielded: bool) {
         match self.locals[owner].push(runnable) {
             Ok(()) => {
                 self.note(Event::QueuedLocally);
@@ -242,14 +256,16 @@ impl Core {
                     self.wake_a_worker();
                 }
             }
-            Err(PushError::Closed(runnable) | PushError::Full(runnable)) => self.discard(runnable),
+            Err(PushError::Closed(runnable) | PushError::Full(runnable)) => {
+                self.unqueued(runnable, yielded)
+            }
         }
     }
 
     /// Queues a task: on the queue of the worker that is running, if there is one and it has a queue, otherwise on the
     /// shared queue. A task that cannot be queued because the executor has shut down is dropped.
     /// `yielded` says that the task was woken while it ran.
-    fn push(&self, runnable: Runnable, yielded: bool) {
+    fn push(self: &Arc<Self>, runnable: Runnable, yielded: bool) {
         match self.own_index() {
             Some(index) => match self.push_local_after_shared(index, runnable, yielded) {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
@@ -268,7 +284,7 @@ impl Core {
                     }
                 }
                 Err(PushError::Closed(runnable) | PushError::Full(runnable)) => {
-                    self.discard(runnable)
+                    self.unqueued(runnable, yielded)
                 }
             },
             None => match self.queue.push(runnable) {
@@ -277,7 +293,7 @@ impl Core {
                     self.wake_a_worker();
                 }
                 Err(PushError::Closed(runnable) | PushError::Full(runnable)) => {
-                    self.discard(runnable)
+                    self.unqueued(runnable, yielded)
                 }
             },
         }
@@ -1058,7 +1074,8 @@ impl Executor {
         }
     }
 
-    /// Spawns a task. After shutdown the task is dropped at once and its handle reports it cancelled.
+    /// Spawns a task. After shutdown the task is dropped at once, inside this call, and its handle reports it cancelled:
+    /// a caller that holds a lock which the future's destructor takes deadlocks, as it would by dropping the future.
     pub fn spawn<T: Send + 'static>(
         &self,
         future: impl Future<Output = T> + Send + 'static,
@@ -1072,7 +1089,12 @@ impl Executor {
                     core.push(runnable, info.woken_while_running);
                 }),
             ),
-            Some(owner) => allocate(future, move |runnable| core.push_owned(owner, runnable)),
+            Some(owner) => allocate(
+                future,
+                WithInfo(move |runnable: Runnable, info: ScheduleInfo| {
+                    core.push_owned(owner, runnable, info.woken_while_running);
+                }),
+            ),
         };
         // Once shutdown has begun the task is destroyed here: queued, spawns from other threads could keep shutdown
         // running for ever, and after it the schedule function would have to destroy the task itself.
@@ -1101,8 +1123,8 @@ impl Executor {
     }
 
     /// Sets what destroys a task that the executor discards instead of running, once. It runs on whichever thread found
-    /// the executor closed: the one that shuts it down, a worker that takes a task after that, or any thread whose waker
-    /// wakes a task that is still waiting. Dropping the task drops its future, so a user of the executor gives the
+    /// the executor closed: the one that shuts it down, a worker that takes a task after that, a thread that spawns after
+    /// it, or a cleanup thread, for a task woken as the queues closed. Dropping the task drops its future, so a user of the executor gives the
     /// future the context it expects here. Returns whether this call set it; the first one stays.
     pub fn on_discard(&self, discard: impl Fn(Runnable) + Send + Sync + 'static) -> bool {
         self.core.discard.set(Box::new(discard)).is_ok()
@@ -1323,6 +1345,123 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     use super::*;
+
+    /// Sends the thread that destroys it, having taken `held` first.
+    #[cfg(not(loom))]
+    struct DestroyedUnder {
+        held: Arc<Mutex<()>>,
+        destroyed_on: std::sync::mpsc::Sender<std::thread::ThreadId>,
+    }
+
+    #[cfg(not(loom))]
+    impl Drop for DestroyedUnder {
+        fn drop(&mut self) {
+            // Poisoned or not, taking it is what a destructor might do.
+            drop(lock(&self.held));
+            let _ = self.destroyed_on.send(std::thread::current().id());
+        }
+    }
+
+    /// A wake that finds the queues closed may be running under a lock of whoever woke the task, so the task's
+    /// destructor, which may take that lock, does not run inside it.
+    // Outside a model, loom's types cannot be used.
+    #[cfg(not(loom))]
+    #[test]
+    #[allow(clippy::disallowed_methods)]
+    fn a_wake_that_finds_the_queues_closed_destroys_no_task_inside_it() {
+        // From a thread of its own, onto the shared queue; then from a worker, onto its own queue.
+        closed_under_a_waker(Executor::new(1), false);
+        closed_under_a_waker(Executor::with_local_queues(1), true);
+        closed_under_a_waker(Executor::with_owned_queues(1), false);
+    }
+
+    #[cfg(not(loom))]
+    #[allow(clippy::disallowed_methods)]
+    fn closed_under_a_waker(executor: Executor, on_a_worker: bool) {
+        let held = Arc::new(Mutex::new(()));
+        let (destroyed_on, destroyed) = std::sync::mpsc::channel();
+        let slot = Arc::new(Mutex::new(None));
+        let (guard, kept) = (
+            DestroyedUnder {
+                held: Arc::clone(&held),
+                destroyed_on,
+            },
+            Arc::clone(&slot),
+        );
+        let task = executor.spawn(async move {
+            let _guard = guard;
+            poll_fn(|cx| {
+                *lock(&kept) = Some(cx.waker().clone());
+                std::task::Poll::<()>::Pending
+            })
+            .await;
+        });
+        assert!(executor.try_tick());
+        // The moment in shutdown that the wake below races.
+        executor.core.queue.close();
+        executor.core.worker_queues().for_each(|queue| {
+            queue.close();
+        });
+        let id = executor.core.id;
+        let waker: std::task::Waker = lock(&slot).take().expect("the task left its waker");
+        // A thread of its own, so that a wake that destroyed the task would be seen as stuck and not hang the test.
+        let waking = std::thread::spawn(move || {
+            if on_a_worker {
+                WORKER.set(Some((id, 0)));
+            }
+            let _held = lock(&held);
+            waker.wake();
+            std::thread::current().id()
+        });
+        let destroyed_on = destroyed
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the task is destroyed");
+        assert_ne!(destroyed_on, waking.join().expect("the wake returns"));
+        drop(task);
+    }
+
+    /// With no thread to be had, the task waits, and the next one left has both destroyed.
+    // Outside a model, loom's types cannot be used.
+    #[cfg(not(loom))]
+    #[test]
+    fn a_task_left_when_no_thread_can_start_is_destroyed_with_the_next() {
+        let (destroyed_on, destroyed) = std::sync::mpsc::channel();
+        let waiting = || {
+            let executor = Executor::new(1);
+            let slot = Arc::new(Mutex::new(None));
+            let (guard, kept) = (
+                DestroyedUnder {
+                    held: Arc::default(),
+                    destroyed_on: destroyed_on.clone(),
+                },
+                Arc::clone(&slot),
+            );
+            executor
+                .spawn(async move {
+                    let _guard = guard;
+                    poll_fn(|cx| {
+                        *lock(&kept) = Some(cx.waker().clone());
+                        std::task::Poll::<()>::Pending
+                    })
+                    .await;
+                })
+                .detach();
+            assert!(executor.try_tick());
+            executor.core.queue.close();
+            let waker: std::task::Waker = lock(&slot).take().expect("the task left its waker");
+            waker
+        };
+        cleanup::tests::REFUSED.set(true);
+        waiting().wake();
+        // The queue is the process's, so another test's wake may destroy the first before the second does.
+        cleanup::tests::REFUSED.set(false);
+        waiting().wake();
+        for _ in 0..2 {
+            destroyed
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .expect("both are destroyed");
+        }
+    }
 
     struct Flag(Arc<AtomicBool>);
 

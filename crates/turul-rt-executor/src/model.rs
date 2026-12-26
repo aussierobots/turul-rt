@@ -12,12 +12,14 @@ use loom::sync::atomic::{AtomicUsize, Ordering};
 use loom::sync::{Arc, Mutex};
 use loom::thread::{self, Thread};
 
-use crate::{Executor, lock};
+use crate::{Executor, cleanup, lock};
 
 /// A task that never finishes, counting its drops and, when asked, handing out its waker.
 struct Probe {
     drops: Arc<AtomicUsize>,
     waker: Option<Arc<Mutex<Option<Waker>>>>,
+    /// Taken by the destructor, as a lock that a waker holds would be.
+    under: Option<Arc<Mutex<()>>>,
 }
 
 impl Probe {
@@ -25,6 +27,7 @@ impl Probe {
         Self {
             drops: Arc::clone(drops),
             waker: None,
+            under: None,
         }
     }
 }
@@ -42,6 +45,7 @@ impl Future for Probe {
 
 impl Drop for Probe {
     fn drop(&mut self) {
+        let _under = self.under.as_ref().map(|under| lock(under));
         self.drops.fetch_add(1, Ordering::SeqCst);
     }
 }
@@ -68,28 +72,45 @@ fn a_task_spawned_while_shutdown_runs_is_dropped_once() {
         let task = executor.spawn(Probe::new(&drops));
         executor.try_tick();
         stopper.join().expect("shutdown panicked");
+        cleanup::join();
         assert_eq!(drops.load(Ordering::SeqCst), 1);
         assert_eq!(executor.registered(), 0);
         drop(task);
     });
 }
 
-/// A waiting task whose waker is woken on another thread while shutdown runs is dropped once, by whichever finds the
-/// queue closed first, and its handle finishes: none is left in a queue that nothing reads.
+/// A waiting task whose waker is woken on another thread while shutdown runs is dropped once, and its handle finishes:
+/// none is left in a queue that nothing reads. The waker holds a lock that the destructor takes, so a destructor run
+/// inside the wake would never return.
 fn a_wake_while_shutdown_runs_drops_the_waiting_task_once(build: fn() -> Executor) {
     loom::model(move || {
         let executor = Arc::new(build());
         let drops = Arc::new(AtomicUsize::new(0));
         let slot = Arc::new(Mutex::new(None));
+        let held = Arc::new(Mutex::new(()));
         let task = executor.spawn(Probe {
             drops: Arc::clone(&drops),
             waker: Some(Arc::clone(&slot)),
+            under: Some(Arc::clone(&held)),
         });
         assert!(executor.try_tick());
         let waker = lock(&slot).take().expect("the task was polled");
-        let waking = thread::spawn(move || waker.wake());
+        // Loom does not see the atomics with which `async-task` decides which of the two wakes schedules the task. This
+        // one, which both touch first, has it try both orders.
+        let turn = Arc::new(AtomicUsize::new(0));
+        let waking = {
+            let turn = Arc::clone(&turn);
+            thread::spawn(move || {
+                let _held = lock(&held);
+                turn.fetch_add(1, Ordering::SeqCst);
+                waker.wake();
+            })
+        };
+        turn.fetch_add(1, Ordering::SeqCst);
         executor.shutdown();
         waking.join().expect("the wake-up panicked");
+        // A wake that raced the close left the task to another thread.
+        cleanup::join();
         assert_eq!(drops.load(Ordering::SeqCst), 1);
         assert_eq!(executor.registered(), 0);
         assert!(task.is_finished());
@@ -133,6 +154,7 @@ fn a_worker_ends_with_shutdown(build: fn() -> Executor) {
         let task = executor.spawn(Probe::new(&drops));
         executor.shutdown();
         worker.join().expect("the worker panicked");
+        cleanup::join();
         assert_eq!(drops.load(Ordering::SeqCst), 1);
         drop(task);
     });
@@ -217,6 +239,7 @@ fn a_yield_that_admits_a_shared_task_racing_shutdown_drops_both_once() {
         };
         executor.shutdown();
         worker.join().expect("the worker panicked");
+        cleanup::join();
         assert_eq!(drops.load(Ordering::SeqCst), 2);
         assert_eq!(executor.registered(), 0);
         drop((yielding, waiting));
@@ -254,6 +277,7 @@ fn a_task_spawned_from_a_worker_is_dropped_once(build: fn() -> Executor) {
             .detach();
         executor.shutdown();
         worker.join().expect("the worker panicked");
+        cleanup::join();
         assert_eq!(drops.load(Ordering::SeqCst), spawned.load(Ordering::SeqCst));
         assert_eq!(executor.registered(), 0);
     });

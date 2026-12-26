@@ -272,6 +272,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | woken tasks ahead of yielded ones | [`fresh_first`](Self::fresh_first) | `TURUL_RT_NATIVE_FRESH_FIRST`: how many | none; [`Scheduler::WorkerLocalHandoff`] only |
 /// | second wake-up | [`summon`](Self::summon) | `TURUL_RT_NATIVE_SUMMON`: `never`, `several` or `any` | [`Summon::Several`]; [`Driver::MioFew`] only |
 /// | name lookups under way at once | [`max_dns_lookups`](Self::max_dns_lookups) | | 64 |
+/// | name lookups waiting for one of those | [`max_waiting_dns_lookups`](Self::max_waiting_dns_lookups) | | no limit |
 ///
 /// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
 /// apply together. A variable is for every runtime of the process: it is passed over where code chose a scheduler or
@@ -288,6 +289,7 @@ pub struct Options {
     busy_events: Option<usize>,
     summon: Option<Summon>,
     dns_lookups: Option<usize>,
+    dns_waiting: Option<usize>,
 }
 
 impl From<Scheduler> for Options {
@@ -351,6 +353,14 @@ impl Options {
     #[must_use]
     pub fn max_dns_lookups(mut self, most: usize) -> Self {
         self.dns_lookups = Some(most);
+        self
+    }
+
+    /// The most name lookups waiting for a place at once: no limit unless set. A connect that would be one more fails at
+    /// once with [`std::io::ErrorKind::ResourceBusy`]. Zero lets none wait.
+    #[must_use]
+    pub fn max_waiting_dns_lookups(mut self, most: usize) -> Self {
+        self.dns_waiting = Some(most);
         self
     }
 
@@ -659,6 +669,7 @@ impl Options {
             },
             tuning,
             dns_lookups,
+            dns_waiting: self.dns_waiting,
         })
     }
 }
@@ -671,6 +682,7 @@ struct Settled {
     turns: Turns,
     tuning: Tuning,
     dns_lookups: usize,
+    dns_waiting: Option<usize>,
 }
 
 fn parse_watch(value: &str) -> Option<Duration> {
@@ -987,9 +999,9 @@ impl Runtime {
         driver: Driver,
         workers: usize,
         tuning: Tuning,
-        dns_lookups: usize,
+        lookups: net::Lookups,
     ) -> io::Result<Self> {
-        let sockets = Arc::new(net::Sockets::new(driver, workers, tuning, dns_lookups)?);
+        let sockets = Arc::new(net::Sockets::new(driver, workers, tuning, lookups)?);
         let handle = RuntimeHandle::new(NativeBackend(engine.clone(), sockets.clone()));
         let (stop, stopped) = async_channel::bounded::<()>(1);
         let mut threads = Vec::with_capacity(workers);
@@ -1033,7 +1045,7 @@ impl Runtime {
             chosen.driver,
             workers,
             chosen.tuning,
-            chosen.dns_lookups,
+            net::Lookups::new(chosen.dns_lookups, chosen.dns_waiting),
         )
     }
 

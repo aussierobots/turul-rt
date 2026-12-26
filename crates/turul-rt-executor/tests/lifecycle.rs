@@ -121,6 +121,15 @@ fn isolated(test: &str, body: impl FnOnce()) {
     );
 }
 
+/// Returns once `done` holds, or after ten seconds for the caller's assertion to say what does not.
+fn eventually(done: impl Fn() -> bool) {
+    let mut left = 10_000;
+    while !done() && left > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        left -= 1;
+    }
+}
+
 /// The path of a test of the suite being expanded.
 macro_rules! here {
     ($test:literal) => {
@@ -372,10 +381,11 @@ macro_rules! suite {
                         }
                         executor.shutdown();
                     });
-                    assert_eq!(drops.count(), TASKS);
+                    // A task woken as the queues closed is destroyed on another thread, and its handle tells when.
                     for task in tasks {
                         assert_eq!(block_on(task.fallible()), None);
                     }
+                    assert_eq!(drops.count(), TASKS);
                 }
             }
 
@@ -452,6 +462,8 @@ macro_rules! suite {
                     !gave_up.load(Ordering::SeqCst),
                     "shutdown did not return while the spawning went on"
                 );
+                // A spawn that raced the closing of the queues is destroyed on another thread.
+                eventually(|| drops.count() >= spawned.load(Ordering::SeqCst));
                 assert_eq!(drops.count(), spawned.load(Ordering::SeqCst));
                 assert_eq!(executor.registered(), 0);
             }
@@ -713,11 +725,14 @@ macro_rules! suite {
                     for waker in slots.lock().unwrap().drain(..) {
                         waker.wake();
                     }
+                    // A task woken as the queues closed is destroyed on another thread.
+                    eventually(|| drops.count() >= spawned.load(Ordering::SeqCst));
                     assert_eq!(
                         drops.count(),
                         spawned.load(Ordering::SeqCst),
                         "every future is dropped exactly once (round {round})"
                     );
+                    eventually(|| state.strong_count() == 0);
                     assert_eq!(
                         state.strong_count(),
                         0,

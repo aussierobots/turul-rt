@@ -15,7 +15,7 @@ use futures_io::AsyncRead;
 
 use crate::driving::{Source, Tuning};
 
-use crate::net::{DNS_LOOKUPS, Lookups, TcpListener, TcpStream, resolve};
+use crate::net::{Lookups, TcpListener, TcpStream, resolve};
 use crate::{Driver, Options, Preset, Profile, Runtime, Scheduler, Settled, Summon, Turn, Turns};
 
 /// Counted by who still holds it, which `Waker::noop` cannot be.
@@ -36,7 +36,7 @@ fn runtime_taking(driver: Driver, workers: usize, turns: Turns) -> Runtime {
         driver,
         workers,
         Tuning::default(),
-        DNS_LOOKUPS,
+        Lookups::default(),
     )
     .unwrap()
 }
@@ -51,7 +51,7 @@ fn a_connections_task_is_owned_by_the_worker_whose_reactor_has_its_socket() {
             Driver::MioPerWorker,
             WORKERS,
             Tuning::default(),
-            DNS_LOOKUPS,
+            Lookups::default(),
         )
         .unwrap();
         let (bound, address) = mpsc::channel();
@@ -975,7 +975,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 
 #[test]
 fn no_more_lookups_run_at_once_than_there_are_places() {
-    let lookups = Lookups::new(2);
+    let lookups = Lookups::new(2, None);
     let (started, starts) = mpsc::channel();
     let [first, second, third] = [0, 1, 2].map(|name| held(name, &started));
     let mut a = pin!(resolve(&lookups, first.lookup));
@@ -1001,7 +1001,7 @@ fn no_more_lookups_run_at_once_than_there_are_places() {
 
 #[test]
 fn a_lookup_given_up_holds_its_place_until_the_resolver_returns() {
-    let lookups = Lookups::new(1);
+    let lookups = Lookups::new(1, None);
     let (started, starts) = mpsc::channel();
     let [first, second] = [0, 1].map(|name| held(name, &started));
     let mut a = Box::pin(resolve(&lookups, first.lookup));
@@ -1029,7 +1029,7 @@ impl Wake for Flagged {
 
 #[test]
 fn a_waiter_that_gives_up_after_its_wake_passes_the_place_on() {
-    let lookups = Lookups::new(1);
+    let lookups = Lookups::new(1, None);
     let (started, _starts) = mpsc::channel();
     let [first, second, third] = [0, 1, 2].map(|name| held(name, &started));
     let mut a = pin!(resolve(&lookups, first.lookup));
@@ -1070,6 +1070,10 @@ async fn ends_within<F: Future>(future: F, limit: Duration) -> bool {
 fn a_runtimes_lookups_are_limited_and_an_ip_literal_is_not_one() {
     let runtime = Runtime::multi_thread_with(Options::new().max_dns_lookups(1), 1).unwrap();
     assert_eq!(runtime.sockets.lookups.most(), 1);
+    assert_eq!(runtime.sockets.lookups.most_waiting(), None);
+    let waiting = Options::new().max_waiting_dns_lookups(3);
+    let bounded = Runtime::current_thread_with(waiting).unwrap();
+    assert_eq!(bounded.sockets.lookups.most_waiting(), Some(3));
     let lookups = runtime.sockets.lookups.clone();
     runtime.block_on(async move {
         let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
@@ -1098,7 +1102,7 @@ fn name_lookups_default_to_sixty_four_and_none_at_all_is_refused() {
 
 #[test]
 fn a_freed_place_goes_to_the_first_in_line_and_not_to_a_newcomer() {
-    let lookups = Lookups::new(1);
+    let lookups = Lookups::new(1, None);
     let held = async_io::block_on(lookups.place());
     let mut first = pin!(lookups.place());
     assert!(waits(first.as_mut()));
@@ -1106,4 +1110,29 @@ fn a_freed_place_goes_to_the_first_in_line_and_not_to_a_newcomer() {
     let mut newcomer = pin!(lookups.place());
     assert!(waits(newcomer.as_mut()));
     assert!(!waits(first.as_mut()));
+}
+
+#[test]
+fn a_lookup_over_those_that_may_wait_fails_at_once_and_a_freed_place_in_the_queue_is_taken() {
+    let lookups = Lookups::new(1, Some(1));
+    let held = async_io::block_on(lookups.place()).unwrap();
+    let mut first = Box::pin(lookups.place());
+    assert!(waits(first.as_mut()));
+    let refused = async_io::block_on(lookups.place()).err().unwrap();
+    assert_eq!(refused.kind(), io::ErrorKind::ResourceBusy);
+    // The one that gives up leaves room to wait.
+    drop(first);
+    let mut second = pin!(lookups.place());
+    assert!(waits(second.as_mut()));
+    drop(held);
+    assert!(!waits(second.as_mut()));
+}
+
+#[test]
+fn with_none_allowed_to_wait_a_free_place_is_still_taken() {
+    let lookups = Lookups::new(1, Some(0));
+    let held = async_io::block_on(lookups.place()).unwrap();
+    assert!(async_io::block_on(lookups.place()).is_err());
+    drop(held);
+    assert!(async_io::block_on(lookups.place()).is_ok());
 }

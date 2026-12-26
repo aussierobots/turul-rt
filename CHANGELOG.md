@@ -9,6 +9,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `native::Options::max_dns_lookups`: the most name lookups under way at once on the native backend, 64 unless set.
+- `native::Options::max_waiting_dns_lookups`: the most name lookups waiting for one of those, unlimited unless set; a connect over it fails with `ResourceBusy`.
 - `TURUL_RT_TOKIO_BUSY_EVENTS`, with `turul-rt-tokio`'s `tuning` feature: Tokio's `max_io_events_per_busy_tick`, for equally tuned comparisons.
 - `native::Options::busy_events`, or `TURUL_RT_NATIVE_BUSY_EVENTS`: the most socket events a busy worker takes when it looks at a `mio` reactor without waiting. A look that fills the bound also wakes a worker that stands by on `mio-few`. Off unless set, and experimental.
 
@@ -50,6 +51,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A wake or spawn from another thread that raced a native runtime's shutdown destroyed the task inside the call, and could deadlock that thread on a lock the call held. The task is now destroyed by a short-lived cleanup thread.
 - Cancelling or dropping a long chain of `CancellationToken` children no longer overflows the stack, which aborted the process: both recursed once a level.
 - With a first-party scheduler, tasks woken by a worker's own look at its reactor woke no other worker, so a ready task could wait behind a long one while other workers slept.
 - A `block_on` entered again on a current-thread native runtime, after the outer one had slept, waited for ever on a task it spawned. The reference scheduler still does.
