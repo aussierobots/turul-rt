@@ -791,10 +791,10 @@ Rows in [`linux-messages.tsv`](../../benchmarks/runtime-contract/linux-messages.
 | spawned pair, 12, per task | 550 | 991 | 623 | 599 | 605 |
 
 - With one pair, `watched` keeps both tasks on one worker (no moves, about no wake-ups): level with plain Tokio on the hand-written `slot` channel and lower on `async-channel` (202 against 230 and 237 ns), at about half `handoff`'s time on `slot`. `handoff` wakes another worker on roughly one message in two to three, and `slots` is as slow.
-- With 8 or 64 pairs every native scheduler is slower than plain Tokio, `watched` included, with almost no wake-ups: the difference there is not cross-worker wake-ups, and its cause has not been profiled.
+- With 8 or 64 pairs every native scheduler is slower than plain Tokio, `watched` included, with almost no wake-ups: the difference there is not cross-worker wake-ups; it is profiled below.
 - Turul on Tokio takes 1.04 to 1.21 times plain Tokio a message in all cells but one (1.35), and 1.48 and 1.80 times for a spawned pair, which is the layer's cost on spawning and joining.
 
-**Profiled with 8 and 64 pairs (2026-12-26).** The same binaries (`0f0518e`), 12 workers, the `slot` channel, one 3 s run each under `perf stat`, then sampled. Counts cover the whole process over its messages, start-up and warm-up included, so read them as sizes. The misses and symbols come from separate sampled runs; the raw samples are kept outside the repository (archive `message-profile-2026-12-26-90d94487….tar.zst`).
+**Profiled with 8 and 64 pairs (2026-12-26).** The same binaries (`0f0518e`), 12 workers, the `slot` channel, one 3 s run each under `perf stat`: single runs with no spread. Counts cover the whole process over its messages, start-up and warm-up included, so read them as sizes. The table is from those runs; the shares of misses by function, below, are from separate runs sampled on cache misses (8 pairs `handoff`, 64 pairs `watched` and plain Tokio); the raw samples are kept outside the repository (archive `message-profile-2026-12-26-90d94487….tar.zst`).
 
 | Pairs | Scheduler | ns a message | moves a message | instructions | cycles | cache misses |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -805,7 +805,7 @@ Rows in [`linux-messages.tsv`](../../benchmarks/runtime-contract/linux-messages.
 | 64 | `handoff` | 14.7 | 0.013 | 945 | 869 | 1.87 |
 | 64 | `watched` | 14.5 | 0.001 | 966 | 864 | 1.52 |
 
-- **With fewer pairs than would fill the workers, `handoff` keeps moving tasks.** 61% of messages move a task between workers; 35% of its cache misses are in taking a task from a run queue. It wakes a sleeping worker for every task a worker queues for itself, and that worker takes it. `watched` does not do so and does not move them.
-- **With the tasks staying put, native's path is still longer.** About 950 to 980 instructions a message against 620 to 660, and at 64 pairs eight to ten times the cache misses, the most in the run queue's `push` or `pop`. Plain Tokio runs a woken partner from its next-task slot, which touches no queue. Not yet broken down: how much of the extra path is the `turul-rt` task wrapper (Turul on Tokio takes about 1.2 times plain Tokio) and how much the executor, or why the queue misses when nothing moves. That needs a build with debug information and call graphs.
+- **With 8 pairs, `handoff` keeps moving tasks.** 0.61 moves a message, and 35% of its sampled cache misses are in taking a task from a run queue. Sleeping workers being woken does not account for it: it sends only 0.014 wake-ups a message. The likely route, not shown, is workers that are already awake and searching taking the tasks. `watched` hardly moves them.
+- **With the tasks staying put, native's path is still longer.** About 950 to 980 instructions a message against 620 to 660 (`watched` at 8 pairs, both at 64), and at 64 pairs eight to ten times plain Tokio's cache misses. For `watched` at 64 pairs the largest single share of them, 30%, is in the run queue's `push`; `handoff` was not sampled there. Plain Tokio can run a woken partner from its next-task slot without its queue, for a few polls in a row. Not yet broken down: how much of the extra path is the `turul-rt` task wrapper (Turul on Tokio took 1.22 times plain Tokio's time at 64 pairs and 1.35 at 8, in the table of medians above) and how much the executor, or why the queue misses when nothing moves. That needs a build with debug information and call graphs.
 - No code was changed. This is a message-passing benchmark: it says nothing by itself about A2A or MCP.
 
