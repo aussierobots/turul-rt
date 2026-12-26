@@ -771,6 +771,22 @@ fn a_variable_about_workers_is_passed_over_by_a_runtime_without_them() {
 }
 
 #[test]
+fn the_lookup_limits_are_set_in_code_or_by_variable() {
+    let set: &[_] = &[
+        ("TURUL_RT_NATIVE_MAX_DNS_LOOKUPS", "8"),
+        ("TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS", "16"),
+    ];
+    let limits = |options: Options, set| {
+        settled(options, 2, set).map(|chosen| (chosen.dns_lookups, chosen.dns_waiting))
+    };
+    assert_eq!(limits(Options::new(), set).unwrap(), (8, Some(16)));
+    let code = Options::new().max_dns_lookups(2).max_waiting_dns_lookups(0);
+    assert_eq!(limits(code, set).unwrap(), (2, Some(0)));
+    let none: &[_] = &[("TURUL_RT_NATIVE_MAX_DNS_LOOKUPS", "0")];
+    assert!(limits(Options::new(), none).is_err());
+}
+
+#[test]
 fn half_stealing_is_set_in_code_or_by_variable_where_workers_steal() {
     let half: &[_] = &[("TURUL_RT_NATIVE_STEAL", "half")];
     let steals =

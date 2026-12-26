@@ -256,6 +256,8 @@ const YIELDED: &str = "TURUL_RT_NATIVE_YIELDED";
 const WATCH: &str = "TURUL_RT_NATIVE_WATCH";
 const BUSY_EVENTS: &str = "TURUL_RT_NATIVE_BUSY_EVENTS";
 const BUSY_WAKE: &str = "TURUL_RT_NATIVE_BUSY_WAKE";
+const DNS: &str = "TURUL_RT_NATIVE_MAX_DNS_LOOKUPS";
+const DNS_WAITING: &str = "TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS";
 const STEAL: &str = "TURUL_RT_NATIVE_STEAL";
 const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
 const FRESH: &str = "TURUL_RT_NATIVE_FRESH_FIRST";
@@ -280,8 +282,11 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | watcher period | [`watch_period`](Self::watch_period) | `TURUL_RT_NATIVE_WATCH`, in microseconds | a millisecond; [`Driver::MioFew`] only |
 /// | woken tasks ahead of yielded ones | [`fresh_first`](Self::fresh_first) | `TURUL_RT_NATIVE_FRESH_FIRST`: how many | none; [`Scheduler::WorkerLocalHandoff`] only |
 /// | second wake-up | [`summon`](Self::summon) | `TURUL_RT_NATIVE_SUMMON`: `never`, `several` or `any` | [`Summon::Several`]; [`Driver::MioFew`] only |
-/// | name lookups under way at once | [`max_dns_lookups`](Self::max_dns_lookups) | | 64 |
-/// | name lookups waiting for one of those | [`max_waiting_dns_lookups`](Self::max_waiting_dns_lookups) | | no limit |
+/// | events a busy look takes | [`busy_events`](Self::busy_events) | `TURUL_RT_NATIVE_BUSY_EVENTS` | as a wait does; the `mio` drivers only |
+/// | wake-up after a full busy look | [`busy_wake`](Self::busy_wake) | `TURUL_RT_NATIVE_BUSY_WAKE`: `yes` or `no` | on; where the look is bounded only |
+/// | stealing half a queue | [`steal_half`](Self::steal_half) | `TURUL_RT_NATIVE_STEAL`: `one` or `half` | one task; schedulers whose workers steal only |
+/// | name lookups under way at once | [`max_dns_lookups`](Self::max_dns_lookups) | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |
+/// | name lookups waiting for one of those | [`max_waiting_dns_lookups`](Self::max_waiting_dns_lookups) | `TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS` | no limit |
 ///
 /// A setting made in code that cannot apply to the runtime asked for is an error, and so are variables that cannot
 /// apply together. A variable is for every runtime of the process: it is passed over where code chose a scheduler or
@@ -457,6 +462,36 @@ impl Options {
     #[must_use]
     pub fn named_summon(&self) -> Option<Summon> {
         self.summon
+    }
+
+    /// The bound on the events of a busy look set in code, if it was.
+    #[must_use]
+    pub fn named_busy_events(&self) -> Option<usize> {
+        self.busy_events
+    }
+
+    /// The choice of a wake-up after a full busy look set in code, if it was.
+    #[must_use]
+    pub fn named_busy_wake(&self) -> Option<bool> {
+        self.busy_wake
+    }
+
+    /// The choice of stealing half a queue set in code, if it was.
+    #[must_use]
+    pub fn named_steal_half(&self) -> Option<bool> {
+        self.steal_half
+    }
+
+    /// The limit on name lookups under way set in code, if it was.
+    #[must_use]
+    pub fn named_max_dns_lookups(&self) -> Option<usize> {
+        self.dns_lookups
+    }
+
+    /// The limit on name lookups waiting set in code, if it was.
+    #[must_use]
+    pub fn named_max_waiting_dns_lookups(&self) -> Option<usize> {
+        self.dns_waiting
     }
 
     /// The admission from the shared queue set in code, if it was.
@@ -660,12 +695,16 @@ impl Options {
         if let Some(wake) = busy_wake {
             if busy_events.is_none() {
                 return Err(inapplicable(format!(
-                    "{BUSY_WAKE} is a setting of a bounded look, and {BUSY_EVENTS} sets none"
+                    "the wake-up after a look is a setting of a bounded look, and none is set \
+                     (busy_events, or {BUSY_EVENTS})"
                 )));
             }
             tuning.busy_wake = wake;
         }
-        let dns_lookups = self.dns_lookups.unwrap_or(net::DNS_LOOKUPS);
+        let dns_lookups = match self.dns_lookups {
+            Some(most) => most,
+            None => named(variable, DNS, |value| value.parse().ok())?.unwrap_or(net::DNS_LOOKUPS),
+        };
         if dns_lookups == 0 {
             return Err(inapplicable(
                 "with no name lookups at a time, no name would ever be resolved".to_owned(),
@@ -743,7 +782,10 @@ impl Options {
             },
             tuning,
             dns_lookups,
-            dns_waiting: self.dns_waiting,
+            dns_waiting: match self.dns_waiting {
+                Some(most) => Some(most),
+                None => named(variable, DNS_WAITING, |value| value.parse().ok())?,
+            },
         })
     }
 }

@@ -168,6 +168,11 @@ fn another_backends_settings_are_ignored() {
                 .admit_shared(false)
                 .watch_period(std::time::Duration::from_millis(2))
                 .summon("any")
+                .busy_events(0)
+                .busy_wake(false)
+                .steal_half(true)
+                .max_dns_lookups(0)
+                .max_waiting_dns_lookups(0)
                 .native(Options::new().driver(Driver::Reactor))
                 .worker_threads(2)
                 .build()
@@ -195,6 +200,25 @@ fn the_attribute_sets_the_native_settings() {
     async fn unread() {}
     assert_eq!(set(), 7);
     assert!(std::panic::catch_unwind(unread).is_err());
+}
+
+/// A setting with no value the runtime refuses is shown to arrive by being set a second time in the native options.
+#[cfg(feature = "native")]
+#[test]
+fn the_waiting_lookup_limit_reaches_the_native_options() {
+    use crate::native::Options;
+
+    #[turul_rt::main(backend = "native", max_waiting_dns_lookups = 0, worker_threads = 2)]
+    async fn accepted() {}
+    accepted();
+    let twice = Runtime::builder()
+        .backend("native")
+        .worker_threads(2)
+        .max_waiting_dns_lookups(1)
+        .native(Options::new().max_waiting_dns_lookups(2))
+        .build();
+    let refused = twice.err().expect("refused").to_string();
+    assert!(refused.contains("set twice"), "{refused}");
 }
 
 /// No backend starts a multi-thread runtime with no workers.
@@ -583,6 +607,14 @@ fn the_attribute_passes_on_every_setting() {
     async fn fresh_first() {}
     #[turul_rt::main(backend = "native", admit_shared = true, current_thread)]
     async fn admit_shared() {}
+    #[turul_rt::main(backend = "native", busy_events = 0, worker_threads = 2)]
+    async fn busy_events() {}
+    #[turul_rt::main(backend = "native", busy_wake = false, worker_threads = 2)]
+    async fn busy_wake() {}
+    #[turul_rt::main(backend = "native", steal_half = true, current_thread)]
+    async fn steal_half() {}
+    #[turul_rt::main(backend = "native", max_dns_lookups = 0, worker_threads = 2)]
+    async fn dns_lookups() {}
     for (main, said) in [
         (scheduler as fn(), "absent"),
         (driver, "absent"),
@@ -591,6 +623,10 @@ fn the_attribute_passes_on_every_setting() {
         (watch_period, "watcher period"),
         (fresh_first, "at least one other"),
         (admit_shared, "admission"),
+        (busy_events, "serve no socket"),
+        (busy_wake, "bounded look"),
+        (steal_half, "stealing half"),
+        (dns_lookups, "no name would ever be resolved"),
     ] {
         let panic = std::panic::catch_unwind(main).expect_err(said);
         let refused = panic.downcast_ref::<String>().expect("a message").as_str();

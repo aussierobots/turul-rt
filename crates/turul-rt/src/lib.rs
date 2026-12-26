@@ -82,6 +82,16 @@ struct Settings {
     watch_period: Option<std::time::Duration>,
     #[cfg(native_backend)]
     summon: Option<String>,
+    #[cfg(native_backend)]
+    busy_events: Option<usize>,
+    #[cfg(native_backend)]
+    busy_wake: Option<bool>,
+    #[cfg(native_backend)]
+    steal_half: Option<bool>,
+    #[cfg(native_backend)]
+    max_dns_lookups: Option<usize>,
+    #[cfg(native_backend)]
+    max_waiting_dns_lookups: Option<usize>,
     /// What only the native backend takes.
     #[cfg(native_backend)]
     native: Option<turul_rt_native::Options>,
@@ -181,6 +191,36 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
         let summon = turul_rt_native::Summon::parse(name)
             .ok_or_else(|| unsupported(format!("native has no choice of summons {name:?}")))?;
         options = options.summon(summon);
+    }
+    if let Some(most) = settings.busy_events {
+        if options.named_busy_events().is_some() {
+            return Err(twice("bound on the events of a busy look"));
+        }
+        options = options.busy_events(most);
+    }
+    if let Some(wake) = settings.busy_wake {
+        if options.named_busy_wake().is_some() {
+            return Err(twice("wake-up after a full busy look"));
+        }
+        options = options.busy_wake(wake);
+    }
+    if let Some(half) = settings.steal_half {
+        if options.named_steal_half().is_some() {
+            return Err(twice("choice of stealing half a queue"));
+        }
+        options = options.steal_half(half);
+    }
+    if let Some(most) = settings.max_dns_lookups {
+        if options.named_max_dns_lookups().is_some() {
+            return Err(twice("limit on name lookups under way"));
+        }
+        options = options.max_dns_lookups(most);
+    }
+    if let Some(most) = settings.max_waiting_dns_lookups {
+        if options.named_max_waiting_dns_lookups().is_some() {
+            return Err(twice("limit on name lookups waiting"));
+        }
+        options = options.max_waiting_dns_lookups(most);
     }
     Ok(Inner::Native(match settings.workers {
         Some(workers) => turul_rt_native::Runtime::multi_thread_with(options, workers)?,
@@ -288,6 +328,11 @@ pub struct Builder {
     fresh_first: Option<usize>,
     watch_period: Option<std::time::Duration>,
     summon: Option<String>,
+    busy_events: Option<usize>,
+    busy_wake: Option<bool>,
+    steal_half: Option<bool>,
+    max_dns_lookups: Option<usize>,
+    max_waiting_dns_lookups: Option<usize>,
     worker_threads: Option<usize>,
     current_thread: bool,
     #[cfg(native_backend)]
@@ -352,6 +397,39 @@ impl Builder {
     /// native's alone.
     pub fn summon(mut self, summon: impl Into<String>) -> Self {
         self.summon = Some(summon.into());
+        self
+    }
+
+    /// The most socket events a busy worker of native's `mio` drivers takes when it looks without waiting.
+    /// Experimental, and native's alone.
+    pub fn busy_events(mut self, most: usize) -> Self {
+        self.busy_events = Some(most);
+        self
+    }
+
+    /// Whether a full bounded look of a native worker wakes a worker that stands by. Experimental, and native's alone.
+    pub fn busy_wake(mut self, wake: bool) -> Self {
+        self.busy_wake = Some(wake);
+        self
+    }
+
+    /// Whether a native worker that steals takes up to half of another's queue, not one task. Experimental, and
+    /// native's alone.
+    pub fn steal_half(mut self, half: bool) -> Self {
+        self.steal_half = Some(half);
+        self
+    }
+
+    /// The most name lookups native has under way at once: 64 unless set. Experimental, and native's alone.
+    pub fn max_dns_lookups(mut self, most: usize) -> Self {
+        self.max_dns_lookups = Some(most);
+        self
+    }
+
+    /// The most name lookups waiting for a place in native at once: no limit unless set. Experimental, and native's
+    /// alone.
+    pub fn max_waiting_dns_lookups(mut self, most: usize) -> Self {
+        self.max_waiting_dns_lookups = Some(most);
         self
     }
 
@@ -425,6 +503,16 @@ impl Builder {
             watch_period: self.watch_period,
             #[cfg(native_backend)]
             summon: self.summon,
+            #[cfg(native_backend)]
+            busy_events: self.busy_events,
+            #[cfg(native_backend)]
+            busy_wake: self.busy_wake,
+            #[cfg(native_backend)]
+            steal_half: self.steal_half,
+            #[cfg(native_backend)]
+            max_dns_lookups: self.max_dns_lookups,
+            #[cfg(native_backend)]
+            max_waiting_dns_lookups: self.max_waiting_dns_lookups,
             #[cfg(native_backend)]
             native: self.native,
         })
