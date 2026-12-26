@@ -771,6 +771,34 @@ fn a_variable_about_workers_is_passed_over_by_a_runtime_without_them() {
 }
 
 #[test]
+fn a_bounded_look_applies_to_every_mio_driver_and_its_wake_up_to_the_watched_ones() {
+    let on = |driver| {
+        Options::new()
+            .scheduler(Scheduler::WorkerLocalHandoff)
+            .driver(driver)
+    };
+    let bounded: &[_] = &[
+        ("TURUL_RT_NATIVE_BUSY_EVENTS", "32"),
+        ("TURUL_RT_NATIVE_BUSY_WAKE", "no"),
+    ];
+    for driver in [
+        Driver::Mio,
+        Driver::MioPerWorker,
+        Driver::MioFew,
+        Driver::MioFewShare,
+    ] {
+        let code = settled(on(driver).busy_events(8), 2, &[]).map(|chosen| chosen.tuning);
+        assert_eq!(code.unwrap().busy_events, Some(8), "{}", driver.name());
+        let tuning = settled(on(driver), 2, bounded).unwrap().tuning;
+        assert_eq!(tuning.busy_events, Some(32), "{}", driver.name());
+        // Where no driver is watched there is no wake-up to leave out, so a variable is passed over.
+        assert_eq!(tuning.busy_wake, !driver.watched(), "{}", driver.name());
+        let set = settled(on(driver).busy_events(8).busy_wake(false), 2, &[]);
+        assert_eq!(set.is_ok(), driver.watched(), "{}", driver.name());
+    }
+}
+
+#[test]
 fn the_lookup_limits_are_set_in_code_or_by_variable() {
     let set: &[_] = &[
         ("TURUL_RT_NATIVE_MAX_DNS_LOOKUPS", "8"),

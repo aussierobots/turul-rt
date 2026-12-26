@@ -30,11 +30,13 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Native turn | `turn("adaptive:250")`, or `native::Options::turn` | `TURUL_RT_NATIVE_TURN` (`adaptive:1000`, `elapsed:1000`, `tasks:200`) | adaptive, one millisecond |
 | Native admission from the shared queue | `admit_shared(false)`, or `native::Options::admit_shared` | `TURUL_RT_NATIVE_YIELDED` (`admit-shared`, `own`) | on wherever it applies |
 | Native woken tasks ahead of yielded ones | `fresh_first(8)`, or `native::Options::fresh_first` | `TURUL_RT_NATIVE_FRESH_FIRST` (how many) | none: a worker takes its tasks in turn; `worker-local-handoff` only |
-| Native `mio-few` watcher period | `native::Options::watch_period` | `TURUL_RT_NATIVE_WATCH` (microseconds) | one millisecond |
-| Native `mio` drivers, events a busy worker takes in one look | `native::Options::busy_events` | `TURUL_RT_NATIVE_BUSY_EVENTS` | as many as a wait takes (1024) |
-| Native name lookups under way at once, for each runtime | `native::Options::max_dns_lookups` | | 64 |
-| Native name lookups waiting for one of those | `native::Options::max_waiting_dns_lookups`; one over it fails | | no limit |
-| Native `mio-few` second wake-up | `summon("any")`, or `native::Options::summon` | `TURUL_RT_NATIVE_SUMMON` (`never`, `several`, `any`) | `several` |
+| Native `mio-few` and `mio-few-share` watcher period | `watch_period(..)`, or `native::Options::watch_period` | `TURUL_RT_NATIVE_WATCH` (microseconds) | one millisecond |
+| Native `mio` drivers, events a busy worker takes in one look | `busy_events(32)`, or `native::Options::busy_events` | `TURUL_RT_NATIVE_BUSY_EVENTS` | as many as a wait takes (1024) |
+| Native `mio-few` and `mio-few-share` wake-up after a full bounded look | `busy_wake(false)`, or `native::Options::busy_wake` | `TURUL_RT_NATIVE_BUSY_WAKE` (`yes`, `no`) | `yes` |
+| Native stealing half a queue | `steal_half(true)`, or `native::Options::steal_half` | `TURUL_RT_NATIVE_STEAL` (`one`, `half`) | `one`; schedulers whose workers steal only |
+| Native name lookups under way at once, for each runtime | `max_dns_lookups(64)`, or `native::Options::max_dns_lookups` | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |
+| Native name lookups waiting for one of those | `max_waiting_dns_lookups(n)`, or `native::Options::max_waiting_dns_lookups`; one over it fails | `TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS` | no limit |
+| Native `mio-few` and `mio-few-share` second wake-up | `summon("any")`, or `native::Options::summon` | `TURUL_RT_NATIVE_SUMMON` (`never`, `several`, `any`) | `several` |
 
 A profile is a complete set of the native settings for a kind of workload. For each setting the first of these decides: code that sets it, the profile named in code, its variable, the profile that the environment names, the default. So no variable changes a profile named in code. Naming one in code on a runtime that is not on native is an error, unlike the other native settings; a program that names none runs anywhere, and other backends do not read `TURUL_RT_NATIVE_PROFILE`. `mixed-compute`, for requests beside handlers that compute for milliseconds, is an experimental candidate and not yet a recommendation.
 

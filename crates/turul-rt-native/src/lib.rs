@@ -279,11 +279,11 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | driver | [`driver`](Self::driver) | `TURUL_RT_NATIVE_DRIVER` | [`Driver::MioFew`] with worker threads on Unix and a first-party scheduler, otherwise [`Driver::Reactor`] |
 /// | turn | [`turn`](Self::turn) | `TURUL_RT_NATIVE_TURN`: `tasks:64`, `elapsed:1000` or `adaptive:1000`, in microseconds | adaptive, a millisecond; the reference has none |
 /// | admission from the shared queue | [`admit_shared`](Self::admit_shared) | `TURUL_RT_NATIVE_YIELDED`: `admit-shared` or `own` | on wherever it applies |
-/// | watcher period | [`watch_period`](Self::watch_period) | `TURUL_RT_NATIVE_WATCH`, in microseconds | a millisecond; [`Driver::MioFew`] only |
+/// | watcher period | [`watch_period`](Self::watch_period) | `TURUL_RT_NATIVE_WATCH`, in microseconds | a millisecond; [`Driver::MioFew`] and [`Driver::MioFewShare`] only |
 /// | woken tasks ahead of yielded ones | [`fresh_first`](Self::fresh_first) | `TURUL_RT_NATIVE_FRESH_FIRST`: how many | none; [`Scheduler::WorkerLocalHandoff`] only |
-/// | second wake-up | [`summon`](Self::summon) | `TURUL_RT_NATIVE_SUMMON`: `never`, `several` or `any` | [`Summon::Several`]; [`Driver::MioFew`] only |
+/// | second wake-up | [`summon`](Self::summon) | `TURUL_RT_NATIVE_SUMMON`: `never`, `several` or `any` | [`Summon::Several`]; [`Driver::MioFew`] and [`Driver::MioFewShare`] only |
 /// | events a busy look takes | [`busy_events`](Self::busy_events) | `TURUL_RT_NATIVE_BUSY_EVENTS` | as a wait does; the `mio` drivers only |
-/// | wake-up after a full busy look | [`busy_wake`](Self::busy_wake) | `TURUL_RT_NATIVE_BUSY_WAKE`: `yes` or `no` | on; where the look is bounded only |
+/// | wake-up after a full busy look | [`busy_wake`](Self::busy_wake) | `TURUL_RT_NATIVE_BUSY_WAKE`: `yes` or `no` | on; where the look is bounded and the driver is watched |
 /// | stealing half a queue | [`steal_half`](Self::steal_half) | `TURUL_RT_NATIVE_STEAL`: `one` or `half` | one task; schedulers whose workers steal only |
 /// | name lookups under way at once | [`max_dns_lookups`](Self::max_dns_lookups) | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |
 /// | name lookups waiting for one of those | [`max_waiting_dns_lookups`](Self::max_waiting_dns_lookups) | `TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS` | no limit |
@@ -405,14 +405,14 @@ impl Options {
         self
     }
 
-    /// How often the watcher of [`Driver::MioFew`] looks for a driver.
+    /// How often the watcher of [`Driver::MioFew`] or [`Driver::MioFewShare`] looks for a driver.
     #[must_use]
     pub fn watch_period(mut self, period: Duration) -> Self {
         self.watch_period = Some(period);
         self
     }
 
-    /// Which turns have a driver of [`Driver::MioFew`] that leaves with work of its own summon another worker to drive
+    /// Which turns have a driver of [`Driver::MioFew`] or [`Driver::MioFewShare`] that leaves with work of its own summon another worker to drive
     /// at once; the watcher sees to the others.
     #[must_use]
     pub fn summon(mut self, summon: Summon) -> Self {
@@ -629,7 +629,7 @@ impl Options {
         let watched = driver.watched();
         if !watched && (self.watch_period.is_some() || self.summon.is_some()) {
             return Err(inapplicable(format!(
-                "the watcher period and the second wake-up are settings of mio-few, and the driver is {}",
+                "the watcher period and the second wake-up are settings of mio-few and mio-few-share, and the driver is {}",
                 driver.name()
             )));
         }
@@ -654,7 +654,7 @@ impl Options {
                 || (self.scheduler.is_none() && !first_party))
         {
             return Err(inapplicable(format!(
-                "{WATCH} and {SUMMON} are settings of mio-few, and the driver of the scheduler {} is {}",
+                "{WATCH} and {SUMMON} are settings of mio-few and mio-few-share, and the driver of the scheduler {} is {}",
                 scheduler.name(),
                 driver.name()
             )));
@@ -666,7 +666,7 @@ impl Options {
         if let Some(summon) = summon.or(preset.map(|preset| preset.summon)) {
             tuning.summon = summon;
         }
-        let polls_mio = matches!(driver, Driver::Mio | Driver::MioPerWorker | Driver::MioFew);
+        let polls_mio = driver.polls_mio();
         if self.busy_events.is_some() && !polls_mio {
             return Err(inapplicable(format!(
                 "a bound on the events of a look is a setting of the mio drivers, and the driver is {}",
@@ -683,6 +683,12 @@ impl Options {
             ));
         }
         tuning.busy_events = busy_events;
+        if self.busy_wake.is_some() && !watched {
+            return Err(inapplicable(format!(
+                "the wake-up after a full bounded look is a setting of mio-few and mio-few-share, and the driver is {}",
+                driver.name()
+            )));
+        }
         let busy_wake = match self.busy_wake {
             Some(wake) => Some(wake),
             None => named(variable, BUSY_WAKE, |value| match value {
@@ -690,7 +696,7 @@ impl Options {
                 "no" => Some(false),
                 _ => None,
             })?
-            .filter(|_| polls_mio),
+            .filter(|_| watched),
         };
         if let Some(wake) = busy_wake {
             if busy_events.is_none() {
@@ -900,6 +906,11 @@ impl Driver {
     /// Whether few workers drive and a watcher looks after the sockets.
     pub(crate) fn watched(self) -> bool {
         matches!(self, Self::MioFew | Self::MioFewShare)
+    }
+
+    /// Whether the sockets are on a `mio` reactor, where a look can be bounded.
+    pub(crate) fn polls_mio(self) -> bool {
+        matches!(self, Self::Mio | Self::MioPerWorker) || self.watched()
     }
 
     #[must_use]

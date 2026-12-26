@@ -7,6 +7,7 @@ A document changes in the same commit as what it describes. One document owns ea
 | How the crates fit together | [architecture.md](architecture.md) |
 | Decisions, and the questions still open | [adr/](adr/README.md) |
 | Status of each check before parking | [park-review.md](plans/park-review.md) |
+| Scheduling policies and settings, their standing, what was measured and what tests them | [policy-inventory.md](plans/policy-inventory.md) |
 | What comes next | [roadmap.md](plans/roadmap.md) |
 | What has changed | [CHANGELOG.md](../CHANGELOG.md) |
 | ADR requirements and the tests that check them | [adr-traceability.md](plans/adr-traceability.md) |

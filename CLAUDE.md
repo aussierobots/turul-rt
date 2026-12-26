@@ -83,6 +83,8 @@ Errors:
 - On `wasm32` the host's event loop is the only backend and no feature chooses it; the facade's build script decides which backends a target has.
 - Public preludes are backend-independent and the same under every feature set.
 - Scheduling is configured per backend. Design for any number of backends and policies.
+- One `main` branch carries the policies. An experimental implementation is merged behind a setting that is off unless chosen, inside the existing executor or backend, never as a copy. A disappointing result under one configuration does not remove it; only a correctness failure that cannot be fixed, or the maintainer, does (ADR-009 D10).
+- A native setting an application may choose is reachable alike through `native::Options`, the builder, `#[turul_rt::main]` and a variable. Adding or changing one updates [`policy-inventory.md`](docs/plans/policy-inventory.md) with what was measured and what tests it.
 - Consumers hold no selection logic: no `#[cfg]` on a backend, feature list or backend test in a binary or example. Only a harness that measures one backend's internals, or an example of one backend's own facility, names it.
 - A macro expands only to paths of the crate that exports it.
 

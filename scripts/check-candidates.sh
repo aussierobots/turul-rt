@@ -25,7 +25,7 @@ for candidate in $HOME_DRIVEN; do
         cargo test --release -p turul-rt-native
 done
 for candidate in $MIO_DRIVEN; do
-    for driver in mio mio-per-worker mio-few; do
+    for driver in mio mio-per-worker mio-few mio-few-share; do
         echo "== candidate: $candidate, $driver driver"
         TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER="$driver" \
             cargo test --release -p turul-rt-native
@@ -59,6 +59,19 @@ for waits in 1 8; do
     echo "== the default scheduler, woken tasks ahead of yielded ones, at most $waits"
     TURUL_RT_NATIVE_FRESH_FIRST="$waits" cargo test --release -p turul-rt-native
 done
+for candidate in worker-local-handoff worker-local-slots worker-local-watched; do
+    echo "== candidate: $candidate, stealing half a queue"
+    TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_STEAL=half cargo test --release -p turul-rt-native
+done
+# The sharing driver changes where a worker's woken tasks are queued, which the schedulers with workers' queues see.
+for candidate in worker-local worker-local-slots worker-local-watched worker-local-selective; do
+    echo "== candidate: $candidate, mio-few-share driver"
+    TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_DRIVER=mio-few-share cargo test --release -p turul-rt-native
+done
+echo "== the default scheduler, mio-few driver, busy looks of 32 events"
+TURUL_RT_NATIVE_BUSY_EVENTS=32 cargo test --release -p turul-rt-native
+echo "== the default scheduler, mio-few driver, busy looks of one event and no wake-up after a full one"
+TURUL_RT_NATIVE_BUSY_EVENTS=1 TURUL_RT_NATIVE_BUSY_WAKE=no cargo test --release -p turul-rt-native
 # The schedulers' counters are off in every other build; this keeps them compiling and lint-free.
 cargo clippy -p turul-rt-executor -p turul-rt-native --all-targets \
     --features turul-rt-executor/counters,turul-rt-native/counters -- -D warnings

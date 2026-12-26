@@ -1,0 +1,70 @@
+# Scheduling policies and settings
+
+What there is to choose in a runtime, its standing, what was measured and what tests it. The direction is [ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D10.
+
+## Standing
+
+| Standing | Meaning |
+| --- | --- |
+| Supported | meant to stay, and not marked experimental |
+| Experimental | on `main`, selectable and covered by the suites; off unless chosen, or the development default; may change |
+| Rejected | not offered, because it cannot be made correct or the maintainer removed it. A disappointing figure under one configuration is not grounds |
+
+**Supported**: the choice of backend, `worker_threads` and `current_thread` ([ADR-013](../adr/ADR-013-runtime-facade-and-bootstrap.md)).
+
+**Rejected**: none. `reference` may not become the default, because it can lose a task, and stays for comparison.
+
+Every setting below is **experimental** and native's alone. Unless a row says otherwise, each is set alike in [`native::Options`](../../crates/turul-rt-native/src/lib.rs), on the builder, on `#[turul_rt::main]` and by a `TURUL_RT_NATIVE_*` variable.
+
+## How to read the figures
+
+No figure here says a setting wins in general. Each names its conditions, and the reports hold the rest:
+
+- **HTTP**: `turul-http`'s [`docs/plans/performance.md`](https://github.com/aussierobots/turul-http/blob/main/docs/plans/performance.md), Linux, 4 server workers. "Tuned Tokio" is `event_interval` 7. "Masked" holds the server to four CPUs, "pinned" puts one worker on each.
+- **macOS**: [`scheduler-results.md`](scheduler-results.md), one host, no HTTP.
+- **Messages**: [`performance-investigation.md`](performance-investigation.md), Message passing on Linux: one pair on 12 workers, through the harness's `reactor` driver and 200-task turns, not native's defaults. Given as the hand-written `slot` channel / `async-channel`; plain Tokio takes 101 / 236 ns.
+
+## Tests
+
+The executor's lifecycle suite runs on a shared queue, local queues, slots, hand-off (also with the yielded-task bound and with half stealing), owned, lending, watched and selective queues; `tests/fairness.rs` and loom models cover the wake-up rules. [`scripts/check-candidates.sh`](../../scripts/check-candidates.sh) runs the native suite under every scheduler, under the other drivers, and with half stealing and a bounded look. A row below names only what is tested beyond that. Neither half stealing nor `mio-few-share` has a loom model of its own.
+
+## Schedulers (`scheduler`, `TURUL_RT_NATIVE_CANDIDATE`)
+
+| Scheduler | What differs | Measured | Also tested by |
+| --- | --- | --- | --- |
+| `worker-local-handoff`, the development default | only a worker that had slept wakes another | HTTP, default against default Tokio: fails the combined and A2A loads, passes `mcp-long` (`turul-rt` `be68808`). Messages: 217 / 293 ns | a loom model |
+| `worker-local-slots` | one next-task slot for each worker | HTTP, 7-task turns and 32 events a busy look against tuned Tokio, 20 rounds (`8ecbd84`): no MCP measure fails. A2A p99 fails by up to 1.24 times pinned (control) and 1.58 masked, and combined held-stream delivery p99 counted from the send by 1.26 and 2.15 times; counted from when an event was due it is ahead (0.25 and 0.30). Messages: 213 / 333 ns | a loom model |
+| `worker-local-watched` | a lone task waits for its worker while an idle one watches | HTTP, 7-task turns, screen (`3758c88`): over 27 of 68 limits against 15 for slots, nearer tuned Tokio on some A2A tails under a mask. Messages: 104 / 202 ns; with 8 and 64 pairs slower than plain Tokio, like the rest. macOS: most processor time on sparse work, 2.13 times the Tokio backend | a loom model |
+| `worker-local` | every queued task wakes a worker | macOS: cheaper than the Tokio backend in 18 of 24 scheduler cells, dearer in 4 | |
+| `worker-local-selective` | wakes only for work that would otherwise wait | HTTP screen (`7a86038`, masked, 5 runs): 1.75 times the native default over CPU, p50 and p99 together. macOS: cheaper in 18 cells, dearer in 5 | two loom models |
+| `borrowed`, `borrowed-slots` | as `worker-local` and `-slots`, each task holding its runtime's handle | macOS: cheaper in 19 and 18 cells, dearer in 5 and 6. No Linux figures | |
+| `owned`, `owned-lending` | a task belongs to one worker | HTTP with `mio-per-worker` (`f1447db`): A2A stream p99 3 to 12 times Tokio's, combined held-stream delivery p99 47 to 135 times. macOS, `owned`: spawning from inside a worker takes 118 ns against plain Tokio's 207, a spawn and join 377 against 180, a message pair 1,274 against 388 | |
+| `reference` | `async-executor`, not the first-party executor | comparison baseline; not eligible as a default ([the fault](../upstream/async-executor-drop-race/ISSUE.md)) | |
+
+## Drivers (`driver`, `TURUL_RT_NATIVE_DRIVER`)
+
+| Driver | What differs | Measured |
+| --- | --- | --- |
+| `mio-few`, the default with workers on Unix | few workers drive one reactor; a watcher covers it | the driver of the HTTP rows above unless a row names another |
+| `mio-few-share` | the driving worker keeps the first task a turn wakes and shares the rest | HTTP (`e5e66ee`, unpinned, 10 rounds), over the native default: A2A poll p99 8% to 9% lower and stream p99 14% to 19% lower; held-stream delivery p99 1.49 times at 100,000 a second. Against tuned Tokio it is over 36 limits, the default over 39, slots with 7-task turns over 16 |
+| `mio`, `mio-per-worker` | one reactor driven by any worker, or one for each | HTTP (`7a86038`), `a2a` at 100,000 a second. `mio`, one worker a core: stream p99 0.73 times the native default's, and against tuned Tokio 0.87 stream, 1.17 poll and 1.64 control; under a mask its poll p99 was 1,167 µs against the default's 484. `mio-per-worker`, five short runs: p99s about 1.2 ms against the default's 340 to 460 µs. macOS: [ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D7 |
+| `reactor`, `park`, `reactor-home` | `async-io`'s reactor, and how an idle worker waits | HTTP (`7a86038`), `a2a` at 100,000 a second: `reactor` under a mask had poll p99 1,204 µs against the default's 484; `reactor-home` had stream p50 112 µs against `reactor`'s 54. No Linux figures for `park`. macOS: ADR-009 D7 |
+
+## Other settings
+
+| Setting | Default | Measured | Also tested by |
+| --- | --- | --- | --- |
+| `turn` | adaptive, 1,000 µs | HTTP (`e5e66ee`): `tasks:7` with slots brings combined control p50 to tuned Tokio's, at A2A request p99s 1.4 to 2.1 times the native default's on send, poll and stream | `tests/turns.rs` |
+| `busy_events` | unbounded | HTTP, slots with 7-task turns, 20 rounds (`8ecbd84`): 32 takes masked A2A send, poll and stream p99 to 0.53 to 0.67 times unbounded; pinned it does little | reactor and option tests |
+| `busy_wake` | on | HTTP, hand-off with 7-task turns (`8ecbd84`): without it, masked A2A poll p99 1.37 and control p99 1.68 times those with it; pinned, those two do not differ measurably from unbounded in either form. With it, combined stream p50 pinned was 1.15 times unbounded | a reactor test |
+| `steal_half` | one task | HTTP, 7-task turns, **no CPU mask, so not comparable with other rows** (`65353e8`, before a moved steal woke a worker): A2A p99 at 100,000 a second 0.91 to 0.98 times, within the spread; MCP p99 from 0.80 to 1.09 times and one p50 1.27. Not measured since | unit tests for how many move and for the wake-up |
+| `admit_shared` | on where it applies | macOS: ADR-009 D7 | `tests/fairness.rs` |
+| `fresh_first` | none | HTTP (`f1447db`): at 100,000 a second unpinned, 8 halves combined held-stream delivery p99 and raises stream and progress p99 to 1.3 times | the lifecycle suite and unit tests of the executor |
+| `summon` | `several` | HTTP (`f1447db`): `any` lowers combined p99s by up to about a third, not the p50s that fail. Under a mask, `never` took `a2a` poll p99 from 484 to 693 µs | option tests |
+| `watch_period` | 1 ms | HTTP, `a2a` at 100,000 a second under a mask: 100 ms took poll p99 from 484 to 637 µs | option tests |
+| `max_dns_lookups`, `max_waiting_dns_lookups` | 64, no limit | safety limits, not measured for speed | the lookup tests of `turul-rt-native` |
+| `profile` | none | `mixed-compute` is the only one, a candidate ([ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D12) | option tests |
+
+## The other backends
+
+Tokio's tuning (`TURUL_RT_TOKIO_*`, in [`turul-rt-tokio`](../../crates/turul-rt-tokio/src/lib.rs) with its `tuning` feature) is by variable only and exists so that comparisons are tuned alike. WebAssembly has no scheduling settings.
