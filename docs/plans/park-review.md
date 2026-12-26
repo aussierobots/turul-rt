@@ -25,7 +25,7 @@ Anything promised to the maintainer, or approved by them, is added here when it 
 | --- | --- | --- |
 | A lighter spawn wrapper on the Tokio backend ([roadmap.md](roadmap.md)) | rt | approved 2026-12-24; not started; next |
 | Message passing between tasks, native and Tokio, measured on Linux | rt | only measured on macOS; waits for the Linux machine |
-| An experimental scheduler option that runs a woken task next on the same worker | maintainer | proposed, awaiting approval |
+| An experimental scheduler option that runs a woken task next on the same worker | rt | approved 2026-12-26; being built |
 | Classes of work (protected control, bounded compute) prototyped ([roadmap.md](roadmap.md)) | rt | requested 2026-12-23, to follow the Tokio comparisons; not built |
 | An example application combining the agent workloads ([agent-workloads.md](agent-workloads.md)) | rt | not built |
 | The plain Tokio baseline at the workspace's Tokio version | rt | still 1.54.1 |
