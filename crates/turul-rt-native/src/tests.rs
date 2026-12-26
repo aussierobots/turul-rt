@@ -1326,3 +1326,27 @@ fn compute_workers_stand_beside_a_scheduler_with_settings_of_its_own() {
     let ran = runtime.block_on(task).expect("ran");
     assert_eq!(ran, "turul-rt-native-compute-0");
 }
+
+/// A task of a class spawned on a scope is the scope's: it is cancelled with it, and one spawned after is never polled.
+#[test]
+fn a_scope_owns_its_cpu_tasks() {
+    let runtime = computing();
+    let scope = runtime.handle().scope();
+    let (started, seen) = std::sync::mpsc::channel();
+    let running = scope.task().class(TaskClass::Cpu).spawn(async move {
+        started.send(name()).expect("the test waits");
+        std::future::pending::<()>().await;
+    });
+    let on = seen.recv_timeout(std::time::Duration::from_secs(10));
+    assert_eq!(on.expect("started"), "turul-rt-native-compute-0");
+    let held = scope.handle();
+    scope.cancel();
+    let ended = runtime.block_on(running).expect_err("cancelled");
+    assert!(ended.is_cancelled());
+    let late = held
+        .task()
+        .class(TaskClass::Cpu)
+        .spawn(async { panic!("a task of a cancelled scope was polled") });
+    let ended: Result<(), _> = runtime.block_on(late);
+    assert!(ended.expect_err("cancelled").is_cancelled());
+}

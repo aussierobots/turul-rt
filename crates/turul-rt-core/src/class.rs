@@ -1,10 +1,14 @@
 //! What kind of work a task is, and the builder that says so.
 
-use std::future::Future;
+use std::future::{Future, poll_fn};
+use std::pin::pin;
+use std::task::Poll;
+
+use crate::cancel::CancellationToken;
 
 use crate::handle::RuntimeHandle;
 use crate::marker::MaybeSend;
-use crate::task::JoinHandle;
+use crate::task::{JoinError, JoinHandle};
 
 /// What kind of work a task is. It is the whole priority vocabulary: there are no numeric levels.
 ///
@@ -26,12 +30,22 @@ pub enum TaskClass {
     Blocking,
 }
 
-/// Spawns a task with what is said about it: [`RuntimeHandle::task`].
+/// Spawns a task with what is said about it: [`RuntimeHandle::task`], or a scope's `task`.
 #[must_use = "nothing is spawned until `spawn`"]
-#[derive(Debug)]
 pub struct TaskBuilder<'a> {
     handle: &'a RuntimeHandle,
     class: TaskClass,
+    /// The cancellation of the scope that owns the task, if one does.
+    scope: Option<CancellationToken>,
+}
+
+impl std::fmt::Debug for TaskBuilder<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TaskBuilder")
+            .field("class", &self.class)
+            .field("scoped", &self.scope.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> TaskBuilder<'a> {
@@ -39,6 +53,14 @@ impl<'a> TaskBuilder<'a> {
         Self {
             handle,
             class: TaskClass::User,
+            scope: None,
+        }
+    }
+
+    pub(crate) fn scoped(handle: &'a RuntimeHandle, scope: CancellationToken) -> Self {
+        Self {
+            scope: Some(scope),
+            ..Self::new(handle)
         }
     }
 
@@ -48,13 +70,30 @@ impl<'a> TaskBuilder<'a> {
         self
     }
 
-    /// Spawns the task, as [`RuntimeHandle::spawn`] does.
+    /// Spawns the task, as [`RuntimeHandle::spawn`] does, or on the scope this builder came from. A scope that cancels
+    /// stops its task at the task's next poll, so a task that computes is stopped only between awaits, and one waiting
+    /// for a compute worker is dropped when a worker reaches it.
     pub fn spawn<F>(self, future: F) -> JoinHandle<F::Output>
     where
         F: Future + MaybeSend + 'static,
         F::Output: MaybeSend + 'static,
     {
-        self.handle
-            .spawn_fallible(self.class, async move { Ok(future.await) })
+        let Some(scope) = self.scope else {
+            return self
+                .handle
+                .spawn_fallible(self.class, async move { Ok(future.await) });
+        };
+        self.handle.spawn_fallible(self.class, async move {
+            let mut work = pin!(future);
+            let mut stop = pin!(scope.cancelled());
+            poll_fn(|cx| {
+                // The cancellation check runs first, so a cancelled task is dropped without being polled again.
+                if stop.as_mut().poll(cx).is_ready() {
+                    return Poll::Ready(Err(JoinError::Cancelled));
+                }
+                work.as_mut().poll(cx).map(Ok)
+            })
+            .await
+        })
     }
 }

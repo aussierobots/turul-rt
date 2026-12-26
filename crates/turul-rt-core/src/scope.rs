@@ -1,14 +1,12 @@
 //! Task scopes. A scope owns the tasks spawned through it and cancels them when it closes.
 
-use std::future::{Future, poll_fn};
-use std::pin::pin;
-use std::task::Poll;
+use std::future::Future;
 
 use crate::cancel::{CancellationToken, CancelledFuture};
-use crate::class::TaskClass;
+use crate::class::TaskBuilder;
 use crate::handle::RuntimeHandle;
 use crate::marker::MaybeSend;
-use crate::task::{JoinError, JoinHandle};
+use crate::task::JoinHandle;
 
 /// Owns the tasks spawned through it. Dropping the scope, or calling [`TaskScope::cancel`], cancels them at their next
 /// poll boundary. A child scope is cancelled with its parent; cancelling a child leaves the parent running.
@@ -32,6 +30,12 @@ impl TaskScope {
         F::Output: MaybeSend + 'static,
     {
         self.handle().spawn(future)
+    }
+
+    /// A task to spawn on this scope with what is said about it, such as its [`TaskClass`](crate::TaskClass). It is owned and cancelled
+    /// as one spawned by [`TaskScope::spawn`].
+    pub fn task(&self) -> TaskBuilder<'_> {
+        TaskBuilder::scoped(&self.handle, self.token.clone())
     }
 
     /// A handle that spawns on this scope and sees its cancellation without owning it: dropping the handle does not
@@ -69,19 +73,12 @@ impl ScopeHandle {
         F: Future + MaybeSend + 'static,
         F::Output: MaybeSend + 'static,
     {
-        let token = self.token.clone();
-        self.runtime.spawn_fallible(TaskClass::User, async move {
-            let mut work = pin!(future);
-            let mut stop = pin!(token.cancelled());
-            poll_fn(|cx| {
-                // The cancellation check runs first, so a cancelled task is dropped without being polled again.
-                if stop.as_mut().poll(cx).is_ready() {
-                    return Poll::Ready(Err(JoinError::Cancelled));
-                }
-                work.as_mut().poll(cx).map(Ok)
-            })
-            .await
-        })
+        self.task().spawn(future)
+    }
+
+    /// A task to spawn on the scope with what is said about it, such as its [`TaskClass`](crate::TaskClass).
+    pub fn task(&self) -> TaskBuilder<'_> {
+        TaskBuilder::scoped(&self.runtime, self.token.clone())
     }
 
     /// Opens a child scope that this scope's cancellation reaches.
