@@ -1,0 +1,40 @@
+before	msg/turul/slot/spread/64	1	ns_per_message	81.0	773.4
+before	msg/turul/slot/spread/64	12	ns_per_message	14.6	770.1
+before	sched/turul/inside/immediate/trivial	6	ns_per_task	654.9	
+before	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	598.0	
+after	msg/turul/slot/spread/64	1	ns_per_message	72.9	749.2
+after	msg/turul/slot/spread/64	12	ns_per_message	10.8	746.3
+after	sched/turul/inside/immediate/trivial	6	ns_per_task	659.4	
+after	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	601.2	
+before	msg/turul/slot/spread/64	1	ns_per_message	81.1	773.4
+before	msg/turul/slot/spread/64	12	ns_per_message	11.7	771.7
+before	sched/turul/inside/immediate/trivial	6	ns_per_task	648.4	
+before	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	590.9	
+after	msg/turul/slot/spread/64	1	ns_per_message	73.0	749.4
+after	msg/turul/slot/spread/64	12	ns_per_message	13.0	745.5
+after	sched/turul/inside/immediate/trivial	6	ns_per_task	654.7	
+after	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	597.1	
+before	msg/turul/slot/spread/64	1	ns_per_message	81.1	773.6
+before	msg/turul/slot/spread/64	12	ns_per_message	15.1	768.3
+before	sched/turul/inside/immediate/trivial	6	ns_per_task	654.5	
+before	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	597.8	
+after	msg/turul/slot/spread/64	1	ns_per_message	73.0	749.7
+after	msg/turul/slot/spread/64	12	ns_per_message	10.4	746.7
+after	sched/turul/inside/immediate/trivial	6	ns_per_task	656.4	
+after	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	598.2	
+before	msg/turul/slot/spread/64	1	ns_per_message	81.1	773.9
+before	msg/turul/slot/spread/64	12	ns_per_message	14.7	769.5
+before	sched/turul/inside/immediate/trivial	6	ns_per_task	661.9	
+before	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	605.8	
+after	msg/turul/slot/spread/64	1	ns_per_message	72.9	749.3
+after	msg/turul/slot/spread/64	12	ns_per_message	12.6	745.6
+after	sched/turul/inside/immediate/trivial	6	ns_per_task	657.1	
+after	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	598.6	
+before	msg/turul/slot/spread/64	1	ns_per_message	81.1	773.6
+before	msg/turul/slot/spread/64	12	ns_per_message	14.6	769.6
+before	sched/turul/inside/immediate/trivial	6	ns_per_task	647.3	
+before	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	590.4	
+after	msg/turul/slot/spread/64	1	ns_per_message	73.0	749.4
+after	msg/turul/slot/spread/64	12	ns_per_message	13.4	744.2
+after	sched/turul/inside/immediate/trivial	6	ns_per_task	655.0	
+after	sched/turul/inside/immediate/trivial	6	spawn_ns_per_task	596.7	

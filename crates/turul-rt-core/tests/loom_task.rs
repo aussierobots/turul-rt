@@ -81,6 +81,26 @@ fn an_abort_racing_a_poll_wakes_the_task() {
     });
 }
 
+/// The same for a poll that has nothing new to register: the task was polled before with the same waker.
+#[test]
+fn an_abort_racing_a_later_poll_wakes_the_task() {
+    loom::model(|| {
+        let mut yielded = false;
+        let (join, task) = spawn(poll_fn(move |cx| {
+            if !yielded {
+                yielded = true;
+                cx.waker().wake_by_ref();
+            }
+            Poll::<()>::Pending
+        }));
+        let runner = thread::spawn(move || run(task));
+        join.abort();
+        let error = block_on(join).expect_err("the task was cancelled");
+        assert!(error.is_cancelled());
+        runner.join().unwrap();
+    });
+}
+
 /// Aborting a task that has finished changes nothing: if the handle reported it finished before the abort, the
 /// output is the task's.
 #[test]

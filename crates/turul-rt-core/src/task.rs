@@ -14,7 +14,7 @@ use std::future::Future;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
 use std::sync::{Mutex, PoisonError};
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, Waker};
 
 use pin_project_lite::pin_project;
 use thiserror::Error;
@@ -432,6 +432,8 @@ pin_project! {
         body: Body<Fut>,
         // Declared after `body`, so the future is dropped first and the handle then reports the cancellation.
         ended: DropGuard<T>,
+        // The waker last registered for `abort`, so that a poll with the same one registers nothing.
+        registered: Option<Waker>,
     }
 }
 
@@ -444,16 +446,28 @@ where
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
         let mut this = self.project();
         let shared = &this.ended.0;
-        // Register before checking the flag: an abort between the two then wakes this poll.
-        shared.runner.register_waker(cx.waker());
+        // Register before checking the flag: an abort between the two then wakes this poll. Only `abort` takes the
+        // registered waker while the task runs, after it has set the flag, so a waker registered before needs no
+        // second registration: either the abort finds it, or this poll finds the flag.
+        if !this
+            .registered
+            .as_ref()
+            .is_some_and(|waker| waker.will_wake(cx.waker()))
+        {
+            shared.runner.register_waker(cx.waker());
+            *this.registered = Some(cx.waker().clone());
+        }
         if shared.aborted.load(Ordering::SeqCst) {
             this.body.as_mut().cancel();
+            *this.registered = None;
             shared.finish(Err(JoinError::Cancelled));
             return Poll::Ready(());
         }
         match this.body.poll(cx) {
             Poll::Pending => Poll::Pending,
             Poll::Ready(result) => {
+                // A backend that keeps the finished task must not keep its waker with it.
+                *this.registered = None;
                 shared.finish(result);
                 Poll::Ready(())
             }
@@ -472,6 +486,7 @@ where
     let task = Box::pin(Run {
         body: Body::new(handle, future),
         ended: DropGuard(Arc::clone(&shared)),
+        registered: None,
     });
     (
         task,

@@ -8,7 +8,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
-use common::{Manual, poll_join};
+use common::{Manual, Wakes, poll_join};
 use turul_rt_core::{JoinError, RuntimeHandle};
 
 /// Panics unless the poll is `Ready(Err(Cancelled))`.
@@ -405,4 +405,32 @@ fn a_panic_with_another_payload_has_no_message() {
         "Panicked(PanicPayload { message: None, .. })"
     );
     assert_eq!(error.into_panic().downcast_ref::<u32>(), Some(&7));
+}
+
+/// The wrapper keeps the task's waker to skip registering it again, and lets it go when the task ends, even where the
+/// backend keeps the finished task.
+#[test]
+fn a_finished_task_holds_no_waker_of_its_own() {
+    for abort in [false, true] {
+        let (handle, backend) = handle();
+        let mut yielded = false;
+        let join = handle.spawn(poll_fn(move |cx| {
+            if yielded {
+                return Poll::Ready(());
+            }
+            yielded = true;
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }));
+        let mut task = backend.take_tasks().pop().expect("one task");
+        let wakes = Arc::new(Wakes::default());
+        let waker = Waker::from(Arc::clone(&wakes));
+        let mut cx = Context::from_waker(&waker);
+        assert!(task.as_mut().poll(&mut cx).is_pending());
+        if abort {
+            join.abort();
+        }
+        assert!(task.as_mut().poll(&mut cx).is_ready());
+        assert_eq!(Arc::strong_count(&wakes), 2, "aborted: {abort}");
+    }
 }
