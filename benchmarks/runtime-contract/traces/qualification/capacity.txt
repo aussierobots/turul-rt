@@ -1,0 +1,44 @@
+a2a-live  native-default           held to 300k (the highest offered)
+       100k 3/3 held, control p99    387 us, server cores 1.63, load CPUs busy 6%
+       150k 3/3 held, control p99    612 us, server cores 2.03, load CPUs busy 9%
+       200k 3/3 held, control p99    870 us, server cores 2.43, load CPUs busy 12%
+       250k 3/3 held, control p99   1124 us, server cores 2.85, load CPUs busy 12%
+       300k 3/3 held, control p99   1654 us, server cores 3.25, load CPUs busy 14%
+a2a-live  native-tuned             held to 300k (the highest offered)
+       100k 3/3 held, control p99    312 us, server cores 1.64, load CPUs busy 6%
+       150k 3/3 held, control p99    496 us, server cores 2.05, load CPUs busy 9%
+       200k 3/3 held, control p99    689 us, server cores 2.46, load CPUs busy 9%
+       250k 3/3 held, control p99    870 us, server cores 2.87, load CPUs busy 12%
+       300k 3/3 held, control p99   1566 us, server cores 3.29, load CPUs busy 18%
+a2a-live  tokio-default            held to 300k (the highest offered)
+       100k 3/3 held, control p99    171 us, server cores 1.59, load CPUs busy 6%
+       150k 3/3 held, control p99    401 us, server cores 1.99, load CPUs busy 9%
+       200k 3/3 held, control p99    577 us, server cores 2.39, load CPUs busy 10%
+       250k 3/3 held, control p99    747 us, server cores 2.79, load CPUs busy 14%
+       300k 3/3 held, control p99   1061 us, server cores 3.19, load CPUs busy 18%
+a2a-live  tokio-e7                 held to 300k (the highest offered)
+       100k 3/3 held, control p99    199 us, server cores 1.60, load CPUs busy 7%
+       150k 3/3 held, control p99    356 us, server cores 2.00, load CPUs busy 7%
+       200k 3/3 held, control p99    530 us, server cores 2.40, load CPUs busy 11%
+       250k 3/3 held, control p99    722 us, server cores 2.81, load CPUs busy 12%
+       300k 3/3 held, control p99   1050 us, server cores 3.22, load CPUs busy 15%
+mcp-long  native-default           held to 80k
+        60k 3/3 held, control p99   1801 us, server cores 2.83, load CPUs busy 3%
+        80k 3/3 held, control p99   3066 us, server cores 3.53, load CPUs busy 4%
+       100k 0/3 held, control p99 223420 us, server cores 4.00, load CPUs busy 5%
+       120k 0/3 held, control p99 837029 us, server cores 4.00, load CPUs busy 5%
+mcp-long  native-slots-adaptive    held to 80k
+        60k 3/3 held, control p99   1013 us, server cores 2.84, load CPUs busy 3%
+        80k 3/3 held, control p99   1918 us, server cores 3.55, load CPUs busy 4%
+       100k 0/3 held, control p99 1890859 us, server cores 4.00, load CPUs busy 5%
+       120k 0/3 held, control p99 1451227 us, server cores 4.00, load CPUs busy 5%
+mcp-long  tokio-default            held to 80k
+        60k 3/3 held, control p99  11034 us, server cores 2.81, load CPUs busy 3%
+        80k 3/3 held, control p99  12349 us, server cores 3.50, load CPUs busy 4%
+       100k 0/3 held, control p99  20674 us, server cores 4.00, load CPUs busy 5%
+       120k 0/3 held, control p99 224474 us, server cores 4.00, load CPUs busy 5%
+mcp-long  tokio-e7-inplace         held to 80k
+        60k 3/3 held, control p99   1440 us, server cores 2.83, load CPUs busy 3%
+        80k 3/3 held, control p99   3468 us, server cores 3.53, load CPUs busy 9%
+       100k 0/3 held, control p99  17578 us, server cores 3.89, load CPUs busy 5%
+       120k 0/3 held, control p99 202012 us, server cores 3.89, load CPUs busy 5%

@@ -1,0 +1,45 @@
+out of the box: native-default / tokio-default
+    mcp-long-30k   13/0/0  control_p99 0.19 [0.17,0.20]  QUALIFIES
+        fails: -
+        wins:  call_p50=0.35 call_p99=0.19 list_p50=0.42 list_p99=0.17 notify_p50=0.36 notify_p99=0.18 control_p50=0.12 control_p99=0.19 progress_p50=0.31 progress_p99=0.18 release_p50=0.47 release_p99=0.16
+    mcp-long-60k   13/0/0  control_p99 0.15 [0.15,0.15]  QUALIFIES
+        fails: -
+        wins:  call_p50=0.43 call_p99=0.16 list_p50=0.43 list_p99=0.16 notify_p50=0.59 notify_p99=0.16 control_p50=0.50 control_p99=0.15 progress_p50=0.47 progress_p99=0.15 release_p50=0.57 release_p99=0.17
+    a2a-live-50k   6/0/7  control_p99 1.10 [1.04,1.17]  does not qualify
+        fails: -
+        wins:  live_due_p50=0.06 live_due_p99=0.58
+    a2a-live-100k  4/7/2  control_p99 1.81 [1.47,2.21]  does not qualify
+        fails: send_p50=1.07 poll_p50=1.98 poll_p99=1.43 control_p99=1.81 stream_p50=2.87 stream_p99=1.38 release_p99=1.65
+        wins:  live_due_p50=0.07 live_due_p99=0.54
+    combined-50k   16/1/4  control_p99 0.05 [0.04,0.06]  does not qualify
+        fails: send_p50=1.31
+        wins:  send_p99=0.07 poll_p99=0.06 call_p99=0.06 list_p99=0.06 notify_p99=0.06 control_p99=0.05 stream_p99=0.06 progress_p99=0.06 live_due_p50=0.08 live_due_p99=0.13 release_p99=0.06
+    combined-100k  14/4/3  control_p99 0.17 [0.10,0.30]  does not qualify
+        fails: send_p50=1.20 poll_p50=1.30 notify_p50=1.34 control_p50=1.86
+        wins:  send_p99=0.19 poll_p99=0.19 call_p99=0.18 list_p50=0.83 list_p99=0.19 notify_p99=0.20 control_p99=0.17 stream_p99=0.18 progress_p99=0.17 live_due_p50=0.12 live_due_p99=0.25 release_p99=0.16
+mixed-compute: native-slots-adaptive / tokio-e7-inplace
+    mcp-long-30k   13/0/0  control_p99 0.08 [0.07,0.10]  QUALIFIES
+        fails: -
+        wins:  call_p50=0.38 call_p99=0.14 list_p50=0.35 list_p99=0.13 notify_p50=0.25 notify_p99=0.11 control_p50=0.37 control_p99=0.08 progress_p50=0.12 progress_p99=0.10 release_p50=0.20 release_p99=0.11
+    mcp-long-60k   not scored, does not qualify: mcp-long-60k tokio-e7-inplace run 10 was offered its load only 0.973 in full
+    combined-50k   21/0/0  control_p99 0.17 [0.14,0.21]  QUALIFIES
+        fails: -
+        wins:  send_p50=0.58 send_p99=0.26 poll_p50=0.42 poll_p99=0.23 call_p50=0.53 call_p99=0.26 list_p50=0.56 list_p99=0.24 notify_p50=0.44 notify_p99=0.23 control_p50=0.63 control_p99=0.17 stream_p50=0.24 stream_p99=0.18 progress_p50=0.24 progress_p99=0.18 live_due_p50=0.08 live_due_p99=0.45 release_p50=0.27 release_p99=0.24
+    combined-100k  not scored, does not qualify: combined-100k run 8: unequal work, per_s 100398 and 101957
+mixed-compute, second Tokio arm: native-slots-adaptive / tokio-e7-cap-pool
+    mcp-long-30k   not scored, does not qualify: mcp-long-30k tokio-e7-cap-pool run 1 did not run: RuntimeError('8 threads named as workers, 4 processors, 4 workers')
+    mcp-long-60k   not scored, does not qualify: mcp-long-60k tokio-e7-cap-pool run 1 did not run: RuntimeError('8 threads named as workers, 4 processors, 4 workers')
+    combined-50k   not scored, does not qualify: combined-50k tokio-e7-cap-pool run 1 did not run: RuntimeError('8 threads named as workers, 4 processors, 4 workers')
+    combined-100k  not scored, does not qualify: combined-100k tokio-e7-cap-pool run 1 did not run: RuntimeError('8 threads named as workers, 4 processors, 4 workers')
+io-responsive: native-tuned / tokio-e7
+    a2a-live-50k   12/0/1  control_p99 0.88 [0.82,0.95]  does not qualify
+        fails: -
+        wins:  control_p99=0.88 stream_p50=0.93 live_due_p50=0.07 live_due_p99=0.62
+    a2a-live-100k  6/2/5  control_p99 1.27 [1.11,1.46]  does not qualify
+        fails: control_p99=1.27 stream_p99=1.26
+        wins:  live_due_p50=0.07 live_due_p99=0.66
+research (unstable Tokio), no win measure: native-slots-adaptive / tokio-research
+    mcp-long-30k   13/0/0  control_p99 0.10 [0.07,0.13]  QUALIFIES
+        fails: -
+        wins:  call_p50=0.40 call_p99=0.15 list_p50=0.36 list_p99=0.14 notify_p50=0.26 notify_p99=0.12 control_p50=0.37 control_p99=0.10 progress_p50=0.12 progress_p99=0.09 release_p50=0.17 release_p99=0.13
+    mcp-long-60k   not scored, does not qualify: mcp-long-60k tokio-research run 2 was offered its load only 0.982 in full

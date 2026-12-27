@@ -76,3 +76,39 @@ failing and inconclusive; `control` is native's p99 over Tokio's.
 | `io-responsive` | `a2a-live` 50k, 100k | 6/3/4, 4/5/4 | 1.32, 1.45 | no |
 
 Held-stream delivery from when due is ahead on `a2a-live` in every comparison that has it.
+
+## Confirmation, one worker pinned to each CPU
+
+Same revisions, ten rounds: [`confirm-pinned.tsv`](confirm-pinned.tsv), [`confirm-pinned.txt`](confirm-pinned.txt).
+The arm with 4 compute workers did not run: the RPC harness refuses to pin a server with 8 worker threads. What is left
+against native's `mixed-compute` setting is `block_in_place`, which, as noted before these runs, cannot do well pinned,
+so the `mixed-compute` cases that qualify here (`mcp-long` 30k, `combined` 50k) are not a lead over a tuned Tokio. Two
+other cases were not scored: one round was offered less than its load in full, one did unequal work.
+
+| Comparison | Workload | Counts | `control` p99 | Qualifies |
+| --- | --- | --- | --- | --- |
+| Out of the box | `mcp-long` 30k, 60k | 13/0/0, 13/0/0 | 0.19, 0.15 | yes |
+| | `a2a-live` 50k, 100k | 6/0/7, 4/7/2 | 1.10, 1.81 | no |
+| | `combined` 50k, 100k | 16/1/4, 14/4/3 | 0.05, 0.17 | no, p50 limits failed |
+| `io-responsive` | `a2a-live` 50k, 100k | 12/0/1, 6/2/5 | 0.88, 1.27 | no |
+
+## Capacity
+
+Three rounds, load generator and server on one machine, so the capacity of this set-up: [`capacity.tsv`](capacity.tsv),
+[`capacity.txt`](capacity.txt). Native and Tokio do not differ.
+
+- `a2a-live`: every server held 300,000 requests a second, the highest offered; the limit was not found. Server cores
+  within 3% of each other at each rate.
+- `mcp-long`: every server held 80,000 and none held 100,000, where computing fills the four CPUs.
+- Past capacity, native's `control` p99 is the worse one. At 100,000 `mcp-long` it was 0.22 s on native's defaults and
+  1.9 s on the `mixed-compute` setting, against 0.02 s on either Tokio; three rounds, not in full load, not scored. No
+  admission limit or compute pool was on.
+
+## What this says
+
+- Out of the box, native leads Tokio on its defaults on `mcp-long` at both loads and placements (three of four cases
+  meet every limit, the fourth has one inconclusive measure), and is behind on `a2a-live` request latency.
+- `mixed-compute`: faster `control` p99 than a tuned Tokio on `mcp-long` at 60,000, but no case meets every limit against
+  the best Tokio arrangement measured. Not qualified.
+- `io-responsive`: not qualified.
+- Throughput and CPU per request: no difference found, so the framework gate of 15% is not met on these workloads.

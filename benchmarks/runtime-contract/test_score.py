@@ -2,6 +2,7 @@
 """Tests of score.py: its outcomes, what it refuses, and the counts that documents quote from the committed rows."""
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -125,6 +126,23 @@ class Committed(unittest.TestCase):
             for (a, b), expected in pairs.items():
                 total = [score.counts(score.compare(found, case, a, b)) for case in score.cases(found)]
                 self.assertEqual(tuple(map(sum, zip(*total))), expected, f"{path}: {a} / {b}")
+
+
+# Committed reports, and the script and rows each must still follow from.
+REPORTS = {
+    "traces/qualification/confirm-mask.txt": ("report.py", "confirm-mask.tsv"),
+    "traces/qualification/confirm-pinned.txt": ("report.py", "confirm-pinned.tsv"),
+    "traces/qualification/capacity.txt": ("capacity.py", "capacity.tsv"),
+}
+
+
+class CommittedReports(unittest.TestCase):
+    def test_reports_follow_from_the_committed_rows(self):
+        for report, (script, rows) in REPORTS.items():
+            folder = (HERE / report).parent
+            said = subprocess.run([sys.executable, "-I", str(folder / script), str(folder / rows)],
+                                  capture_output=True, text=True, check=True).stdout
+            self.assertEqual(said, (HERE / report).read_text(), report)
 
 
 class SameAsTheHttpSummary(unittest.TestCase):
