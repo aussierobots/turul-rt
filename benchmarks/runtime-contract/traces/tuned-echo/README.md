@@ -24,16 +24,16 @@ The default scheduler with `tasks:7` and 32 busy events: echo CPU 0.995 to 1.025
 ([`msg2.sh`](msg2.sh), [`messages2.tsv`](messages2.tsv)).
 
 On the HTTP loads, eight rounds ([`run-http.sh`](run-http.sh), run from the fairness runs' [`setup.sh`](../fairness/setup.sh)
-at turul-rt `bee4a18`, turul-http `8119498`; [`http.tsv`](http.tsv)), measures passing, failing and inconclusive over
+at turul-rt `bee4a18`, turul-http `8119498`; [`http.tsv`](http.tsv), scored by [`http_report.py`](http_report.py)), measures passing, failing and inconclusive over
 `mcp-long-60k`, `a2a-live-100k` and `combined-100k`:
 
 | Native | Against default Tokio | Against Tokio with four computing workers |
 |---|---:|---:|
-| Default | 31/16/0 | 33/14/0 |
-| Default with `tasks:7` and 32 busy events | 42/5/0 | 34/13/0 |
-| `worker-local-slots` with both | 43/4/0 | 45/2/0 |
+| Default | 30/9/8 | 31/12/4 |
+| Default with `tasks:7` and 32 busy events | 37/3/7 | 31/8/8 |
+| `worker-local-slots` with both | 40/2/5 | 40/1/6 |
 
-- The two changes keep nearly all of the gain over default Tokio. All five failures are on `a2a-live`.
+- The two changes keep nearly all of the gain over default Tokio. All three of the candidate's failures against default Tokio are on `a2a-live`.
 - They lose the lead over Tokio's computing pool on `mcp-long`: control p99 1.53 times Tokio's. Against today's native
   default, `mcp-long` control and call p99 are 1.41 and 1.42 times, still 0.22 and 0.24 times default Tokio's.
 - `combined-100k` stream p99 is 1.14 times today's default.
