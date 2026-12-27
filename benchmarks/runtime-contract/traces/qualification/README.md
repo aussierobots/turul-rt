@@ -1,0 +1,43 @@
+# Qualification of each workload
+
+Each profile is judged on its own workload, stable Tokio tuned for that workload with as many candidates as native.
+The candidates, the rule that picks one and the measures of the confirmation runs are written here before any run.
+
+## Screen
+
+Three rounds at the higher load on the Linux machine, four workers, server on four CPUs (unpinned), [`run.sh`](run.sh)
+`screen`. Computing on workers of its own counts as an arrangement and is offered to both sides.
+
+| Workload, profile | Native candidates | Stable Tokio candidates |
+| --- | --- | --- |
+| `mcp-long-60k`, `mixed-compute` | the `mixed-compute` preset; slots, `tasks:7`, 32 events; slots, `adaptive:50`; hand-off, `tasks:7`, 32 events; slots, `tasks:7`, 32 events, computing on 4 workers | defaults; every 7 tasks; every 7 tasks, computing on 4 workers; the same with 32 busy events; every 7 tasks, `block_in_place` |
+| `a2a-live-100k`, `io-responsive` | default; slots, `tasks:7`, 32 events; hand-off, `tasks:7`, 32 events; slots, `tasks:7`; slots, `adaptive:50` | defaults; every 7 tasks; 32 busy events; every 7 tasks and 32 busy events; every 7 tasks, shared queue every 7 |
+
+`block_in_place` is Tokio's usual arrangement for a handler that computes without yielding. It is a change to a scratch
+copy of the RPC server ([`inplace.py`](inplace.py)), not part of `turul-http`.
+
+**Rule, for each side alike** ([`select.py`](select.py)): leave out a candidate whose median CPU per request is more
+than 3% above the side's lowest; of the rest take the lowest geometric mean, over every p50 and p99 of the workload's
+operations, of its ratio to the side's defaults, or to the side's first candidate where defaults are not one.
+
+## Confirmation
+
+Fresh runs, ten rounds, the chosen setting of each side kept the same at both loads, four-CPU mask and then one worker
+pinned to each CPU, the two judged apart. Loads: `mcp-long` at 30,000 and 60,000 requests a second, `a2a-live` and
+`combined` at 50,000 and 100,000.
+
+| Comparison | Servers | Workloads | Win measure, named beforehand |
+| --- | --- | --- | --- |
+| Out of the box | native default against Tokio default | all three, `combined` first | `control` p99 |
+| `mixed-compute` | the chosen pair | `mcp-long` | `control` p99 |
+| `io-responsive` | the chosen pair | `a2a-live` | `control` p99 |
+| Research, reported apart | native's chosen `mixed-compute` against the chosen Tokio with the unstable eager driver hand-off | `mcp-long` | none |
+
+Measures and limits are those of ADR-001 as [`score.py`](../../score.py) applies them: CPU per request within 1.03 times;
+p50 and p99 of each operation, cancellation release and held-stream delivery from when due within 1.05 times; no error;
+equal completed work. A profile qualifies where its comparison meets every limit and its win measure's whole interval is
+5% better or more.
+
+**Capacity**, bounded: each of those servers at rising offered rates, three rounds; the highest rate at which every
+load is offered in full without failure, with the load generator's CPU use beside it. It is the capacity of this set-up,
+load generator and server on one machine, not of a server.
