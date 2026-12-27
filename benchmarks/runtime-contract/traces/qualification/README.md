@@ -97,8 +97,8 @@ other cases were not scored: one round was offered less than its load in full, o
 Three rounds, load generator and server on one machine, so the capacity of this set-up: [`capacity.tsv`](capacity.tsv),
 [`capacity.txt`](capacity.txt). Native and Tokio do not differ.
 
-- `a2a-live`: every server held 300,000 requests a second, the highest offered; the limit was not found. Server cores
-  within 3% of each other at each rate.
+- `a2a-live`: every server held 300,000 requests a second, the highest offered; the limit was not found. Native's
+  server cores were up to 3% above Tokio's at each rate.
 - `mcp-long`: every server held 80,000 and none held 100,000, where computing fills the four CPUs.
 - Past capacity, native's `control` p99 is the worse one. At 100,000 `mcp-long` it was 0.22 s on native's defaults and
   1.9 s on the `mixed-compute` setting, against 0.02 s on either Tokio; three rounds, not in full load, not scored. No
@@ -111,4 +111,6 @@ Three rounds, load generator and server on one machine, so the capacity of this 
 - `mixed-compute`: faster `control` p99 than a tuned Tokio on `mcp-long` at 60,000, but no case meets every limit against
   the best Tokio arrangement measured. Not qualified.
 - `io-responsive`: not qualified.
-- Throughput and CPU per request: no difference found, so the framework gate of 15% is not met on these workloads.
+- CPU per request: native costs 2.0% to 2.9% more than Tokio on `a2a-live` in the confirmation runs, every interval
+  above 1; on `mcp-long` it is within 1.2% either way. No throughput difference was found, so the framework gate of 15%
+  better throughput or CPU is not met on these workloads.

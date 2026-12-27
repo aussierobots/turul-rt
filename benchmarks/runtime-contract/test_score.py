@@ -145,6 +145,19 @@ class CommittedReports(unittest.TestCase):
             self.assertEqual(said, (HERE / report).read_text(), report)
 
 
+class QuotedCpu(unittest.TestCase):
+    def test_cpu_per_request_of_the_defaults_is_as_the_report_says(self):
+        for placement in ("mask", "pinned"):
+            rows = score.load(HERE / f"traces/qualification/confirm-{placement}.tsv")
+            for case in score.cases(rows):
+                found = score.compare(rows, case, "native-default", "tokio-default")[score.CPU]
+                if case.startswith("a2a-live"):
+                    self.assertGreater(found.low, 1, case)
+                    self.assertTrue(1.0195 <= found.value < 1.0295, (placement, case, found.value))
+                elif case.startswith("mcp-long"):
+                    self.assertLess(abs(found.value - 1), 0.012, (placement, case))
+
+
 class SameAsTheHttpSummary(unittest.TestCase):
     """`turul-http`, when it is checked out beside this repository, takes the same interval."""
 
