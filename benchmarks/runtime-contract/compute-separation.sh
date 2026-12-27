@@ -13,10 +13,12 @@ d="$(cd "$1" && pwd)"
 export PATH="$HOME/.cargo/bin:$PATH" LC_ALL=C
 
 # NAME I/O-WORKERS BACKEND [SETTING,...]. classN: compute workers of the server's runtime, taking calls by their class.
-# poolN: a second runtime of N workers that the handler hands the computation to.
+# poolN: a second runtime of N workers that the handler hands the computation to. control1: control requests
+# spawned as Control tasks, with one worker for them.
 arms() {
   local class=TURUL_RPC_TASK_CLASSES=1,TURUL_RPC_CPU_WORKERS pool=TURUL_RPC_COMPUTE_WORKERS
   local short=CANDIDATE=worker-local-slots,TURN=tasks:7
+  local control=TURUL_RPC_CONTROL_CLASS=1,CONTROL_WORKERS=1
   cat <<ARMS
 native            4 native default
 native-short      4 native default,$short
@@ -31,6 +33,8 @@ native-io4-class2-lend2 4 native default,$class=2,COMPUTE_LENDING=2
 native-io4-class2-lend3 4 native default,$class=2,COMPUTE_LENDING=3
 native-short-class2-lend2 4 native default,$short,$class=2,COMPUTE_LENDING=2
 native-io4-pool2  4 native default,$pool=2
+native-control1   4 native default,$control
+native-io4-class2-control1 4 native default,$class=2,$control
 tokio             4 tokio -
 tokio-e7          4 tokio EVENT_INTERVAL=7
 tokio-e7-io2-pool2 2 tokio EVENT_INTERVAL=7,$pool=2
