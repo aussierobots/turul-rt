@@ -1,0 +1,36 @@
+echo: ratio run by run, median and 95% bootstrap interval
+   50000 tuned/native: cpu 1.299 [1.269, 1.321]
+   50000 tuned/tokio: cpu 1.317 [1.293, 1.337]
+   50000 tuned/tokio-e7: cpu 1.319 [1.281, 1.351]
+   50000 native/tokio: cpu 1.018 [1.006, 1.020]
+    native     cpu 6.51 us, p99 18 us
+    tuned      cpu 8.46 us, p99 18 us
+    tokio      cpu 6.39 us, p99 19 us
+    tokio-e7   cpu 6.45 us, p99 19 us
+  100000 tuned/native: cpu 1.280 [1.250, 1.295]
+  100000 tuned/tokio: cpu 1.318 [1.288, 1.324]
+  100000 tuned/tokio-e7: cpu 1.305 [1.287, 1.314]
+  100000 native/tokio: cpu 1.025 [1.021, 1.059]
+    native     cpu 6.27 us, p99 18 us
+    tuned      cpu 8.08 us, p99 17 us
+    tokio      cpu 6.12 us, p99 19 us
+    tokio-e7   cpu 6.18 us, p99 19 us
+messages: ns a message (median), lower is better
+   1w async-channel  1p plain-tokio=163 turul-tokio=167 native=206 tuned=222  tuned/native=1.08
+   1w async-channel 64p plain-tokio=162 turul-tokio=166 native=201 tuned=220  tuned/native=1.09
+   1w slot           1p plain-tokio=69 turul-tokio=73 native=112 tuned=127  tuned/native=1.14
+   1w slot          64p plain-tokio=67 turul-tokio=72 native=106 tuned=126  tuned/native=1.18
+   1w tokio          1p plain-tokio=110
+   1w tokio         64p plain-tokio=109
+   4w async-channel  1p plain-tokio=217 turul-tokio=227 native=321 tuned=314  tuned/native=0.98
+   4w async-channel 64p plain-tokio=43 turul-tokio=45 native=59 tuned=72  tuned/native=1.22
+   4w slot           1p plain-tokio=96 turul-tokio=104 native=232 tuned=182  tuned/native=0.79
+   4w slot          64p plain-tokio=17 turul-tokio=19 native=37 tuned=49  tuned/native=1.33
+   4w tokio          1p plain-tokio=145
+   4w tokio         64p plain-tokio=28
+  12w async-channel  1p plain-tokio=212 turul-tokio=227 native=298 tuned=326  tuned/native=1.09
+  12w async-channel 64p plain-tokio=19 turul-tokio=20 native=25 tuned=31  tuned/native=1.22
+  12w slot           1p plain-tokio=99 turul-tokio=105 native=221 tuned=199  tuned/native=0.90
+  12w slot          64p plain-tokio=8 turul-tokio=9 native=15 tuned=23  tuned/native=1.51
+  12w tokio          1p plain-tokio=146
+  12w tokio         64p plain-tokio=12
