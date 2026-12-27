@@ -16,3 +16,27 @@ The setting is the one the HTTP fairness runs used: `worker-local-slots`, `tasks
   with 4 and 12 workers (0.79 and 0.90).
 
 So the setting is not a candidate for the default as it stands.
+
+## Short turns and the event cap without the scheduler change
+
+The default scheduler with `tasks:7` and 32 busy events: echo CPU 0.995 to 1.025 times the default's
+(`turn-cap` in [`ablate.tsv`](ablate.tsv)); messages 0.95 to 1.12 times in eleven of twelve cells and 1.28 in one
+([`msg2.sh`](msg2.sh), [`messages2.tsv`](messages2.tsv)).
+
+On the HTTP loads, eight rounds ([`run-http.sh`](run-http.sh), run from the fairness runs' [`setup.sh`](../fairness/setup.sh)
+at turul-rt `bee4a18`, turul-http `8119498`; [`http.tsv`](http.tsv)), measures passing, failing and inconclusive over
+`mcp-long-60k`, `a2a-live-100k` and `combined-100k`:
+
+| Native | Against default Tokio | Against Tokio with four computing workers |
+|---|---:|---:|
+| Default | 31/16/0 | 33/14/0 |
+| Default with `tasks:7` and 32 busy events | 42/5/0 | 34/13/0 |
+| `worker-local-slots` with both | 43/4/0 | 45/2/0 |
+
+- The two changes keep nearly all of the gain over default Tokio. All five failures are on `a2a-live`.
+- They lose the lead over Tokio's computing pool on `mcp-long`: control p99 1.53 times Tokio's. Against today's native
+  default, `mcp-long` control and call p99 are 1.41 and 1.42 times, still 0.22 and 0.24 times default Tokio's.
+- `combined-100k` stream p99 is 1.14 times today's default.
+
+So the two changes are a candidate for the default, and `worker-local-slots` with them stays the setting for MCP and
+mixed loads.
