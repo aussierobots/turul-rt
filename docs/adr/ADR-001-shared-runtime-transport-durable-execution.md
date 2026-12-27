@@ -280,7 +280,7 @@ Every own primitive lands with written invariants, loom tests of its atomic path
 | Default for the frameworks? | Only if it passes the benchmark gate against tokio | Only if it beats the reference backend and tokio under the gate |
 | Design record | This ADR | ADR-006 (reference backend) and ADR-009 (scheduler), written from M3 measurements |
 
-Scheduling requirements the Turul scheduler (M7) must meet, whatever its design:
+Scheduling requirements the Turul scheduler (M7) must meet, whatever its design. They are not a description of what is built (ADR-009 D3 and D9, and [`policy-inventory.md`](../plans/policy-inventory.md)): of these, native has workers for `Cpu` tasks and, as a setting, for `Control`, both off by default; `Blocking`, weighted shares, the cooperative budget and the stuck-worker monitor are not built.
 
 1. `Send` tasks can move between workers; `spawn_local` tasks never move.
 2. Weighted priority by class as above, with a guaranteed minimum share for `User` work.
@@ -750,3 +750,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-21 | The transport foundation (`turul-http`, `turul-sse`, the hyper adapter and ADR-003) is owned by the `turul-http` repository, which depends on this repository's runtime crates. The dependency directions and rules stated here for HTTP and SSE are unchanged and are gated there. |
 | 2026-12-25 | Confirmation: the current performance work makes two comparisons, default against default on a combined workload with each workload within limits, and native profiles against tuned stable Tokio, recommended only once they pass unpinned. They replace one configuration a runtime for every workload. The maintainer's decision. |
 | 2026-12-27 | Execution environments and providers: classes, environments and resource requirements are kept apart, as architecture only; required by the maintainer. |
+| 2026-12-27 | The M7 scheduling requirements are marked as requirements, with what native has of them today. |

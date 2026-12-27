@@ -66,7 +66,7 @@ Nothing but an application has a normal dependency on the facade. Integration te
 
 - Core's public items at the same paths (`turul_rt::RuntimeHandle`, `turul_rt::sync`, `turul_rt::testing`, the `Backend` trait), so code written against `turul_rt` keeps its imports.
 - `turul_rt_core::prelude`: the everyday items of the contract, without the traits a backend or a transport implements. `turul_rt::prelude`: the same items, `Runtime`, `Net`, `TcpListener` and `TcpStream`. The socket types are there on every target and under every feature set; where the backend has no sockets, making one returns an error. Neither prelude has a `#[cfg]`, so each is identical under every feature set.
-- `Runtime::builder()` with `backend(name)`, `scheduler(name)`, `driver(name)`, `turn(text)`, `admit_shared(bool)`, `watch_period(Duration)`, `summon(name)`, `fresh_first(n)`, `profile(name)`, `worker_threads(n)`, `current_thread()`, `native(native::Options)` where the native backend is available, and `build()`; `Runtime::handle`, `block_on`, `net` (D5) and `backend` (the chosen name, for reports).
+- `Runtime::builder()` with `backend(name)`, `scheduler(name)`, `driver(name)`, `turn(text)`, `admit_shared(bool)`, `watch_period(Duration)`, `summon(name)`, `fresh_first(n)`, `busy_events(n)`, `busy_wake(bool)`, `steal_half(bool)`, `max_dns_lookups(n)`, `max_waiting_dns_lookups(n)`, `compute_workers(n)`, `compute_lending(n)`, `control_workers(n)`, `tokio_event_interval(n)`, `tokio_global_queue_interval(n)`, `tokio_busy_events(n)`, `tokio_eager_driver_handoff(bool)`, `tokio_lifo_slot(bool)`, `profile(name)`, `worker_threads(n)`, `current_thread()`, `native(native::Options)` where the native backend is available, and `build()`; `Runtime::handle`, `block_on`, `net` (D5) and `backend` (the chosen name, for reports).
 - `Runtime` is one type whatever is compiled in: a public struct over a private enum with a variant for each backend, matched statically.
 - Neither `build()` nor `#[turul_rt::main]` sets anything for the whole process. `RuntimeHandle::current()` answers inside `block_on` and in tasks; a thread outside them is given a handle, or the application calls `set_default` itself.
 
@@ -245,3 +245,4 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 | 2026-12-26 | D6: `compute_workers`, set as the other native settings are. |
 | 2026-12-27 | D6: `compute_lending` and `control_workers`, set as the other native settings are. |
 | 2026-12-27 | D11 precedence and validation apply to every class setting; capability reporting is `RuntimeHandle::schedules` (ADR-002 D9). |
+| 2026-12-27 | D2's list of builder methods is brought up to date with D6; no behaviour changes. |

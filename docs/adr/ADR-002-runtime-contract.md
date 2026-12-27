@@ -179,7 +179,7 @@ The semantics are decided here: `Control`, `User`, `Blocking`, `Cpu`, with durab
 
 Decided too: no worker is reserved for `Control` work by rule. Whether any is, and how many, is a setting. What is required is that `Control` work stays responsive under load, shown by measurement (ADR-001, scheduler requirements 4 and 6).
 
-Staged: the interface, inheritance, reservation, blocking execution and capabilities. None is built, and until the first lands every task is `User`. What follows is the direction proposed; accepting this ADR does not fix it.
+Staged: the interface, inheritance, reservation, blocking execution and capabilities. What follows is the direction proposed; accepting this ADR does not fix it. *Built so far* says which parts exist. A task spawned without a class is `User`.
 
 - *Interface.* `TaskClass`, `RuntimeHandle::task() -> TaskBuilder` with `.class(..)` and `.name(..)`, `RuntimeHandle::spawn_blocking`, and `capabilities() -> &HostCapabilities` (types owned by ADR-004).
 - *Inheritance.* A class is set where work starts. A scope or a builder sets it, and `spawn` stays as it is. By default only `User` is inherited: a task spawned from a `Control`, `Cpu` or `Blocking` task without a class is `User`, so that handlers spawned by connection handling, and I/O spawned by heavy work, do not take a class that does not fit them. Which classes are inherited, and the class of a task spawned outside any task (`User`), are settings.
@@ -288,3 +288,4 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-26 | D9: the first part of the execution classes is built, and how a class reaches a backend is settled for executors; approved by the maintainer. |
 | 2026-12-27 | D9: lending, `control_workers`, the classification responsibilities and the limits of cancellation are stated; required by the maintainer. |
 | 2026-12-27 | D9: a class is scheduling only, and how a backend reports what it honours is stated; required by the maintainer. |
+| 2026-12-27 | D9: the statement that none of the staged class interface is built is removed; it is part built, as *Built so far* says. |

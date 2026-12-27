@@ -69,9 +69,9 @@ The executor's lifecycle suite runs on a shared queue, local queues, slots, hand
 
 `compute_workers` (native, experimental, off): workers of their own for `TaskClass::Cpu` tasks. Tested for isolation, inheritance, shutdown and refusal in `turul-rt-native`; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): protects latency in overload at lower compute throughput, no gain within capacity.
 
-`control_workers` (native, experimental, off): workers of their own for `TaskClass::Control` tasks. Tested for a control task running while every other worker is held, and for refusals; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): control p99 higher with it than without.
+`control_workers` (native, experimental, off): workers of their own for `TaskClass::Control` tasks. Tested for a control task running while every other worker is held, and for refusals; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): no benefit shown, in a study that cannot separate the worker's cost from that of spawning the request.
 
-`compute_lending` (native, experimental, off): idle serving workers run waiting `Cpu` tasks while every compute worker is busy, fewer than all of them. Tested for the bound and refusals; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): more compute throughput for latency, no better than more compute workers.
+`compute_lending` (native, experimental, off): idle serving workers run waiting `Cpu` tasks while every compute worker is busy, fewer than all of them. Tested for the bound and refusals; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): more compute throughput for latency; compared with two and four compute workers, not three.
 
 ## The other backends
 

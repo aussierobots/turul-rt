@@ -30,12 +30,19 @@ Medians of runs; latencies are p99 in microseconds.
 | tokio-e7-io4-pool4 | 475 | 1,118 | 627 | 1,056 | 68 |
 
 - Separation keeps short, control and cancellation p99 under half a millisecond in overload, against seconds, at about
-  half the compute throughput. Native and Tokio-with-a-pool are level: neither leads across the arms.
+  half the compute throughput.
+- What is timed: `short` is cut to the 4 s computing burst; `control`, `cancel` and `stream` cover the whole 10 s run,
+  so they understate what the burst does to them.
+- Against Tokio with a pool of its own there is no consistent leader, and five runs do not show that two are equal. On
+  six threads, `native-short-class2` and `tokio-e7-io4-pool2` overlap run for run on short, control and cancel p99, with
+  native's stream p99 lower (47 against 66). On four threads, `native-io2-class2` against `tokio-e7-io2-pool2`: short
+  and stream level (352 and 347, 31 and 28), control higher on native (280 against 170), cancel lower (302 against 349).
 - An earlier run of this study had native's latency below Tokio's. That did not repeat with the current harness, in which
   both send equal ticks.
 - Lending raises compute throughput and gives back latency. Four compute workers without lending (`class4`) computed as
   much as two with two lent, with less than half the short p99 and a third of the control p99. Lending one (404/s) is a
-  point between `class2` and `class4`, not better than either.
+  point between `class2` and `class4`, not better than either. There is no arm with three compute workers, so whether
+  lending one is worth more than a third is not known.
 - At about 460 to 475/s, `tokio-e7-io4-pool4` computed more than `native-io4-class4` with lower latency.
 
 ## Within capacity
@@ -70,8 +77,9 @@ other arms handle it in the connection's task. Compare only within this table. C
 | native-io4-class2-control1 | 314 | 424 | 353 |
 | tokio-e7-io4-pool2 | 145 | 118 | 145 |
 
-- A control worker raised control p99 in every case measured except unseparated overload, where control took seconds
-  with or without it.
-- It cannot help while the serving workers are held: they still read the request. The added cost is probably the handing
-  of the task to another thread; that was not traced.
-- It stays off. Separating the computing is what protects control requests here.
+- Control p99 was higher in the `-control1` arms, except in unseparated overload where it took seconds with or without.
+  The study cannot say why: those arms differ in two things at once. The server spawns a scoped task and awaits it,
+  where the others run the request in the connection's task, and the task runs on another worker. It does not show that
+  a control worker is of no use; it shows no benefit.
+- A control worker cannot help while the serving workers are held: they still read the request.
+- It stays off.
