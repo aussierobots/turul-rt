@@ -6,7 +6,7 @@ Started 22 December 2026. Parking is not complete until the maintainer's indepen
 
 turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and keeps their statuses in its own `docs/plans/park-review.md`; they are not copied here. turul-rt owns the runtime causes. Neither reruns the other's recorded results; each runs its own gates against a new pin of the other.
 
-**Parking is deferred.** From 2026-12-23 both repositories are in a performance phase. Since 2026-12-25 (maintainer) it has two tests at fixed rates. **Out of the box:** native's default against default Tokio on a combined A2A and MCP workload, with each single workload within limits too. **Competitive:** native's workload profiles against stable Tokio tuned equally for that workload. A profile is recommended only after it passes with no worker pinned to a core. This checklist is kept for the later parking review; final soaks are deferred with it.
+**Parking is deferred.** From 2026-12-23 both repositories are in a performance phase. It reports three comparisons at fixed rates, always apart and none replacing another (ADR-001, Confirmation; maintainer, 2026-12-27). **Out of the box:** native's default against default Tokio on a combined A2A and MCP workload, with each single workload within limits too. **Competitive:** native's workload profiles against stable Tokio tuned equally for that workload. A profile is recommended only after it passes with no worker pinned to a core. **Research:** native against Tokio with settings only unstable builds offer; not part of the gate. Where computing runs is part of an arrangement and is stated with each result; `a2a-live` computes in slices that yield, `mcp-long` without yielding, the combined load both. This checklist is kept for the later parking review; final soaks are deferred with it.
 
 ## Current work
 
@@ -30,6 +30,9 @@ Also open, outside that order:
 | Where slow A2A requests spend their time, stage by stage for the same request, capped and uncapped kept apart (approved 2026-12-27) | rt, with http | done for sampled polls ([`traces/a2a-stages`](../../benchmarks/runtime-contract/traces/a2a-stages/README.md)): the wait is before the server reads, not on the response side |
 | Whether another worker was idle while a woken connection task waited; it decides whether a change to stealing or waking could help | rt | to do |
 | A re-run against the unchanged pin beside any A2A candidate (approved 2026-12-27) | rt, with http | waits for a candidate |
+| Fairness runs: the loads with computing on the serving workers and on two workers of its own, both sides, Tokio also with its busy-event cap, `a2a-live` also without its computing calls, default against default beside them (maintainer, 2026-12-27) | rt | running |
+| Whether the results justify a better native default. From the 27 December rows, `worker-local-slots` with `tasks:7` and 32 busy events against default Tokio passes, fails and leaves open 26/3/5 under a mask and 28/2/4 pinned, where today's default has 14/15/5 and 17/13/4; no change without the maintainer's approval | rt, then maintainer | assessed on `a2a-live` and combined; the fairness runs add `mcp-long` |
+| A report on readiness for framework migration, after the two targeted A2A changes allowed by the plan below (maintainer, 2026-12-27) | rt | after those |
 | `turul-http`'s admission limits (its ADR-005), and the operations and rates of the next campaign | maintainer | to be decided |
 | Whether the executor's cleanup thread stays there or moves to the native backend | maintainer | `CLAUDE.md` keeps thread creation to backend crates |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |

@@ -620,10 +620,13 @@ An inconclusive ratio is not a pass: a criterion is met only when every ratio it
 | p50 and p99 of short requests, control, cancellation and streaming | Each no more than 1.05 times |
 | A win | At least one representative workload metric, chosen before the validation runs, whose whole interval is at least 5% better |
 
-Meeting the first three is parity; only the fourth is a performance advantage, and to beat Tokio is to meet all four. Two comparisons are made.
+Meeting the first three is parity; only the fourth is a performance advantage, and to beat Tokio is to meet all four. Three comparisons are reported, always apart, and none replaces another.
 
 - **Out of the box:** native's default against Tokio at its defaults, primarily on a combined A2A and MCP workload: both on one server with persistent streams, tools that yield and tools that do not. The default also meets the first three on each single workload at each load, so that the combined figure hides no loss. Tuned Tokio is reported beside it.
+- **Research:** native against Tokio with settings only unstable builds offer. It is not part of the gate, and what it shows changes the verdict of neither other comparison.
 - **Competitive:** each native profile (ADR-009 D12) against stable Tokio tuned for that profile's workload, with the same experimental budget as native. A configuration is chosen in a screen and confirmed in fresh paired runs.
+
+Where computing runs, on the workers that serve or on workers of its own, is part of an arrangement and is stated with each result, as is whether it yields. A runtime of its own for computing is stable Tokio, so a profile beats stable Tokio only against the best stable arrangement measured for its workload, the same kind given to both sides. A result stays true of the configuration and revision it was measured with.
 
 A runtime keeps one frozen configuration across both load levels of a workload, about one and about three of four workers computing, and may adapt itself within it. Comparisons are taken both with and without workers pinned to cores and judged separately; a profile is recommended only once it passes unpinned, since neither backend pins. Capacity (requests a second) is validated on an independent load machine, since one machine's loopback path caps it.
 
@@ -752,3 +755,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-27 | Execution environments and providers: classes, environments and resource requirements are kept apart, as architecture only; required by the maintainer. |
 | 2026-12-27 | The M7 scheduling requirements are marked as requirements, with what native has of them today. |
 | 2026-12-27 | The runtime's and a scope's places for reserved work are decided (ADR-002 D11): `spawn` uncounted, a count and no semaphore. The maintainer's approval. |
+| 2026-12-27 | Confirmation: three comparisons reported apart (out of the box, competitive stable, research with unstable settings), where computing runs stated with each result, and a profile beats stable Tokio only against the best stable arrangement measured. The maintainer's direction. |
