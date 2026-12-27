@@ -6,7 +6,7 @@ failures, stranded and leaked 0; lowest achieved over offered 0.999
   combined-100k         14/7/0  control_p99=0.66* poll_p99=0.59* send_p99=0.59* stream_p99=0.56* call_p99=0.31* live_due_p99=0.74* cpu=1.00*
   mcp-long-60k          9/3/1  control_p99=0.92* call_p99=0.44* cpu=0.99*
 == native / tokio-pool4: pass/fail/inconclusive, then ratios (* interval excludes 1)
-  combined-100k         16/0/5  control_p99=0.54* poll_p99=0.60* send_p99=0.59* stream_p99=0.61* call_p99=0.34* live_due_p99=0.90* cpu=1.00*
+  combined-100k         16/0/5  control_p99=0.54* poll_p99=0.60* send_p99=0.59* stream_p99=0.61* call_p99=0.34* live_due_p99=0.90 cpu=1.00*
   mcp-long-60k          9/1/3  control_p99=0.57* call_p99=0.40* cpu=0.99*
 == native / tokio-cap-pool4: pass/fail/inconclusive, then ratios (* interval excludes 1)
   combined-100k         15/0/6  control_p99=0.54* poll_p99=0.62* send_p99=0.62* stream_p99=0.63* call_p99=0.35* live_due_p99=0.93* cpu=1.00*

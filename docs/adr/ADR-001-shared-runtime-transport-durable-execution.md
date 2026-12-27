@@ -603,7 +603,7 @@ The current performance work has its own criteria, ahead of this gate and not re
 | Fail | The whole interval is beyond the limit |
 | Inconclusive | The interval takes in the limit |
 
-The HTTP comparisons take a paired log-ratio t interval (`turul-http`'s `benchmarks/rpc/summary.py`); the runtime's own benchmarks and the framework gate take bootstrap intervals, over per-run medians or run-by-run ratios as each benchmark's README says.
+The HTTP comparisons take a paired log-ratio t interval (`turul-http`'s `benchmarks/rpc/summary.py`); the runtime's own benchmarks and the framework gate take bootstrap intervals, over per-run medians or run-by-run ratios as each benchmark's README says. Application runs reported here are scored by `benchmarks/runtime-contract/score.py`, which takes the same t interval and refuses a comparison with a failed, stranded or leaked request, a load not offered in full, runs that do not pair, or completed work more than 1% apart.
 
 Which figures decide, adopted by the maintainer on 2026-12-26 after results were seen, so it applies to campaigns run after that date and no earlier result is judged again:
 
@@ -756,3 +756,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-27 | The M7 scheduling requirements are marked as requirements, with what native has of them today. |
 | 2026-12-27 | The runtime's and a scope's places for reserved work are decided (ADR-002 D11): `spawn` uncounted, a count and no semaphore. The maintainer's approval. |
 | 2026-12-27 | Confirmation: three comparisons reported apart (out of the box, competitive stable, research with unstable settings), where computing runs stated with each result. The maintainer's direction. Proposed with it and awaiting review: a profile beats stable Tokio only against the best stable arrangement measured. |
+| 2026-12-27 | Confirmation: how application runs are scored and when a comparison is refused. No limit changes. |

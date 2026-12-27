@@ -29,6 +29,7 @@ run "miri" ./scripts/check-miri.sh
 run "packaged crates" scripts/check-package.sh
 run "safe Rust policy" ./scripts/check-lints.sh
 run "crate independence" ./scripts/check-independence.sh
+run "benchmark scoring tests" python3 -I benchmarks/runtime-contract/test_score.py
 run "tokio check self-test (both paths)" ./scripts/check-tokio.sh --self-test
 run "tokio guarantees" ./scripts/check-tokio.sh
 

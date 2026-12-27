@@ -3,33 +3,19 @@
 
 A measure passes when its whole interval is at or within the limit, fails when wholly beyond it, and is otherwise
 inconclusive. Held-stream delivery is timed from when an event was due."""
-import collections
-import math
 import pathlib
 import statistics
 import sys
 
-T = [12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26]
-LABELS = ("send", "poll", "call", "list", "notify", "control", "stream", "progress", "live_due", "release")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+import score  # noqa: E402
 
-rows = {}
-for line in open(pathlib.Path(__file__).parent / (sys.argv[1] if sys.argv[1:] else "rows.tsv")):
-    row = dict(x.split("=", 1) for x in line.rstrip("\n").split("\t") if "=" in x)
-    rows[row["case"], row["server"], row["run"]] = row
-cases = sorted({c for c, _, _ in rows})
-
-
-def ratio(case, a, b, metric):
-    logs = [math.log(float(v[metric]) / float(rows[case, b, k][metric]))
-            for (c, s, k), v in rows.items() if c == case and s == a]
-    mean = statistics.fmean(logs)
-    half = T[len(logs) - 2] * statistics.stdev(logs) / math.sqrt(len(logs))
-    return math.exp(mean), math.exp(mean - half), math.exp(mean + half)
+rows = score.load(pathlib.Path(__file__).parent / (sys.argv[1] if sys.argv[1:] else "rows.tsv"))
+cases = score.cases(rows)
 
 
 def metrics(case):
-    row = next(v for (c, _, _), v in rows.items() if c == case)
-    return [f"{l}_{p}_us" for l in LABELS for p in ("p50", "p99") if f"{l}_{p}_us" in row] + ["cpu_us_per_op"]
+    return score.measures(next(v for (c, _, _), v in rows.items() if c == case))
 
 
 def median(case, server, metric):
@@ -47,19 +33,14 @@ pairs = (("native-default", "tokio-default"), ("native", "tokio"), ("native", "t
 for a, b in (p for p in pairs if present.issuperset(p)):
     print(f"== {a} / {b}: pass/fail/inconclusive, then ratios (* interval excludes 1)")
     for case in cases:
-        counts = collections.Counter()
-        for metric in metrics(case):
-            _, low, high = ratio(case, a, b, metric)
-            limit = 1.03 if metric.startswith("cpu") else 1.05
-            counts["pass" if high <= limit else "fail" if low > limit else "inconclusive"] += 1
+        found = score.compare(rows, case, a, b)
         shown = []
         for metric in ("control_p99_us", "poll_p99_us", "send_p99_us", "stream_p99_us", "call_p99_us",
                        "live_due_p99_us", "cpu_us_per_op"):
-            if metric in metrics(case):
-                value, low, high = ratio(case, a, b, metric)
-                shown.append(f"{metric.removesuffix('_us_per_op').removesuffix('_us')}={value:.2f}"
-                             f"{'*' if low > 1 or high < 1 else ''}")
-        print(f"  {case:22}{counts['pass']}/{counts['fail']}/{counts['inconclusive']}  {' '.join(shown)}")
+            if metric in found:
+                value, low, high, _ = found[metric]
+                shown.append(f"{score.short(metric)}={value:.2f}{'*' if low > 1 or high < 1 else ''}")
+        print("  {:22}{}/{}/{}  {}".format(case, *score.counts(found), " ".join(shown)))
 
 print("== medians of the rounds, µs")
 for case in cases:

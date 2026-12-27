@@ -133,6 +133,8 @@ touches '^crates/turul-rt-(executor|native)/(src|tests)/|^crates/turul-rt-core/s
 # Dependency and crate rules.
 manifests='(^|/)Cargo\.(toml|lock)$|^deny\.toml$'
 touches "$manifests" && run "cargo-deny" cargo deny check
+touches '^benchmarks/runtime-contract/.*\.(py|tsv)$|^scripts/verify\.sh$' &&
+  run "benchmark scoring tests" python3 -I benchmarks/runtime-contract/test_score.py
 if [[ -n "$packages" ]] || touches '^scripts/check-(lints|independence)\.sh$'; then
   run "safe Rust policy" scripts/check-lints.sh
   run "crate independence" scripts/check-independence.sh

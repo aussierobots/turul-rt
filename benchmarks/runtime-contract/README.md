@@ -25,6 +25,14 @@ the output format match the baseline harness, so one analysis serves both.
 
 `broadcast_fanout` is not run: the contract has no broadcast channel yet.
 
+## Scoring application runs
+
+[`score.py`](score.py) scores paired runs of the HTTP application loads, `score.py rows.tsv -- A B`: each measure's
+ratio with its 95% interval as pass, fail or inconclusive, and which are wins. It refuses a comparison with a failed,
+stranded or leaked request, a load not offered in full, runs that do not pair, or unequal completed work.
+[`test_score.py`](test_score.py) also checks that the counts quoted beside committed rows still follow from them; the
+gates run it.
+
 ## Reproduce
 
 Quiet machine assumed. `serve_scaling.py` and `mixed.py` run on Linux and macOS. On Linux they need `taskset` and
