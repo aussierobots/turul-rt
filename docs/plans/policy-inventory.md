@@ -71,7 +71,7 @@ The executor's lifecycle suite runs on a shared queue, local queues, slots, hand
 
 `control_workers` (native, experimental, off): workers of their own for `TaskClass::Control` tasks. Tested for a control task running while every other worker is held, and for refusals; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): no benefit shown, in a study that cannot separate the worker's cost from that of spawning the request.
 
-`compute_lending` (native, experimental, off): idle serving workers run waiting `Cpu` tasks while every compute worker is busy, fewer than all of them. Tested for the bound and refusals; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): more compute throughput for latency; compared with two and four compute workers, not three.
+`compute_lending` (native, experimental, off): idle serving workers run waiting `Cpu` tasks while every compute worker is busy, fewer than all of them. Tested for the bound and refusals; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): more compute throughput for latency; under sustained overload a third compute worker computes as much with lower latency; changing load not measured.
 
 ## The other backends
 

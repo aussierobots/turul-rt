@@ -41,9 +41,24 @@ Medians of runs; latencies are p99 in microseconds.
   both send equal ticks.
 - Lending raises compute throughput and gives back latency. Four compute workers without lending (`class4`) computed as
   much as two with two lent, with less than half the short p99 and a third of the control p99. Lending one (404/s) is a
-  point between `class2` and `class4`, not better than either. There is no arm with three compute workers, so whether
-  lending one is worth more than a third is not known.
+  point between `class2` and `class4`, not better than either. Three compute workers, measured below, do better than lending one.
 - At about 460 to 475/s, `tokio-e7-io4-pool4` computed more than `native-io4-class4` with lower latency.
+
+## Lending one against a third compute worker
+
+[`lending.tsv`](lending.tsv): the overload case again, five runs, turul-rt ae6df2a with the `class3` arm added, turul-http
+43783e3. Here `control`, `cancel` and `stream` are the 4 s computing burst alone, as `short` is, so they do not compare
+with the tables above. Median p99, µs.
+
+| Arm | computed/s | short | control | cancel | stream |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| native-io4-class2 | 274 | 453 | 258 | 260 | 71 |
+| native-io4-class3 | 408 | 602 | 563 | 532 | 51 |
+| native-io4-class2-lend1 | 404 | 1,482 | 1,604 | 891 | 150 |
+| native-io4-class4 | 462 | 1,207 | 1,218 | 1,429 | 282 |
+
+No request failed. A third compute worker computes as much as lending one, with lower p99 in all four. Under sustained
+overload lending one is therefore no use; a load that moves between quiet and busy was not measured.
 
 ## Within capacity
 

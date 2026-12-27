@@ -1,0 +1,85 @@
+== mask default: 4 runs, 12.0 s, unparsed 4, waiting 176.0 ms a second
+what	thread	by	per s	p50 us	p99 us	p999 us	over 100 us /s	share of waiting
+woken	async-io	another worker	1543	6	730	1417	227	49.0%
+woken	worker	another worker	19614	1	4	157	26	23.8%
+woken	turul-rt-native	another worker	379	3	926	1516	76	16.4%
+woken	worker	load generator	2048	2	4	16	1	2.8%
+preempted	worker	other	471	2	154	672	7	2.3%
+woken	async-io	idle CPU (timer or interrupt)	3266	1	2	11	1	1.8%
+preempted	worker	another worker	22	3	1257	1311	5	1.3%
+woken	worker	async-io	1293	1	3	8	0	1.2%
+preempted	worker	async-io	466	2	5	8	0	0.8%
+woken	turul-rt-native	idle CPU (timer or interrupt)	545	1	3	20	0	0.4%
+preempted	worker	turul-rt-native	66	1	4	113	0	0.1%
+preempted	async-io	other	22	2	13	85	0	0.0%
+woken	async-io	other	2	2	152	152	0	0.0%
+preempted	async-io	another worker	1	10	89	89	0	0.0%
+== mask tuned: 4 runs, 12.0 s, unparsed 1, waiting 240.6 ms a second
+what	thread	by	per s	p50 us	p99 us	p999 us	over 100 us /s	share of waiting
+woken	async-io	another worker	1453	18	1007	1680	354	53.4%
+woken	worker	another worker	20173	1	4	408	37	21.0%
+woken	turul-rt-native	another worker	365	8	1081	1570	106	15.8%
+preempted	worker	other	477	2	283	890	12	2.5%
+woken	worker	load generator	2572	2	4	13	1	2.5%
+preempted	worker	another worker	25	7	1622	2169	7	1.7%
+woken	async-io	idle CPU (timer or interrupt)	3179	1	2	22	1	1.3%
+woken	worker	async-io	1290	1	3	8	1	1.0%
+preempted	worker	async-io	346	2	5	7	0	0.3%
+woken	turul-rt-native	idle CPU (timer or interrupt)	551	1	3	19	0	0.3%
+preempted	async-io	another worker	2	18	1025	1025	0	0.1%
+preempted	async-io	other	31	2	12	196	0	0.0%
+preempted	worker	turul-rt-native	53	1	5	5	0	0.0%
+woken	async-io	other	2	2	405	405	0	0.0%
+== mask tokio: 4 runs, 12.0 s, unparsed 2, waiting 40.0 ms a second
+what	thread	by	per s	p50 us	p99 us	p999 us	over 100 us /s	share of waiting
+woken	worker	another worker	20139	1	3	8	4	82.5%
+woken	worker	load generator	2626	2	3	5	0	13.8%
+preempted	worker	another worker	2	238	1804	1804	1	2.2%
+preempted	worker	other	57	3	199	1427	1	1.5%
+woken	worker	idle CPU (timer or interrupt)	1	2	3	3	0	0.0%
+== mask tokio-e7: 4 runs, 12.0 s, unparsed 8, waiting 33.2 ms a second
+what	thread	by	per s	p50 us	p99 us	p999 us	over 100 us /s	share of waiting
+woken	worker	another worker	16960	1	3	8	2	80.7%
+woken	worker	load generator	2655	2	3	5	0	17.2%
+preempted	worker	other	53	3	85	2899	0	1.7%
+woken	worker	idle CPU (timer or interrupt)	2	1	3	3	0	0.0%
+== pinned default: 4 runs, 12.0 s, unparsed 3, waiting 160.0 ms a second
+what	thread	by	per s	p50 us	p99 us	p999 us	over 100 us /s	share of waiting
+woken	async-io	another worker	1550	6	864	1459	225	55.2%
+woken	turul-rt-native	another worker	377	4	995	1410	77	21.1%
+woken	worker	another worker	20742	1	3	7	1	17.1%
+woken	worker	load generator	2231	2	3	6	0	2.7%
+woken	async-io	idle CPU (timer or interrupt)	3167	1	2	7	0	1.7%
+woken	worker	async-io	1283	1	2	7	0	1.0%
+preempted	worker	async-io	491	2	5	8	0	0.7%
+woken	turul-rt-native	idle CPU (timer or interrupt)	544	1	3	6	0	0.4%
+preempted	worker	turul-rt-native	65	1	5	7	0	0.1%
+preempted	async-io	another worker	3	11	110	110	0	0.0%
+preempted	async-io	other	10	3	8	10	0	0.0%
+preempted	worker	other	2	4	14	14	0	0.0%
+== pinned tuned: 4 runs, 12.0 s, unparsed 0, waiting 215.6 ms a second
+what	thread	by	per s	p50 us	p99 us	p999 us	over 100 us /s	share of waiting
+woken	async-io	another worker	1438	20	1191	1777	354	63.3%
+woken	turul-rt-native	another worker	382	8	1080	1656	107	18.7%
+woken	worker	another worker	21007	1	4	7	1	12.8%
+woken	worker	load generator	2719	2	3	7	0	2.4%
+woken	async-io	idle CPU (timer or interrupt)	3082	1	2	6	0	1.3%
+woken	worker	async-io	1309	1	2	7	0	0.7%
+preempted	worker	async-io	387	2	5	6	0	0.4%
+woken	turul-rt-native	idle CPU (timer or interrupt)	532	1	3	13	0	0.3%
+preempted	async-io	another worker	3	10	519	519	0	0.1%
+preempted	worker	turul-rt-native	59	1	4	5	0	0.0%
+preempted	async-io	other	12	4	13	77	0	0.0%
+preempted	worker	other	3	6	12	12	0	0.0%
+== pinned tokio: 4 runs, 12.0 s, unparsed 3, waiting 33.5 ms a second
+what	thread	by	per s	p50 us	p99 us	p999 us	over 100 us /s	share of waiting
+woken	worker	another worker	20385	1	3	8	1	84.9%
+woken	worker	load generator	2631	2	3	4	0	15.1%
+preempted	worker	other	2	4	19	19	0	0.0%
+woken	worker	idle CPU (timer or interrupt)	1	1	2	2	0	0.0%
+== pinned tokio-e7: 4 runs, 12.0 s, unparsed 0, waiting 30.5 ms a second
+what	thread	by	per s	p50 us	p99 us	p999 us	over 100 us /s	share of waiting
+woken	worker	another worker	16765	1	3	8	1	81.8%
+woken	worker	load generator	2621	2	3	4	0	18.1%
+preempted	worker	other	2	5	8	8	0	0.0%
+woken	worker	idle CPU (timer or interrupt)	2	1	2	2	0	0.0%

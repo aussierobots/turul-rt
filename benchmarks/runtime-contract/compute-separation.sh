@@ -26,6 +26,7 @@ native-io2-class2 2 native default,$class=2
 native-io3-class1 3 native default,$class=1
 native-io4-class1 4 native default,$class=1
 native-io4-class2 4 native default,$class=2
+native-io4-class3 4 native default,$class=3
 native-io4-class4 4 native default,$class=4
 native-short-class2 4 native default,$short,$class=2
 native-io4-class2-lend1 4 native default,$class=2,COMPUTE_LENDING=1
