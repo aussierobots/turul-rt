@@ -144,7 +144,7 @@ A profile (ADR-009 D12) is named with `profile`, on the builder or `#[turul_rt::
 | A runtime without worker threads | is an error | passes over it |
 | A name native does not know | is an error | is an error, unless code names a profile |
 
-Either way, what a profile says that no longer fits what code or a variable chose is passed over without an error: its turn, admission and driver on the `reference` scheduler, its admission where tasks belong to workers, its yielded-task bound on any scheduler but `worker-local-handoff`, its second wake-up and watcher period on a driver other than `mio-few` or `mio-few-share`, and its driver off Unix.
+Either way, what a profile says that no longer fits what code or a variable chose is passed over without an error: its turn, admission and driver on the `reference` scheduler, its admission where tasks belong to workers, its yielded-task bound on any scheduler but `worker-local-handoff`, its second wake-up, watcher period and wake-up after a full busy look on a driver other than `mio-few` or `mio-few-share`, its bound on a busy look on a driver that is not a `mio` one, and its driver off Unix.
 
 What an application configures comes in independent parts: the backend; current-thread or multi-thread execution and the worker count; and what belongs to the backend. For the native backend that is the scheduler, the reactor (its driver) and the scheduler's own policies, such as how long a worker's turn is, whether a yield admits a task of the shared queue, and the watcher period and second wake-up of `mio-few` and `mio-few-share` (ADR-009 D7). All of them are in `native::Options` and are experimental. A backend offers only what it can do: a WebAssembly backend runs on its host's event loop, timers and networking, and has no reactor or driver to choose. What is left unset has a default (ADR-009 D10), so an application that sets nothing gets a working runtime.
 
@@ -247,3 +247,4 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 | 2026-12-27 | D11 precedence and validation apply to every class setting; capability reporting is `RuntimeHandle::schedules` (ADR-002 D9). |
 | 2026-12-27 | D2's list of builder methods is brought up to date with D6; no behaviour changes. |
 | 2026-12-27 | D2, D6, D11: `max_reserved_tasks` by builder, attribute and `TURUL_MAX_RESERVED_TASKS`, for every backend. The maintainer's approval. |
+| 2026-12-28 | D7: the parts of a profile now passed over include its bound on a busy look and the wake-up after a full one, which profiles say since ADR-009 D12's amendment. |

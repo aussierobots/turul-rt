@@ -64,7 +64,19 @@ The executor's lifecycle suite runs on a shared queue, local queues, slots, hand
 | `watch_period` | 1 ms | HTTP, `a2a` at 100,000 a second under a mask: 100 ms took poll p99 from 484 to 637 µs | option tests |
 | `max_dns_lookups`, `max_waiting_dns_lookups` | 64, no limit | safety limits, not measured for speed | the lookup tests of `turul-rt-native` |
 | `max_reserved_tasks` (every backend) | no limit | admission of work, not a scheduling policy; not measured for speed | `turul-rt-core/tests/reservations.rs`, its loom model, `check_reserved_places`, facade tests |
-| `profile` | none | `mixed-compute` is the only one, a candidate ([ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D12); not qualified in the 2026-12-28 runs ([report](../../benchmarks/runtime-contract/traces/qualification/README.md)) | option tests |
+| `profile` | none | three experimental profiles, none qualified (below) | option tests |
+
+## Profiles
+
+A name's settings never change ([ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D12). **Supported** profiles: none. **Experimental**, selectable by name:
+
+| Profile | Settings | Measured ([runs of 2026-12-28](../../benchmarks/runtime-contract/traces/qualification/README.md)) |
+| --- | --- | --- |
+| `io-responsive` | `worker-local-slots`, `tasks:7`, 32 events | confirmation: no `a2a-live` case met against tuned Tokio |
+| `mixed-compute` | `worker-local-handoff`, adaptive 1 ms, `summon=any` | screen only, not confirmed: `mcp-long` at 60,000 a second, control p99 1,033 µs |
+| `mixed-compute-2` | `worker-local-slots`, `adaptive:50` | confirmation: no case met in full against the best Tokio arrangement; past capacity, the worst control p99 measured |
+
+`each_profile_is_the_settings_its_name_was_measured_with` holds each name to these settings. Every other combination is a **benchmark candidate**: set by the individual settings and unnamed.
 
 ## Workload classes
 

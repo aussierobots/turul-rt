@@ -1028,11 +1028,82 @@ fn a_profile_fills_in_what_neither_code_nor_a_variable_says() {
     ];
     assert!(settled(Options::new(), 2, other_driver).is_ok());
     assert!(settled(in_code.scheduler(Scheduler::Reference), 2, &[]).is_ok());
-    let absent: Variables = &[("TURUL_RT_NATIVE_PROFILE", "io-responsive")];
+    let absent: Variables = &[("TURUL_RT_NATIVE_PROFILE", "io-responsive-9")];
     assert!(settled(Options::new(), 2, absent).is_err());
     // Without worker threads it is refused from code and passed over from a variable.
     assert!(settled(in_code, 0, &[]).is_err());
     assert!(settled(Options::new(), 0, named).is_ok());
+}
+
+/// The settings each profile was measured with, as the variables that set them one at a time. What a profile holds
+/// and this does not name is the default.
+const MEASURED: &[(&str, &[(&str, &str)])] = &[
+    (
+        "mixed-compute",
+        &[
+            ("TURUL_RT_NATIVE_CANDIDATE", "worker-local-handoff"),
+            ("TURUL_RT_NATIVE_TURN", "adaptive:1000"),
+            ("TURUL_RT_NATIVE_SUMMON", "any"),
+        ],
+    ),
+    (
+        "mixed-compute-2",
+        &[
+            ("TURUL_RT_NATIVE_CANDIDATE", "worker-local-slots"),
+            ("TURUL_RT_NATIVE_TURN", "adaptive:50"),
+        ],
+    ),
+    (
+        "io-responsive",
+        &[
+            ("TURUL_RT_NATIVE_CANDIDATE", "worker-local-slots"),
+            ("TURUL_RT_NATIVE_TURN", "tasks:7"),
+            ("TURUL_RT_NATIVE_BUSY_EVENTS", "32"),
+        ],
+    ),
+];
+
+#[cfg(unix)]
+#[test]
+fn each_profile_is_the_settings_its_name_was_measured_with() {
+    let settled = |options: Options, set: &[(&str, &str)]| {
+        options
+            .settle(4, &|name| {
+                Ok(set
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .map(|(_, v)| (*v).to_owned()))
+            })
+            .unwrap()
+    };
+    let names: Vec<_> = Profile::ALL.iter().map(|profile| profile.name()).collect();
+    let measured: Vec<_> = MEASURED.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, measured);
+    for (name, variables) in MEASURED {
+        let profile = Profile::parse(name).unwrap();
+        let by_setting = settled(Options::new(), variables);
+        assert_eq!(
+            settled(Options::new().profile(profile), &[]),
+            by_setting,
+            "{name}"
+        );
+        assert_eq!(
+            settled(Options::new(), &[("TURUL_RT_NATIVE_PROFILE", name)]),
+            by_setting,
+            "{name}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_profiles_bound_on_a_busy_look_is_passed_over_by_a_driver_that_takes_none() {
+    let profile = Profile::parse("io-responsive").unwrap();
+    let in_code = Options::new().profile(profile).driver(Driver::Reactor);
+    let settled = in_code.settle(2, &|_| Ok(None)).unwrap();
+    assert_eq!(settled.tuning.busy_events, None);
+    let variable = Options::new().profile(profile).settle(2, &|_| Ok(None));
+    assert_eq!(variable.unwrap().tuning.busy_events, Some(32));
 }
 
 /// A resolver that says when it has started and returns when it is told to.

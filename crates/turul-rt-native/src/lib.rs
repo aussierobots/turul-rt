@@ -43,15 +43,22 @@ mod tests;
 /// The reference executor behind its backend. Shutdown takes it away, which cancels every task still pending.
 type Slot = Mutex<Option<Arc<ReferenceExecutor<'static>>>>;
 
-/// A named, complete set of settings for a kind of workload, named for how the work behaves. All are experimental.
-/// Code chooses one with [`Options::profile`]; the environment variable `TURUL_RT_NATIVE_PROFILE` names one as
-/// [`Profile::name`] spells it.
+/// A named, complete set of settings for a kind of workload, named for how the work behaves. All are experimental:
+/// none is recommended over the default. A name's settings never change; a later combination for the same workload
+/// takes the name with the next number. Code chooses one with [`Options::profile`]; the environment variable
+/// `TURUL_RT_NATIVE_PROFILE` names one as [`Profile::name`] spells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Profile {
     /// Requests beside handlers that compute for milliseconds: a second worker is summoned after any turn that woke a
-    /// task. A candidate, not yet a recommendation.
+    /// task.
     MixedCompute,
+    /// The same workload with a slot for each worker's next task and turns of 50 microseconds. Offered more than it
+    /// can carry, its control requests have waited far longer than under the default.
+    MixedCompute2,
+    /// Requests and long-lived streams with little computation: a slot for each worker's next task, turns of 7 tasks
+    /// and at most 32 events from a busy look at the sockets.
+    IoResponsive,
 }
 
 /// What a profile puts in place of the defaults. It says each value, those equal to today's defaults too, so that a
@@ -65,15 +72,20 @@ struct Preset {
     summon: Summon,
     watch_period: Duration,
     fresh_first: Option<usize>,
+    busy_events: Option<usize>,
+    busy_wake: bool,
+    steal_half: bool,
 }
 
 impl Profile {
-    pub const ALL: [Self; 1] = [Self::MixedCompute];
+    pub const ALL: [Self; 3] = [Self::MixedCompute, Self::MixedCompute2, Self::IoResponsive];
 
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::MixedCompute => "mixed-compute",
+            Self::MixedCompute2 => "mixed-compute-2",
+            Self::IoResponsive => "io-responsive",
         }
     }
 
@@ -83,15 +95,33 @@ impl Profile {
     }
 
     fn preset(self) -> Preset {
+        let common = Preset {
+            scheduler: Scheduler::WorkerLocalHandoff,
+            driver: Driver::MioFew,
+            turn: Turn::Adaptive(Duration::from_millis(1)),
+            admit_shared: true,
+            summon: Summon::Several,
+            watch_period: Duration::from_millis(1),
+            fresh_first: None,
+            busy_events: None,
+            busy_wake: true,
+            steal_half: false,
+        };
         match self {
             Self::MixedCompute => Preset {
-                scheduler: Scheduler::WorkerLocalHandoff,
-                driver: Driver::MioFew,
-                turn: Turn::Adaptive(Duration::from_millis(1)),
-                admit_shared: true,
                 summon: Summon::Any,
-                watch_period: Duration::from_millis(1),
-                fresh_first: None,
+                ..common
+            },
+            Self::MixedCompute2 => Preset {
+                scheduler: Scheduler::WorkerLocalSlots,
+                turn: Turn::Adaptive(Duration::from_micros(50)),
+                ..common
+            },
+            Self::IoResponsive => Preset {
+                scheduler: Scheduler::WorkerLocalSlots,
+                turn: Turn::Tasks(7),
+                busy_events: Some(32),
+                ..common
             },
         }
     }
@@ -216,6 +246,7 @@ fn watched_executor(workers: usize) -> Executor {
 }
 
 /// How the workers of a first-party scheduler take turns. It is chosen apart from the scheduler.
+#[cfg_attr(test, derive(Debug, PartialEq))]
 #[derive(Clone, Copy, Default)]
 struct Turns {
     /// How long a turn is; with none, the executor's own 200 tasks.
@@ -279,7 +310,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 ///
 /// | Setting | Method | Variable | Default |
 /// |---|---|---|---|
-/// | profile | [`profile`](Self::profile) | `TURUL_RT_NATIVE_PROFILE`: `mixed-compute` | none |
+/// | profile | [`profile`](Self::profile) | `TURUL_RT_NATIVE_PROFILE`: `mixed-compute`, `mixed-compute-2` or `io-responsive` | none |
 /// | scheduler | [`scheduler`](Self::scheduler) | `TURUL_RT_NATIVE_CANDIDATE` | [`Scheduler::WorkerLocalHandoff`] |
 /// | driver | [`driver`](Self::driver) | `TURUL_RT_NATIVE_DRIVER` | [`Driver::MioFew`] with worker threads on Unix and a first-party scheduler, otherwise [`Driver::Reactor`] |
 /// | turn | [`turn`](Self::turn) | `TURUL_RT_NATIVE_TURN`: `tasks:64`, `elapsed:1000` or `adaptive:1000`, in microseconds | adaptive, a millisecond; the reference has none |
@@ -732,7 +763,9 @@ impl Options {
         }
         let busy_events = match self.busy_events {
             Some(most) => Some(most),
-            None => named(variable, BUSY_EVENTS, |value| value.parse().ok())?.filter(|_| polls_mio),
+            None => named(variable, BUSY_EVENTS, |value| value.parse().ok())?
+                .or(preset.and_then(|preset| preset.busy_events))
+                .filter(|_| polls_mio),
         };
         if busy_events == Some(0) {
             return Err(inapplicable(
@@ -763,6 +796,8 @@ impl Options {
                 )));
             }
             tuning.busy_wake = wake;
+        } else if let Some(preset) = preset {
+            tuning.busy_wake = preset.busy_wake;
         }
         let dns_lookups = match self.dns_lookups {
             Some(most) => most,
@@ -881,7 +916,7 @@ impl Options {
                         scheduler.name()
                     )));
                 }
-                half => steals && half == Some(true),
+                half => steals && half.unwrap_or(preset.is_some_and(|preset| preset.steal_half)),
             },
         };
 
@@ -917,6 +952,7 @@ struct Side {
 }
 
 /// [`Options`] with every choice made.
+#[cfg_attr(test, derive(Debug, PartialEq))]
 #[derive(Clone, Copy)]
 struct Settled {
     scheduler: Scheduler,

@@ -119,7 +119,9 @@ fn a_profile_is_refused_where_it_cannot_apply() {
     let refused = |builder: Builder| builder.build().err().expect("refused").to_string();
     let native = || Runtime::builder().backend("native").worker_threads(2);
     assert!(native().profile("mixed-compute").build().is_ok());
-    assert!(refused(native().profile("io-responsive")).contains("io-responsive"));
+    assert!(native().profile("mixed-compute-2").build().is_ok());
+    assert!(native().profile("io-responsive").build().is_ok());
+    assert!(refused(native().profile("io-responsive-9")).contains("io-responsive-9"));
     let current = Runtime::builder().backend("native").current_thread();
     assert!(refused(current.profile("mixed-compute")).contains("worker"));
     let twice = native()

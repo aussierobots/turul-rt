@@ -25,7 +25,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Backend | `backend("tokio")`, `#[turul_rt::main(backend = "tokio")]` | `TURUL_BACKEND` | `native`; a backend that is not in the build is an error, and none stands in for it |
 | Worker threads | `worker_threads(4)`, or `current_thread()` | | one for each processor |
 | Places for reserved work at once, for each runtime, on every backend | `max_reserved_tasks(n)`, `#[turul_rt::main(max_reserved_tasks = n)]` | `TURUL_MAX_RESERVED_TASKS` | no limit |
-| Native profile | `profile("mixed-compute")`, or `native::Options::profile` | `TURUL_RT_NATIVE_PROFILE` | none: the general-purpose default |
+| Native profile (experimental) | `profile("io-responsive")`, `#[turul_rt::main(profile = "io-responsive")]`, or `native::Options::profile` | `TURUL_RT_NATIVE_PROFILE` | none: the general-purpose default |
 | Native scheduler | `scheduler("worker-local")`, or `native::Options::scheduler` | `TURUL_RT_NATIVE_CANDIDATE` | `worker-local-handoff` |
 | Native reactor driver | `driver("reactor")`, or `native::Options::driver` | `TURUL_RT_NATIVE_DRIVER` | `mio-few` with worker threads on Unix, otherwise `reactor` |
 | Native turn | `turn("adaptive:250")`, or `native::Options::turn` | `TURUL_RT_NATIVE_TURN` (`adaptive:1000`, `elapsed:1000`, `tasks:200`) | adaptive, one millisecond |
@@ -58,7 +58,24 @@ let Ok(place) = handle.try_reserve() else {
 scope.spawn(place.hold(serve(request)));
 ```
 
-A profile is a complete set of the native settings for a kind of workload. For each setting the first of these decides: code that sets it, the profile named in code, its variable, the profile that the environment names, the default. So no variable changes a profile named in code. Naming one in code on a runtime that is not on native is an error, unlike the other native settings; a program that names none runs anywhere, and other backends do not read `TURUL_RT_NATIVE_PROFILE`. `mixed-compute`, for requests beside handlers that compute for milliseconds, is an experimental candidate and not yet a recommendation.
+A profile is a complete set of the native settings for a kind of workload. For each setting the first of these decides: code that sets it, the profile named in code, its variable, the profile that the environment names, the default. So no variable changes a profile named in code. Naming one in code on a runtime that is not on native is an error, unlike the other native settings; a program that names none runs anywhere, and other backends do not read `TURUL_RT_NATIVE_PROFILE`.
+
+Every profile is experimental: none has qualified, and none is recommended over the default. Try one against your own load before keeping it. A name's settings never change.
+
+| Profile | For | Watch for |
+|---|---|---|
+| `io-responsive` | requests and long-lived streams with little computation | |
+| `mixed-compute` | requests beside handlers that compute for milliseconds | |
+| `mixed-compute-2` | the same, with other settings | offered more than it could carry, its control requests waited far longer than under the default |
+
+```rust,ignore
+#[turul_rt::main(profile = "io-responsive")]
+async fn main() {
+    serve().await;
+}
+```
+
+A setting given beside a profile overrides that part of it, as in `#[turul_rt::main(profile = "mixed-compute-2", compute_workers = 2)]`. The settings each name stands for are in [ADR-009](https://github.com/aussierobots/turul-rt/blob/main/docs/adr/ADR-009-executor-scheduling-policy.md) D12.
 
 `#[turul_rt::main]` takes, under the method's name, every one of these that the builder has a method for, such as `#[turul_rt::main(turn = "adaptive:250")]` (the watcher period is `watch_period_us`). The native settings are experimental. The `reference` scheduler takes no turn or admission setting and uses the `reactor` driver unless told otherwise. The [`native-scheduling`](https://github.com/aussierobots/turul-rt/blob/main/examples/native-scheduling/src/main.rs) example runs what follows with more of them set.
 
