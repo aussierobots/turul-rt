@@ -762,6 +762,10 @@ fn the_reserved_task_limit_applies_on_every_backend() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "native"),
+    ignore = "names no backend, so needs the default"
+)]
 fn the_attribute_sets_the_reserved_task_limit() {
     #[turul_rt::main(max_reserved_tasks = 1, current_thread)]
     async fn one() -> bool {
