@@ -1,0 +1,78 @@
+failures, stranded and leaked 0; lowest achieved over offered 0.999
+== native-default / tokio-default: pass/fail/inconclusive, then ratios (* interval excludes 1)
+  a2a-live-100k         4/7/2  control_p99=1.73* poll_p99=1.27* send_p99=1.06 stream_p99=1.25* live_due_p99=0.52* cpu=1.02*
+  a2a-live-notool-100k  3/2/8  control_p99=1.23 poll_p99=0.96 send_p99=0.88 stream_p99=0.94 live_due_p99=0.12* cpu=1.04*
+  combined-100k         14/4/3  control_p99=0.21* poll_p99=0.22* send_p99=0.23* stream_p99=0.23* call_p99=0.22* live_due_p99=0.24* cpu=1.02*
+  mcp-long-60k          13/0/0  control_p99=0.16* call_p99=0.16* cpu=1.01*
+== native / tokio: pass/fail/inconclusive, then ratios (* interval excludes 1)
+  a2a-live-100k         4/6/3  control_p99=1.48* poll_p99=1.25* send_p99=1.13* stream_p99=1.34* live_due_p99=0.60* cpu=1.03*
+  a2a-live-notool-100k  4/3/6  control_p99=1.32* poll_p99=1.09 send_p99=1.05 stream_p99=1.30* live_due_p99=0.18* cpu=1.05*
+  combined-100k         17/0/4  control_p99=0.14* poll_p99=0.18* send_p99=0.17* stream_p99=0.19* call_p99=0.18* live_due_p99=0.21* cpu=1.02*
+  mcp-long-60k          13/0/0  control_p99=0.09* call_p99=0.13* cpu=1.01*
+== native / tokio-cap: pass/fail/inconclusive, then ratios (* interval excludes 1)
+  a2a-live-100k         4/5/4  control_p99=1.42* poll_p99=1.19* send_p99=1.16* stream_p99=1.33* live_due_p99=0.60* cpu=1.03*
+  a2a-live-notool-100k  4/4/5  control_p99=1.28* poll_p99=1.12* send_p99=1.09* stream_p99=1.28* live_due_p99=0.17* cpu=1.05*
+  combined-100k         14/0/7  control_p99=0.19* poll_p99=0.23* send_p99=0.22* stream_p99=0.23* call_p99=0.24* live_due_p99=0.45* cpu=1.02*
+  mcp-long-60k          13/0/0  control_p99=0.09* call_p99=0.13* cpu=1.01*
+== native-pool / tokio-pool: pass/fail/inconclusive, then ratios (* interval excludes 1)
+  a2a-live-100k         13/0/0  control_p99=0.40* poll_p99=0.49* send_p99=0.55* stream_p99=0.44* live_due_p99=0.43* cpu=1.02*
+  a2a-live-notool-100k  4/3/6  control_p99=1.26* poll_p99=1.11 send_p99=1.02 stream_p99=1.14* live_due_p99=0.18* cpu=1.05*
+  combined-100k         21/0/0  control_p99=0.62* poll_p99=0.61* send_p99=0.65* stream_p99=0.57* call_p99=0.64* live_due_p99=0.81* cpu=1.01*
+  mcp-long-60k          12/0/1  control_p99=0.62* call_p99=0.67* cpu=1.00*
+== native-pool / tokio-cap-pool: pass/fail/inconclusive, then ratios (* interval excludes 1)
+  a2a-live-100k         13/0/0  control_p99=0.40* poll_p99=0.49* send_p99=0.55* stream_p99=0.45* live_due_p99=0.43* cpu=1.02*
+  a2a-live-notool-100k  4/4/5  control_p99=1.28* poll_p99=1.18* send_p99=1.05* stream_p99=1.20* live_due_p99=0.18* cpu=1.05*
+  combined-100k         21/0/0  control_p99=0.60* poll_p99=0.61* send_p99=0.65* stream_p99=0.56* call_p99=0.62* live_due_p99=0.86* cpu=1.02*
+  mcp-long-60k          13/0/0  control_p99=0.62* call_p99=0.66* cpu=1.01*
+== native / tokio-pool: pass/fail/inconclusive, then ratios (* interval excludes 1)
+  a2a-live-100k         11/0/2  control_p99=0.30* poll_p99=0.48* send_p99=0.54* stream_p99=0.43* live_due_p99=0.55* cpu=1.02*
+  a2a-live-notool-100k  4/3/6  control_p99=1.31* poll_p99=1.09 send_p99=1.04 stream_p99=1.24* live_due_p99=0.17* cpu=1.05*
+  combined-100k         21/0/0  control_p99=0.50* poll_p99=0.56* send_p99=0.55* stream_p99=0.57* call_p99=0.31* live_due_p99=0.80* cpu=1.00
+  mcp-long-60k          9/0/4  control_p99=0.55* call_p99=0.35* cpu=0.99*
+== native / tokio-cap-pool: pass/fail/inconclusive, then ratios (* interval excludes 1)
+  a2a-live-100k         11/0/2  control_p99=0.30* poll_p99=0.48* send_p99=0.54* stream_p99=0.44* live_due_p99=0.55* cpu=1.02*
+  a2a-live-notool-100k  4/4/5  control_p99=1.33* poll_p99=1.16* send_p99=1.07* stream_p99=1.32* live_due_p99=0.18* cpu=1.05*
+  combined-100k         21/0/0  control_p99=0.48* poll_p99=0.56* send_p99=0.55* stream_p99=0.57* call_p99=0.30* live_due_p99=0.85* cpu=1.00*
+  mcp-long-60k          10/0/3  control_p99=0.55* call_p99=0.34* cpu=0.99*
+== native-default / tokio-pool: pass/fail/inconclusive, then ratios (* interval excludes 1)
+  a2a-live-100k         11/2/0  control_p99=0.44* poll_p99=0.54* send_p99=0.52* stream_p99=0.41* live_due_p99=0.47* cpu=1.01*
+  a2a-live-notool-100k  3/6/4  control_p99=1.84* poll_p99=1.29* send_p99=1.05 stream_p99=1.23* live_due_p99=0.12* cpu=1.04*
+  combined-100k         13/6/2  control_p99=0.61* poll_p99=0.56* send_p99=0.58* stream_p99=0.54* call_p99=0.30* live_due_p99=0.73* cpu=0.99*
+  mcp-long-60k          9/3/1  control_p99=0.94 call_p99=0.44* cpu=0.98*
+== medians of the rounds, µs
+  a2a-live-100k: control_p99 poll_p99 stream_p99 tool_p99
+    native-default       371      458      487     1733
+    tokio-default        222      364      386     1655
+    native               262      432      516     1782
+    tokio                172      337      378     1691
+    tokio-cap            179      362      386     1712
+    native-pool          368      432      518     1858
+    tokio-pool           828      888     1193     1943
+    tokio-cap-pool       914      866     1155     1982
+  a2a-live-notool-100k: control_p99 poll_p99 stream_p99
+    native-default       230      308      302
+    tokio-default        168      308      277
+    native               168      266      313
+    tokio                134      234      236
+    tokio-cap            129      232      240
+    native-pool          162      262      284
+    tokio-pool           128      239      244
+    tokio-cap-pool       127      229      234
+  combined-100k: control_p99 poll_p99 stream_p99 call_p99 tool_p99 busy_p99
+    native-default      1374     1399     1974     1497     4148     8812
+    tokio-default       7784     7992    10902     8220    18670     9076
+    native              1150     1390     2150     1534     4841     9562
+    tokio               8354     7964    10994     8446    19390     8373
+    tokio-cap           6979     7068    10202     7128    17588     8156
+    native-pool         1392     1537     2102     3158     4869    10004
+    tokio-pool          2222     2457     3740     5000     7028    11300
+    tokio-cap-pool      2334     2562     3800     5155     6433    11255
+  mcp-long-60k: control_p99 call_p99 tool_p99
+    native-default      1771     1858     8871
+    tokio-default      11184    11377    11938
+    native               986     1381     9176
+    tokio              12089    11713    11460
+    tokio-cap          11468    11703    11352
+    native-pool         1180     2778     9314
+    tokio-pool          1948     4330    10058
+    tokio-cap-pool      1876     4320     9893
