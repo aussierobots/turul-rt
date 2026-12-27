@@ -1,4 +1,5 @@
-//! Models of the task record's completion, abort and join protocol, checked under every thread interleaving by loom.
+//! Models of the task record's completion, abort and join protocol, and of the places for reserved work, checked under
+//! every thread interleaving by loom.
 //! Run with `scripts/check-loom.sh`; without `--cfg loom` this file is empty.
 //!
 //! A lost wake-up shows as a deadlock: the thread that waits is parked and nothing wakes it.
@@ -198,5 +199,45 @@ fn a_task_polled_with_a_new_waker_is_woken_through_the_new_one() {
         join.abort();
         assert!(block_on(join).expect_err("cancelled").is_cancelled());
         runner.join().unwrap();
+    });
+}
+
+#[test]
+fn a_place_is_given_to_one_holder_and_what_it_did_is_seen_by_the_next() {
+    loom::model(|| {
+        let handle = RuntimeHandle::new(Manual::default());
+        assert!(handle.limit_reservations(1));
+        let done = Arc::new(AtomicBool::new(false));
+        let place = handle.try_reserve().expect("free");
+        let holder = {
+            let done = Arc::clone(&done);
+            thread::spawn(move || {
+                done.store(true, Ordering::Relaxed);
+                drop(place);
+            })
+        };
+        let takers: Vec<_> = (0..2)
+            .map(|_| {
+                let (handle, done) = (handle.clone(), Arc::clone(&done));
+                thread::spawn(move || match handle.try_reserve() {
+                    Ok(place) => {
+                        assert!(done.load(Ordering::Relaxed), "taken while held, or unseen");
+                        Some(place)
+                    }
+                    Err(_) => None,
+                })
+            })
+            .collect();
+        let taken: Vec<_> = takers
+            .into_iter()
+            .map(|taker| taker.join().unwrap())
+            .collect();
+        assert!(
+            taken.iter().flatten().count() <= 1,
+            "two holders of one place"
+        );
+        holder.join().unwrap();
+        drop(taken);
+        assert!(handle.try_reserve().is_ok(), "a place stayed held");
     });
 }

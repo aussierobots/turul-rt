@@ -53,6 +53,9 @@ pub mod native {
 /// The environment variable that names the backend to run on.
 pub const BACKEND: &str = "TURUL_BACKEND";
 
+/// The environment variable that sets [`Builder::max_reserved_tasks`] where code does not.
+pub const MAX_RESERVED_TASKS: &str = "TURUL_MAX_RESERVED_TASKS";
+
 /// The backend a runtime starts on when none is named.
 const DEFAULT: &str = if cfg!(target_arch = "wasm32") {
     "wasm"
@@ -360,6 +363,7 @@ pub struct Builder {
     steal_half: Option<bool>,
     max_dns_lookups: Option<usize>,
     max_waiting_dns_lookups: Option<usize>,
+    max_reserved_tasks: Option<usize>,
     worker_threads: Option<usize>,
     current_thread: bool,
     compute_workers: Option<usize>,
@@ -527,6 +531,14 @@ impl Builder {
         self
     }
 
+    /// The most places [`RuntimeHandle::try_reserve`] has held at once: no limit unless set, here or by
+    /// [`MAX_RESERVED_TASKS`]. It bounds the work that reserves a place, on every backend; `spawn` is neither counted
+    /// nor refused.
+    pub fn max_reserved_tasks(mut self, most: usize) -> Self {
+        self.max_reserved_tasks = Some(most);
+        self
+    }
+
     /// The number of worker threads of a multi-thread runtime.
     pub fn worker_threads(mut self, workers: usize) -> Self {
         self.worker_threads = Some(workers);
@@ -563,6 +575,8 @@ impl Builder {
                 "a profile is native's, and this runtime runs on {name}"
             )));
         }
+        // Read before a backend starts, so that a runtime that cannot be built starts no thread.
+        let reserved = reserved_tasks(self.max_reserved_tasks)?;
         let workers = match (self.current_thread, self.worker_threads) {
             (true, Some(_)) => {
                 return Err(invalid("a current-thread runtime has no worker threads"));
@@ -631,7 +645,33 @@ impl Builder {
             tokio,
         })
         .map(Runtime)
+        .inspect(|runtime| {
+            if let Some(most) = reserved {
+                let set = runtime.handle().limit_reservations(most);
+                debug_assert!(set, "a runtime just built has no limit");
+            }
+        })
     }
+}
+
+/// The limit on reserved tasks that code sets, else the one the variable sets, else none.
+fn reserved_tasks(set_in_code: Option<usize>) -> io::Result<Option<usize>> {
+    let most = match set_in_code {
+        Some(most) => Some(most),
+        None => match std::env::var(MAX_RESERVED_TASKS) {
+            Ok(text) => Some(text.parse().map_err(|_| {
+                invalid(&format!("{MAX_RESERVED_TASKS} is not a number: {text:?}"))
+            })?),
+            Err(std::env::VarError::NotPresent) => None,
+            Err(error) => return Err(invalid(&format!("{MAX_RESERVED_TASKS}: {error}"))),
+        },
+    };
+    if most == Some(0) {
+        return Err(invalid(&format!(
+            "the limit on reserved tasks ({MAX_RESERVED_TASKS} or max_reserved_tasks) is at least 1"
+        )));
+    }
+    Ok(most)
 }
 
 /// What [`BACKEND`] names, if it is set.

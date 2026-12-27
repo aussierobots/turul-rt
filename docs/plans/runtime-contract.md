@@ -145,7 +145,7 @@ Each row is a place the implementation differs from it, with the reason. Rows th
 | Task semantics | `JoinHandle` | Polling after `Ready` panics; dropping the handle releases its waker; `is_finished` is true only once the result can be taken | The handle takes no part in tokio's cooperative budget (Known limits) |
 | Handles | `AbortHandle` is in the 1.0 surface (line 466) | Not implemented; `JoinHandle::abort` only | Later |
 | Cross-cutting | `spawn` instruments the new task with the caller's `tracing` span (line 451); each backend reports a `RuntimeMetrics` snapshot (line 452) | Neither | Later; no `tracing` dependency yet |
-| Execution classes | `TaskBuilder`, `TaskClass`, `capabilities()` | Not implemented | Later |
+| Execution classes | `TaskBuilder`, `TaskClass`, `capabilities()` | `TaskBuilder`, `TaskClass` and `schedules`; no `capabilities()` | In part (ADR-002 D9) |
 | Sketch | `Backend::spawn(task)`, `spawn_local(task)`, `sleep_until` returns `Pin<Box<dyn RawSleep>>` | `Backend::spawn(task: ErasedTask)` with no return value, and `sleep_until` returns a boxed future | A plain future suffices for sleeping. `Backend` lacks `spawn_local`, `spawn_blocking`, `capabilities`, `shutdown`; ADR-002 decides the final signatures, including a backend-owned task record |
 | Per-spawn cost | Two extra allocations on the tokio backend, accepted | Three against one | As the ADR now says. The native backend must reach one |
 | Scopes | A scope closes as well as drops; lifetime table of application, service, request, subscription | `TaskScope` cancels on `cancel()` and on drop, and nests with `child()`. No async close, no drain | The lifetime table belongs to the frameworks. A scope cancels tasks at their next poll; it does not wait for them |

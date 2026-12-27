@@ -183,6 +183,42 @@ pub async fn check_panic(handle: &RuntimeHandle) {
     );
 }
 
+/// A reserved place is held while its task runs, and is free by the time the task's handle reports its end: completed,
+/// aborted, cancelled by its scope, or panicked where a panic is caught. The places are a scope's, so that the check
+/// leaves the runtime's limit alone.
+pub async fn check_reserved_places(handle: &RuntimeHandle) {
+    let limit = handle.scope().max_reserved_tasks(1);
+    let place = || limit.try_reserve().expect("the place is free");
+
+    let held = place();
+    assert!(limit.try_reserve().is_err(), "a second place was given");
+    handle.spawn(held.hold(async {})).await.expect("completes");
+
+    let aborted = handle.spawn(place().hold(pending::<()>()));
+    sleep_lateness(handle, Duration::from_millis(5)).await;
+    assert!(
+        limit.try_reserve().is_err(),
+        "a waiting task let go of its place"
+    );
+    aborted.abort();
+    assert_cancelled(aborted.await);
+
+    let owner = handle.scope();
+    let owned = owner.spawn(place().hold(pending::<()>()));
+    owner.cancel();
+    assert_cancelled(owned.await);
+
+    // A panic aborts on wasm32-unknown, so there is nothing to catch there.
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let panicked: JoinHandle<()> =
+            handle.spawn(place().hold(async { panic!("conformance: expected panic") }));
+        assert!(panicked.await.expect_err("panicked").is_panic());
+    }
+
+    drop(place());
+}
+
 /// A task sees the handle that spawned it, still after awaits that may move it to another worker, and a task it
 /// spawns through `RuntimeHandle::current()` belongs to the same runtime.
 pub async fn check_task_context(handle: &RuntimeHandle) {
@@ -353,6 +389,7 @@ pub const CHECKS: &[Check] = checks![
     check_abort,
     check_abort_drops_the_future_first,
     check_panic,
+    check_reserved_places,
     check_task_context,
     check_detach,
     check_scope_cancels_on_drop,

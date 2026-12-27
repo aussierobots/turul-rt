@@ -12,6 +12,7 @@ use turul_rt_executor::Executor;
 use crate::class::{TaskBuilder, TaskClass};
 use crate::context;
 use crate::marker::{BoxFuture, MaybeSend, MaybeSync};
+use crate::reserve::{Places, Reservation, ReservationsFull};
 use crate::scope::TaskScope;
 use crate::task::{self, JoinError, JoinHandle};
 use crate::time::{Duration, Elapsed, Instant, SystemTime};
@@ -89,11 +90,11 @@ pub trait Backend: Any + MaybeSend + MaybeSync {
 /// A task that the executor discards is destroyed with its runtime current, on whichever thread finds the executor
 /// closed. The executor holds the backend weakly: the backend owns the executor.
 #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
-fn discard_with_runtime(backend: &Arc<dyn Backend>, executor: &Executor) {
-    let weak = Arc::downgrade(backend);
+fn discard_with_runtime(shared: &Arc<Shared<dyn Backend>>, executor: &Executor) {
+    let weak = Arc::downgrade(shared);
     let first = executor.on_discard(move |runnable| match weak.upgrade() {
-        Some(backend) => {
-            let _entered = RuntimeHandle { backend }.enter();
+        Some(shared) => {
+            let _entered = RuntimeHandle { shared }.enter();
             drop(runnable);
         }
         None => {
@@ -112,25 +113,34 @@ fn discard_with_runtime(backend: &Arc<dyn Backend>, executor: &Executor) {
 /// The unit of runtime ownership. Cheap to clone; every clone drives the same backend.
 #[derive(Clone)]
 pub struct RuntimeHandle {
-    backend: Arc<dyn Backend>,
+    shared: Arc<Shared<dyn Backend>>,
+}
+
+/// What every clone of one handle shares. It is one allocation, so a clone counts one reference.
+struct Shared<B: ?Sized> {
+    places: Places,
+    backend: B,
 }
 
 impl RuntimeHandle {
     /// Wraps a backend. Backend crates call this; application code receives handles from them.
     pub fn new<B: Backend>(backend: B) -> Self {
-        let backend: Arc<dyn Backend> = Arc::new(backend);
+        let shared: Arc<Shared<dyn Backend>> = Arc::new(Shared {
+            places: Places::unlimited(),
+            backend,
+        });
         #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
         for lent in [
-            backend.executor(),
-            backend.compute_executor(),
-            backend.control_executor(),
+            shared.backend.executor(),
+            shared.backend.compute_executor(),
+            shared.backend.control_executor(),
         ]
         .into_iter()
         .flatten()
         {
-            discard_with_runtime(&backend, lent.executor);
+            discard_with_runtime(&shared, lent.executor);
         }
-        Self { backend }
+        Self { shared }
     }
 
     /// The handle of the task being polled on this thread, else the process default. Panics if there is neither;
@@ -144,7 +154,7 @@ impl RuntimeHandle {
     /// The backend behind this handle, if it is a `B`. Code that has a part only for one backend asks for it by type.
     #[must_use]
     pub fn backend<B: Backend>(&self) -> Option<&B> {
-        let backend: &dyn Any = self.backend.as_ref();
+        let backend: &dyn Any = &self.shared.backend;
         backend.downcast_ref()
     }
 
@@ -185,7 +195,19 @@ impl RuntimeHandle {
     /// Whether this runtime's backend treats tasks of `class` apart from ordinary ones.
     #[must_use]
     pub fn schedules(&self, class: TaskClass) -> bool {
-        self.backend.schedules(class)
+        self.shared.backend.schedules(class)
+    }
+
+    /// Sets how many reservations may be held on this runtime at once. It is set once, so that no part of a program
+    /// raises another's limit: a later call changes nothing and returns false.
+    pub fn limit_reservations(&self, max: usize) -> bool {
+        self.shared.places.limit(max)
+    }
+
+    /// Takes one of the runtime's places for a piece of work, or says at once that every one is taken. Reserve before
+    /// accepting the work, and spawn [`Reservation::hold`] of it. `spawn` itself is neither counted nor refused.
+    pub fn try_reserve(&self) -> Result<Reservation, ReservationsFull> {
+        self.shared.places.take()
     }
 
     /// Opens a task scope on this handle.
@@ -195,17 +217,17 @@ impl RuntimeHandle {
 
     /// Monotonic time, for deadlines, timeouts and elapsed time.
     pub fn now(&self) -> Instant {
-        self.backend.now()
+        self.shared.backend.now()
     }
 
     /// Wall-clock time, for values stored or sent elsewhere.
     pub fn wall_now(&self) -> SystemTime {
-        self.backend.wall_now()
+        self.shared.backend.wall_now()
     }
 
     /// Completes at or after `deadline`.
     pub fn sleep_until(&self, deadline: Instant) -> Sleep {
-        Sleep(self.backend.sleep_until(deadline))
+        Sleep(self.shared.backend.sleep_until(deadline))
     }
 
     /// Runs `future` for at most `duration` of the runtime's clock. The future is dropped if it has not finished by then.
@@ -237,25 +259,27 @@ impl RuntimeHandle {
         #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
         if let Some(lent) = match class {
             TaskClass::Cpu => self
+                .shared
                 .backend
                 .compute_executor()
-                .or_else(|| self.backend.executor()),
+                .or_else(|| self.shared.backend.executor()),
             TaskClass::Control => self
+                .shared
                 .backend
                 .control_executor()
-                .or_else(|| self.backend.executor()),
-            _ => self.backend.executor(),
+                .or_else(|| self.shared.backend.executor()),
+            _ => self.shared.backend.executor(),
         } {
             return task::spawn_on(lent.executor, self, lent.scoped, future);
         }
         #[cfg(all(feature = "reference-executor", not(any(loom, target_arch = "wasm32"))))]
-        if let Some(executor) = self.backend.reference_executor() {
+        if let Some(executor) = self.shared.backend.reference_executor() {
             return task::spawn_on_reference(&executor, self, future);
         }
         // Where there is one executor or none, every class runs alike.
         let _ = class;
         let (task, join) = task::new(self, future);
-        self.backend.spawn(task);
+        self.shared.backend.spawn(task);
         join
     }
 }
@@ -269,7 +293,7 @@ impl std::fmt::Debug for RuntimeHandle {
 /// Two handles are equal when one is a clone of the other.
 impl PartialEq for RuntimeHandle {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.backend, &other.backend)
+        Arc::ptr_eq(&self.shared, &other.shared)
     }
 }
 

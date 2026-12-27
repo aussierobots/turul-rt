@@ -138,6 +138,37 @@ fn a_scope_cancelled_task_reports_cancelled_not_panicked() {
     assert!(matches!(error, JoinError::Cancelled));
 }
 
+/// A destructor that panics as a cancel destroys the future is discarded, as it is for an abort: the task had ended.
+#[test]
+fn a_destructor_that_panics_as_a_scope_cancels_is_discarded() {
+    struct Panics;
+    impl Drop for Panics {
+        fn drop(&mut self) {
+            panic!("expected: a destructor that panics");
+        }
+    }
+    for by_abort in [true, false] {
+        let (handle, backend) = handle();
+        let scope = handle.scope();
+        let guard = Panics;
+        let mut task = scope.spawn(async move {
+            let _guard = guard;
+            pending::<()>().await;
+        });
+        backend.run();
+        if by_abort {
+            task.abort();
+        } else {
+            scope.cancel();
+        }
+        backend.run();
+        assert!(
+            matches!(poll_join(&mut task), Poll::Ready(Err(JoinError::Cancelled))),
+            "by abort: {by_abort}"
+        );
+    }
+}
+
 #[test]
 fn a_scope_handle_spawns_on_the_scope_without_owning_it() {
     let (handle, backend) = handle();

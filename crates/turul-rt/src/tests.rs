@@ -727,3 +727,92 @@ fn the_attribute_follows_the_path_it_is_given() {
     }
     assert!(body());
 }
+
+/// How many places the runtime gives before it refuses one, up to ten.
+fn places(runtime: &Runtime) -> usize {
+    let held: Vec<_> = std::iter::from_fn(|| runtime.handle().try_reserve().ok())
+        .take(10)
+        .collect();
+    held.len()
+}
+
+#[test]
+fn the_reserved_task_limit_applies_on_every_backend() {
+    for backend in available() {
+        let builder = || Runtime::builder().backend(backend).worker_threads(2);
+        let limited = builder().max_reserved_tasks(3).build().expect("builds");
+        assert_eq!(places(&limited), 3, "{backend}");
+        // A task of the runtime counts against the same places.
+        let in_a_task = limited.block_on(async {
+            let _held = RuntimeHandle::current().try_reserve().expect("free");
+            let task = RuntimeHandle::current().spawn(async {
+                std::iter::from_fn(|| RuntimeHandle::current().try_reserve().ok())
+                    .map(std::mem::forget)
+                    .take(10)
+                    .count()
+            });
+            task.await.expect("completes")
+        });
+        assert_eq!(in_a_task, 2, "{backend}");
+
+        let refused = builder().max_reserved_tasks(0).build();
+        let error = refused.err().expect("refused");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{backend}");
+    }
+}
+
+#[test]
+fn the_attribute_sets_the_reserved_task_limit() {
+    #[turul_rt::main(max_reserved_tasks = 1, current_thread)]
+    async fn one() -> bool {
+        let handle = RuntimeHandle::current();
+        let _held = handle.try_reserve().expect("the only place");
+        handle.try_reserve().is_err()
+    }
+    assert!(one());
+}
+
+/// The variable sets the limit where code does not, for every backend, and a value it cannot take fails the build.
+#[test]
+#[cfg_attr(miri, ignore = "Miri cannot start a process")]
+fn the_reserved_task_limit_is_read_from_its_variable() {
+    const CHILD: &str = "TURUL_RT_TEST_RESERVED";
+    if let Ok(expected) = std::env::var(CHILD) {
+        for backend in available() {
+            let builder = || Runtime::builder().backend(backend).worker_threads(2);
+            match expected.as_str() {
+                "refused" => {
+                    let error = builder().build().err().expect("refused");
+                    assert!(
+                        error.to_string().contains(crate::MAX_RESERVED_TASKS),
+                        "{error}"
+                    );
+                }
+                limit => {
+                    let built = builder().build().expect("builds");
+                    assert_eq!(places(&built), limit.parse::<usize>().unwrap(), "{backend}");
+                }
+            }
+            let coded = builder()
+                .max_reserved_tasks(5)
+                .build()
+                .expect("code decides");
+            assert_eq!(places(&coded), 5, "{backend}");
+        }
+        return;
+    }
+    let test = "tests::the_reserved_task_limit_is_read_from_its_variable";
+    for (value, expected) in [("2", "2"), ("many", "refused"), ("0", "refused")] {
+        let child = std::process::Command::new(std::env::current_exe().expect("a test binary"))
+            .args(["--exact", test])
+            .env(CHILD, expected)
+            .env(crate::MAX_RESERVED_TASKS, value)
+            .output()
+            .expect("runs itself");
+        let said = String::from_utf8_lossy(&child.stdout);
+        assert!(
+            child.status.success() && said.contains("1 passed"),
+            "{value}: {said}"
+        );
+    }
+}

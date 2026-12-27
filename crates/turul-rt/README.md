@@ -24,6 +24,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 |---|---|---|---|
 | Backend | `backend("tokio")`, `#[turul_rt::main(backend = "tokio")]` | `TURUL_BACKEND` | `native`; a backend that is not in the build is an error, and none stands in for it |
 | Worker threads | `worker_threads(4)`, or `current_thread()` | | one for each processor |
+| Places for reserved work at once, for each runtime, on every backend | `max_reserved_tasks(n)`, `#[turul_rt::main(max_reserved_tasks = n)]` | `TURUL_MAX_RESERVED_TASKS` | no limit |
 | Native profile | `profile("mixed-compute")`, or `native::Options::profile` | `TURUL_RT_NATIVE_PROFILE` | none: the general-purpose default |
 | Native scheduler | `scheduler("worker-local")`, or `native::Options::scheduler` | `TURUL_RT_NATIVE_CANDIDATE` | `worker-local-handoff` |
 | Native reactor driver | `driver("reactor")`, or `native::Options::driver` | `TURUL_RT_NATIVE_DRIVER` | `mio-few` with worker threads on Unix, otherwise `reactor` |
@@ -47,6 +48,15 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Tokio LIFO slot (`--cfg tokio_unstable` to turn it off) | `tokio_lifo_slot(false)` | `TURUL_RT_TOKIO_DISABLE_LIFO_SLOT` | tokio's own |
 
 The Tokio variables are read only with `turul-rt-tokio`'s `tuning` feature; the last two take `1`. A program that uses `turul-rt-tokio` directly sets the same with `turul_rt_tokio::Options`.
+
+To turn work away before acting on it, reserve a place for it and spawn the work holding the place. The place is free again once that future is destroyed, however it ends. `spawn` itself is never counted or refused, so only work that reserves is bounded. A task scope can carry a limit of its own, `handle.scope().max_reserved_tasks(n)`.
+
+```rust,ignore
+let Ok(place) = handle.try_reserve() else {
+    return refuse(request);
+};
+scope.spawn(place.hold(serve(request)));
+```
 
 A profile is a complete set of the native settings for a kind of workload. For each setting the first of these decides: code that sets it, the profile named in code, its variable, the profile that the environment names, the default. So no variable changes a profile named in code. Naming one in code on a runtime that is not on native is an error, unlike the other native settings; a program that names none runs anywhere, and other backends do not read `TURUL_RT_NATIVE_PROFILE`. `mixed-compute`, for requests beside handlers that compute for milliseconds, is an experimental candidate and not yet a recommendation.
 

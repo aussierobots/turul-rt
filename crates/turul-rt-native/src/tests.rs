@@ -1393,6 +1393,85 @@ fn an_idle_worker_is_lent_to_waiting_computing() {
     }
 }
 
+/// A borrowed task cancelled while a lent worker polls it, by abort or by its scope, is destroyed on a lent worker,
+/// and the place lent is given back even when that destruction panics.
+#[test]
+fn a_lent_place_is_given_back_after_a_cancel_and_a_destructor_that_panics() {
+    let mut options = Options::new().compute_workers(1).compute_lending(1);
+    if std::env::var("TURUL_RT_NATIVE_CANDIDATE").is_ok_and(|named| named == "reference") {
+        options = options.scheduler(Scheduler::WorkerLocal);
+    }
+    let runtime = Runtime::multi_thread_with(options, 2).expect("starts");
+    let wait = std::time::Duration::from_secs(10);
+    // Holds the compute worker throughout, so that whatever follows runs only on a lent one.
+    let (release_compute, compute_released) = std::sync::mpsc::channel::<()>();
+    let (started, seen) = std::sync::mpsc::channel();
+    let holding = runtime
+        .handle()
+        .task()
+        .class(TaskClass::Cpu)
+        .spawn(async move {
+            started.send(name()).expect("the test waits");
+            compute_released.recv().expect("the test releases");
+        });
+    assert_eq!(
+        seen.recv_timeout(wait).expect("started"),
+        "turul-rt-native-compute-0"
+    );
+
+    struct Destroyed {
+        on: std::sync::mpsc::Sender<String>,
+        panics: bool,
+    }
+    impl Drop for Destroyed {
+        fn drop(&mut self) {
+            let _ = self.on.send(name());
+            assert!(!self.panics, "expected: a destructor that panics");
+        }
+    }
+
+    for (by_scope, panics) in [(false, false), (false, true), (true, false), (true, true)] {
+        let scope = runtime.handle().scope();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let (started, seen) = std::sync::mpsc::channel();
+        let (on, destroyed) = std::sync::mpsc::channel();
+        let guard = Destroyed { on, panics };
+        let running = scope.task().class(TaskClass::Cpu).spawn(async move {
+            let _guard = guard;
+            started.send(name()).expect("the test waits");
+            released.recv().expect("the test releases");
+            std::future::pending::<()>().await;
+        });
+        let lent = seen.recv_timeout(wait).expect("a worker was lent");
+        assert!(!lent.contains("compute"), "ran on {lent}");
+        if by_scope {
+            scope.cancel();
+        } else {
+            running.abort();
+        }
+        release.send(()).expect("held");
+        let ended = runtime.block_on(running).expect_err("cancelled");
+        assert!(ended.is_cancelled(), "{ended}");
+        let on = destroyed
+            .try_recv()
+            .expect("destroyed before it was reported");
+        assert!(!on.contains("compute"), "destroyed on {on}");
+
+        // The place is back and the worker alive: the next borrowed task runs.
+        let (ran, seen) = std::sync::mpsc::channel();
+        let next = runtime
+            .handle()
+            .task()
+            .class(TaskClass::Cpu)
+            .spawn(async move { ran.send(name()).expect("the test waits") });
+        let next_on = seen.recv_timeout(wait).expect("the lent place was lost");
+        assert!(!next_on.contains("compute"), "ran on {next_on}");
+        runtime.block_on(next).expect("ran");
+    }
+    release_compute.send(()).expect("held");
+    runtime.block_on(holding).expect("ran");
+}
+
 /// Lending needs compute workers to lend to, and leaves a worker free of computing.
 #[test]
 fn lending_is_refused_without_compute_workers_or_a_worker_left_free() {

@@ -6,6 +6,7 @@ use crate::cancel::{CancellationToken, CancelledFuture};
 use crate::class::TaskBuilder;
 use crate::handle::RuntimeHandle;
 use crate::marker::MaybeSend;
+use crate::reserve::{Places, Reservation, ReservationsFull};
 use crate::task::JoinHandle;
 
 /// Owns the tasks spawned through it. Dropping the scope, or calling [`TaskScope::cancel`], cancels them at their next
@@ -13,6 +14,8 @@ use crate::task::JoinHandle;
 pub struct TaskScope {
     handle: RuntimeHandle,
     token: CancellationToken,
+    // `None` where no limit was set, so that such a scope allocates nothing for one.
+    places: Option<Places>,
 }
 
 impl TaskScope {
@@ -20,6 +23,7 @@ impl TaskScope {
         Self {
             handle,
             token: CancellationToken::new(),
+            places: None,
         }
     }
 
@@ -44,6 +48,7 @@ impl TaskScope {
         ScopeHandle {
             runtime: self.handle.clone(),
             token: self.token.clone(),
+            places: self.places.clone(),
         }
     }
 
@@ -56,6 +61,20 @@ impl TaskScope {
     pub fn cancel(&self) {
         self.token.cancel();
     }
+
+    /// The same scope, allowing at most `max` reservations to be held on it at once. It is a limit of its own: it is not
+    /// the runtime's, nor a child scope's. It is set where the scope is made: a handle taken before this call does not
+    /// have it.
+    pub fn max_reserved_tasks(mut self, max: usize) -> Self {
+        self.places.get_or_insert_with(Places::unlimited).limit(max);
+        self
+    }
+
+    /// Takes one of this scope's places, or says at once that every one is taken. A scope with no limit refuses
+    /// nothing. Spawn [`Reservation::hold`] of the work.
+    pub fn try_reserve(&self) -> Result<Reservation, ReservationsFull> {
+        take(self.places.as_ref())
+    }
 }
 
 /// A non-owning reference to a [`TaskScope`]. Clones share the scope.
@@ -63,6 +82,7 @@ impl TaskScope {
 pub struct ScopeHandle {
     runtime: RuntimeHandle,
     token: CancellationToken,
+    places: Option<Places>,
 }
 
 impl ScopeHandle {
@@ -86,6 +106,7 @@ impl ScopeHandle {
         TaskScope {
             handle: self.runtime.clone(),
             token: self.token.child_token(),
+            places: None,
         }
     }
 
@@ -98,6 +119,15 @@ impl ScopeHandle {
     pub fn is_cancelled(&self) -> bool {
         self.token.is_cancelled()
     }
+
+    /// Takes one of the scope's places, as [`TaskScope::try_reserve`] does.
+    pub fn try_reserve(&self) -> Result<Reservation, ReservationsFull> {
+        take(self.places.as_ref())
+    }
+}
+
+fn take(places: Option<&Places>) -> Result<Reservation, ReservationsFull> {
+    places.map_or_else(|| Ok(Reservation::uncounted()), Places::take)
 }
 
 impl Drop for TaskScope {

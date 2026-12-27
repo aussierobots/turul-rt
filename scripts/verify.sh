@@ -108,7 +108,7 @@ sys.exit(0 if then != used(read("Cargo.lock"), read("Cargo.toml")) else 1)
 # Concurrency and ownership: each model and Miri run follows the sources it covers.
 models=()
 touches '^crates/turul-rt-core/(src/cancel\.rs|tests/loom_cancellation\.rs)$' && models+=(cancellation)
-touches '^crates/turul-rt-core/(src/task\.rs|tests/loom_task\.rs)$' && models+=(task)
+touches '^crates/turul-rt-core/(src/(task|reserve)\.rs|tests/loom_task\.rs)$' && models+=(task)
 touches '^crates/turul-rt-executor/src/|^scripts/check-loom\.sh$' && models+=(executor)
 touches '^crates/turul-rt-native/(src/(driving|reactor|readiness)\.rs|Cargo\.toml)$' && models+=(reactor)
 touches '^scripts/check-loom\.sh$|^crates/turul-rt-(core|executor)/Cargo\.toml$' && models=(cancellation task executor reactor)

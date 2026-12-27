@@ -25,7 +25,10 @@ Also open, outside that order:
 | --- | --- | --- |
 | Tokio tuning set alike by builder, attribute and variable, backend-specific settings explicit (maintainer, 2026-12-26) | rt | done: code, builder, attribute and variable |
 | An example application combining the agent workloads ([agent-workloads.md](agent-workloads.md)) | rt | not built |
-| Admission limits (ADR-001, `turul-http`'s ADR-005), and the operations and rates of the next campaign | maintainer | to be decided |
+| Admission: a configurable limit on reserved work, for the runtime and for a task scope, `spawn` unchanged, ADRs first (approved 2026-12-27) | rt | built (ADR-002 D11), off unless set; frameworks have yet to use it |
+| Lending lifecycle tests: cancellation while a borrowed task runs, and a destructor that panics in one (approved 2026-12-27) | rt | done; they found a panicking destructor reported as `Panicked` after a scope's cancel, fixed |
+| Where slow A2A requests spend their time, stage by stage for the same request, capped and uncapped kept apart, then a re-run against the unchanged pin beside any candidate (approved 2026-12-27) | rt, with http | to plan with `turul-http` |
+| `turul-http`'s admission limits (its ADR-005), and the operations and rates of the next campaign | maintainer | to be decided |
 | Whether the executor's cleanup thread stays there or moves to the native backend | maintainer | `CLAUDE.md` keeps thread creation to backend crates |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 

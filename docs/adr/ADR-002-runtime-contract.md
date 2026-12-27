@@ -212,6 +212,17 @@ What a future budget starts from:
 - **The root future.** The root future of `block_on` and `enter` never runs through a `Body`, so under that design it would either be unbounded or, once spent, return `Pending` forever; tokio treats that case as unconstrained and so must this.
 - **A turn is a different bound.** The budget bounds one poll of one task. The length of a worker's turn between looks at I/O (ADR-009 D7) ends only between tasks and so does nothing against a task that never yields. The computing in the mixed-load measurements there completes no `turul-rt` operation, so a budget counted in operations would not act on it: those figures are no evidence for or against this budget.
 
+### D11. Places for reserved work
+
+Approved by the maintainer, 2026-12-27. It lets a server or framework turn work away before acting on it, without changing what `spawn` promises.
+
+- `RuntimeHandle::try_reserve()` takes one of the runtime's places and returns a `Reservation`, or fails at once with `ReservationsFull`. It never waits, so no holder of a place waits for another.
+- `RuntimeHandle::limit_reservations(max)` sets how many may be held at once. It is set once for a runtime, and a later call changes nothing and says so, so that one part of a program cannot raise another's limit. Every clone of the handle, and the handle a task gets from `current()`, counts against the same places. Unset, there is no limit.
+- `TaskScope::max_reserved_tasks(max)` gives a scope a limit of its own, which `TaskScope::try_reserve` and `ScopeHandle::try_reserve` take from. A limit counts what was reserved on it alone: a scope's places are not the runtime's, nor its child scopes'. Work that needs two takes both.
+- `Reservation::hold(future)` is the future to spawn, with any spawn method and on any backend. It keeps the place until `future` is destroyed, however that happens: it completed, panicked, was aborted or cancelled by its scope, was dropped unstarted or by shutdown. When a task's handle reports its end, its place is free. A `Reservation` dropped unused frees its place.
+- `spawn` is neither counted nor refused (D3), and no wake is. The tasks that serve and clean up accepted work cannot be turned away. So a limit bounds the work that reserves, and by itself bounds no memory.
+- The places are in the handle and not in `Backend`, so every backend has them and none can ignore them.
+
 ## Consequences
 
 Good:
@@ -242,6 +253,7 @@ Drawbacks and risks:
 | D5 | `task_record.rs` (`a_join_error_prints_both_variants`, the three panic-message tests) |
 | D6 | five loom models, `token_properties.rs`, `token_wakeups.rs`, the differential test, `token_api.rs` |
 | D7 | `markers.rs`, the trybuild fixtures, `turul-rt-fixtures` on both wasm32 targets |
+| D11 | `crates/turul-rt-core/tests/reservations.rs`, its loom model, and `check_reserved_places` in `conformance::CHECKS` |
 | D8 | `conformance::CHECKS` and `STRESS`, run by `conformance.rs` and `stress.rs` in `crates/turul-rt-tokio/tests` and `crates/turul-rt-native/tests`, and `CHECKS` but for `check_panic` on both WebAssembly targets by `crates/turul-rt/tests/wasm.rs`; `check_abort_drops_the_future_first` covers drop-before-result and the handle in the drop for every backend. The executor form runs on the shipped backend in `crates/turul-rt-native/tests` (`tasks.rs`, `allocations.rs`) and on a hand-ticked executor, under Miri too, in `crates/turul-rt-core/tests/executor_form.rs`; `executor_allocations.rs` beside it compares one allocation with two on a backend that is never driven |
 | Dependencies | `cargo deny` bans tokio outside its wrapper list; `scripts/check-tokio.sh`; `async-executor` and `parking_lot` sit under a target condition |
 | Exit | `scripts/ci-gates.sh` passes all gates |
@@ -261,6 +273,7 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | Cancellation | `CancellationToken`, `CancelledFuture` | `crates/turul-rt-core/src/cancel.rs` |
 | Platform bounds | `MaybeSend`, `MaybeSync`, `BoxFuture` | `crates/turul-rt-core/src/marker.rs` |
 | Backend compatibility checks | `conformance::CHECKS` | `crates/turul-rt-core/src/conformance.rs` |
+| Places for reserved work | `Places`, `Reservation` | `crates/turul-rt-core/src/reserve.rs` |
 
 ## Revision log
 
@@ -289,3 +302,4 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-27 | D9: lending, `control_workers`, the classification responsibilities and the limits of cancellation are stated; required by the maintainer. |
 | 2026-12-27 | D9: a class is scheduling only, and how a backend reports what it honours is stated; required by the maintainer. |
 | 2026-12-27 | D9: the statement that none of the staged class interface is built is removed; it is part built, as *Built so far* says. |
+| 2026-12-27 | D11: places for reserved work, per runtime and per scope, `spawn` unchanged. The maintainer's approval. |

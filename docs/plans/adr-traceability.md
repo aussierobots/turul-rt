@@ -101,9 +101,10 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 | D5 | `JoinError`, `PanicPayload` | `task_record` (display, panic message, resume, `Send + Sync`) | test backend | test backend | **Verified** | |
 | D6 | Token semantics | as ADR-001 | ✓ | ✓ | **Verified** | `token_api` covers deep and branching trees; `child_token` clears dropped children only when its list is full (ADR-002 D6) |
 | D7 | `MaybeSend`, `MaybeSync`, `BoxFuture` | `markers.rs`, trybuild, wasm32 fixtures | – | – | **Verified** | |
-| D8 | Conformance by capability: `CHECKS` (12) for every backend, `STRESS` (3) for native's schedulers | `conformance.rs` and `stress.rs` of the two native-target backends; `crates/turul-rt/tests/wasm.rs` | ✓ | ✓ | **Verified** | On WebAssembly `check_panic` cannot run and `STRESS` is not required |
+| D8 | Conformance by capability: `CHECKS` (13) for every backend, `STRESS` (3) for native's schedulers | `conformance.rs` and `stress.rs` of the two native-target backends; `crates/turul-rt/tests/wasm.rs` | ✓ | ✓ | **Verified** | On WebAssembly `check_panic` cannot run and `STRESS` is not required |
 | D9 | Classes, `spawn_local`, `spawn_blocking`, `capabilities`, `shutdown(grace)` staged | classes in part (`TaskClass`, scoped spawning, compute workers, lending) | `turul-rt-native/src/tests.rs` | – | **Partial** | The rest is stated as deferred in the ADR |
 | D10 | Cooperative budget: deferred by decision | none | – | – | **Deferred** | A task that never yields starves its worker on every backend; no test shows it |
+| D11 | Places for reserved work, per runtime and per scope; freed with the future that holds them; `spawn` uncounted | `turul-rt-core/tests/reservations.rs`, its loom model, `check_reserved_places` in `CHECKS`, and the facade's limit tests | ✓ | ✓ | **Verified** | |
 | Dependencies | `async-executor`, `async-task`, `concurrent-queue`, `parking_lot` gated by target and feature | `cargo deny`, gates | ✓ | ✓ | **Verified** | |
 | Exit | All gates pass | `scripts/ci-gates.sh` | | | Hosted CI runs them | |
 

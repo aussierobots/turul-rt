@@ -1,6 +1,7 @@
 //! What kind of work a task is, and the builder that says so.
 
 use std::future::{Future, poll_fn};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::pin;
 use std::task::Poll;
 
@@ -84,14 +85,19 @@ impl<'a> TaskBuilder<'a> {
                 .spawn_fallible(self.class, async move { Ok(future.await) });
         };
         self.handle.spawn_fallible(self.class, async move {
-            let mut work = pin!(future);
+            let mut work = pin!(Some(future));
             let mut stop = pin!(scope.cancelled());
             poll_fn(|cx| {
                 // The cancellation check runs first, so a cancelled task is dropped without being polled again.
                 if stop.as_mut().poll(cx).is_ready() {
+                    // Dropped here so that a destructor that panics is discarded, as when the task is aborted.
+                    let _ = catch_unwind(AssertUnwindSafe(|| work.set(None)));
                     return Poll::Ready(Err(JoinError::Cancelled));
                 }
-                work.as_mut().poll(cx).map(Ok)
+                let work = work.as_mut().as_pin_mut();
+                work.expect("dropped only as the task ends")
+                    .poll(cx)
+                    .map(Ok)
             })
             .await
         })

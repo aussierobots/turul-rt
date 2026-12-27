@@ -505,7 +505,7 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 | MSRV | One policy for all turul crates: the higher of the two frameworks’ (A2A declares Rust 1.94, edition 2024; MCP declares none today) |
 | Unsafe code | None in first-party crates; exceptions by ADR only (Native runtime) |
 
-### Admission limits (proposed, awaiting review)
+### Admission limits (the runtime's places decided, the rest proposed)
 
 Memory is bounded by limiting what is let in, never by limiting a run queue. Limits are configurable, each held by one owner.
 
@@ -516,7 +516,7 @@ Memory is bounded by limiting what is let in, never by limiting a run queue. Lim
 | A2A and MCP frameworks | Agent tasks and tool executions |
 | The application | Quotas by user or tenant |
 
-- **Work reserves its place before it acts.** A limit that applies when a task is created comes too late: an agent task may already be stored, and a stream already promised. So the runtime offers a place to reserve, which fails at once when none is free, and the task is spawned on it. The place is freed when the task's future is destroyed, however that happens.
+- **Work reserves its place before it acts.** A limit that applies when a task is created comes too late: an agent task may already be stored, and a stream already promised. So the runtime offers a place to reserve, which fails at once when none is free, and the task's future holds it. The place is freed when that future is destroyed, however that happens (ADR-002 D11).
 - **`spawn` is neither counted nor refused.** Its accepted contract stays (ADR-002), and the tasks that serve and clean up accepted work cannot be turned away. So a runtime limit on tasks covers reserved work only, and memory is bounded as far as what lets work in reserves. Refusing inside `spawn` would drop accepted connections, and a task holding a body's sender that never ran would end the body as if complete.
 - **Waiting is only for work that needs no second place**, such as a name lookup. Anything whose holder may need another fails instead, so a parent never waits for a place its children hold.
 - **Accepted work is always scheduled.** While the runtime runs, no wake is refused, dropped or made to wait. A run-queue entry points to a task that exists, at most once.
@@ -525,14 +525,14 @@ Memory is bounded by limiting what is let in, never by limiting a run queue. Lim
 
 | Runtime limit | Proposed shape | Default | When full |
 | --- | --- | --- | --- |
-| Application tasks | `max_reserved_tasks`, builder and macro, sizing `RuntimeHandle::try_reserve`. It is named for what it counts, and "admission" already names a scheduler setting | None | Fails at once |
-| Scope | The same kind of place, set where the scope is made | None | Fails at once |
+| Application tasks | Decided (ADR-002 D11): `max_reserved_tasks`, builder, macro and variable, sizing `RuntimeHandle::try_reserve`. It is named for what it counts, and "admission" already names a scheduler setting | None | Fails at once |
+| Scope | Decided (ADR-002 D11): `TaskScope::max_reserved_tasks`, apart from the runtime's places | None | Fails at once |
 | Name lookups | Built on native: `native::Options::max_dns_lookups`, the place held until the resolver returns, its caller cancelled or not, and `max_waiting_dns_lookups`, unset by default, over which a lookup fails. Both are also on the builder, the macro and variables. Tokio resolves on its blocking pool, which caps the threads and not the wait | 64 (chosen, not measured) | Waits, within the caller's deadline or cancel |
 | Blocking work | With `spawn_blocking`: a bound on its threads and on the work waiting for them | With it | With it |
 
-The one primitive for the places is a semaphore with owned permits in `turul-rt-core`, on `async-lock` (a new dependency), which the other owners may use. The lookup bound does not wait for it: it is a bounded `async-channel`. A proposed limit that a backend cannot honour is refused and not ignored, so that no limit is silently absent. That differs from ADR-013 D7, which ignores another backend's tuning settings, needs D7 amended, and stops a program that sets such a limit running there. The lookup bound that is built is a native setting and, like the others, is ignored on Tokio. The frameworks' own limits are theirs to design.
+The runtime's places are a count in `turul-rt-core` with no dependency, since nothing waits for one. They are in the runtime handle, so every backend honours them. The lookup bound that waits is a bounded `async-channel`. A proposed limit of another kind that a backend cannot honour is refused and not ignored, so that no limit is silently absent: that would differ from ADR-013 D7, which ignores another backend's tuning settings. The lookup bound that is built is a native setting and, like the others, is ignored on Tokio. The frameworks' own limits are theirs to design.
 
-Built today: worker and scheduling settings; `turul-http`'s connection limit (`Config::max_connections`, 1,024, one over it closed at once), its limit on idle client connections, and its limits on header and body sizes; and the native bound on name lookups. Nothing else in the table above is built, nor the semaphore.
+Built today: worker and scheduling settings; the runtime's and a scope's places for reserved work; `turul-http`'s connection limit (`Config::max_connections`, 1,024, one over it closed at once), its limit on idle client connections, and its limits on header and body sizes; and the native bound on name lookups. Nothing else in the table above is built.
 
 ## Versioning and governance
 
@@ -689,7 +689,7 @@ Open questions for the deciders:
 - [ ] Should MCP adopt the A2A minimum Rust version (1.94) now, or at M1?
 - [ ] Who owns `Interval`, tracing, `RuntimeMetrics` and the logging of a `Control` panic? None is built and no follow-on ADR has them. Recommended: `Interval` to the time ADR (ADR-008) and the rest to ADR-012, or drop them from the 1.0 surface.
 - [ ] Where are raw benchmark archives kept? No store is set up.
-- [ ] Admission limits: may `max_reserved_tasks` cover only work that reserves a place (recommended; counting every `spawn` reopens ADR-002)? Are the other new limits off by default? `turul-http`'s ADR-005 holds its own questions, the default of a write timeout among them.
+- [ ] Admission limits: are the limits not yet built off by default? `turul-http`'s ADR-005 holds its own questions, the default of a write timeout among them.
 - [ ] The operations and rates of the next campaign. Proposed by the `turul-http` work: send, poll, call, list, notify, control, stream, progress and held-stream events at both rates of each workload, unpinned deciding and pinned reported; cancellation by release p50 and p99; computing calls reported only.
 
 Follow-on ADRs, each one decision:
@@ -751,3 +751,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-25 | Confirmation: the current performance work makes two comparisons, default against default on a combined workload with each workload within limits, and native profiles against tuned stable Tokio, recommended only once they pass unpinned. They replace one configuration a runtime for every workload. The maintainer's decision. |
 | 2026-12-27 | Execution environments and providers: classes, environments and resource requirements are kept apart, as architecture only; required by the maintainer. |
 | 2026-12-27 | The M7 scheduling requirements are marked as requirements, with what native has of them today. |
+| 2026-12-27 | The runtime's and a scope's places for reserved work are decided (ADR-002 D11): `spawn` uncounted, a count and no semaphore. The maintainer's approval. |
