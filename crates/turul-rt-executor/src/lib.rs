@@ -247,20 +247,21 @@ impl Core {
     fn borrow(&self) -> Option<(Arc<Core>, Runnable)> {
         let (source, most) = self.source.get()?;
         let source = source.upgrade()?;
-        if source.running.load(Ordering::SeqCst) < source.shards.len() || source.queue.is_empty() {
-            return None;
-        }
-        if self.lent.fetch_add(1, Ordering::SeqCst) >= *most {
-            self.lent.fetch_sub(1, Ordering::SeqCst);
-            return None;
-        }
-        let taken = source.queue.pop().ok();
-        match taken {
-            Some(runnable) => Some((source, runnable)),
-            None => {
-                self.lent.fetch_sub(1, Ordering::SeqCst);
-                None
+        loop {
+            if source.running.load(Ordering::SeqCst) < source.shards.len()
+                || source.queue.is_empty()
+            {
+                return None;
             }
+            if self.lent.fetch_add(1, Ordering::SeqCst) >= *most {
+                self.lent.fetch_sub(1, Ordering::SeqCst);
+                return None;
+            }
+            if let Ok(runnable) = source.queue.pop() {
+                return Some((source, runnable));
+            }
+            // What was queued while this held the place saw none free and woke nobody, so look again.
+            self.lent.fetch_sub(1, Ordering::SeqCst);
         }
     }
 

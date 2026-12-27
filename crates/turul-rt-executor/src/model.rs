@@ -163,6 +163,37 @@ fn a_task_borrowed_while_its_source_shuts_down_is_dropped_once() {
     });
 }
 
+/// A task queued while the borrower holds the last lending place, whose pusher therefore wakes nobody, is not left
+/// behind when the borrower finds its own take empty.
+#[test]
+fn a_borrower_does_not_leave_a_task_that_woke_nobody() {
+    loom::model(|| {
+        let source = Arc::new(Executor::new(1));
+        let borrower = Arc::new(Executor::new(1));
+        source.lend_to(&borrower, 1);
+        source.core.running.store(1, Ordering::SeqCst);
+        let drops = Arc::new(AtomicUsize::new(0));
+        let first = source.spawn(Probe::new(&drops));
+        let taking = {
+            let borrower = Arc::clone(&borrower);
+            thread::spawn(move || borrower.core.borrow())
+        };
+        // The source's own worker takes the first task, then more work arrives.
+        let own = source.core.queue.pop().ok();
+        let second = source.spawn(Probe::new(&drops));
+        let pusher_saw_no_place = borrower.core.lent.load(Ordering::SeqCst) >= 1;
+        let borrowed = taking.join().expect("the borrower panicked");
+        assert!(
+            borrowed.is_some() || !pusher_saw_no_place || source.core.queue.is_empty(),
+            "a waiting task that woke nobody was left"
+        );
+        drop((own, borrowed));
+        source.shutdown();
+        cleanup::join();
+        drop((first, second));
+    });
+}
+
 /// A worker that runs the executor through `run` ends when shutdown comes, whether it is asleep, taking the task or
 /// running it, and the task it did not finish is dropped once. A worker that slept through shutdown would never return,
 /// which loom reports as a deadlock.

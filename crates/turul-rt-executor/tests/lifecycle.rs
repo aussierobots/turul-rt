@@ -964,7 +964,7 @@ impl Held {
     }
 }
 
-/// Spawns on the held source a task that reports the thread it ran on, and returns that thread's name if it ran soon.
+/// Spawns on the held source a task that reports the thread it ran on, and returns whether it ran soon.
 fn runs_elsewhere(held: &Held) -> bool {
     let (ran, seen) = std::sync::mpsc::channel();
     held.source
