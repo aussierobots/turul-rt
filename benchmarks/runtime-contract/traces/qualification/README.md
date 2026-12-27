@@ -41,3 +41,17 @@ equal completed work. A profile qualifies where its comparison meets every limit
 **Capacity**, bounded: each of those servers at rising offered rates, three rounds; the highest rate at which every
 load is offered in full without failure, with the load generator's CPU use beside it. It is the capacity of this set-up,
 load generator and server on one machine, not of a server.
+
+## Screen result
+
+2026-12-27, turul-rt 0000f6d, turul-http b87b0e7, three rounds: [`screen.tsv`](screen.tsv), [`screen.txt`](screen.txt).
+No request failed. The rule chose:
+
+| Workload | Native | Stable Tokio |
+| --- | --- | --- |
+| `mcp-long` | slots, `adaptive:50` | every 7 tasks, `block_in_place` (7 to 9 threads) |
+| `a2a-live` | slots, `tasks:7`, 32 events | every 7 tasks |
+
+Added before the confirmation runs: Tokio with computing on 4 workers, every 7 tasks and 32 busy events, as a second
+Tokio arm on `mcp-long` and `combined`. It was close to the chosen one, and `block_in_place` cannot do well with pinned
+workers, whose replacement threads keep the one CPU. Native has to meet the limits against both.

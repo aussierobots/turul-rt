@@ -1,0 +1,24 @@
+a2a-live-100k native: native-tuned
+    native-tuned             latency 0.865 of native-default, cpu 1.008 of the side's lowest
+    native-short             latency 0.883 of native-default, cpu 1.004 of the side's lowest
+    native-default           latency 1.000 of native-default, cpu 1.000 of the side's lowest
+    native-slots             latency 1.107 of native-default, cpu 1.009 of the side's lowest
+    native-slots-adaptive    latency 1.107 of native-default, cpu 1.012 of the side's lowest
+a2a-live-100k tokio: tokio-e7
+    tokio-e7                 latency 0.913 of tokio-default, cpu 1.001 of the side's lowest
+    tokio-e7-cap             latency 0.923 of tokio-default, cpu 1.001 of the side's lowest
+    tokio-e7-global          latency 0.940 of tokio-default, cpu 1.002 of the side's lowest
+    tokio-default            latency 1.000 of tokio-default, cpu 1.001 of the side's lowest
+    tokio-cap                latency 1.026 of tokio-default, cpu 1.000 of the side's lowest
+mcp-long-60k native: native-slots-adaptive
+    native-slots-adaptive    latency 0.848 of native-preset, cpu 1.003 of the side's lowest
+    native-tuned-pool        latency 0.853 of native-preset, cpu 1.016 of the side's lowest
+    native-tuned             latency 0.856 of native-preset, cpu 1.004 of the side's lowest
+    native-preset            latency 1.000 of native-preset, cpu 1.000 of the side's lowest
+    native-short             latency 1.377 of native-preset, cpu 1.000 of the side's lowest
+mcp-long-60k tokio: tokio-e7-inplace
+    tokio-e7-inplace         latency 0.238 of tokio-default, cpu 1.007 of the side's lowest
+    tokio-e7-cap-pool        latency 0.246 of tokio-default, cpu 1.020 of the side's lowest
+    tokio-e7-pool            latency 0.253 of tokio-default, cpu 1.017 of the side's lowest
+    tokio-default            latency 1.000 of tokio-default, cpu 1.001 of the side's lowest
+    tokio-e7                 latency 1.003 of tokio-default, cpu 1.000 of the side's lowest
