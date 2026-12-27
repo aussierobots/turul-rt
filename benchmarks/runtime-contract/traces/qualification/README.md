@@ -55,3 +55,24 @@ No request failed. The rule chose:
 Added before the confirmation runs: Tokio with computing on 4 workers, every 7 tasks and 32 busy events, as a second
 Tokio arm on `mcp-long` and `combined`. It was close to the chosen one, and `block_in_place` cannot do well with pinned
 workers, whose replacement threads keep the one CPU. Native has to meet the limits against both.
+
+## Confirmation, four-CPU mask
+
+2026-12-27, turul-rt a4c50e3, turul-http b87b0e7, ten rounds: [`confirm-mask.tsv`](confirm-mask.tsv), scored by
+[`report.py`](report.py) into [`confirm-mask.txt`](confirm-mask.txt). No request failed. Counts are measures passing,
+failing and inconclusive; `control` is native's p99 over Tokio's.
+
+| Comparison | Workload | Counts | `control` p99 | Qualifies |
+| --- | --- | --- | --- | --- |
+| Out of the box | `mcp-long` 30k | 13/0/0 | 0.19 | yes |
+| | `mcp-long` 60k | 12/0/1 | 0.16 | no, one inconclusive |
+| | `a2a-live` 50k, 100k | 4/4/5, 4/6/3 | 1.37, 1.50 | no |
+| | `combined` 50k, 100k | 14/4/3, 13/4/4 | 0.10, 0.19 | no, p50 limits failed |
+| `mixed-compute` against `block_in_place` | `mcp-long` 30k, 60k | 8/2/3, 11/0/2 | 1.14, 0.63 | no |
+| | `combined` 50k | 8/2/11 | 1.14 | no |
+| | `combined` 100k | not scored | | no, unequal work in one round |
+| `mixed-compute` against 4 compute workers | `mcp-long` 30k, 60k | 10/1/2, 10/1/2 | 0.70, 0.55 | no |
+| | `combined` 50k, 100k | 13/1/7, 16/0/5 | 0.66, 0.59 | no |
+| `io-responsive` | `a2a-live` 50k, 100k | 6/3/4, 4/5/4 | 1.32, 1.45 | no |
+
+Held-stream delivery from when due is ahead on `a2a-live` in every comparison that has it.

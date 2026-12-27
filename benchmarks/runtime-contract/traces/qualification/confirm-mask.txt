@@ -1,0 +1,57 @@
+out of the box: native-default / tokio-default
+    mcp-long-30k   13/0/0  control_p99 0.19 [0.17,0.20]  QUALIFIES
+        fails: -
+        wins:  call_p50=0.39 call_p99=0.18 list_p50=0.45 list_p99=0.18 notify_p50=0.39 notify_p99=0.18 control_p50=0.13 control_p99=0.19 progress_p50=0.31 progress_p99=0.18 release_p50=0.44 release_p99=0.16
+    mcp-long-60k   12/0/1  control_p99 0.16 [0.15,0.16]  does not qualify
+        fails: -
+        wins:  call_p50=0.41 call_p99=0.17 list_p50=0.42 list_p99=0.17 notify_p50=0.57 notify_p99=0.17 control_p50=0.51 control_p99=0.16 progress_p50=0.46 progress_p99=0.17 release_p99=0.17
+    a2a-live-50k   4/4/5  control_p99 1.37 [1.24,1.51]  does not qualify
+        fails: send_p99=1.26 poll_p99=1.26 control_p99=1.37 stream_p99=1.27
+        wins:  live_due_p50=0.06 live_due_p99=0.53
+    a2a-live-100k  4/6/3  control_p99 1.50 [1.32,1.70]  does not qualify
+        fails: poll_p50=1.78 poll_p99=1.16 control_p99=1.50 stream_p50=2.58 stream_p99=1.19 release_p99=1.36
+        wins:  live_due_p50=0.07 live_due_p99=0.49
+    combined-50k   14/4/3  control_p99 0.10 [0.05,0.22]  does not qualify
+        fails: send_p50=1.45 poll_p50=1.24 notify_p50=1.26 progress_p50=1.39
+        wins:  send_p99=0.12 poll_p99=0.11 call_p99=0.12 list_p99=0.12 notify_p99=0.11 control_p99=0.10 stream_p99=0.11 progress_p99=0.11 live_due_p50=0.08 live_due_p99=0.15 release_p99=0.14
+    combined-100k  13/4/4  control_p99 0.19 [0.11,0.34]  does not qualify
+        fails: send_p50=1.19 poll_p50=1.40 notify_p50=1.36 control_p50=1.80
+        wins:  send_p99=0.20 poll_p99=0.20 call_p99=0.20 list_p50=0.83 list_p99=0.21 notify_p99=0.21 control_p99=0.19 stream_p99=0.21 progress_p99=0.21 live_due_p50=0.12 live_due_p99=0.21 release_p99=0.24
+mixed-compute: native-slots-adaptive / tokio-e7-inplace
+    mcp-long-30k   8/2/3  control_p99 1.14 [1.00,1.29]  does not qualify
+        fails: notify_p50=1.19 control_p50=1.06
+        wins:  call_p99=0.73 list_p50=0.93 list_p99=0.74 notify_p99=0.80 progress_p50=0.90 progress_p99=0.64
+    mcp-long-60k   11/0/2  control_p99 0.63 [0.55,0.73]  does not qualify
+        fails: -
+        wins:  call_p50=0.88 call_p99=0.64 list_p50=0.81 list_p99=0.61 notify_p99=0.67 control_p50=0.87 control_p99=0.63 progress_p99=0.60
+    combined-50k   8/2/11  control_p99 1.14 [0.90,1.44]  does not qualify
+        fails: send_p50=1.29 notify_p50=1.10
+        wins:  live_due_p50=0.08 live_due_p99=0.85
+    combined-100k  not scored, does not qualify: combined-100k run 8: unequal work, per_s 100397 and 102626
+mixed-compute, second Tokio arm: native-slots-adaptive / tokio-e7-cap-pool
+    mcp-long-30k   10/1/2  control_p99 0.70 [0.61,0.80]  does not qualify
+        fails: notify_p50=1.17
+        wins:  call_p50=0.64 call_p99=0.30 list_p50=0.91 list_p99=0.66 notify_p99=0.65 control_p99=0.70 progress_p50=0.88 progress_p99=0.56
+    mcp-long-60k   10/1/2  control_p99 0.55 [0.50,0.61]  does not qualify
+        fails: notify_p50=1.24
+        wins:  call_p50=0.55 call_p99=0.41 list_p50=0.90 list_p99=0.65 notify_p99=0.70 control_p99=0.55 progress_p99=0.64 release_p50=0.73
+    combined-50k   13/1/7  control_p99 0.66 [0.47,0.91]  does not qualify
+        fails: send_p50=1.24
+        wins:  call_p50=0.61 call_p99=0.50 list_p50=0.93 control_p99=0.66 stream_p50=0.86 progress_p50=0.85 live_due_p50=0.08 live_due_p99=0.78 release_p50=0.69 release_p99=0.67
+    combined-100k  16/0/5  control_p99 0.59 [0.54,0.65]  does not qualify
+        fails: -
+        wins:  send_p99=0.75 poll_p99=0.75 call_p50=0.47 call_p99=0.43 list_p50=0.79 list_p99=0.72 notify_p99=0.74 control_p99=0.59 stream_p99=0.75 progress_p99=0.75 live_due_p50=0.15 release_p50=0.78
+io-responsive: native-tuned / tokio-e7
+    a2a-live-50k   6/3/4  control_p99 1.32 [0.96,1.81]  does not qualify
+        fails: send_p99=1.59 poll_p99=1.43 stream_p99=1.93
+        wins:  live_due_p50=0.07 live_due_p99=0.53
+    a2a-live-100k  4/5/4  control_p99 1.45 [1.27,1.65]  does not qualify
+        fails: send_p99=1.09 poll_p50=1.11 poll_p99=1.20 control_p99=1.45 stream_p99=1.27
+        wins:  live_due_p50=0.07 live_due_p99=0.62
+research (unstable Tokio), no win measure: native-slots-adaptive / tokio-research
+    mcp-long-30k   8/2/3  control_p99 1.03 [0.91,1.17]  does not qualify
+        fails: call_p50=1.14 notify_p50=1.19
+        wins:  call_p99=0.72 list_p99=0.74 notify_p99=0.75 progress_p99=0.64
+    mcp-long-60k   12/0/1  control_p99 0.66 [0.55,0.79]  does not qualify
+        fails: -
+        wins:  call_p50=0.85 call_p99=0.63 list_p50=0.80 list_p99=0.61 notify_p99=0.66 control_p50=0.83 control_p99=0.66 progress_p50=0.82 progress_p99=0.60 release_p50=0.72
