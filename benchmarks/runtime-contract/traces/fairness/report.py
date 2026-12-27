@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`report.py`: paired ratios with 95% intervals from rows.tsv, and median figures, one block a comparison.
+"""`report.py [rows-pool4.tsv]`: paired ratios with 95% intervals from rows.tsv, and median figures, one block a comparison.
 
 A measure passes when its whole interval is at or within the limit, fails when wholly beyond it, and is otherwise
 inconclusive. Held-stream delivery is timed from when an event was due."""
@@ -7,12 +7,13 @@ import collections
 import math
 import pathlib
 import statistics
+import sys
 
 T = [12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26]
 LABELS = ("send", "poll", "call", "list", "notify", "control", "stream", "progress", "live_due", "release")
 
 rows = {}
-for line in open(pathlib.Path(__file__).parent / "rows.tsv"):
+for line in open(pathlib.Path(__file__).parent / (sys.argv[1] if sys.argv[1:] else "rows.tsv")):
     row = dict(x.split("=", 1) for x in line.rstrip("\n").split("\t") if "=" in x)
     rows[row["case"], row["server"], row["run"]] = row
 cases = sorted({c for c, _, _ in rows})
@@ -38,9 +39,12 @@ def median(case, server, metric):
 bad = sum(int(v["failures"]) + int(v["stranded"]) + abs(int(v["leaked"])) + int(v.get("live_failures", 0))
           for v in rows.values())
 print(f"failures, stranded and leaked {bad}; lowest achieved over offered {min(float(v['rate_ratio']) for v in rows.values())}")
-for a, b in (("native-default", "tokio-default"), ("native", "tokio"), ("native", "tokio-cap"),
-             ("native-pool", "tokio-pool"), ("native-pool", "tokio-cap-pool"), ("native", "tokio-pool"),
-             ("native", "tokio-cap-pool"), ("native-default", "tokio-pool")):
+present = {s for _, s, _ in rows}
+pairs = (("native-default", "tokio-default"), ("native", "tokio"), ("native", "tokio-cap"), ("native-pool", "tokio-pool"),
+         ("native-pool", "tokio-cap-pool"), ("native", "tokio-pool"), ("native", "tokio-cap-pool"),
+         ("native-default", "tokio-pool"), ("native", "tokio-pool4"), ("native", "tokio-cap-pool4"),
+         ("native-default", "tokio-pool4"))
+for a, b in (p for p in pairs if present.issuperset(p)):
     print(f"== {a} / {b}: pass/fail/inconclusive, then ratios (* interval excludes 1)")
     for case in cases:
         counts = collections.Counter()
@@ -63,5 +67,7 @@ for case in cases:
              if any(c == case and m in v for (c, _, _), v in rows.items())]
     print(f"  {case}: {' '.join(m.removesuffix('_us') for m in shown)}")
     for server in ("native-default", "tokio-default", "native", "tokio", "tokio-cap", "native-pool", "tokio-pool",
-                   "tokio-cap-pool"):
+                   "tokio-cap-pool", "tokio-pool4", "tokio-cap-pool4"):
+        if server not in present:
+            continue
         print(f"    {server:16}" + " ".join(f"{median(case, server, m):8.0f}" for m in shown))

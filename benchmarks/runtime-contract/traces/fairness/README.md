@@ -31,12 +31,28 @@ p99, native's tuned setting over the best stable Tokio arrangement measured for 
   combined load and 4/7/2 on A2A. Against Tokio with computing workers of its own it is 9/3/1, 13/6/2 and 11/2/0.
 - CPU a request is 0.99 to 1.05 times Tokio's.
 
+## Four computing workers for Tokio
+
+An older three-run screen with four computing workers did better for stably tuned Tokio and showed no lead of native,
+so eight more rounds ran at once after the first run, same revisions and binaries: [`run4.sh`](run4.sh),
+[`rows-pool4.tsv`](rows-pool4.tsv), `report.py rows-pool4.tsv` (its output is [`report-pool4.txt`](report-pool4.txt)).
+
+p99, native's tuned setting (computing on its serving workers) over Tokio with four computing workers:
+
+| Case | Control | Poll or call | Measures: pass / fail / inconclusive |
+|---|---:|---:|---:|
+| `mcp-long-60k` | 0.57 | call 0.40 | 9/1/3 |
+| `combined-100k` | 0.54 | 0.60 (call 0.34) | 16/0/5 |
+
+Four workers do better for Tokio than two, and native stays ahead. The failing measure is `notify` p50 on `mcp-long`,
+1.17 times Tokio's (1.21 with the busy-event cap).
+
 ## Limits
 
-One machine, one mask, one offered rate a case, and one size of computing pool (two workers). An older three-run
-screen with four computing workers did better for stably tuned Tokio on `mcp-long` and showed no lead of native; that
-size is not yet repeated here. The servers are
+One machine, one mask, one offered rate a case, and one size of computing pool in the first run (two workers); four is in
+the check below, and no other size was tried. The servers are
 `turul-http`'s harness, not either framework. Why a pool costs Tokio so much on A2A was not looked into.
 
-Raw data: `fairness-2026-12-27/raw.tar.zst` in the evidence folder of the Linux machine, with one copy,
-SHA-256 `b98dfc66581f669ee4feb3b4938e0e550a760b0054afa42de70b8b19e4058599`.
+Raw data: `fairness-2026-12-27/raw.tar.zst` and `raw-pool4.tar.zst` in the evidence folder of the Linux machine, with one copy,
+SHA-256 `b98dfc66581f669ee4feb3b4938e0e550a760b0054afa42de70b8b19e4058599` and
+`f77a6b1b797ea412bef21791d093724f0f50b3e47d52fa40c2c375a51eb4ba5e`.
