@@ -1,43 +1,57 @@
-# Computing tasks on workers of their own (2026-12-26)
+# Computing tasks on workers of their own, with and without lending (2026-12-27)
 
-`turul-http` `98d3914` on `turul-rt` `3a76021`, Linux x86_64, server held to four CPUs whatever the thread count, load
-on others. Run by [`compute-separation.sh`](../../compute-separation.sh), five runs an arm: the mixed study of
-`turul-http`'s `ceiling.py` (30,000 short calls/s, control 100/s, 200 ticking streams, cancellations, and computing
-calls of 10 ms at 150/s, 40 ms at 40/s, or 10 ms at 600/s, which asks for about six CPUs). Raw rows: `all.tsv`.
+`turul-http` `21139b4` on `turul-rt` `1ef0447`, Linux x86_64, server held to four CPUs whatever the thread count, load
+on others. Run by [`compute-separation.sh`](../../compute-separation.sh), five runs an arm, 285 runs, no failures: the
+mixed study of `turul-http`'s `ceiling.py` (30,000 short calls/s, control 100/s, about 3,000 stream ticks/s,
+400 cancellations/s, and computing calls of 10 ms at 150/s, 40 ms at 40/s, or 10 ms at 600/s, which asks for about six
+CPUs). Native and Tokio delivered the same ticks and cancellations. Raw rows: `all.tsv`.
 
-Arms: `ioN-classM` is N native workers and M compute workers taking calls by their class; `ioN-poolM` is a second
-runtime of M workers that the handler hands the computation to; `short` is `worker-local-slots` with seven-task turns.
-Tokio's pool arms use `event_interval=7`.
+Arms: `ioN-classM` is N native workers and M compute workers taking calls by their class; `-lendK` also lets K of the
+serving workers run waiting computing tasks; `ioN-poolM` is a second runtime of M workers that the handler hands the
+computation to; `short` is `worker-local-slots` with seven-task turns. Tokio's pool arms use `event_interval=7`.
 
-Medians of runs, microseconds. Overload, the arms that computed about 272 calls/s:
+## Overload (10 ms at 600/s)
 
-| Arm | short p99 | control p99 (range) | cancel p99 | stream p99 |
-| --- | --- | --- | --- | --- |
-| native-short-class2 | 530 | 294 (241-320) | 422 | 54 |
-| native-io2-class2 | 525 | 389 (349-415) | 442 | 44 |
-| native-io4-class2 | 568 | 346 (343-387) | 406 | 77 |
-| tokio-e7-io2-pool2 | 716 | 528 (448-539) | 625 | 59 |
-| tokio-e7-io4-pool2 | 745 | 365 (279-453) | 642 | 182 |
+Medians of runs; latencies are p99 in microseconds.
 
-Unseparated arms in overload, native and Tokio alike, computed about 530 calls/s with short and control p99 of 1.8 to
-3.5 seconds.
+| Arm | computed/s | short | control | cancel | stream |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| native, unseparated | 536 | 3,593,052 | 2,376,462 | 217,253 | 14,707 |
+| tokio-e7, unseparated | 529 | 3,372,105 | 2,648,424 | 222,071 | 160 |
+| native-io4-class2 | 273 | 447 | 204 | 260 | 57 |
+| native-io2-class2 | 273 | 352 | 280 | 302 | 31 |
+| native-short-class2 | 273 | 364 | 147 | 351 | 47 |
+| tokio-e7-io2-pool2 | 274 | 347 | 170 | 349 | 28 |
+| tokio-e7-io4-pool2 | 274 | 408 | 148 | 326 | 66 |
+| native-io4-class2-lend1 | 404 | 1,121 | 632 | 515 | 75 |
+| native-io4-class2-lend2 | 454 | 2,965 | 2,648 | 2,287 | 417 |
+| native-io4-class2-lend3 | 463 | 3,528 | 3,028 | 3,117 | 1,247 |
+| native-io4-class4 | 457 | 1,184 | 900 | 1,342 | 142 |
+| tokio-e7-io4-pool4 | 475 | 1,118 | 627 | 1,056 | 68 |
 
-Within capacity (10 ms at 150/s):
+- Separation keeps short, control and cancellation p99 under half a millisecond in overload, against seconds, at about
+  half the compute throughput. Native and Tokio-with-a-pool are level: neither leads across the arms.
+- An earlier run of this study had native's latency below Tokio's. That did not repeat with the current harness, in which
+  both send equal ticks.
+- Lending raises compute throughput and gives back latency. Four compute workers without lending (`class4`) computed as
+  much as two with two lent, with less than half the short p99 and a third of the control p99. Lending one (404/s) is a
+  point between `class2` and `class4`, not better than either.
+- At about 460 to 475/s, `tokio-e7-io4-pool4` computed more than `native-io4-class4` with lower latency.
 
-| Arm | short p99 | control p99 | cancel p99 | stream p99 |
-| --- | --- | --- | --- | --- |
-| native | 486 | 159 | 188 | 59 |
-| native-io4-class2 | 648 | 292 | 402 | 88 |
-| tokio-e7 | 6,558 | 1,623 | 4,968 | 181 |
-| tokio-e7-io2-pool2 | 691 | 547 | 670 | 66 |
-| tokio-e7-io4-pool2 | 1,036 | 223 | 467 | 180 |
+## Within capacity
 
-- Separation protects short, control and cancellation latency in overload, at about half the compute throughput. Tokio
-  with a pool of its own gets the same kind of protection; native's was lower in these medians.
-- Within capacity, separation did not help native, which was already at or below every other arm unseparated.
+| Arm | short, 10 ms | control, 10 ms | short, 40 ms | control, 40 ms |
+| --- | ---: | ---: | ---: | ---: |
+| native | 450 | 108 | 295 | 156 |
+| native-short | 226 | 83 | 236 | 101 |
+| native-io4-class2 | 429 | 150 | 423 | 143 |
+| tokio-e7 | 5,538 | 154 | 3,929 | 855 |
+| tokio-e7-io2-pool2 | 361 | 205 | 382 | 199 |
+| tokio-e7-io4-pool2 | 1,046 | 142 | 432 | 157 |
+
+- Unseparated native is as good as or better than every separated arm, and `native-short` is the best short p99 here.
+  Unseparated Tokio needs a pool to reach a millisecond.
+- CPU: native used about 1.69 cores to Tokio's 1.60 to 1.67 for the same completed work, up to 6% more.
 - One compute worker (`class1`, `pool1`) cannot keep up with 150/s of 10 ms calls (about 137 completed, p99 0.4 s or
   more), so those arms did not do equal work.
-- CPU is not comparable between backends here: native delivered about 6,300 stream events/s and Tokio about 4,000 (the
-  harness's ticks; timer granularity is the likely cause, not verified), and native used 0.9 CPUs to Tokio's 0.6.
-- One machine, loopback load, one request shape for the computing calls. Lending idle workers and protected control
-  capacity are not built.
+- One machine, loopback load, one request shape for the computing calls. Control workers are not measured.
