@@ -54,4 +54,24 @@ Medians of runs; latencies are p99 in microseconds.
 - CPU: native used about 1.69 cores to Tokio's 1.60 to 1.67 for the same completed work, up to 6% more.
 - One compute worker (`class1`, `pool1`) cannot keep up with 150/s of 10 ms calls (about 137 completed, p99 0.4 s or
   more), so those arms did not do equal work.
-- One machine, loopback load, one request shape for the computing calls. Control workers are not measured.
+- One machine, loopback load, one request shape for the computing calls.
+
+## Control workers
+
+`turul-http` `5ae5e1e` on `turul-rt` `14a4a71`, a second run of 105, no failures, raw rows in `control.tsv`. In the
+`-control1` arms the server spawns each control request as a `Control` task and native has one worker for them; the
+other arms handle it in the connection's task. Compare only within this table. Control p99, microseconds:
+
+| Arm | 10 ms, 150/s | 40 ms, 40/s | overload |
+| --- | ---: | ---: | ---: |
+| native | 129 | 138 | 2,387,494 |
+| native-control1 | 502 | 233 | 2,518,937 |
+| native-io4-class2 | 139 | 168 | 199 |
+| native-io4-class2-control1 | 314 | 424 | 353 |
+| tokio-e7-io4-pool2 | 145 | 118 | 145 |
+
+- A control worker raised control p99 in every case measured except unseparated overload, where control took seconds
+  with or without it.
+- It cannot help while the serving workers are held: they still read the request. The added cost is probably the handing
+  of the task to another thread; that was not traced.
+- It stays off. Separating the computing is what protects control requests here.
