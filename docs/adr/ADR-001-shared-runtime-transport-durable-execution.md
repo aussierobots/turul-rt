@@ -755,4 +755,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-27 | Execution environments and providers: classes, environments and resource requirements are kept apart, as architecture only; required by the maintainer. |
 | 2026-12-27 | The M7 scheduling requirements are marked as requirements, with what native has of them today. |
 | 2026-12-27 | The runtime's and a scope's places for reserved work are decided (ADR-002 D11): `spawn` uncounted, a count and no semaphore. The maintainer's approval. |
-| 2026-12-27 | Confirmation: three comparisons reported apart (out of the box, competitive stable, research with unstable settings), where computing runs stated with each result, and a profile beats stable Tokio only against the best stable arrangement measured. The maintainer's direction. |
+| 2026-12-27 | Confirmation: three comparisons reported apart (out of the box, competitive stable, research with unstable settings), where computing runs stated with each result. The maintainer's direction. Proposed with it and awaiting review: a profile beats stable Tokio only against the best stable arrangement measured. |
