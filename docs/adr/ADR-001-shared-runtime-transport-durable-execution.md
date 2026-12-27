@@ -595,6 +595,8 @@ The native backend becomes a framework’s default only when it passes this benc
 | Overload (2× saturation for 10 minutes) | Memory bounded, no crash, recovers within 30 s |
 | Soak (24 h mixed load) | No leak, hang or unexplained error |
 
+**Which Tokio.** Every comparison says which kind of arrangement it is against, and the kinds are never merged: Tokio's defaults; settings only; the application changed to suit Tokio (`block_in_place`, or a second runtime for computing); and experimental Tokio. Both sides run the same application on this contract, so a comparison is of backends and is not evidence about an application written on Tokio directly. A highest rate held among those offered is a bound, not capacity: two servers that held the same rate have not been shown to have equal throughput.
+
 The current performance work has its own criteria, ahead of this gate and not replacing it. Servers are compared at fixed offered rates, with identical completed work; settings that Tokio offers only to unstable builds are reported separately and native is not required to beat them. Each ratio comes from independent paired runs, lower being better, with its 95 per cent confidence interval, and has one of three outcomes against its limit:
 
 | Outcome | Rule |
@@ -729,6 +731,7 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 
 | Date | Change |
 | --- | --- |
+| 2026-12-28 | Confirmation: comparisons name the kind of Tokio arrangement, are of backends on one contract, and report rates held as bounds. The maintainer's approval. |
 | 2026-12-26 | Open questions gain the conflict between the queue limit requirement and the scheduler's unlimited run queues. Nothing is decided. |
 | 2026-12-26 | Proposed, awaiting review: memory is bounded by limits on what is admitted and on outstanding tasks; run queues have none and no wake is refused. The maintainer supports bounding admission at connections, handlers and task creation; nothing new is built. |
 | 2026-12-26 | The proposal, revised after review against both repositories: owners, a place reserved before work, `spawn` neither counted nor refused, a name-lookup default of 64, and `turul-http`'s part in its ADR-005. It proposes no handler limit and does not bound plain `spawn`, both narrower than the direction given. Still proposed. |

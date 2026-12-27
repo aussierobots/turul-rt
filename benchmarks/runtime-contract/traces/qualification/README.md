@@ -42,6 +42,21 @@ equal completed work. A profile qualifies where its comparison meets every limit
 load is offered in full without failure, with the load generator's CPU use beside it. It is the capacity of this set-up,
 load generator and server on one machine, not of a server.
 
+## What the Tokio arrangements are
+
+Every server here is the same RPC server on Turul's contract, so these runs compare two backends. They do not compare
+Turul with an application written on Tokio directly.
+
+| Kind | Arrangement | Exactly |
+| --- | --- | --- |
+| Default | `tokio-default` | no setting |
+| Settings only | `tokio-e7` | `TURUL_RT_TOKIO_EVENT_INTERVAL=7` |
+| Application changed | `tokio-e7-inplace` | every 7 tasks, and the handler computes inside `block_in_place` |
+| Application changed | `tokio-e7-cap-pool` | every 7 tasks, 32 busy events, and computing sent to a second runtime of 4 workers |
+| Experimental | `tokio-research` | the chosen arrangement in a `--cfg tokio_unstable` build, `EAGER_DRIVER_HANDOFF=1` |
+
+Native's arrangements are settings only; none changes the handler.
+
 ## Screen result
 
 2026-12-27, turul-rt 0000f6d, turul-http b87b0e7, three rounds: [`screen.tsv`](screen.tsv), [`screen.txt`](screen.txt).
@@ -95,7 +110,8 @@ other cases were not scored: one round was offered less than its load in full, o
 ## Capacity
 
 Three rounds, load generator and server on one machine, so the capacity of this set-up: [`capacity.tsv`](capacity.tsv),
-[`capacity.txt`](capacity.txt). Native and Tokio do not differ.
+[`capacity.txt`](capacity.txt). The figures are rates that were held or not among those offered, not maximum capacity, so
+they show no throughput difference and do not show there is none.
 
 - `a2a-live`: every server held 300,000 requests a second, the highest offered; the limit was not found. Native's
   server cores were up to 3% above Tokio's at each rate.
@@ -112,5 +128,5 @@ Three rounds, load generator and server on one machine, so the capacity of this 
   the best Tokio arrangement measured. Not qualified.
 - `io-responsive`: not qualified.
 - CPU per request: native costs 2.0% to 2.9% more than Tokio on `a2a-live` in the confirmation runs, every interval
-  above 1; on `mcp-long` it is within 1.2% either way. No throughput difference was found, so the framework gate of 15%
+  above 1; on `mcp-long` it is within 1.2% either way. No throughput gain was shown, so the framework gate of 15%
   better throughput or CPU is not met on these workloads.

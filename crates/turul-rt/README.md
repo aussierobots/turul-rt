@@ -49,7 +49,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 
 The Tokio variables are read only with `turul-rt-tokio`'s `tuning` feature; the last two take `1`. A program that uses `turul-rt-tokio` directly sets the same with `turul_rt_tokio::Options`.
 
-To turn work away before acting on it, reserve a place for it and spawn the work holding the place. The place is free again once that future is destroyed, however it ends. `spawn` itself is never counted or refused, so only work that reserves is bounded. A task scope can carry a limit of its own, `handle.scope().max_reserved_tasks(n)`.
+To turn work away before acting on it, reserve a place for it and spawn the work holding the place. The place is free again once that future is destroyed, however it ends. `spawn` itself is never counted or refused, so only work that reserves is bounded. A handler that computes without yielding in its own task never holds more places than there are workers, so the limit bounds only work that waits or is spawned. A task scope can carry a limit of its own, `handle.scope().max_reserved_tasks(n)`.
 
 ```rust,ignore
 let Ok(place) = handle.try_reserve() else {

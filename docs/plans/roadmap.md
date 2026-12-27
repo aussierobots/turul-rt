@@ -29,7 +29,7 @@ What a framework knows about an operation is declarative metadata and optional: 
 
 - **Workload-aware scheduling** (requested 2026-12-23): the Control, User, Cpu and Blocking classes with protected control, bounded compute capacity and lending of idle capacity, prototyped on the existing mechanisms. It follows the current comparisons with Tokio. Approved to build on 2026-12-26; the scope is row 4 of [park-review.md](park-review.md).
 - **Native run queue**: on one worker its `push` and `pop` are the largest cost of a message ([performance-investigation.md](performance-investigation.md)).
-- **Compile-time specialisation of the Tokio spawn path**: deferred 2026-12-26.
+- **Compile-time specialisation of the Tokio spawn path**: deferred 2026-12-26; assessed 2026-12-28 and not recommended ([`traces/spawn-paths`](../../benchmarks/runtime-contract/traces/spawn-paths/README.md)).
 - **Adapting a worker's turn to the load** inside one configuration: to be investigated, not started (ADR-009 D7).
 - **A lighter spawn wrapper on the Tokio backend.** A spawn and join inside a worker takes 322 ns through the contract and 207 ns on Tokio directly ([performance-investigation.md](performance-investigation.md), Compile-time specialisation). The indirect calls are a few nanoseconds of that; the rest is the wrapper's work and allocation. Measure where the time goes on the current code, then reduce it with no change to the public API and no specialised or generated design. It follows the current comparisons with Tokio.
 
