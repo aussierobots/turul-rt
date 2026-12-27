@@ -907,3 +907,151 @@ suite!(owned_queues, Executor::with_owned_queues);
 suite!(lending_queues, Executor::with_lending_queues);
 suite!(watched_queues, watched);
 suite!(selective_wakes, Executor::with_selective_wakes);
+
+/// Lending links two executors, and neither link may keep either of them alive.
+#[test]
+fn executors_lending_to_themselves_or_each_other_are_freed() {
+    let alone = Executor::new(1);
+    alone.lend_to(&alone, 1);
+    let watched = alone.watch();
+    drop(alone);
+    assert!(watched.upgrade().is_none(), "lending to itself kept it");
+
+    let (first, second) = (Executor::new(1), Executor::new(1));
+    first.lend_to(&second, 1);
+    second.lend_to(&first, 1);
+    let watched = (first.watch(), second.watch());
+    drop((first, second));
+    assert!(watched.0.upgrade().is_none() && watched.1.upgrade().is_none());
+}
+
+/// A thread driving `executor` until it shuts down.
+fn worker(executor: &Arc<Executor>) -> thread::JoinHandle<()> {
+    let executor = Arc::clone(executor);
+    thread::spawn(move || block_on(executor.run()))
+}
+
+/// A source whose one worker is held in a task, so that whatever else it is given waits for a borrower.
+struct Held {
+    source: Arc<Executor>,
+    release: std::sync::mpsc::Sender<()>,
+    worker: thread::JoinHandle<()>,
+}
+
+impl Held {
+    fn new(source: Arc<Executor>) -> Self {
+        let worker = worker(&source);
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let (started, seen) = std::sync::mpsc::channel();
+        source
+            .spawn(async move {
+                started.send(()).expect("the test waits");
+                let _ = released.recv();
+            })
+            .detach();
+        seen.recv_timeout(Duration::from_secs(10)).expect("held");
+        Self {
+            source,
+            release,
+            worker,
+        }
+    }
+
+    fn end(self) {
+        self.release.send(()).expect("held");
+        self.source.shutdown();
+        self.worker.join().expect("the worker ends");
+    }
+}
+
+/// Spawns on the held source a task that reports the thread it ran on, and returns that thread's name if it ran soon.
+fn runs_elsewhere(held: &Held) -> bool {
+    let (ran, seen) = std::sync::mpsc::channel();
+    held.source
+        .spawn(async move {
+            let _ = ran.send(());
+        })
+        .detach();
+    seen.recv_timeout(Duration::from_millis(500)).is_ok()
+}
+
+#[test]
+fn only_the_first_borrower_is_lent_to() {
+    let source = Arc::new(Executor::new(1));
+    let (first, second) = (Arc::new(Executor::new(1)), Arc::new(Executor::new(1)));
+    source.lend_to(&first, 1);
+    source.lend_to(&second, 1);
+    let held = Held::new(Arc::clone(&source));
+
+    let other = worker(&second);
+    assert!(!runs_elsewhere(&held), "the second borrower took a task");
+    let lent = worker(&first);
+    assert!(runs_elsewhere(&held), "the first borrower took none");
+
+    held.end();
+    first.shutdown();
+    second.shutdown();
+    lent.join().expect("ends");
+    other.join().expect("ends");
+}
+
+/// A borrowed task that panics, or is cancelled before anyone takes it, gives back the one place lent.
+#[test]
+fn a_lent_place_is_not_lost_to_a_task_that_panics_or_is_cancelled() {
+    let source = Arc::new(Executor::new(1));
+    let borrower = Arc::new(Executor::new(1));
+    source.lend_to(&borrower, 1);
+    let held = Held::new(Arc::clone(&source));
+
+    let drops = Drops::default();
+    drop(source.spawn(drops.waiting()));
+    let panics = source.spawn(async { panic!("in a borrowed task") });
+    let lent = worker(&borrower);
+    for _ in 0..3 {
+        assert!(runs_elsewhere(&held), "the place was not given back");
+    }
+    assert_eq!(drops.count(), 1);
+    assert!(panics.is_finished());
+
+    held.end();
+    borrower.shutdown();
+    lent.join().expect("the borrowing worker survived");
+    drop(panics);
+}
+
+/// Both executors shut down at once while tasks are being lent: every future is dropped once and both are freed.
+#[test]
+fn shutting_both_down_during_lending_drops_every_task_once() {
+    let rounds = if cfg!(miri) { 2 } else { 200 };
+    for _ in 0..rounds {
+        let source = Arc::new(Executor::new(1));
+        let borrower = Arc::new(Executor::new(1));
+        source.lend_to(&borrower, 1);
+        let held = Held::new(Arc::clone(&source));
+        let lent = worker(&borrower);
+        let drops = Drops::default();
+        let tasks: Vec<_> = (0..8).map(|_| source.spawn(drops.waiting())).collect();
+
+        held.release.send(()).expect("held");
+        let stopping = {
+            let borrower = Arc::clone(&borrower);
+            thread::spawn(move || borrower.shutdown())
+        };
+        source.shutdown();
+        stopping.join().expect("shuts down");
+        held.worker.join().expect("ends");
+        lent.join().expect("ends");
+        let watched = (source.watch(), borrower.watch());
+        drop((tasks, source, held.source, borrower));
+        let waited = Instant::now();
+        while drops.count() < 8 || watched.0.upgrade().is_some() || watched.1.upgrade().is_some() {
+            assert!(
+                waited.elapsed() < Duration::from_secs(10),
+                "{} dropped",
+                drops.count()
+            );
+            thread::yield_now();
+        }
+        assert_eq!(drops.count(), 8);
+    }
+}

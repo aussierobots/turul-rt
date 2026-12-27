@@ -133,6 +133,36 @@ fn a_wake_onto_a_lending_queue_racing_shutdown_drops_the_task_once() {
     a_wake_while_shutdown_runs_drops_the_waiting_task_once(|| Executor::with_lending_queues(1));
 }
 
+/// A borrower takes a waiting task while its source shuts down: whichever gets the task, its future is dropped once
+/// and the place lent is given back.
+#[test]
+fn a_task_borrowed_while_its_source_shuts_down_is_dropped_once() {
+    loom::model(|| {
+        let source = Arc::new(Executor::new(1));
+        let borrower = Arc::new(Executor::new(1));
+        source.lend_to(&borrower, 1);
+        // Stands for the source's one worker being held in a task, which is when the borrower is let take.
+        source.core.running.store(1, Ordering::SeqCst);
+        let drops = Arc::new(AtomicUsize::new(0));
+        let task = source.spawn(Probe::new(&drops));
+        let taking = {
+            let borrower = Arc::clone(&borrower);
+            thread::spawn(move || {
+                if let Some((source, runnable)) = borrower.core.borrow() {
+                    borrower.core.run_borrowed(&source, runnable);
+                }
+            })
+        };
+        source.shutdown();
+        taking.join().expect("the borrower panicked");
+        cleanup::join();
+        assert_eq!(drops.load(Ordering::SeqCst), 1);
+        assert_eq!(source.registered(), 0);
+        assert_eq!(borrower.core.lent.load(Ordering::SeqCst), 0);
+        drop(task);
+    });
+}
+
 /// A worker that runs the executor through `run` ends when shutdown comes, whether it is asleep, taking the task or
 /// running it, and the task it did not finish is dropped once. A worker that slept through shutdown would never return,
 /// which loom reports as a deadlock.

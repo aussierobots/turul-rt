@@ -51,7 +51,7 @@ use async_task::{Builder, Runnable, Schedule, ScheduleInfo, Task, WithInfo};
 
 use counts::{Counts, Event};
 use idle::Idle;
-use sync::{AtomicBool, Mutex, fence, lock};
+use sync::{AtomicBool, Count, Mutex, fence, lock};
 use turn::{Budget, Pace};
 use watch::{Look, Watch, Watcher};
 
@@ -180,13 +180,14 @@ struct Core {
     /// Set when shutdown begins: from then on no task is run.
     stopping: AtomicBool,
     /// The executor whose waiting tasks this one's idle workers take, and how many may run them at once.
-    source: OnceLock<(Arc<Core>, usize)>,
+    /// Neither link keeps an executor alive, so no arrangement of lending can.
+    source: OnceLock<(std::sync::Weak<Core>, usize)>,
     /// How many of this executor's workers are running a task of `source`.
-    lent: AtomicUsize,
+    lent: Count,
     /// The executor whose workers take this one's waiting tasks.
     borrower: OnceLock<std::sync::Weak<Core>>,
     /// How many of this executor's workers are running a task, counted only when there is a `borrower`.
-    running: AtomicUsize,
+    running: Count,
 }
 
 impl Core {
@@ -242,8 +243,10 @@ impl Core {
 
     /// A waiting task of `source` for a worker here to run: only when the source's own workers are all running one, and
     /// fewer than the bound here are.
-    fn borrow(&self) -> Option<Runnable> {
+    /// The task comes with the executor it was taken from.
+    fn borrow(&self) -> Option<(Arc<Core>, Runnable)> {
         let (source, most) = self.source.get()?;
+        let source = source.upgrade()?;
         if source.running.load(Ordering::SeqCst) < source.shards.len() || source.queue.is_empty() {
             return None;
         }
@@ -252,23 +255,24 @@ impl Core {
             return None;
         }
         let taken = source.queue.pop().ok();
-        if taken.is_none() {
-            self.lent.fetch_sub(1, Ordering::SeqCst);
+        match taken {
+            Some(runnable) => Some((source, runnable)),
+            None => {
+                self.lent.fetch_sub(1, Ordering::SeqCst);
+                None
+            }
         }
-        taken
     }
 
     /// Runs a task taken by [`Core::borrow`], as a tick of the source would: it is listed there, and what it wakes goes
     /// to a shared queue.
-    fn run_borrowed(&self, runnable: Runnable) {
-        if let Some((source, _)) = self.source.get() {
-            if source.is_stopping() {
-                source.discard(runnable);
-            } else {
-                let home = source.a_shard();
-                let _home = HomeGuard::enter_unbound(&home);
-                runnable.run();
-            }
+    fn run_borrowed(&self, source: &Core, runnable: Runnable) {
+        if source.is_stopping() {
+            source.discard(runnable);
+        } else {
+            let home = source.a_shard();
+            let _home = HomeGuard::enter_unbound(&home);
+            runnable.run();
         }
         self.lent.fetch_sub(1, Ordering::SeqCst);
     }
@@ -736,8 +740,8 @@ fn take(queue: &ConcurrentQueue<Runnable>, closed: &mut bool) -> Option<Runnable
 
 enum Found {
     Task(Runnable),
-    /// A task of the executor this one borrows from.
-    Borrowed(Runnable),
+    /// A task of the executor this one borrows from, and that executor.
+    Borrowed((Arc<Core>, Runnable)),
     Empty,
     Closed,
 }
@@ -1198,9 +1202,9 @@ impl Executor {
                 next_runner: AtomicUsize::new(0),
                 discard: OnceLock::new(),
                 source: OnceLock::new(),
-                lent: AtomicUsize::new(0),
+                lent: Count::new(0),
                 borrower: OnceLock::new(),
-                running: AtomicUsize::new(0),
+                running: Count::new(0),
                 counts: Counts::new(shards),
                 stopping: AtomicBool::new(false),
             }),
@@ -1302,13 +1306,15 @@ impl Executor {
 
     /// Lets idle workers of `borrower` run tasks waiting here while every worker here is running one, at most `most` at
     /// once. Taking them is opportunistic: a task not taken is run here as before. Set it before either executor's workers
-    /// start; the first call stays. Only tasks on the shared queue are taken.
+    /// start, from one thread. An executor lends to one borrower and borrows from one source: a call for one that already
+    /// does changes nothing. Only tasks on the shared queue are taken.
     pub fn lend_to(&self, borrower: &Executor, most: usize) {
-        if borrower
-            .core
-            .source
-            .set((Arc::clone(&self.core), most))
-            .is_ok()
+        if self.core.borrower.get().is_none()
+            && borrower
+                .core
+                .source
+                .set((Arc::downgrade(&self.core), most))
+                .is_ok()
         {
             let _ = self.core.borrower.set(Arc::downgrade(&borrower.core));
         }
@@ -1472,13 +1478,13 @@ impl Future for Run {
                         return Poll::Pending;
                     }
                 }
-                Found::Borrowed(runnable) => {
+                Found::Borrowed((source, runnable)) => {
                     this.core.took_a_task(&mut this.sleeping, this.index);
                     if this.watcher.take().is_some() {
                         this.core.end_watch();
                     }
                     this.pace.before(&this.core.budget);
-                    this.core.run_borrowed(runnable);
+                    this.core.run_borrowed(&source, runnable);
                     if this.pace.after(&this.core.budget) {
                         cx.waker().wake_by_ref();
                         return Poll::Pending;
