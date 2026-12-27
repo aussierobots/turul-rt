@@ -119,6 +119,8 @@ they show no throughput difference and do not show there is none.
 - Past capacity, native's `control` p99 is the worse one. At 100,000 `mcp-long` it was 0.22 s on native's defaults and
   1.9 s on the `mixed-compute` setting, against 0.02 s on either Tokio; three rounds, not in full load, not scored. No
   admission limit or compute pool was on.
+  The `control` load there is on 4 connections and timed from when due, which inflates it; see
+  [`traces/overload`](../overload/README.md) for what the server did, with admission and compute threads on.
 
 ## What this says
 

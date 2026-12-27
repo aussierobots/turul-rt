@@ -73,14 +73,14 @@ A name's settings never change ([ADR-009](../adr/ADR-009-executor-scheduling-pol
 | Profile | Settings | Measured ([runs of 2026-12-28](../../benchmarks/runtime-contract/traces/qualification/README.md)) |
 | --- | --- | --- |
 | `io-responsive` | `worker-local-slots`, `tasks:7`, 32 events | confirmation: no `a2a-live` case met against tuned Tokio |
-| `mixed-compute` | `worker-local-handoff`, adaptive 1 ms, `summon=any` | screen only, not confirmed: `mcp-long` at 60,000 a second, control p99 1,033 µs |
-| `mixed-compute-2` | `worker-local-slots`, `adaptive:50` | confirmation: no case met in full against the best Tokio arrangement; past capacity, the worst control p99 measured |
+| `mixed-compute` | `worker-local-handoff`, adaptive 1 ms, `summon=any` | screened, not confirmed: `mcp-long` at 60,000 a second, control p99 1.0 ms against 1.8 for tuned Tokio ([overload study](../../benchmarks/runtime-contract/traces/overload/README.md), 5 rounds); past capacity behind Tokio |
+| `mixed-compute-2` | `worker-local-slots`, `adaptive:50` | confirmation: no case met in full against the best Tokio arrangement; in the overload study no better than `mixed-compute`, and past capacity the slowest for a client on 4 connections |
 
 `each_profile_is_the_settings_its_name_was_measured_with` holds each name to these settings. Every other combination is a **benchmark candidate**: set by the individual settings and unnamed.
 
 ## Workload classes
 
-`compute_workers` (native, experimental, off): workers of their own for `TaskClass::Cpu` tasks. Tested for isolation, inheritance, shutdown and refusal in `turul-rt-native`; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): protects latency in overload at lower compute throughput, no gain within capacity.
+`compute_workers` (native, experimental, off): workers of their own for `TaskClass::Cpu` tasks. Tested for isolation, inheritance, shutdown and refusal in `turul-rt-native`; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): protects latency in overload at lower compute throughput, no gain within capacity. Past capacity ([overload study](../../benchmarks/runtime-contract/traces/overload/README.md)) they completed 14% less than a second Tokio runtime.
 
 `control_workers` (native, experimental, off): workers of their own for `TaskClass::Control` tasks. Tested for a control task running while every other worker is held, and for refusals; measured in [`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation/README.md): no benefit shown, in a study that cannot separate the worker's cost from that of spawning the request.
 

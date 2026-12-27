@@ -66,7 +66,7 @@ Every profile is experimental: none has qualified, and none is recommended over 
 |---|---|---|
 | `io-responsive` | requests and long-lived streams with little computation | |
 | `mixed-compute` | requests beside handlers that compute for milliseconds | |
-| `mixed-compute-2` | the same, with other settings | offered more than it could carry, its control requests waited far longer than under the default |
+| `mixed-compute-2` | the same, with other settings | no better than `mixed-compute` where measured; offered more than it could carry, some clients' requests waited far longer |
 
 ```rust,ignore
 #[turul_rt::main(profile = "io-responsive")]

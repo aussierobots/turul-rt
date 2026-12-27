@@ -54,7 +54,7 @@ pub enum Profile {
     /// task.
     MixedCompute,
     /// The same workload with a slot for each worker's next task and turns of 50 microseconds. Offered more than it
-    /// can carry, its control requests have waited far longer than under the default.
+    /// can carry, some of its connections have waited far longer than under the default.
     MixedCompute2,
     /// Requests and long-lived streams with little computation: a slot for each worker's next task, turns of 7 tasks
     /// and at most 32 events from a busy look at the sockets.

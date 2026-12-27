@@ -1,0 +1,83 @@
+# `mcp-long` past capacity
+
+How each arrangement behaves when offered more than it can carry: what it completes, what it refuses, how long control
+and cancellation wait, and how soon it is back to normal. Written before the runs; results follow the plan.
+
+## Plan
+
+Linux, four serving workers, server on four CPUs, load generator on twelve others. Every arrangement has those four
+CPUs and no more, whatever threads it starts. [`run.py`](run.py) reuses the loads of `turul-http`'s RPC harness.
+
+| Arrangement | Native | Tokio |
+| --- | --- | --- |
+| As configured by default | defaults; `mixed-compute`; `mixed-compute-2` (each by `TURUL_RT_NATIVE_PROFILE`) | defaults |
+| A handler hands its worker on | none | every 7 tasks, `block_in_place` ([`inplace.py`](inplace.py)) |
+| Computing on 4 threads of its own | 4 compute workers, `work` calls classified `Cpu` | every 7 tasks, a second runtime of 4 workers |
+| The same, admitting 64 `work` calls | as above, `try_reserve`, limit 64 | as above, `try_reserve`, limit 64 |
+
+Admission is put into a scratch copy of the RPC server by [`admit.py`](admit.py): a `work` call reserves a place and
+is answered 503 without one. A handler that computes without yielding in the connection's own task never has more than
+one call for each worker under way, so admission alone bounds nothing there and is not measured alone.
+
+Loads: `steady`, `mcp-long` at 60,000 (within capacity) and 100,000 requests a second (past it), 8 s with 2 s warm-up;
+`burst`, `mcp-long` at 50,000 with a further 99,000 a second of its short requests from 3 to 7 s of 16. Five rounds,
+the first server rotating by round.
+
+Control is offered twice at 500 a second: `control` on 4 connections, as in earlier runs, and `probe` on 64. A request
+is timed from when it was due, so on 4 connections a reply slower than 8 ms queues the next one in the generator;
+`probe` queues only past 128 ms and stands for the server.
+
+## Criteria, fixed beforehand
+
+From ADR-001 (Confirmation), applied to the same arrangement of each backend:
+
+| Measure | Holds when |
+| --- | --- |
+| `probe` p99 and cancellation release p99 past capacity | native at most 1.05 times Tokio |
+| Recovery after the burst | `probe` p99 back within twice its figure before the burst, and staying there, within 30 s |
+| Failures | none but refusals; no handler left running |
+| Refusing work is not the gain | with admission, successful completions at least 0.95 times those without |
+
+Completions are successful replies that arrived in the window, so a refused or late request is not counted as done.
+
+**Stop.** One campaign: no further arrangements or limits. Where native does not hold, say what the figures show and
+what they do not, and stop.
+
+## Results
+
+2026-12-28, turul-rt 5a4238c, turul-http e0f6bbd, five rounds: [`steady.tsv`](steady.tsv), [`burst.tsv`](burst.tsv),
+summarised by [`report.py`](report.py) into [`report.txt`](report.txt). Native's profiles were chosen by
+`TURUL_RT_NATIVE_PROFILE`. Five rounds screen a difference; they are not a confirmation.
+
+**Within capacity** (60,000 a second), `probe` p99:
+
+| Arrangement | Native | Tokio |
+| --- | --- | --- |
+| Defaults | 1.8 ms | 11.3 ms |
+| `mixed-compute` / `block_in_place` | 1.0 ms | 1.8 ms |
+| `mixed-compute-2` / second runtime | 1.0 ms | 1.9 ms |
+| Compute workers / with admission | 1.6 / 1.6 ms | |
+
+**Past capacity** (100,000 a second):
+
+| Arrangement | Done a second, native / Tokio | `probe` p99, native / Tokio | Cancellation p99, native / Tokio |
+| --- | --- | --- | --- |
+| Defaults | 89,200 / 90,400 | 23 / 17 ms | 26 / 15 ms |
+| Computing on 4 threads | 75,400 / 87,700 | 23 / 13 ms | 22 / 14 ms |
+| The same, admitting 64 | 85,200 / 93,200 | 15 / 6.5 ms | 14 / 7.7 ms |
+
+| Criterion | Result |
+| --- | --- |
+| Control and cancellation past capacity, native at most 1.05 times Tokio | **fails** in every arrangement: `probe` p99 1.3 to 2.3 times, cancellation 1.5 to 1.9 |
+| Recovery within 30 s | holds: every arrangement, worst 8.5 s; a median of 2.5 s or less |
+| Failures, handlers left running | none |
+| Admission is not the gain | holds on all completions (1.13 native, 1.06 Tokio), but **`work` calls completed fell to 0.60 (native) and 0.72 (Tokio)**: the better control figures are bought by refusing computing |
+
+- `mixed-compute`, the preset as it stood, does within capacity what `mixed-compute-2` does.
+- Native's compute workers gain nothing within capacity and, past it, complete 14% less than Tokio's second runtime.
+- **Some connections are served far more slowly than others on native, past capacity.** On `mixed-compute-2` the
+  median of `probe` was 0.1 ms and of the 4-connection `control` 859 ms; on the defaults, 4.9 and 46 ms. On Tokio's
+  defaults they were 4.1 and 4.6 ms. A 4-connection client queues behind its own late replies, which inflates its
+  figure, but does not by itself account for a median far above the probe's. Which connections are slow and why is
+  **not established**. This also qualifies the capacity runs' 0.22 s and 1.9 s: they are not only the generator.
+- Not covered: the 10 minutes at twice saturation of ADR-001; the load generator's processor use was not recorded.
