@@ -1,0 +1,30 @@
+== slots-busy32: 17994 sampled; total p50 18 p99 237 p999 1074; unprobed server p50 17 p99 266
+   no wake seen 0, moved thread before the write 0, write waited 0
+   stage	p50	p99	middle mean	slow mean	excess	slow requests it is the largest excess of
+   to_wake	7	54	7	223	216	48/180
+   to_read	2	174	2	323	322	130/180
+   to_handler	2	5	2	4	2	1/180
+   handler	1	5	1	3	1	1/180
+   to_write	4	5	4	4	-0	0/180
+   to_client	3	5	3	3	1	0/180
+   slow requests off their CPU over 100 µs between read and write: 2/180
+== slots: 17994 sampled; total p50 19 p99 402 p999 1599; unprobed server p50 17 p99 304
+   no wake seen 0, moved thread before the write 0, write waited 0
+   stage	p50	p99	middle mean	slow mean	excess	slow requests it is the largest excess of
+   to_wake	7	61	7	305	298	51/180
+   to_read	2	288	2	531	530	118/180
+   to_handler	2	5	2	107	105	11/180
+   handler	1	5	2	1	-0	0/180
+   to_write	4	6	4	4	-0	0/180
+   to_client	3	5	3	4	1	0/180
+   slow requests off their CPU over 100 µs between read and write: 11/180
+== tokio-e7: 17994 sampled; total p50 17 p99 145 p999 248; unprobed server p50 16 p99 127
+   no wake seen 0, moved thread before the write 0, write waited 0
+   stage	p50	p99	middle mean	slow mean	excess	slow requests it is the largest excess of
+   to_wake	7	57	7	47	40	7/180
+   to_read	1	109	1	153	152	172/180
+   to_handler	2	3	2	2	-0	0/180
+   handler	1	2	1	1	0	0/180
+   to_write	4	6	4	4	-0	0/180
+   to_client	3	6	3	4	1	1/180
+   slow requests off their CPU over 100 µs between read and write: 0/180
