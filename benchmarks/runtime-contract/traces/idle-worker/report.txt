@@ -1,0 +1,38 @@
+== default: 6 runs, median of runs
+  share of all time: asleep 70%, coming 7%
+  task wait us: p50 7 p99 246 p999 688; woken worker arrives p50 1.3 p99 16
+  woken workers later than 100 us: 211 (30% had another awake worker on their last CPU; of prompt ones 3.7%)
+  of waiting >=100 us, a worker coming while another still slept: 10%
+  waits >=  0 us:  1817449 | of the waiting: asleep 0% coming 14% busy 86% | waits with a free worker half the time 18% (asleep 1%), never 48% | ahead 14, ran elsewhere 40%, local/slot/yielded/shared 99/0/0/1, CPU shared 1.3%
+  waits >=100 us:   199282 | of the waiting: asleep 0% coming 15% busy 85% | waits with a free worker half the time 8% (asleep 0%), never 25% | ahead 60, ran elsewhere 63%, local/slot/yielded/shared 100/0/0/0, CPU shared 3.5%
+  waits >=250 us:    19774 | of the waiting: asleep 0% coming 41% busy 59% | waits with a free worker half the time 36% (asleep 0%), never 22% | ahead 99, ran elsewhere 49%, local/slot/yielded/shared 100/0/0/0, CPU shared 18.1%
+  waits >=500 us:     3368 | of the waiting: asleep 0% coming 58% busy 42% | waits with a free worker half the time 68% (asleep 0%), never 27% | ahead 142, ran elsewhere 27%, local/slot/yielded/shared 99/0/0/1, CPU shared 42.5%
+== short: 6 runs, median of runs
+  share of all time: asleep 70%, coming 6%
+  task wait us: p50 23 p99 328 p999 786; woken worker arrives p50 1.4 p99 9
+  woken workers later than 100 us: 242 (33% had another awake worker on their last CPU; of prompt ones 4.8%)
+  of waiting >=100 us, a worker coming while another still slept: 2%
+  waits >=  0 us:  1807379 | of the waiting: asleep 0% coming 8% busy 92% | waits with a free worker half the time 15% (asleep 1%), never 74% | ahead 15, ran elsewhere 29%, local/slot/yielded/shared 99/0/0/1, CPU shared 1.7%
+  waits >=100 us:   436387 | of the waiting: asleep 0% coming 9% busy 91% | waits with a free worker half the time 6% (asleep 0%), never 87% | ahead 38, ran elsewhere 32%, local/slot/yielded/shared 100/0/0/0, CPU shared 2.8%
+  waits >=250 us:    67529 | of the waiting: asleep 0% coming 19% busy 81% | waits with a free worker half the time 16% (asleep 0%), never 81% | ahead 66, ran elsewhere 39%, local/slot/yielded/shared 100/0/0/0, CPU shared 8.2%
+  waits >=500 us:     4454 | of the waiting: asleep 0% coming 41% busy 59% | waits with a free worker half the time 57% (asleep 0%), never 35% | ahead 156, ran elsewhere 40%, local/slot/yielded/shared 99/0/0/1, CPU shared 39.7%
+== tuned: 6 runs, median of runs
+  share of all time: asleep 69%, coming 6%
+  task wait us: p50 18 p99 311 p999 721; woken worker arrives p50 1.3 p99 8
+  woken workers later than 100 us: 230 (27% had another awake worker on their last CPU; of prompt ones 4.9%)
+  of waiting >=100 us, a worker coming while another still slept: 2%
+  waits >=  0 us:  1806637 | of the waiting: asleep 0% coming 8% busy 92% | waits with a free worker half the time 15% (asleep 0%), never 75% | ahead 14, ran elsewhere 28%, local/slot/yielded/shared 88/11/0/1, CPU shared 1.7%
+  waits >=100 us:   404547 | of the waiting: asleep 0% coming 9% busy 91% | waits with a free worker half the time 6% (asleep 0%), never 90% | ahead 36, ran elsewhere 32%, local/slot/yielded/shared 100/0/0/0, CPU shared 2.7%
+  waits >=250 us:    59648 | of the waiting: asleep 0% coming 18% busy 82% | waits with a free worker half the time 15% (asleep 0%), never 83% | ahead 60, ran elsewhere 37%, local/slot/yielded/shared 100/0/0/0, CPU shared 8.3%
+  waits >=500 us:     4236 | of the waiting: asleep 0% coming 32% busy 68% | waits with a free worker half the time 49% (asleep 0%), never 45% | ahead 137, ran elsewhere 40%, local/slot/yielded/shared 99/0/0/0, CPU shared 34.4%
+
+request p99 us, median of runs: server send_p99_us poll_p99_us control_p99_us stream_p99_us release_p99_us failures
+  default 449 485 370 526 357 0
+  short 456 458 306 510 362 0
+  tuned 454 412 274 504 465 0
+  default-probe 451 496 366 503 350 0
+  short-probe 477 478 338 537 325 0
+  tuned-probe 462 441 303 540 440 0
+dc20748e3d23ebe5def590926494a374555d3a8ee0fd8056f3248f6b6a1b5f7c  bin/load
+f80312b7fc118794b8854de981c1360258bad26d19a0f243664191986b1229bc  bin/native
+d65b78c0057a5c26b18ae50ee170a35d8a6b58b41ddcfd02af3ecd757c19e545  bin/probe
