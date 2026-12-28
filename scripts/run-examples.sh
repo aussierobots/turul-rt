@@ -41,6 +41,20 @@ for dir in examples/*/; do
   fi
 done
 
+# The commands the workload guides show are run as they are written, and each one that sets a variable must be of the
+# form run here.
+shown=$(grep -h '^TURUL_' docs/workloads/*.md | sort -u)
+commands=$(grep -hE '^(TURUL_[A-Z_]+=[A-Za-z0-9_:.-]+ )+cargo run -p example-workload-guides( --features turul-rt/tokio)?$' \
+  docs/workloads/*.md | sort -u)
+if [[ -z "$commands" || "$commands" != "$shown" ]]; then
+  echo "a command in the workload guides is not one this script runs" >&2
+  exit 1
+fi
+while IFS= read -r command; do
+  echo "--- $command"
+  eval "${command/cargo run/cargo run --quiet}"
+done <<<"$commands"
+
 # Naming a backend that the build does not contain fails for that reason, rather than running on another.
 if said=$(TURUL_BACKEND=tokio cargo run --quiet -p example-spawn-and-join 2>&1); then
   echo "an example ran although its backend was not in the build" >&2

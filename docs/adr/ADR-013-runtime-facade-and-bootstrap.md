@@ -169,6 +169,8 @@ Proposed for when publication is near, none of it decided or built:
 
 The crates and their dependencies are drawn in [`docs/architecture.md`](../architecture.md).
 
+**D13. Workload guides** (decided 2026-12-28). [`docs/workloads/`](../workloads/README.md) is the developer's way in by workload: an overview with a selection matrix, and a guide each for the general default, `io-responsive`, `mixed-compute`, streaming, overload and cancellation. The configuration reference stays the facade's README; a guide links to it and does not repeat its table. A guide says which of what it describes is experimental and what has not been measured or was found worse, and gives no figure a report owns. Its Rust code is compiled and run, and each command it shows that sets a variable is run as written, so a guide cannot describe a setting that does not work.
+
 ## Consequences
 
 - Applications use one crate and one prelude. Examples are ordinary applications of it.
@@ -200,6 +202,7 @@ The crates and their dependencies are drawn in [`docs/architecture.md`](../archi
 | C12 | Safe Rust in every new crate and macro | `check-lints.sh` | met |
 | C13 | The macros work when the dependency is renamed | a fixture crate that renames it | met: `run-examples.sh` builds a crate that renames the dependency |
 | C14 | Adding a backend's feature leaves the selection of an unnamed and of a named runtime unchanged | the feature matrix of C3 | met: the unnamed runtime is checked in every set of the matrix |
+| C15 | The workload guides' Rust code compiles and runs, and their commands that set a variable run as written | the documentation tests of `examples/workload-guides`, and `run-examples.sh` | met |
 
 ## Decided by the maintainer, 2026-12-22
 
@@ -248,3 +251,4 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 | 2026-12-27 | D2's list of builder methods is brought up to date with D6; no behaviour changes. |
 | 2026-12-27 | D2, D6, D11: `max_reserved_tasks` by builder, attribute and `TURUL_MAX_RESERVED_TASKS`, for every backend. The maintainer's approval. |
 | 2026-12-28 | D7: the parts of a profile now passed over include its bound on a busy look and the wake-up after a full one, which profiles say since ADR-009 D12's amendment. |
+| 2026-12-28 | D13 and C15: developer guides by workload, their code and commands run by the gates. The maintainer's request. |

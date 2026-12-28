@@ -64,7 +64,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Nothing needs configuring. What can be, and how, is in the [facade's README](crates/turul-rt/README.md#configuration).
+Nothing needs configuring.
+
+## Configure for your workload
+
+**[Workload guides](docs/workloads/README.md)**: which settings to try for your server, what each costs and what has been measured, with examples in code and from the environment. [General default](docs/workloads/balanced.md) · [I/O responsive](docs/workloads/io-responsive.md) · [Mixed compute](docs/workloads/mixed-compute.md) · [Streaming](docs/workloads/streaming.md) · [Overload](docs/workloads/overload.md) · [Cancellation](docs/workloads/cancellation.md)
+
+Every setting is listed in the [facade's README](crates/turul-rt/README.md#configuration).
 
 ## Choose a backend
 
@@ -100,7 +106,7 @@ The host's event loop runs everything there, so there are no worker threads, sch
 | An application | [`turul-rt`](crates/turul-rt) |
 | A library or a backend | [`turul-rt-core`](crates/turul-rt-core) |
 
-The other crates support these two. For HTTP and server-sent events, see [turul-http](https://github.com/aussierobots/turul-http).
+The other crates support these two. For HTTP and server-sent events, see [turul-http](https://github.com/aussierobots/turul-http); for JSON-RPC, [turul-rpc](https://github.com/aussierobots/turul-rpc).
 
 ## Examples
 
@@ -113,6 +119,7 @@ The other crates support these two. For HTTP and server-sent events, see [turul-
 | [`mpsc-pipeline`](examples/mpsc-pipeline) | A bounded channel between tasks |
 | [`paused-clock-test`](examples/paused-clock-test) | Testing time without waiting, on the Tokio backend |
 | [`native-scheduling`](examples/native-scheduling) | Setting the native backend's workers and scheduling in code |
+| [`workload-guides`](examples/workload-guides) | A program configured from the environment, and the guides' code |
 
 ## Status
 
@@ -125,6 +132,7 @@ It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and
 
 ## Learn more
 
+- [Workload guides](docs/workloads/README.md)
 - [Architecture](docs/architecture.md) and [design decisions](docs/adr/README.md)
 - [Measurements, plans and status](docs/README.md)
 - [Changelog](CHANGELOG.md)

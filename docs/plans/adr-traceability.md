@@ -132,7 +132,8 @@ Added 2026-12-22 with the facade and core split. In the rows above, `turul-rt` b
 | C12 | Safe Rust | `check-lints.sh` | **Verified** |
 | C13 | A renamed dependency works | `run-examples.sh` (renamed crate), `the_attribute_follows_the_path_it_is_given` | **Verified** |
 | C14 | An unnamed runtime is native or nothing | `an_unnamed_runtime_is_native_or_nothing` across the C3 sets | **Verified** |
-| D7 | A profile is a complete set of the native settings, and a name's settings never change (ADR-009 D12) | `each_profile_is_the_settings_its_name_was_measured_with`, `a_profile_fills_in_what_neither_code_nor_a_variable_says`, `a_profiles_bound_on_a_busy_look_is_passed_over_by_a_driver_that_takes_none`, in `turul-rt-native` | **Verified** |
+| C15 | The workload guides' code and commands work as written | documentation tests of `example-workload-guides`, `run-examples.sh` | **Verified** |
+| D7 | A profile is a complete set of the native settings, and a test holds what each name stands for (ADR-009 D12) | `each_profile_holds_the_settings_listed_for_its_name`, `a_profile_fills_in_what_neither_code_nor_a_variable_says`, `a_profiles_bound_on_a_busy_look_is_passed_over_by_a_driver_that_takes_none`, in `turul-rt-native` | **Verified** |
 
 ## Part 2. What stays unverified or deferred
 

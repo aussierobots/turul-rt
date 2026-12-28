@@ -18,8 +18,8 @@ use crate::task::{JoinError, JoinHandle};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TaskClass {
-    /// What keeps a server responsive: cancellation, status and the protocol's own traffic. No backend treats it
-    /// apart yet.
+    /// What keeps a server responsive: cancellation, status and the protocol's own traffic. The native backend runs
+    /// it on workers of its own when it has `Control` workers.
     Control,
     /// Ordinary asynchronous work: a task whose class is not said.
     #[default]

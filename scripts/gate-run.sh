@@ -20,10 +20,14 @@ tools() {
 tool_versions=$(tools || true)
 
 # A digest of what a check's result depends on: the tools, and every file but the documents at the root and under docs/.
-# A crate's README and licences are part of its package, so they count.
+# A crate's README and licences are part of its package, so they count, and so do the workload guides, whose code is
+# compiled and run.
 code_key() {
   local files
-  files=$(git ls-files -co --exclude-standard -- . ':(exclude)docs' ':(exclude,glob)*.md' |
+  files=$({
+    git ls-files -co --exclude-standard -- . ':(exclude)docs' ':(exclude,glob)*.md'
+    git ls-files -co --exclude-standard -- docs/workloads
+  } |
     while IFS= read -r file; do if [[ -f "$file" ]]; then printf '%s\n' "$file"; fi; done)
   {
     printf '%s\n' "$tool_versions" "$files"

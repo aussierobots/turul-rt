@@ -1,0 +1,16 @@
+[package]
+name = "example-workload-guides"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The code of the workload guides, compiled and run, and a program to configure from the environment"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+
+[lints]
+workspace = true

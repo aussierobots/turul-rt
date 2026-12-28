@@ -16,6 +16,7 @@ members = [
   "examples/mpsc-pipeline",
   "examples/native-scheduling",
   "examples/paused-clock-test",
+  "examples/workload-guides",
   "benchmarks/runtime-contract/harness",
 ]
 

@@ -16,7 +16,7 @@ async fn main() -> std::io::Result<()> {
 
 ## Configuration
 
-Nothing has to be configured: `#[turul_rt::main]` starts Turul Native with a worker for each processor.
+Nothing has to be configured: `#[turul_rt::main]` starts Turul Native with a worker for each processor. Which settings to try for a kind of server, and what has been measured, is in the [workload guides](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/README.md); this section is the reference.
 
 Features make backends available (`native`, on by default, and `tokio`); they add to one another and choose nothing. What code says comes first, then the environment, then the default. A setting of the backend in use that cannot apply is an error. One that only another backend takes (a scheduler, driver, turn and the like, or `native::Options`) is ignored, a profile named in code excepted, so that a program tuned for native runs on the others, WebAssembly included.
 

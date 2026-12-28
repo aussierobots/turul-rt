@@ -38,11 +38,15 @@ for p in meta["packages"]:
     uses[p["name"]] = {d["name"] for d in ours if d["kind"] != "dev"}
     tests_with[p["name"]] = {d["name"] for d in ours if d["kind"] == "dev"}
 changed = [f for f in os.environ["CHANGED"].split("\n") if f and not f.endswith(".md")]
+# The workload guides hold code that this package compiles and runs.
+guides = any(f.startswith("docs/workloads/") for f in os.environ["CHANGED"].split("\n"))
 whole = {"Cargo.toml", "Cargo.lock", "clippy.toml", "rustfmt.toml", "rust-toolchain.toml"}
 if any(f in whole or f.startswith(".cargo/") for f in changed):
     hit = set(home)
 else:
     hit = {n for n, d in home.items() if any(f.startswith(d + "/") for f in changed)}
+    if guides:
+        hit.add("example-workload-guides")
     while True:
         more = {n for n, ds in uses.items() if ds & hit} - hit
         if not more:

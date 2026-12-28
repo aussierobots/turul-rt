@@ -6,6 +6,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Workload guides under `docs/workloads/`: what to set for a kind of server, what it costs and what has been measured. Their code is compiled and run, and the commands they show are run, by the gates.
 - The native profiles are `balanced` (the default settings, by name), `mixed-compute` and `io-responsive`, all experimental and none recommended over the default. `mixed-compute` now holds `worker-local-slots` with `adaptive:50`, the settings measured for that workload. A profile also says the bound on a busy look and stealing.
 - A destructor that panics while a scope's cancel destroys a task's future is discarded and the task reports `Cancelled`, as after an abort; it reported `Panicked`.
 - Places for reserved work: `RuntimeHandle::try_reserve` and a task scope's `try_reserve` take one or refuse at once, and `Reservation::hold` keeps it until the future is destroyed. `max_reserved_tasks` on the builder, `#[turul_rt::main]`, a task scope and `TURUL_MAX_RESERVED_TASKS`; no limit unless set. `spawn` is neither counted nor refused.
