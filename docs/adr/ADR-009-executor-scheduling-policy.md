@@ -211,6 +211,29 @@ The bound on yielded tasks under the queued hand-off (`fresh_first`) was screene
 
 The three parts are therefore separate: the application or framework says what kind of work a task is, the profile says how the shared workers schedule, and the application says what resources and limits there are, each by its own setting beside the profile. Whether a profile should also set resources is to be measured once a framework classifies.
 
+**D13. The next-task slot, apart from the wake rule** (2026-12-28; hypotheses and stop conditions written before the code).
+
+`worker-local-slots` differs from the default in two things at once: it has a next-task slot, and it keeps the rule under which a worker that takes a task wakes another. Its costs and gains have not been told apart. The slot becomes a setting of the native backend, so that each can be measured alone:
+
+| Setting | Values | Where it applies |
+| --- | --- | --- |
+| `next_task_slot` | unset (the scheduler's own: a shared slot in `borrowed-slots` and `worker-local-slots`, none elsewhere), `shared`, `private` | `worker-local` and `worker-local-handoff` with worker threads; `private` only with `worker-local-handoff` |
+| `next_task_newest` | off (the task in the slot stays, a later one queues), on (the later one takes the slot and the other queues) | wherever there is a slot |
+
+- A **shared** slot is the one there is: any idle worker may take it, and a push into it asks for a sleeping worker as any push does. C4 holds.
+- A **private** slot is taken only by its own worker. No worker is woken for a task that went into an empty one. It moves to the worker's queue when the worker steps away from its run loop. **C4 does not hold for it**: the task waits as long as the poll that is running, while other workers sleep, and a poll that blocks its thread waiting for that task never returns. This is what Tokio's slot does. It is off unless chosen, in no profile, and no default without the maintainer.
+- With either, at most three tasks of the slot run in a row while the worker's queue holds any: the queue goes first on every fourth turn.
+- The free wake rule with a private slot is refused: it wakes a worker at every take, and the woken one could take nothing.
+
+**Hypotheses, each with what ends it.** The primary measure is `control` p99 on `a2a-live` at 100,000 requests a second, which native fails against tuned Tokio, as a paired ratio over five or more rounds.
+
+1. The echo CPU cost of `worker-local-slots` is the free wake rule's and not the slot's. Already suggested by `worker-local` without a slot costing the same ([screen](../../benchmarks/runtime-contract/README.md)). Refuted if a shared slot under the queued hand-off costs more than 1.05 times the default's echo CPU.
+2. A private slot that newer tasks take lowers the primary measure by at least 10% against the same turn and event settings without it. Dropped if it does not, or if another measure of that load is more than 5% worse or CPU more than 3%.
+3. Waking several workers for one batch of socket events costs context switches. Looked at only if 1 and 2 leave the tail unresolved, by counting wake-ups asked for and made for each batch before any change.
+4. Operations that are always ready hold a worker. No cooperative budget (ADR-002 D10) without a trace that shows it.
+
+A candidate that passes a five-round screen is confirmed over ten fresh rounds on all loads. ADR-001's limits are unchanged.
+
 ## Consequences
 
 - Native spawn and join under the first-party candidates falls to the figures in [`scheduler-results.md`](../plans/scheduler-results.md). The crate is 1,000-odd lines of safe Rust to maintain, with loom models of its idle-worker protocol and of shutdown to keep passing and a conformance run in each mode. No unsafe code is added or requested.
@@ -305,3 +328,4 @@ The three parts are therefore separate: the application or framework says what k
 | 2026-12-28 | D12: what the qualification runs measured for `mixed-compute` and `io-responsive`. No profile, preset or default changes. |
 | 2026-12-28 | D12: a profile may be experimental without having passed; `mixed-compute-2` and `io-responsive` named, holding the settings measured; a name's settings never change; a profile now also says the bound on a busy look, its wake-up and stealing. `mixed-compute` is unchanged. The maintainer's approval. |
 | 2026-12-28 | D12: profiles are three intentions, `balanced`, `mixed-compute` and `io-responsive`, with no numbered names while unpublished; `mixed-compute` takes the settings that were confirmed, those of `mixed-compute-2`, which is removed; what a profile leaves to classification and resource settings is stated. The maintainer's decision. |
+| 2026-12-28 | D13: the next-task slot as a setting apart from the wake rule, its private form and the weaker guarantee of it, and the experiments with their stop conditions, before the code. |

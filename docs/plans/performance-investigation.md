@@ -857,6 +857,13 @@ a last-in-first-out slot"): yields and message pairs went from 384 and 866 ns to
 task left in it behind a long poll waits while another worker is idle, which the fairness test forbids
 (`crates/turul-rt-executor/tests/fairness.rs`) and Tokio's slot does not promise either.
 
+**The echo CPU cost of `worker-local-slots` is not shown to be the slot's.** That scheduler also keeps the free wake
+rule. `worker-local`, which has that rule and no slot, takes 1.33 and 1.29 times the default's echo CPU against the slot
+scheduler's 1.32 and 1.28, with context switches doubled in both
+([screen](../../benchmarks/runtime-contract/README.md), `linux-screen-cpu.tsv`; its `worker-local` rows also had 250 µs
+turns, which alone on the default cost nothing). An independent review pointed out the confusion; the experiments that
+separate the two are ADR-009 D13.
+
 So native is compared with Tokio while holding a stricter guarantee. Whether that accounts for the extra context
 switches, the parking and waking CPU ([where a request's CPU goes](../../benchmarks/runtime-contract/traces/cpu-attribution/README.md))
 or any of the A2A tail is not known: the hidden slot was never run over HTTP.
