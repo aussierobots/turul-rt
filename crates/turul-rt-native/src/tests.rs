@@ -569,6 +569,44 @@ fn settled(options: Options, workers: usize, set: &[(&str, &str)]) -> io::Result
 }
 
 #[test]
+fn a_runtime_shows_the_settings_in_force_not_those_asked_for() {
+    let shown = |options: Options, workers: usize, set: &[(&str, &str)]| {
+        let runtime = Runtime::settled_by(options, workers, &|name: &str| {
+            Ok(set
+                .iter()
+                .find(|(variable, _)| *variable == name)
+                .map(|(_, value)| (*value).to_owned()))
+        })
+        .expect("a runtime");
+        move |name: &str| {
+            let settings = runtime.settings();
+            let found = settings.into_iter().find(|(key, _)| *key == name);
+            found.unwrap_or_else(|| panic!("no {name}")).1
+        }
+    };
+    // A variable for worker threads is passed over where there are none.
+    let current = shown(
+        Options::new(),
+        0,
+        &[("TURUL_RT_NATIVE_COMPUTE_WORKERS", "2")],
+    );
+    assert_eq!(current("workers"), "0");
+    assert_eq!(current("compute_workers"), "0");
+    let asked = shown(Options::new(), 2, &[("TURUL_RT_NATIVE_TURN", "tasks:7")]);
+    assert_eq!(asked("turn"), "tasks:7");
+    let elapsed = Turn::Elapsed(Duration::from_micros(250));
+    assert_eq!(
+        shown(Options::new().turn(elapsed), 2, &[])("turn"),
+        "elapsed:250"
+    );
+    // A driver without a watcher has no watcher's settings in force.
+    let reactor = shown(Options::new().driver(Driver::Reactor), 2, &[]);
+    assert_eq!(reactor("watch_period_us"), "-");
+    assert_eq!(reactor("summon"), "-");
+    assert_eq!(reactor("busy_events"), "-");
+}
+
+#[test]
 fn a_variable_settles_as_the_same_setting_made_in_code() {
     let cases = [
         (

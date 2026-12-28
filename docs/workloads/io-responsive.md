@@ -35,6 +35,8 @@ TURUL_RT_NATIVE_PROFILE=io-responsive cargo run -p example-workload-guides
 
 ## What was measured
 
+**Provisional.** These results are from application loads whose streamed requests did not stream ([what happened](../plans/performance-investigation.md#defect-the-agent-loads-never-streamed-found-2026-12-28)). None of them, the advantages included, is established until it is confirmed on corrected loads.
+
 - On the A2A-shaped load it was chosen for, it **did not qualify**: with the server held to four processors an equally tuned Tokio was ahead on send and poll latency, and with each worker pinned to one the two were closer. Events from held streams arrived sooner than on Tokio, timed from when they were due ([qualification](../../benchmarks/runtime-contract/traces/qualification/README.md)).
 - Against Tokio at its own defaults, selected by name, it was not shown within limits on that load either.
 - Selected by name, it narrowed the default's gap on that load without closing it ([named profiles](../../benchmarks/runtime-contract/traces/named-profiles/README.md)).

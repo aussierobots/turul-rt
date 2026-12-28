@@ -46,6 +46,8 @@ The problem: the executor ADR-002 names is the largest measured cost, replacing 
 
 ## Decision outcome
 
+**Evidence status** (2026-12-28). Everything this record reports from the application loads of `turul-http` (the `mcp-long`, `a2a-live` and `combined` shapes) is **historical and provisional** (ADR-001, Confirmation): those loads streamed nothing, their `stream` and `progress` measures are of an error reply, and no advantage, qualification or failure read from them is established until it is confirmed on a current workload. That covers the leads and deficits on `control` requests too. Figures from the runtime's own harness are not affected.
+
 Option 6 now, ending in option 2 or option 3: the candidates exist side by side so that every workload can be run against each, and they stay configurable (D10). The policy stays data fixed at construction. This is subject to the maintainer's decisions below.
 
 **D1. One executor, one crate.** `turul-rt-executor`, a first-party crate under `crates/`, owns the queues, the registry, the shutdown and the idle-worker protocol. Production crates do not depend on anything under `benchmarks/`. Its `spawn` is the backend's entry: `RuntimeHandle` exposes no executor, so only a backend author holds one, and every task spawned through a handle still runs through `Body` (ADR-002 D2). `spawn` returns `async_task::Task<T>` itself: the crate is a published support crate with no stability of its own (ADR-013 D12), used by `turul-rt-core` and `turul-rt-native`. The research accessors (`registered`, `state_handles`, `watch`) are public, and only the crate's own tests call them. `Executor::on_discard` registers the one function that destroys a runnable the executor cannot run (every task shutdown destroys, a spawn after shutdown, and a wake that raced the closing of the queues; D11), so the owner can drop it with the right runtime current.
@@ -197,7 +199,7 @@ The bound on yielded tasks under the queued hand-off (`fresh_first`) was screene
 
 **Standing.** All three are experimental: selectable by name for an application to evaluate, and not recommended, since none has qualified under ADR-001's competitive comparison. What a profile gives against Tokio at its defaults is ADR-001's comparison by profile, reported apart; meeting its limits there recommends nothing over a tuned Tokio. A combination under measurement is set setting by setting and has no name.
 
-**What the evidence says.**
+**What the evidence says**, all of it from historical application loads (Evidence status, above).
 
 - `mixed-compute` holds what the rule written before the runs chose for `mcp-long` and what was then confirmed over ten rounds ([`traces/qualification`](../../benchmarks/runtime-contract/traces/qualification/README.md)). It did not meet every limit against the best Tokio arrangement measured. The name held `worker-local-handoff` with the second wake-up after any woken task until 2026-12-28; that setting had been screened once, against this one, over three rounds, and not confirmed.
 - `io-responsive` met no `a2a-live` case against tuned Tokio in the same runs.
@@ -253,7 +255,7 @@ The A2A load has 500 computing calls a second that yield. A slow stream or contr
 
 A candidate that passes a five-round screen is confirmed over ten fresh rounds on all loads. ADR-001's limits are unchanged.
 
-The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-task/README.md), 2026-12-28): hypothesis 1 holds, a shared slot under the hand-off costing 1.02 and 1.03 times the default's echo CPU against 1.26 to 1.36 for the free wake rule with or without a slot. Hypothesis 2: with short turns, a private slot takes the primary measure to 0.81 [0.68, 0.95] and the scorer finds no measure failing. Its condition "another measure more than 5% worse" did not say whether a ratio the runs cannot tell from 1 counts; cancellation p99 is 1.09 [0.63, 1.88]. It is read as shown worse, so the candidate advances to confirmation, which applies ADR-001's limits unchanged. A shared slot with the newest task, an extra arm, gives 0.80 [0.56, 1.14] and goes with it. The tail is not resolved against tuned Tokio (1.21), so hypothesis 3 is next.
+The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-task/README.md), 2026-12-28): hypothesis 1 holds, a shared slot under the hand-off costing 1.02 and 1.03 times the default's echo CPU against 1.26 to 1.36 for the free wake rule with or without a slot. Hypothesis 2: with short turns, a private slot takes the primary measure to 0.81 [0.68, 0.95] and the scorer finds no measure failing. Its condition "another measure more than 5% worse" did not say whether a ratio the runs cannot tell from 1 counts; cancellation p99 is 1.09 [0.63, 1.88]. It is read as shown worse, so the candidate advances to confirmation, which applies ADR-001's limits unchanged. A shared slot with the newest task, an extra arm, gives 0.80 [0.56, 1.14] and goes with it. The HTTP part of this screen ran a historical workload: it needs confirming on a current one before it says anything about either slot, and no further scheduler experiment is run before then (the maintainer, 2026-12-28). The tail is not resolved against tuned Tokio (1.21), so hypothesis 3 is next.
 
 ## Consequences
 
@@ -353,3 +355,4 @@ The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-t
 | 2026-12-28 | D12: a profile is also compared with Tokio at its defaults (ADR-001, Confirmation). No change of standing. |
 | 2026-12-28 | D14 and D15: what is counted and traced before wake-ups, ordering or a budget are changed. No behaviour changes. |
 | 2026-12-28 | Every `stream` and `progress` figure from the `turul-http` agent loads is withdrawn, wherever this record quotes one: the loads measured an error reply ([investigation](../plans/performance-investigation.md)). |
+| 2026-12-28 | Evidence status: every result from the application loads is historical and provisional; the slot screen over HTTP needs reconfirming; scheduler experiments wait for a current workload. |

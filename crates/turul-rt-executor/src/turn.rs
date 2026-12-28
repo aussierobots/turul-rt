@@ -35,6 +35,16 @@ impl Turn {
 }
 
 impl Turn {
+    /// The text [`Turn::parse`] reads as this turn.
+    #[must_use]
+    pub fn name(self) -> String {
+        match self {
+            Self::Tasks(count) => format!("tasks:{count}"),
+            Self::Elapsed(time) => format!("elapsed:{}", time.as_micros()),
+            Self::Adaptive(time) => format!("adaptive:{}", time.as_micros()),
+        }
+    }
+
     /// The turn `text` names: `tasks:64`, `elapsed:1000` or `adaptive:1000`, the times in microseconds. A turn that
     /// allows nothing is none.
     #[must_use]

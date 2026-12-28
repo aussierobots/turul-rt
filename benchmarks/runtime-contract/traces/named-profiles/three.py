@@ -2,7 +2,9 @@
 """`three.py confirm-mask.tsv`: the three comparisons of ADR-001, each apart, with CPU a request, the p50s, the p99s,
 cancellation and held events. A ratio is native over Tokio; the letter after it is the outcome against the limit: p pass,
 f fail, i inconclusive. "all" is yes where every measure passes and `control` p99, the win measure named before the
-runs, is at least 5% better over its whole interval. The second comparison was added after the runs, from their rows."""
+runs, is at least 5% better over its whole interval. The second comparison was added after the runs, from their rows. A second line gives the streamed requests. Rows of a
+historical campaign are marked PROVISIONAL and give none: the loads of the time answered those requests with an
+error."""
 import pathlib
 import sys
 
@@ -24,12 +26,11 @@ COMPARISONS = (
         ("io-responsive", "tokio-e7", ("a2a-live",)),
     )),
 )
-# Cancellation is the time to release a cancelled handler; streaming the first response of a stream, progress
-# notifications and held events timed from when due.
+# Cancellation is the time to release a cancelled handler. Streaming is held events timed from when due, and on the
+# second line the requests answered with a stream.
 CANCELLATION = ("release_p50_us", "release_p99_us")
-STREAMING = ("live_due_p99_us",)
-# What the agent loads called streaming answered with an error, so these are no measure of anything.
-WITHDRAWN = ("stream_", "progress_")
+HELD = "live_due_p99_us"
+STREAMED = ("stream_p50_us", "stream_p99_us", "progress_p50_us", "progress_p99_us")
 
 
 def cell(found, measure):
@@ -44,6 +45,11 @@ def tally(found, suffix):
 
 def main():
     rows = score.load(sys.argv[1])
+    if score.provisional(rows):
+        print("PROVISIONAL: a historical campaign, scored without stream and progress, which were answered with errors.")
+    else:
+        versions = sorted({row["workload_version"] for row in rows.values() if "workload_version" in row})
+        print(f"scoring rules {score.RULES}, workload version {', '.join(versions)}")
     for title, pairs in COMPARISONS:
         print(title)
         print(f"    {'native / Tokio':36}{'load':15}{'CPU':7}{'p50 p/f/i':11}{'p99 p/f/i':11}"
@@ -54,7 +60,7 @@ def main():
                                    key=lambda c: int(c.rsplit("-", 1)[1][:-1])):
                     name = f"    {a + ' / ' + b:36}{case:15}"
                     try:
-                        found = {m: r for m, r in score.compare(rows, case, a, b).items() if not m.startswith(WITHDRAWN)}
+                        found = score.standing(rows, score.compare(rows, case, a, b))
                     except score.Refused as refused:
                         print(f"{name}not scored: {refused}")
                         continue
@@ -62,7 +68,10 @@ def main():
                     every = "yes" if not failed and not open_ and score.wins(found["control_p99_us"]) else "no"
                     print(f"{name}{cell(found, score.CPU):7}{tally(found, '_p50_us'):11}{tally(found, '_p99_us'):11}"
                           f"{', '.join(cell(found, m) for m in CANCELLATION):17}"
-                          f"{', '.join(cell(found, m) for m in STREAMING):16}{every}")
+                          f"{cell(found, HELD):16}{every}")
+                    streamed = [f"{score.short(m).replace('_', ' ')} {cell(found, m)}" for m in STREAMED if m in found]
+                    if streamed:
+                        print(f"{'':55}{', '.join(streamed)}")
 
 
 if __name__ == "__main__":

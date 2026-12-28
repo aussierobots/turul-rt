@@ -42,6 +42,8 @@ No limit is set by default.
 
 ## What was measured past capacity
 
+**Provisional.** These results are from application loads whose streamed requests did not stream ([what happened](../plans/performance-investigation.md#defect-the-agent-loads-never-streamed-found-2026-12-28)). None of them, the advantages included, is established until it is confirmed on corrected loads.
+
 On an MCP-shaped load offered more than four processors could carry ([overload](../../benchmarks/runtime-contract/traces/overload/README.md)):
 
 - Native was **behind Tokio** on control and cancellation latency in every arrangement.

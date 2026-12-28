@@ -124,7 +124,7 @@ The other crates support these two. For HTTP and server-sent events, see [turul-
 ## Status
 
 - **Platforms:** CI tests on Linux, and both WebAssembly targets under Wasmtime and a headless browser; development is on macOS. Windows is untested.
-- **Speed:** the native backend spawns tasks faster than the Tokio backend does (measured on one Mac). Serving requests, three comparisons are kept apart: native's defaults against Tokio's defaults, a native workload profile against Tokio's defaults, and tuned native against an equally tuned Tokio. On Linux it leads Tokio's defaults on some workloads; it is not shown to beat an equally tuned Tokio.
+- **Speed:** the native backend spawns tasks faster than the Tokio backend does (measured on one Mac). Serving requests, three comparisons are kept apart: native's defaults against Tokio's defaults, a native workload profile against Tokio's defaults, and tuned native against an equally tuned Tokio. No result of these on agent-shaped loads is established at present: the loads had a fault and the runs are to be repeated.
 - **Known fault:** an optional scheduler, kept for comparison, can leave a task unfinished if another thread wakes it while the runtime shuts down ([details](docs/upstream/async-executor-drop-race/ISSUE.md)). The default does not use it.
 - **Not built:** channels other than bounded `mpsc`, durable execution.
 

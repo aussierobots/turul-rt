@@ -804,7 +804,7 @@ impl Builder {
             #[cfg(any(native_backend, tokio_backend))]
             blocking: self.blocking,
         })
-        .map(Runtime)
+        .map(|inner| Runtime(inner, reserved))
         .inspect(|runtime| {
             if let Some(most) = reserved {
                 let set = runtime.handle().limit_reservations(most);
@@ -844,7 +844,7 @@ fn environment() -> io::Result<Option<String>> {
 }
 
 /// A runtime on the chosen backend. The type is the same whichever backends a build contains.
-pub struct Runtime(Inner);
+pub struct Runtime(Inner, Option<usize>);
 
 /// Calls one method on whichever backend's runtime this is.
 macro_rules! on_backend {
@@ -914,6 +914,25 @@ impl Runtime {
             #[cfg(target_arch = "wasm32")]
             Kind::Wasm => "wasm",
         }
+    }
+
+    /// What this runtime runs with, by name: the backend, its settings after precedence and the limit on reserved
+    /// tasks. For the evidence of a measurement; the names and values may change.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn settings(&self) -> Vec<(&'static str, String)> {
+        let mut settings = vec![("backend", self.backend().to_owned())];
+        match self.0 {
+            #[cfg(native_backend)]
+            Inner::Native(ref runtime) => settings.extend(runtime.settings()),
+            #[cfg(tokio_backend)]
+            Inner::Tokio(ref runtime) => settings.extend(runtime.settings()),
+            #[cfg(target_arch = "wasm32")]
+            Inner::Wasm(_) => {}
+        }
+        let reserved = self.1.map_or("none".to_owned(), |most| most.to_string());
+        settings.push(("reserved_tasks", reserved));
+        settings
     }
 
     /// Sockets of this runtime's backend, which belong to this runtime.

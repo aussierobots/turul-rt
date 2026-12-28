@@ -33,6 +33,13 @@ stranded or leaked request, a load not offered in full, runs that do not pair, o
 [`test_score.py`](test_score.py) also checks that the counts quoted beside committed rows still follow from them; the
 gates run it.
 
+**Evidence and scoring rules 2.** A row of an application campaign says `workload_version`, `rt_rev`, `http_rev`,
+`rt_settings` (`Runtime::settings()`, joined as `name=value;name=value`) and `validated=yes`, with `invalid=<why>` where
+it is not. [`score.py`](score.py) refuses a comparison whose rows lack any of them, mix workload versions or revisions, or
+miss a streamed request that the load makes (ADR-001, Confirmation). Files recorded before are listed by hash in
+[`historical.sha256`](historical.sha256), a closed list: they are scored as **provisional**, without `stream` and
+`progress`. Counts quoted from them beside the rows are by the rules of their time, which took every measure.
+
 **Three comparisons** (ADR-001, Confirmation) are reported for every application campaign that is to say anything about
 Tokio: native's default and each native profile against Tokio at its defaults, and tuned native against equally tuned
 stable Tokio. A campaign therefore carries a Tokio server at its defaults beside the tuned ones, so that all three come

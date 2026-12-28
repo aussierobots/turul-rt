@@ -46,6 +46,8 @@ TURUL_RT_NATIVE_PROFILE=io-responsive cargo run -p example-workload-guides
 
 ## What was measured
 
+**Provisional.** These results are from application loads whose streamed requests did not stream ([what happened](../plans/performance-investigation.md#defect-the-agent-loads-never-streamed-found-2026-12-28)). None of them, the advantages included, is established until it is confirmed on corrected loads.
+
 Timed from when each event was due, native delivered held-stream events sooner than an equally tuned Tokio on the A2A-shaped load ([qualification](../../benchmarks/runtime-contract/traces/qualification/README.md)). Timed from when the server created the event, some mixed-load measurements were behind ([turul-http's performance report](https://github.com/aussierobots/turul-http/blob/main/docs/plans/performance.md)). Which matters depends on whether your events follow a clock or are produced by other work.
 
 The HTTP side of this guide: [turul-http, streaming](https://github.com/aussierobots/turul-http/blob/main/docs/workloads/streaming.md).

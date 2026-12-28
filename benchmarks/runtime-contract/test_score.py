@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests of score.py: its outcomes, what it refuses, and the counts that documents quote from the committed rows."""
+import hashlib
 import pathlib
 import re
 import subprocess
@@ -12,20 +13,32 @@ sys.path.insert(0, str(HERE))
 import score  # noqa: E402
 
 
+# What a row of a campaign says about what it ran.
+EVIDENCE = {"workload_version": "2", "rt_rev": "abc1234", "http_rev": "def5678",
+            "rt_settings": "backend=native;workers=4", "validated": "yes"}
+
+
 def row(server, run, **changed):
-    fields = {"case": "load-100k", "server": server, "run": str(run), "offered_per_s": "100000", "active": "1000",
+    fields = {**EVIDENCE, "case": "load-100k", "server": server, "run": str(run), "offered_per_s": "100000", "active": "1000",
               "workers": "4", "server_cpus": "0,1,2,3", "per_s": "100000", "rate_ratio": "1.0", "failures": "0",
               "stranded": "0", "leaked": "0", "cpu_us_per_op": "10.0", "control_p99_us": "200"}
     return {**fields, **{key: str(value) for key, value in changed.items()}}
 
 
-def rows(a, b):
-    """Rows of servers `a` and `b`, each a list of per-run changes."""
+def rows(a, b, case="load-100k", servers=("a", "b")):
+    """Rows of two servers, each a list of per-run changes."""
     made = {}
-    for server, runs in (("a", a), ("b", b)):
+    for server, runs in zip(servers, (a, b)):
         for run, changed in enumerate(runs, 1):
-            made["load-100k", server, str(run)] = row(server, run, **changed)
+            made[case, server, str(run)] = row(server, run, case=case, **changed)
     return made
+
+
+def written(made, folder, name="rows.tsv"):
+    """`made` as a file of rows."""
+    path = pathlib.Path(folder) / name
+    path.write_text("".join("\t".join(f"{k}={v}" for k, v in r.items()) + "\n" for r in made.values()))
+    return path
 
 
 def control(*values):
@@ -107,7 +120,140 @@ class Refusals(unittest.TestCase):
                 score.load(file.name)
 
 
-# Pass, fail and inconclusive as the documents beside the rows give them.
+# The measures and the event counts of the streamed requests that each kind of load makes.
+def streamed(*operations, events=16):
+    fields = {}
+    for operation in operations:
+        fields.update({f"{operation}_p50_us": 100, f"{operation}_p99_us": 300, f"{operation}_events": events})
+    return fields
+
+
+class Evidence(unittest.TestCase):
+    """What a row of a campaign must say before anything is read from it."""
+
+    def refuses(self, made, saying, case="load-100k"):
+        with self.assertRaisesRegex(score.Refused, saying):
+            score.compare(made, case, "a", "b")
+
+    def test_every_piece_of_evidence_is_needed(self):
+        for name in EVIDENCE:
+            made = rows([{}] * 3, [{}] * 3)
+            del made["load-100k", "a", "2"][name]
+            self.refuses(made, name)
+
+    def test_a_historical_version_of_the_loads(self):
+        for version in ("1", "0", "two"):
+            self.refuses(rows([{"workload_version": version}] * 3, [{"workload_version": version}] * 3),
+                         "workload_version")
+
+    def test_a_run_that_was_not_validated(self):
+        self.refuses(rows([{"validated": "no", "invalid": "short_body"}, {}, {}], [{}] * 3), "short_body")
+
+    def test_a_revision_that_identifies_no_source(self):
+        for name in ("rt_rev", "http_rev"):
+            for revision in ("unknown", "abc1234+dirty"):
+                self.refuses(rows([{name: revision}] * 3, [{}] * 3), name)
+
+    def test_runs_of_one_server_that_were_not_built_or_set_alike(self):
+        for name in ("rt_rev", "http_rev", "rt_settings"):
+            self.refuses(rows([{}, {name: "other"}, {}], [{}] * 3), f"differ in {name}")
+
+    def test_two_servers_may_be_set_apart(self):
+        made = rows([{"rt_settings": "backend=native"}] * 3, [{"rt_settings": "backend=tokio"}] * 3)
+        self.assertIn("control_p99_us", score.compare(made, "load-100k", "a", "b"))
+
+    def test_loads_of_two_versions_are_not_compared(self):
+        self.refuses(rows([{}] * 3, [{"workload_version": "3"}] * 3), "workload_version differs")
+
+    def test_each_load_carries_its_streamed_requests(self):
+        for case, operations in (("a2a-live-100k", ("stream",)), ("mcp-long-60k", ("progress",)),
+                                 ("combined-100k", ("stream", "progress"))):
+            whole = streamed(*operations)
+            found = score.compare(rows([whole] * 3, [whole] * 3, case), case, "a", "b")
+            for operation in operations:
+                self.assertIn(f"{operation}_p99_us", found, case)
+                without = {k: v for k, v in whole.items() if k != f"{operation}_p99_us"}
+                self.refuses(rows([without] * 3, [without] * 3, case), f"no {operation}_p99_us", case)
+                single = {**whole, f"{operation}_events": 1}
+                self.refuses(rows([single] * 3, [single] * 3, case), f"{operation}_events", case)
+
+
+NAMED = HERE / "traces/named-profiles/confirm-mask.tsv"
+
+
+class Historical(unittest.TestCase):
+    """Rows recorded before a row had to say what it ran: kept, marked, and closed to additions."""
+
+    def listed(self):
+        return dict(line.split()[::-1] for line in (HERE / "historical.sha256").read_text().splitlines())
+
+    def test_the_list_is_closed_and_its_files_unchanged(self):
+        digest = hashlib.sha256((HERE / "historical.sha256").read_bytes()).hexdigest()
+        self.assertEqual(digest, "dde494ae768521616c08998eda3b5584e626fc41df46d5a4b9dafc5f3ff9bd49")
+        for path, expected in self.listed().items():
+            self.assertEqual(hashlib.sha256((HERE / path).read_bytes()).hexdigest(), expected, path)
+
+    def test_every_committed_campaign_is_listed_or_carries_its_evidence(self):
+        for path in sorted(HERE.rglob("*.tsv")):
+            text = path.read_text(encoding="utf-8")
+            if "\tload=agent\t" not in text.partition("\n")[0]:
+                continue
+            if str(path.relative_to(HERE)) not in self.listed():
+                for found in score.load(path).values():
+                    score.evidence(found)
+
+    def test_a_listed_file_is_read_and_known_as_provisional(self):
+        found = score.load(NAMED)
+        self.assertTrue(score.provisional(found))
+        self.assertIn("control_p99_us", score.compare(found, "a2a-live-50k", "balanced", "tokio-default"))
+
+    def test_a_file_that_is_not_the_listed_one_needs_evidence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            changed = pathlib.Path(folder) / "confirm-mask.tsv"
+            changed.write_text(NAMED.read_text().replace("run=1\t", "run=1\tnote=x\t", 1))
+            found = score.load(changed)
+            self.assertFalse(score.provisional(found))
+            with self.assertRaisesRegex(score.Refused, "workload_version"):
+                score.compare(found, "a2a-live-50k", "balanced", "tokio-default")
+
+    def test_rows_cannot_claim_to_be_historical(self):
+        with tempfile.TemporaryDirectory() as folder:
+            made = rows([{"historical": "yes", "validated": "no"}] * 3, [{}] * 3)
+            with self.assertRaisesRegex(score.Refused, "validated"):
+                score.compare(score.load(written(made, folder)), "load-100k", "a", "b")
+
+    def test_only_historical_rows_lose_their_streamed_measures(self):
+        found = {m: None for m in ("stream_p99_us", "progress_p50_us", "live_due_p99_us", "control_p99_us")}
+        self.assertEqual(set(score.standing(score.load(NAMED), found)), {"live_due_p99_us", "control_p99_us"})
+        self.assertEqual(set(score.standing(rows([{}], [{}]), found)), set(found))
+
+
+class ThreeComparisonsOfACampaign(unittest.TestCase):
+    """The report of the three comparisons: whole for a current campaign, marked and cut for a historical one."""
+
+    def report(self, path):
+        script = HERE / "traces/named-profiles/three.py"
+        return subprocess.run([sys.executable, "-I", str(script), str(path)], capture_output=True, text=True,
+                              check=True).stdout
+
+    def test_a_current_campaign_shows_its_streamed_requests(self):
+        whole = {**streamed("stream"), "control_p50_us": 90, "release_p50_us": 50, "release_p99_us": 80}
+        made = rows([whole] * 3, [whole] * 3, "a2a-live-100k", ("balanced", "tokio-default"))
+        with tempfile.TemporaryDirectory() as folder:
+            said = self.report(written(made, folder))
+        self.assertIn("scoring rules 2, workload version 2", said)
+        self.assertNotIn("PROVISIONAL", said)
+        self.assertRegex(said, r"stream p99\s+1\.00p")
+
+    def test_a_historical_campaign_is_provisional_and_shows_none(self):
+        said = self.report(NAMED)
+        self.assertIn("PROVISIONAL", said)
+        self.assertNotIn("stream p99", said)
+        self.assertNotIn("progress p99", said)
+
+
+# Pass, fail and inconclusive as the documents beside the rows give them. The rows are historical, and the counts are by
+# the rules of their time, which took every measure.
 QUOTED = {
     "traces/tuned-echo/http.tsv": {
         ("native-default", "tokio-default"): (30, 9, 8),
@@ -133,6 +279,7 @@ REPORTS = {
     "traces/qualification/confirm-mask.txt": ("report.py", "confirm-mask.tsv"),
     "traces/qualification/confirm-pinned.txt": ("report.py", "confirm-pinned.tsv"),
     "traces/qualification/capacity.txt": ("capacity.py", "capacity.tsv"),
+    "traces/named-profiles/three.txt": ("three.py", "confirm-mask.tsv"),
 }
 
 
@@ -159,7 +306,8 @@ class QuotedCpu(unittest.TestCase):
 
 
 class ThreeComparisons(unittest.TestCase):
-    """Which loads meet every limit in each comparison, as the named-profile report states."""
+    """Which loads meet every limit in each comparison, as the named-profile report states. Its rows are historical:
+    the counts are what was reported, and provisional."""
 
     def test_loads_meeting_all_limits(self):
         rows = score.load(HERE / "traces/named-profiles/confirm-mask.tsv")
@@ -171,8 +319,7 @@ class ThreeComparisons(unittest.TestCase):
                     found = score.compare(rows, case, a, b)
                 except score.Refused:
                     continue
-                # The agent loads' stream and progress measures are of an error reply, and no verdict may rest on them.
-                found = {m: r for m, r in found.items() if not m.startswith(("stream_", "progress_"))}
+                found = score.standing(rows, found)
                 _, failed, open_ = score.counts(found)
                 if not failed and not open_ and score.wins(found["control_p99_us"]):
                     met.add(case)

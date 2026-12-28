@@ -886,3 +886,9 @@ streaming path, so each got one event carrying a method-not-found error with sta
 - the named-profile verdicts on which loads meet every limit are the same with those measures left out.
 
 The loads are being fixed in `turul-http`; runs that are to say anything about these shapes wait for it.
+
+**Every other result from these loads is provisional** (the maintainer's instruction, after Codex confirmed the defect):
+the advantages, those on `control` requests of the MCP and A2A shapes included, as much as the failures. They are kept
+as recorded. A row of a later campaign says what it ran, and the scorer refuses one that does not
+([ADR-001](../adr/ADR-001-shared-runtime-transport-durable-execution.md), Confirmation). Further scheduler experiments
+wait for a confirmed workload.

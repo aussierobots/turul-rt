@@ -3,8 +3,9 @@
 > **Stream and progress figures from the agent loads are withdrawn** (2026-12-28). The `stream` load (`a2a`,
 > `a2a-live`, `combined`) and the `progress` load (`mcp-long`, `combined`) called a method that does not stream, and
 > measured a one-event error reply counted as a success. Held events (`live`, `ticks`) and the runtime's own harness are
-> not affected. Arms were given the same requests, so other comparisons are like for like, but of a load without that
-> streaming work ([detail](../../../../docs/plans/performance-investigation.md)).
+> not affected. **Everything else from these loads is provisional**, advantages included, until confirmed on corrected
+> ones: arms were given the same requests, but of a load without that streaming work
+> ([detail](../../../../docs/plans/performance-investigation.md)).
 
 2026-12-27. The Linux machine, turul-rt `1ea2946`. Echo at fixed rates with the server on four CPUs under a mask and the
 load on the other die ([`run.sh`](run.sh), [`echo.tsv`](echo.tsv), eight runs), messages between tasks on one die

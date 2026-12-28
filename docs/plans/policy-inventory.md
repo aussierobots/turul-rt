@@ -2,6 +2,8 @@
 
 What there is to choose in a runtime, its standing, what was measured and what tests it. The direction is [ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D10.
 
+**Every HTTP figure below is provisional**: the application loads it came from did not stream their streamed requests ([what happened](performance-investigation.md#defect-the-agent-loads-never-streamed-found-2026-12-28)). `Runtime::settings()` gives what a runtime runs with, for the evidence of a new measurement; it is tested by `crates/turul-rt/tests/settings.rs`.
+
 ## Standing
 
 | Standing | Meaning |

@@ -38,6 +38,7 @@ pub struct Runtime {
     inner: Option<tokio::runtime::Runtime>,
     handle: RuntimeHandle,
     blocking: BlockingPool,
+    settings: Vec<(&'static str, String)>,
 }
 
 /// Gives tokio's blocking pool room for `limits` and its idle threads the same life.
@@ -69,10 +70,11 @@ impl Runtime {
         }
         let mut builder = tokio::runtime::Builder::new_multi_thread();
         builder.worker_threads(workers).enable_all();
-        options.apply(&mut builder, true)?;
+        let built_with = options.apply(&mut builder, true)?;
         let limits = options.blocking.unwrap_or_default();
         size_blocking(&mut builder, &limits)?;
-        Ok(Self::new(builder.build()?, limits))
+        let settings = built_with.report(workers, limits);
+        Ok(Self::new(builder.build()?, limits, settings))
     }
 
     /// A single-threaded runtime, driven by [`Runtime::block_on`].
@@ -84,13 +86,18 @@ impl Runtime {
     pub fn current_thread_with(options: Options) -> io::Result<Self> {
         let mut builder = tokio::runtime::Builder::new_current_thread();
         builder.enable_all();
-        options.apply(&mut builder, false)?;
+        let built_with = options.apply(&mut builder, false)?;
         let limits = options.blocking.unwrap_or_default();
         size_blocking(&mut builder, &limits)?;
-        Ok(Self::new(builder.build()?, limits))
+        let settings = built_with.report(0, limits);
+        Ok(Self::new(builder.build()?, limits, settings))
     }
 
-    fn new(inner: tokio::runtime::Runtime, mut limits: BlockingLimits) -> Self {
+    fn new(
+        inner: tokio::runtime::Runtime,
+        mut limits: BlockingLimits,
+        settings: Vec<(&'static str, String)>,
+    ) -> Self {
         // Tokio keeps the idle threads, so the pool's runners end as soon as there is no job.
         limits.idle_timeout = Duration::ZERO;
         let tokio = inner.handle().clone();
@@ -108,7 +115,15 @@ impl Runtime {
             inner: Some(inner),
             handle,
             blocking,
+            settings,
         }
+    }
+
+    /// The settings it was built with, by name, for the evidence of a measurement. The names and values may change.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn settings(&self) -> Vec<(&'static str, String)> {
+        self.settings.clone()
     }
 
     /// Shuts down as dropping the runtime does, waiting `grace` for running blocking jobs instead of the configured time.
@@ -168,7 +183,9 @@ impl TestRuntime for Runtime {
         }
         let limits = BlockingLimits::default();
         size_blocking(&mut builder, &limits)?;
-        Ok(Self::new(builder.build()?, limits))
+        let workers = options.worker_threads.unwrap_or(0);
+        let settings = Options::new().report(workers, limits);
+        Ok(Self::new(builder.build()?, limits, settings))
     }
 
     fn block_on<F: Future>(&self, future: F) -> F::Output {

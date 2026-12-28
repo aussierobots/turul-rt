@@ -3,8 +3,9 @@
 > **Stream and progress figures from the agent loads are withdrawn** (2026-12-28). The `stream` load (`a2a`,
 > `a2a-live`, `combined`) and the `progress` load (`mcp-long`, `combined`) called a method that does not stream, and
 > measured a one-event error reply counted as a success. Held events (`live`, `ticks`) and the runtime's own harness are
-> not affected. Arms were given the same requests, so other comparisons are like for like, but of a load without that
-> streaming work ([detail](../../../../docs/plans/performance-investigation.md)).
+> not affected. **Everything else from these loads is provisional**, advantages included, until confirmed on corrected
+> ones: arms were given the same requests, but of a load without that streaming work
+> ([detail](../../../../docs/plans/performance-investigation.md)).
 
 `a2a-live-100k` on the Linux machine, server on four CPUs (`mask`: unpinned; `pinned`: one worker per CPU), four rounds
 of each. `default` is native as built; `tuned` is `worker-local-slots`, `tasks:7`, 32 busy events; `tokio-e7` is Tokio

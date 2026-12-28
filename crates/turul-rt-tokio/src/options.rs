@@ -125,7 +125,7 @@ impl Options {
         self,
         builder: &mut tokio::runtime::Builder,
         workers: bool,
-    ) -> io::Result<()> {
+    ) -> io::Result<Self> {
         #[cfg(feature = "tuning")]
         let variable = |name: &str| std::env::var_os(name);
         #[cfg(not(feature = "tuning"))]
@@ -149,7 +149,50 @@ impl Options {
                 builder.disable_lifo_slot();
             }
         }
-        Ok(())
+        Ok(settings)
+    }
+
+    /// These settings, as built with, on a runtime of `workers` threads, by name. `default` is one left to tokio, and
+    /// `-` one that such a runtime has no use for.
+    pub(crate) fn report(
+        &self,
+        workers: usize,
+        blocking: BlockingLimits,
+    ) -> Vec<(&'static str, String)> {
+        let yes = |flag: bool| if flag { "yes" } else { "no" }.to_owned();
+        let left = |set: Option<String>| set.unwrap_or("default".to_owned());
+        let of_workers = |value: String| if workers > 0 { value } else { "-".to_owned() };
+        vec![
+            ("workers", workers.to_string()),
+            (
+                "event_interval",
+                left(self.event_interval.map(|ticks| ticks.to_string())),
+            ),
+            (
+                "global_queue_interval",
+                left(self.global_queue_interval.map(|ticks| ticks.to_string())),
+            ),
+            (
+                "busy_events",
+                left(self.busy_events.map(|most| most.to_string())),
+            ),
+            (
+                "eager_driver_handoff",
+                of_workers(yes(self.eager_driver_handoff == Some(true))),
+            ),
+            ("lifo_slot", of_workers(yes(self.lifo_slot != Some(false)))),
+            ("tokio_unstable", yes(cfg!(tokio_unstable))),
+            ("blocking_threads", blocking.max_threads.to_string()),
+            ("blocking_waiting", blocking.max_waiting_jobs.to_string()),
+            (
+                "blocking_idle_ms",
+                blocking.idle_timeout.as_millis().to_string(),
+            ),
+            (
+                "blocking_grace_ms",
+                blocking.shutdown_grace.as_millis().to_string(),
+            ),
+        ]
     }
 }
 

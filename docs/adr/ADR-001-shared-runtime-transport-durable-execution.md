@@ -607,6 +607,15 @@ The current performance work has its own criteria, ahead of this gate and not re
 
 The HTTP comparisons take a paired log-ratio t interval (`turul-http`'s `benchmarks/rpc/summary.py`); the runtime's own benchmarks and the framework gate take bootstrap intervals, over per-run medians or run-by-run ratios as each benchmark's README says. Application runs reported here are scored by `benchmarks/runtime-contract/score.py`, which takes the same t interval and refuses a comparison with a failed, stranded or leaked request, a load not offered in full, runs that do not pair, or completed work more than 1% apart.
 
+**Evidence of an application campaign** (2026-12-28). A row of measurements counts only if it says:
+
+- `workload_version`: which version of the loads it ran. It changes with any change to the bytes requested or to the mix. The historical loads are version 1, and the first with real streamed requests are version 2.
+- `rt_rev` and `http_rev`: the revision of each source tree its server was built from. A tree with changes not committed has no revision.
+- `rt_settings`: what the runtime says it runs with, after precedence and anything passed over (`Runtime::settings()`), not only what it was given.
+- `validated=yes`: the server answered every kind of request of the load successfully before load was offered, a streamed one with more than one event, and no response of the run was short or wrong. A row that is not validated says why.
+
+`score.py` refuses rows without these, refuses to compare rows of different workload versions or to pool runs of one server that differ in revision or settings, and requires of a campaign the measures of each streamed request its load makes. Those are **scoring rules 2**. Rows recorded before these fields existed are **historical**: listed by the hash of their file in [`historical.sha256`](../../benchmarks/runtime-contract/historical.sha256), a list that is closed, kept as they are, and **provisional**. They were scored by rules 1, which took every measure; no qualification or advantage rests on them until it is confirmed on a current workload. The `stream` and `progress` measures of the historical application loads are of an error reply and are left out of any reading of them.
+
 Which figures decide, adopted by the maintainer on 2026-12-26 after results were seen, so it applies to campaigns run after that date and no earlier result is judged again:
 
 - CPU per request, the p50 and p99 of each application operation, cancellation responsiveness and correctness decide. Scheduler counters only help explain. This removes nothing that decided before.
@@ -773,3 +782,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-28 | `spawn_blocking` is decided and not yet built (ADR-002 D12): the sketch's signatures, the bounds and the name-lookup row follow. The maintainer's instruction. |
 | 2026-12-28 | `spawn_blocking` is built (ADR-002 D12): the sketch's `Backend` method, the bounds and the name-lookup row follow. |
 | 2026-12-28 | Confirmation: three comparisons are mandatory and each is reported in full: out of the box, by profile against Tokio's defaults (new), and competitive. Experimental Tokio is a control beside them. No limit changes. The maintainer's instruction. |
+| 2026-12-28 | Confirmation: what a row of an application campaign must carry; rows without it are historical and provisional. No limit changes. The maintainer's instruction. |

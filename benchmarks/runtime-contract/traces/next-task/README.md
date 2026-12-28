@@ -3,8 +3,9 @@
 > **Stream and progress figures from the agent loads are withdrawn** (2026-12-28). The `stream` load (`a2a`,
 > `a2a-live`, `combined`) and the `progress` load (`mcp-long`, `combined`) called a method that does not stream, and
 > measured a one-event error reply counted as a success. Held events (`live`, `ticks`) and the runtime's own harness are
-> not affected. Arms were given the same requests, so other comparisons are like for like, but of a load without that
-> streaming work ([detail](../../../../docs/plans/performance-investigation.md)).
+> not affected. **Everything else from these loads is provisional**, advantages included, until confirmed on corrected
+> ones: arms were given the same requests, but of a load without that streaming work
+> ([detail](../../../../docs/plans/performance-investigation.md)).
 
 2026-12-28, on the Linux machine: AMD Ryzen 9 9900X, server on processors 0 to 3, load on 6 to 11 and 18 to 23, no
 worker pinned. turul-rt at the source of the commit that adds this file (only tests changed after the binaries were

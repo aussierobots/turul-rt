@@ -19,6 +19,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Runtime::settings()`, hidden from the documentation: what a runtime runs with, after precedence, for the evidence of a measurement.
+- Benchmark scoring rules 2: a row of an application campaign says its workload version, the revisions it was built from, the runtime's settings and that it was validated, and carries the streamed requests its load makes. Rows recorded before are listed by hash, scored without `stream` and `progress`, and marked provisional.
 - A comparison of each native profile with Tokio at its defaults, beside the other two comparisons: ADR-001 now makes all three mandatory, and `traces/named-profiles/three.py` scores them.
 - The `mio-few-share` driver: as `mio-few`, except that the driving worker keeps the first task a turn wakes and shares the rest. Experimental.
 - `next_task_slot` (`shared` or `private`) and `next_task_newest`, or `TURUL_RT_NATIVE_NEXT_TASK_SLOT` and `TURUL_RT_NATIVE_NEXT_TASK_NEWEST`: a slot for the task a running task spawns or wakes, apart from the rule by which workers wake one another, and whether the newest takes it. A private slot is not taken by idle workers, so its task waits for the running poll. Off unless set, in no profile, and experimental.
@@ -68,6 +70,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The application loads' streamed requests never streamed, so every result from them is provisional until run on corrected loads.
 - A wake or spawn from another thread that raced a native runtime's shutdown destroyed the task inside the call, and could deadlock that thread on a lock the call held. The task is now destroyed by a short-lived cleanup thread.
 - Cancelling or dropping a long chain of `CancellationToken` children no longer overflows the stack, which aborted the process: both recursed once a level.
 - With a first-party scheduler, tasks woken by a worker's own look at its reactor woke no other worker, so a ready task could wait behind a long one while other workers slept.

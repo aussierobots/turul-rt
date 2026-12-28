@@ -1084,6 +1084,84 @@ struct Settled {
     control_workers: Option<usize>,
 }
 
+impl Settled {
+    /// The settings in force on a runtime of `workers` threads, by name. `-` is one that such a runtime has no use
+    /// for, and `none` a limit that is not set.
+    fn report(&self, workers: usize, blocking: BlockingLimits) -> Vec<(&'static str, String)> {
+        let Turns {
+            turn,
+            admit_shared,
+            fresh_first,
+            steal_half,
+            slot,
+            newest,
+        } = self.turns;
+        let yes = |flag: bool| if flag { "yes" } else { "no" }.to_owned();
+        let limit = |most: Option<usize>| most.map_or("none".to_owned(), |most| most.to_string());
+        let when = |used: bool, value: String| if used { value } else { "-".to_owned() };
+        let own_slot = workers > 0
+            && matches!(
+                self.scheduler,
+                Scheduler::BorrowedSlots | Scheduler::WorkerLocalSlots
+            );
+        let slot = slot.or(own_slot.then_some(NextTask::Shared));
+        let watched = self.driver.watched();
+        let polls_mio = self.driver.polls_mio();
+        let tuning = self.tuning;
+        vec![
+            ("workers", workers.to_string()),
+            ("scheduler", self.scheduler.name().to_owned()),
+            ("driver", self.driver.name().to_owned()),
+            ("turn", turn.map_or("-".to_owned(), Turn::name)),
+            ("admit_shared", yes(admit_shared)),
+            ("fresh_first", limit(fresh_first)),
+            ("steal_half", yes(steal_half)),
+            (
+                "next_task_slot",
+                slot.map_or("none", NextTask::name).to_owned(),
+            ),
+            ("next_task_newest", yes(newest)),
+            (
+                "watch_period_us",
+                when(watched, tuning.watch_period.as_micros().to_string()),
+            ),
+            ("summon", when(watched, tuning.summon.name().to_owned())),
+            ("busy_events", when(polls_mio, limit(tuning.busy_events))),
+            (
+                "busy_wake",
+                when(
+                    watched && tuning.busy_events.is_some(),
+                    yes(tuning.busy_wake),
+                ),
+            ),
+            ("dns_lookups", self.dns_lookups.to_string()),
+            ("dns_waiting", limit(self.dns_waiting)),
+            (
+                "compute_workers",
+                self.compute_workers.unwrap_or(0).to_string(),
+            ),
+            (
+                "compute_lending",
+                self.compute_lending.unwrap_or(0).to_string(),
+            ),
+            (
+                "control_workers",
+                self.control_workers.unwrap_or(0).to_string(),
+            ),
+            ("blocking_threads", blocking.max_threads.to_string()),
+            ("blocking_waiting", blocking.max_waiting_jobs.to_string()),
+            (
+                "blocking_idle_ms",
+                blocking.idle_timeout.as_millis().to_string(),
+            ),
+            (
+                "blocking_grace_ms",
+                blocking.shutdown_grace.as_millis().to_string(),
+            ),
+        ]
+    }
+}
+
 fn parse_watch(value: &str) -> Option<Duration> {
     value.parse().ok().map(Duration::from_micros)
 }
@@ -1442,6 +1520,8 @@ pub struct Runtime {
     side_workers: Vec<JoinHandle<()>>,
     /// The threads of [`RuntimeHandle::spawn_blocking`], which serve nothing else.
     blocking: BlockingPool,
+    /// What it was settled to run with.
+    settings: Vec<(&'static str, String)>,
 }
 
 impl Runtime {
@@ -1550,6 +1630,7 @@ impl Runtime {
             control,
             side_workers,
             blocking,
+            settings: Vec::new(),
         })
     }
 
@@ -1565,7 +1646,8 @@ impl Runtime {
     ) -> io::Result<Self> {
         let chosen = options.settle(workers, variable)?;
         let engine = chosen.scheduler.engine_with(workers, chosen.turns);
-        Self::start(
+        let blocking = options.blocking.unwrap_or_default();
+        let mut runtime = Self::start(
             engine,
             chosen.driver,
             workers,
@@ -1576,8 +1658,10 @@ impl Runtime {
                 lending: chosen.compute_lending,
                 control: chosen.control_workers.map(|count| (count, chosen.turns)),
             },
-            options.blocking.unwrap_or_default(),
-        )
+            blocking,
+        )?;
+        runtime.settings = chosen.report(workers, blocking);
+        Ok(runtime)
     }
 
     /// A runtime on `workers` threads (at least one), with the settings the environment and the defaults give.
@@ -1624,6 +1708,13 @@ impl Runtime {
             Engine::Reference(_) => None,
             Engine::Own { executor, .. } => Some(executor.wake_ups()),
         }
+    }
+
+    /// The settings in force, by name, for the evidence of a measurement. The names and values may change.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn settings(&self) -> Vec<(&'static str, String)> {
+        self.settings.clone()
     }
 
     /// Drives `future` to completion on the calling thread. `RuntimeHandle::current()` returns this runtime's handle

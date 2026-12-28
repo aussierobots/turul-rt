@@ -35,6 +35,8 @@ It follows the default if the default changes: it pins against the environment, 
 
 ## What was measured
 
+**Provisional.** These results are from application loads whose streamed requests did not stream ([what happened](../plans/performance-investigation.md#defect-the-agent-loads-never-streamed-found-2026-12-28)). None of them, the advantages included, is established until it is confirmed on corrected loads.
+
 Against Tokio with its own defaults, on Linux:
 
 - Short requests beside long computing calls, within capacity: native's defaults were well ahead on the latency of control requests.
