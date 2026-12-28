@@ -21,7 +21,7 @@ Prepared 2026-12-28. The decision is the maintainer's; approving the report on t
 | Both backends held every rate tried, with no failed request in the confirmation runs | Past capacity, control and cancellation behind |
 | | 15% better CPU than Tokio is not reachable through the runtime on these loads |
 
-Parking accepts the FAIL rows below as known limits. It leaves open: the UNVERIFIED rows (mostly HTTP runs that are `turul-http`'s, and tests and concurrency models traced to ADRs), the wording of ADR-001 and ADR-009, which stay Proposed, and the example application.
+Parking waits for `spawn_blocking` (row 10b). It then accepts the FAIL rows below as known limits, and leaves open: the UNVERIFIED rows (mostly HTTP runs that are `turul-http`'s, and tests and concurrency models traced to ADRs), the wording of ADR-001 and ADR-009, which stay Proposed, and the example application.
 
 ## Current work
 
@@ -38,6 +38,8 @@ One order of priority (maintainer, 2026-12-27). The aim is native ahead of an eq
 | 7 | Tokio comparisons kept apart and each configuration stated exactly; rates held are bounds tested, not capacity (approved 2026-12-28) — done 2026-12-28 | rt | done |
 | 8 | One bounded feasibility assessment of concrete generic spawn paths: allocations, binary size, compile time. Nothing built without a demonstrated gain (approved 2026-12-28) — done 2026-12-28 ([`traces/spawn-paths`](../../benchmarks/runtime-contract/traces/spawn-paths/README.md)): not recommended | rt | done |
 | 9 | Documents reconciled, then the parking review — prepared 2026-12-28, above | rt | the maintainer decides |
+| 10a | Workload guides under `docs/workloads/`, their code and commands run by the gates (maintainer, 2026-12-28) | rt | done at `98a0b2b`; links to `turul-http`'s guides once it has pushed them |
+| 10b | `spawn_blocking` before parking (maintainer, 2026-12-28): ADRs and failing tests first (ADR-002 D12, ADR-006 D9), then the pool on native, Tokio's behind the same bound, unsupported on WebAssembly | rt | decided at `bebc308`; waiting for the maintainer's review before it is built |
 | 10 | Why some connections wait far longer past capacity (from 6) — answered: a connection used again soon waits behind the queue, on both backends; the one fix tried is a trade and is not recommended ([report](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)) | rt | done |
 
 Outside this order: wake placement (time box used, no mechanism named, [`traces/sched-chain`](../../benchmarks/runtime-contract/traces/sched-chain)); message passing with many pairs ([performance-investigation.md](performance-investigation.md), native's run queue on [roadmap.md](roadmap.md)); the Tokio spawn wrapper, kept as it is; workload classes, built and off by default, with turul-http's request context to follow ([`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation)).
