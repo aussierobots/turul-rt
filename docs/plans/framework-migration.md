@@ -1,6 +1,6 @@
 # Framework migration plan (draft)
 
-**Draft for the maintainer's review. Nothing here is approved, and no framework, version or default changes until it is.** Brief: [roadmap](roadmap.md#the-framework-migration-plan). Started 2026-12-29; the framework sessions' own assessments are outstanding.
+**Draft for the maintainer's review. Nothing here is approved, and no framework, version or default changes until it is.** Brief: [roadmap](roadmap.md#the-framework-migration-plan). Started 2026-12-29; `turul-mcp-framework`'s own assessment is outstanding.
 
 What ADR-001 already says changes in each framework is in [adr-001-impact.md](adr-001-impact.md), and where they use Tokio in [baseline-inventory.md](baseline-inventory.md). This plan does not repeat them.
 
@@ -10,7 +10,7 @@ What ADR-001 already says changes in each framework is in [adr-001-impact.md](ad
 | --- | --- |
 | Architecture, this plan, the runtime contract and backends | `turul-rt` |
 | HTTP, SSE, TLS, client | `turul-http` |
-| Assessment and, later, migration of `turul-a2a` | its session (asked 2026-12-29, not yet returned) |
+| Assessment and, later, migration of `turul-a2a` | its session (returned 2026-12-29) |
 | Assessment and, later, migration of `turul-mcp-framework` | its session (asked 2026-12-29, not yet started) |
 
 ## Surveyed
@@ -32,6 +32,37 @@ At `turul-a2a` 83e9a6d (0.2.16) 25 source files name `tokio::`; at `turul-mcp-fr
 - **Behaviour that changes on migration:** a limit of 1024 connections and 30 s write and unread-body timeouts.
 - **Before `0.1.0`:** `turul_http::hyper::Server` names its implementation in the path, and `turul-http` ADR-003 to ADR-005 are Proposed.
 - **Runtime:** the frameworks' spawns and `broadcast` channels move to the runtime contract.
+
+## `turul-a2a` (its session's assessment, by reading; branch `feat/dependency-alignment-0.3.0`, unreleased)
+
+Feasible. The client can go first; the server waits on the runtime gaps and on a storage decision.
+
+**Public API that must change:** `ExecutionContext.cancellation` (every executor sees it), the routers that return `axum::Router` and tonic types, the public `server::in_flight` handle, `TaskEventBroker::subscribe`'s tokio receiver, `TokioDnsResolver`, the tower layers, and `reqwest`, tonic and Lambda types in errors.
+
+**Missing from the runtime contract.** `sync` has only bounded `mpsc`. Needed: `oneshot`, a wake primitive (`Notify`, or `watch`, or `broadcast` as ADR-001 lists), async `Mutex` and `RwLock`, a cloneable abort handle or a documented scope pattern for it, `interval` with a missed-tick policy, draining tasks at shutdown, and a portable virtual clock or the Tokio backend for 32 paused-clock tests.
+
+**Missing from `turul-http`:** resolve, check and connect to exactly that address while keeping `Host` and SNI, with separate connect, read and total timeouts and TLS failure told apart from connect failure. This is A2A's guard against server-side request forgery in push delivery; push stays on `reqwest` until it exists.
+
+**Constraints to hold:** a client disconnect ends its stream and never the task, so executors are spawned on a service scope and not the request's; lease renewal is `Control` work, as cancel and status are, and the operation is known only after the body is parsed, so admission happens after dispatch (`try_reserve`) and not through `max_handlers`, which refuses cancel too; `turul-http`'s 30 s request timeout is shorter than A2A's blocking send (30 s and then 5 s), and whether it also bounds an open event stream is to be confirmed.
+
+**Stays on Tokio for now:** gRPC (tonic), SQL (`sqlx` on Tokio), DynamoDB (AWS SDK), Lambda. A native task must not call into these: they need a Tokio runtime and fail without one.
+
+**Proposed order:** runtime primitives; take Tokio types out of A2A's public API while still on Tokio (the one breaking step); client onto `turul-http`; server core on `RuntimeHandle` with the Tokio backend; serving, then push delivery; native for the in-memory store. Rollback is an earlier release, not a switch kept in the code.
+
+**Tests and baselines:** 1376 workspace tests and suites for Postgres, DynamoDB, gRPC and WebAssembly. **No performance baseline exists**, so one on Tokio is taken before any change.
+
+**Version:** `0.4.0`, since `0.3.0` is taken by other work.
+
+## Decisions for the maintainer, so far
+
+| Question | Ways |
+| --- | --- |
+| Lambda | Build the adapter first, or leave Lambda on its present path |
+| gRPC | Leave on tonic and Tokio (proposed), or wait for HTTP/2 |
+| SQL and DynamoDB users | Stay on the Tokio backend (proposed), or wait |
+| `into_router` | Keep returning `axum::Router`, or change it |
+| Graceful shutdown for A2A | A new feature: add it, or keep today's behaviour |
+| Native by default | Now, or only after ADR-001's gate, as now decided |
 
 ## Conflicts with what is already decided
 
