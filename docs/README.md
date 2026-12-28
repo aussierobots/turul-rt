@@ -11,6 +11,7 @@ A document changes in the same commit as what it describes. One document owns ea
 | Status of each check before parking | [park-review.md](plans/park-review.md) |
 | Scheduling policies and settings, their standing, what was measured and what tests them | [policy-inventory.md](plans/policy-inventory.md) |
 | What comes next | [roadmap.md](plans/roadmap.md) |
+| The plan for moving the frameworks onto these crates (draft) | [framework-migration.md](plans/framework-migration.md) |
 | What has changed | [CHANGELOG.md](../CHANGELOG.md) |
 | ADR requirements and the tests that check them | [adr-traceability.md](plans/adr-traceability.md) |
 | The fault reported in `async-executor` | [ISSUE.md](upstream/async-executor-drop-race/ISSUE.md) |
