@@ -54,9 +54,13 @@ Called on one of the runtime's own workers, shutdown joins none of them: it deta
 
 **D8. Candidates.** Beside the reference the backend has the first-party executor of `turul-rt-executor` in nine forms, chosen when a runtime starts: `borrowed` (a handle in each task) and `worker-local` (each worker makes the runtime current once, ADR-002 D2), each with and without a slot for one task per worker that any worker may take (`borrowed-slots`, `worker-local-slots`); and five scheduling policies on the worker-local form, `worker-local-handoff`, `worker-local-watched`, `worker-local-selective`, `owned` and `owned-lending` (ADR-009 D3). `Scheduler::ALL` lists them, `Options` names one with the driver and the turn settings, `Runtime::multi_thread_with` and `Runtime::current_thread_with` start it, and `TURUL_RT_NATIVE_CANDIDATE` names the one `multi_thread` and `current_thread` start where code names none. The default and what is kept are ADR-009 D10's. This is the list as built on 2026-12-25: ADR-009 owns it, and changing it there does not supersede this ADR. `TURUL_RT_NATIVE_DRIVER` chooses how a worker waits among six drivers: `reactor` (`async_io::block_on`), `park`, `reactor-home`, `mio`, `mio-per-worker` and `mio-few` (ADR-009 D7).
 
+**D9. Blocking pool** (decided 2026-12-28, not built yet; the contract is ADR-002 D12). Jobs run on threads of their own, apart from the serving, compute and `Control` workers. A thread is started when a job waits and fewer than `max_blocking_threads` exist, takes jobs in the order they were accepted, and ends after ten seconds with none. It works alike under every scheduler and with `current_thread`.
+
+Name lookups were considered for this pool and keep threads of their own. Sharing it would let jobs that never return hold every thread and stop name resolution, and lookups would take threads that jobs wait for. A second pool for lookups alone would change only how often a thread is started, which nothing measured calls for.
+
 ### Not built
 
-- Execution classes, `spawn_blocking`, `spawn_local`, the cooperative budget (ADR-002 D9, D10) and `shutdown(grace)`.
+- Weighted shares between execution classes, `spawn_blocking` (D9), `spawn_local`, the cooperative budget (ADR-002 D9, D10) and `shutdown(grace)`.
 - TLS in this backend, which `turul-http` layers over its sockets, and the connection cap.
 - A final default scheduler: the development default is ADR-009 D10's, and the final one waits for the comparison.
 
@@ -66,7 +70,7 @@ Called on one of the runtime's own workers, shutdown joins none of them: it deta
 - On the reference scheduler, every spawn takes the slot mutex in `Backend::reference_executor`. This is a shared point on the hot path of a multi-thread runtime, and measured 2026-12-20: multi-thread spawn and join takes 596 ns per task against 364 ns on the tokio backend and 182 ns on plain tokio (`benchmarks/runtime-contract/native-vs-tokio-backend.tsv`). Measured 2026-12-20, six runs of 200 batches of 1,000 spawn-and-join tasks on six workers (medians of medians): the native backend 593 ns per task, the same with the slot mutex bypassed 567 ns, and `async-executor` used directly, with no `turul-rt` layer, 521 ns (the earlier `direct_spawn_join` workload; the bypass was a temporary edit, not kept). The mutex is about 26 ns (4%) and the rest of the layer about 46 ns (8%), both near run-to-run noise; about 88% of the cost is the executor's own, against 182 ns on plain tokio. The scheduler study (`docs/plans/performance-investigation.md`) used a different harness and read 788 ns for the native backend and 598 for `async-executor` directly with one outside spawner (a layer of 190 ns, 24% of the native cost), and a layer of 307 ns with four producers against 47 on the tokio backend; the two harnesses are not reconciled. With one spawner the slot mutex is not the cause of the gap; with several producers its share is unmeasured, so removing it is not ruled out.
 - `Runtime::shutdown` and `Drop` join the workers, so a task that never yields blocks them, except where the caller is itself one of those workers (D6).
 - `async-io` runs one reactor for the process, driven by whichever thread is blocked in `async_io::block_on` and by its helper thread. Two runtimes in one process share it.
-- Name resolution uses a thread per lookup, at most 64 at once unless `native::Options::max_dns_lookups` says otherwise; callers outside a runtime of this backend share one such set. A lookup over the bound waits, and one whose caller has given up keeps its place until the resolver returns, so lookups stuck on one dead server delay the rest. How many wait is not bounded unless `max_waiting_dns_lookups` is set; one over it fails with `ResourceBusy`. A resolver cache or pool is not built; a blocking pool waits for `spawn_blocking` (ADR-002 D9).
+- Name resolution uses a thread per lookup, at most 64 at once unless `native::Options::max_dns_lookups` says otherwise; callers outside a runtime of this backend share one such set. A lookup over the bound waits, and one whose caller has given up keeps its place until the resolver returns, so lookups stuck on one dead server delay the rest. How many wait is not bounded unless `max_waiting_dns_lookups` is set; one over it fails with `ResourceBusy`. A resolver cache is not built; lookups stay apart from the blocking pool (D9).
 - The backend adds `async-executor`, `async-io`, `async-channel`, `mio`, `parking_lot` (through the executor features of `turul-rt-core`) and their dependencies, 36 crates besides itself on macOS, this repository's two included, none of them tokio (`cargo tree -p turul-rt-native -e normal`).
 
 ## Confirmation
@@ -84,6 +88,8 @@ Called on one of the runtime's own workers, shutdown joins none of them: it deta
 | Safe Rust only | `unsafe_code = "forbid"` through the workspace lints, `#![forbid(unsafe_code)]` in the crate, and `scripts/check-lints.sh` |
 
 The sockets of `net` are held to one suite with the tokio backend's, `crates/turul-rt-core/tests/common/sockets.rs`, on both flavours: bytes both ways, a transfer larger than the buffers, half-close, a dropped or aborted end, refused and busy ports, several accept loops on one listener, many connections and IPv6. It found that this backend's `poll_close` only flushed, so a peer reading to the end waited for ever; it now shuts down the sending half. The transport checks run in the `turul-http` repository.
+
+The pool of D9 will be held to `conformance::CHECKS`, its own tests and a loom model, and a test holds that a name lookup completes while every blocking thread is held.
 
 A runtime dropped by its own tasks is held to `crates/turul-rt-core/tests/common/destruction.rs`, on both backends and, here, on every candidate.
 
@@ -114,3 +120,4 @@ A runtime dropped by its own tasks is held to `crates/turul-rt-core/tests/common
 | 2026-12-22 | D5: that rule now covers accepted connections only, after it was found to delay a stream's consumer. |
 | 2026-12-23 | D5: sockets may wait on an experimental reactor of the runtime's own. |
 | 2026-12-23 | D5: a read that has emptied a socket takes the reactor's report from being woken, after asking `async-io` for readiness was found to keep a busy runtime from ever reading. |
+| 2026-12-28 | D9: the blocking pool; name lookups considered for it and kept apart. |

@@ -252,3 +252,4 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 | 2026-12-27 | D2, D6, D11: `max_reserved_tasks` by builder, attribute and `TURUL_MAX_RESERVED_TASKS`, for every backend. The maintainer's approval. |
 | 2026-12-28 | D7: the parts of a profile now passed over include its bound on a busy look and the wake-up after a full one, which profiles say since ADR-009 D12's amendment. |
 | 2026-12-28 | D13 and C15: developer guides by workload, their code and commands run by the gates. The maintainer's request. |
+| 2026-12-28 | D6: `max_blocking_threads` and `max_waiting_blocking_jobs`, by builder, attribute, `native::Options` and variable, for every backend with threads (ADR-002 D12); decided, not yet built. The maintainer's instruction. |

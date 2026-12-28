@@ -116,6 +116,7 @@ The released reference does not meet the requirement for a task woken while its 
 | `abort()` | Requests cancellation. While the runtime runs, the future is dropped by the worker that runs it, never by the caller; once shutdown has begun it may be destroyed by the thread shutting down, by one that finds it after, or by the cleanup thread. Either way its destructor runs with the task's handle current, or with none installed if the runtime is gone |
 | Await after `abort()` | `Err(Cancelled)`, and only once the future has been dropped: a future's guards have run before its handle reports the cancellation |
 | `abort()` on a finished task | No effect; awaiting returns the output |
+| `abort()` on a blocking job that has started (D12) | No effect; awaiting returns what the job did |
 | `abort()` racing completion | Either result is allowed. If `is_finished()` was already true before the abort, the output is guaranteed |
 | `abort()` twice, or from many threads | The same as once |
 | Drop | Detaches: the task keeps running; its waker is released |
@@ -185,11 +186,11 @@ Staged: the interface, inheritance, reservation, blocking execution and capabili
 - *Inheritance.* A class is set where work starts. A scope or a builder sets it, and `spawn` stays as it is. By default only `User` is inherited: a task spawned from a `Control`, `Cpu` or `Blocking` task without a class is `User`, so that handlers spawned by connection handling, and I/O spawned by heavy work, do not take a class that does not fit them. Which classes are inherited, and the class of a task spawned outside any task (`User`), are settings.
 - *Policy* is configuration of the runtime, not of the code that spawns: each class's share of the workers (with a minimum that keeps `User` from starving), its turn, whether workers are reserved for `Control` and how many, the sizes of the `Blocking` and `Cpu` pools and whether idle workers are lent. Each has a default and is set as the other native settings are: in the builder, by the macro or by variable. Code that configures nothing behaves as today.
 - *Reservation.* None is reserved by default until measurement shows one is needed, and ADR-009 D10's criteria are judged with whatever setting meets them.
-- *Built so far (2026-12-26).* `TaskClass` with the four classes, `RuntimeHandle::task().class(..).spawn(..)`, the same from `TaskScope` and `ScopeHandle`, whose tasks are owned and cancelled as their other tasks are, and `RuntimeHandle::schedules(class)`. A class reaches a backend as a choice of executor: `Backend::compute_executor()` lends a second executor for `Cpu`, and `Backend::schedules` says which classes are treated apart. No class is inherited. Only native treats any apart: `Cpu` with compute workers set and `Control` with control workers set (2026-12-27); `Blocking` runs as `User` does everywhere, and `spawn_blocking`, `.name(..)`, `capabilities()`, class shares and inheritance settings are not built.
+- *Built so far (2026-12-26).* `TaskClass` with the four classes, `RuntimeHandle::task().class(..).spawn(..)`, the same from `TaskScope` and `ScopeHandle`, whose tasks are owned and cancelled as their other tasks are, and `RuntimeHandle::schedules(class)`. A class reaches a backend as a choice of executor: `Backend::compute_executor()` lends a second executor for `Cpu`, and `Backend::schedules` says which classes are treated apart. No class is inherited. Only native treats any apart: `Cpu` with compute workers set and `Control` with control workers set (2026-12-27); `Blocking` on a future runs as `User` does everywhere; `spawn_blocking` is decided in D12 and not built (2026-12-28). `.name(..)`, `capabilities()`, class shares and inheritance settings are not built.
 - *Capacity (2026-12-27).* With compute workers, idle serving workers may be lent to waiting `Cpu` tasks (`compute_lending`, off): only while every compute worker is running one, never more at once than the setting, which is below the number of serving workers, so at least one is always free of computing. A lent task holds its worker until it gives it back. `control_workers` (off) gives `Control` tasks workers of their own, which run nothing else: a `Control` task then runs although every serving and compute worker is held. It protects the task spawned as `Control`, not the input that leads to it, which the serving workers still read.
 - *Classification (2026-12-27).* No consumer names a class for each operation. An unnamed spawn is `User`. A framework classifies at dispatch from what it knows about the operation; an application may set a default for its own work, and a registration (one tool, skill or method) may set its own, the most specific winning. Control operations of a protocol, such as cancellation and status, stay `Control` whatever a registration says. The runtime sees only the class and knows no protocol.
 - *Scope of a class (2026-12-27).* A class is scheduling only. Where an operation runs and what it needs are not classes (ADR-001, execution environments). A backend reports what it treats apart through `RuntimeHandle::schedules`; a setting it cannot honour is an error when named in code and passed over when named by a variable.
-- *Cancellation and ownership.* Cancellation is cooperative for every class: a scope that cancels stops its task at its next poll. It does not end a computation that does not give its worker back, and a queued task is dropped when a worker reaches it. A class changes where a task runs, never who owns it: request, agent and background work keep their scopes, and durable execution is owned outside the runtime. `Blocking` gives no isolation until it is built.
+- *Cancellation and ownership.* Cancellation is cooperative for every class: a scope that cancels stops its task at its next poll. It does not end a computation that does not give its worker back, and a queued task is dropped when a worker reaches it. A class changes where a task runs, never who owns it: request, agent and background work keep their scopes, and durable execution is owned outside the runtime. `Blocking` on a future gives no isolation; `spawn_blocking` (D12) will.
 - Not settled: what looking a class up costs a spawn on a backend without an executor, and what a spawn onto another runtime takes with it.
 - Operating system thread priority is a separate setting of a pool of threads, unset by default. It does not stand for a class. How far it can be raised or set at all depends on the platform, and a setting the platform cannot honour is an error.
 - *Capabilities and blocking execution.* A backend says through `capabilities()`, which gains a field for it, what it schedules by. One that does not schedule by class (Tokio, WebAssembly) accepts `Control`, `User` and `Cpu`, keeps the class for inheritance and runs the task; `Blocking` follows ADR-001, so `spawn_blocking` is `Unsupported` where there are no threads. A reservation is a setting of the native backend, so another backend passes it over (ADR-013 D7).
@@ -223,6 +224,22 @@ Approved by the maintainer, 2026-12-27. It lets a server or framework turn work 
 - `spawn` is neither counted nor refused (D3), and no wake is. The tasks that serve and clean up accepted work cannot be turned away. So a limit bounds the work that reserves, and by itself bounds no memory.
 - The places are in the handle and not in `Backend`, so every backend has them and none can ignore them.
 
+### D12. Blocking execution
+
+The maintainer's instruction, 2026-12-28, for the `spawn_blocking` that ADR-001 specifies. **Decided, not built yet.**
+
+- `RuntimeHandle::spawn_blocking(job) -> Result<JoinHandle<R>, SpawnBlockingError>` runs a synchronous `FnOnce` on a thread that may block, never on a worker. `TaskScope` and `ScopeHandle` have it too, and the job is then the scope's.
+- **Admission.** A job is accepted or refused before anything is done with it: at most `max_blocking_threads + max_waiting_blocking_jobs` jobs of one runtime are accepted and unfinished at once, and one more is refused with `Full`. The place is free once the job has been destroyed, however it ends. Nothing waits for a place. It is the counter of D11, apart from the places an application reserves. A job that waits for another job can wait for ever when every thread is taken.
+- **Defaults.** 512 threads, Tokio's own limit, so that a program keeps it on either backend; 1024 waiting, chosen and not measured. Each is set in the builder, by the attribute or by `TURUL_MAX_BLOCKING_THREADS` and `TURUL_MAX_WAITING_BLOCKING_JOBS`, on every backend. Threads start when needed and end when idle, so a runtime given no blocking work starts none.
+- **Errors.** `Unsupported` where the backend has no thread for it (WebAssembly, and a backend that provides none); `Full`; `NoThread` where the system would start none and the runtime has none.
+- **Cancellation before a job starts** (`abort`, or its scope cancelling): the job is never run and its handle reports `Cancelled`. It keeps its place until a thread reaches it.
+- **Once it has started, nothing stops it.** `abort` and a scope's cancel change nothing: the handle reports what the job returned, or that it panicked. Work that is to stop early looks at `is_cancelled` itself. Dropping the handle detaches.
+- **Panic.** Reported as `Panicked` with the payload; the thread serves the next job.
+- **Context.** `RuntimeHandle::current()` inside a job is the runtime it was spawned on.
+- **Shutdown.** A job that has not started is discarded and reports `Cancelled`, as one spawned after shutdown does. A running job is not interrupted: dropping the runtime waits for it, as Tokio's does and as it waits for a task that holds a worker. A runtime dropped where it cannot wait (on one of its own threads; on Tokio, inside any Tokio context) waits for none. A job that never returns therefore holds the drop for ever.
+- **Backends.** `Backend::spawn_blocking` is handed the job as a future of D2 that completes on its first poll, so that joining, panic, abort and drop are those of D3. Native runs it on a pool of its own (ADR-006 D9). The Tokio backend hands it to Tokio's blocking pool, whose thread limit it sets; Tokio's own work shares that pool, so its name lookups and file operations wait behind jobs.
+- `TaskClass::Blocking` on a future still runs it with the rest and isolates nothing: synchronous work goes through `spawn_blocking`.
+
 ## Consequences
 
 Good:
@@ -254,6 +271,7 @@ Drawbacks and risks:
 | D6 | five loom models, `token_properties.rs`, `token_wakeups.rs`, the differential test, `token_api.rs` |
 | D7 | `markers.rs`, the trybuild fixtures, `turul-rt-fixtures` on both wasm32 targets |
 | D11 | `crates/turul-rt-core/tests/reservations.rs`, its loom model, and `check_reserved_places` in `conformance::CHECKS` |
+| D12 | To be confirmed by `check_blocking` in `conformance::CHECKS`, `crates/turul-rt-core/tests/blocking.rs`, and the pool's tests and loom model in `turul-rt-native` |
 | D8 | `conformance::CHECKS` and `STRESS`, run by `conformance.rs` and `stress.rs` in `crates/turul-rt-tokio/tests` and `crates/turul-rt-native/tests`, and `CHECKS` but for `check_panic` on both WebAssembly targets by `crates/turul-rt/tests/wasm.rs`; `check_abort_drops_the_future_first` covers drop-before-result and the handle in the drop for every backend. The executor form runs on the shipped backend in `crates/turul-rt-native/tests` (`tasks.rs`, `allocations.rs`) and on a hand-ticked executor, under Miri too, in `crates/turul-rt-core/tests/executor_form.rs`; `executor_allocations.rs` beside it compares one allocation with two on a backend that is never driven |
 | Dependencies | `cargo deny` bans tokio outside its wrapper list; `scripts/check-tokio.sh`; `async-executor` and `parking_lot` sit under a target condition |
 | Exit | `scripts/ci-gates.sh` passes all gates |
@@ -273,7 +291,8 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | Cancellation | `CancellationToken`, `CancelledFuture` | `crates/turul-rt-core/src/cancel.rs` |
 | Platform bounds | `MaybeSend`, `MaybeSync`, `BoxFuture` | `crates/turul-rt-core/src/marker.rs` |
 | Backend compatibility checks | `conformance::CHECKS` | `crates/turul-rt-core/src/conformance.rs` |
-| Places for reserved work | `Places`, `Reservation` | `crates/turul-rt-core/src/reserve.rs` |
+| Places for reserved work and for blocking jobs | `Places`, `Reservation` | `crates/turul-rt-core/src/reserve.rs` |
+| Blocking execution | `RuntimeHandle::spawn_blocking`, `Backend::spawn_blocking`, `SpawnBlockingError` | `crates/turul-rt-core/src/blocking.rs` (to be written) |
 
 ## Revision log
 
@@ -303,3 +322,4 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-27 | D9: a class is scheduling only, and how a backend reports what it honours is stated; required by the maintainer. |
 | 2026-12-27 | D9: the statement that none of the staged class interface is built is removed; it is part built, as *Built so far* says. |
 | 2026-12-27 | D11: places for reserved work, per runtime and per scope, `spawn` unchanged. The maintainer's approval. |
+| 2026-12-28 | D12: blocking execution, specified by ADR-001 and staged by D9, is decided and not yet built; D3 and D9 follow. The maintainer's instruction. |
