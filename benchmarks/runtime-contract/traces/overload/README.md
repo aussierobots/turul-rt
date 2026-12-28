@@ -75,9 +75,10 @@ summarised by [`report.py`](report.py) into [`report.txt`](report.txt). Native's
 
 - `mixed-compute`, the preset as it stood, does within capacity what `mixed-compute-2` does.
 - Native's compute workers gain nothing within capacity and, past it, complete 14% less than Tokio's second runtime.
-- **Some connections are served far more slowly than others on native, past capacity.** On `mixed-compute-2` the
-  median of `probe` was 0.1 ms and of the 4-connection `control` 859 ms; on the defaults, 4.9 and 46 ms. On Tokio's
-  defaults they were 4.1 and 4.6 ms. A 4-connection client queues behind its own late replies, which inflates its
-  figure, but does not by itself account for a median far above the probe's. Which connections are slow and why is
-  **not established**. This also qualifies the capacity runs' 0.22 s and 1.9 s: they are not only the generator.
+- **The 4-connection `control` median of 859 ms is mostly the load generator's own queue**, and no connection is
+  starved. Since traced ([why a busy connection waits](../busy-connection-waits/README.md)): past capacity a connection
+  that sends again soon after a reply is served in milliseconds on both backends, longer on native, and once that
+  passes the 8 ms between its requests the generator's queue grows. So `probe`, on connections each used every 128 ms,
+  stands for connections left idle and not for the server as a whole. This also qualifies the capacity runs' 0.22 s and
+  1.9 s.
 - Not covered: the 10 minutes at twice saturation of ADR-001; the load generator's processor use was not recorded.

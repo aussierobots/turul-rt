@@ -1,0 +1,70 @@
+--- a/crates/turul-http/src/hyper/server.rs
++++ b/crates/turul-http/src/hyper/server.rs
+@@ -4,8 +4,8 @@
+ use std::net::SocketAddr;
+ use std::panic::{AssertUnwindSafe, catch_unwind};
+ use std::pin::{Pin, pin};
+-use std::sync::Arc;
+-use std::sync::atomic::{AtomicU64, Ordering};
++use std::sync::{Arc, Mutex};
++use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+ use std::task::{Context, Poll};
+ use std::time::Duration;
+ 
+@@ -294,6 +294,29 @@
+     }
+ }
+ 
++const IDLE: u8 = 0;
++const POLLING: u8 = 1;
++const WOKEN: u8 = 2;
++
++struct Own {
++    state: AtomicU8,
++    outer: Mutex<std::task::Waker>,
++}
++
++impl std::task::Wake for Own {
++    fn wake(self: Arc<Self>) {
++        self.wake_by_ref();
++    }
++    fn wake_by_ref(self: &Arc<Self>) {
++        if self.state.compare_exchange(POLLING, WOKEN, Ordering::SeqCst, Ordering::SeqCst).is_err()
++            && self.state.load(Ordering::SeqCst) != WOKEN
++        {
++            let outer = self.outer.lock().unwrap().clone();
++            outer.wake();
++        }
++    }
++}
++
+ async fn serve<I, H>(
+     io: I,
+     peer: SocketAddr,
+@@ -336,6 +359,8 @@
+     let mut shutdown = pin!(shared.scopes.shutdown.cancelled());
+     let mut aborted = pin!(abort.cancelled());
+     let mut shutting_down = false;
++    let own = Arc::new(Own { state: AtomicU8::new(IDLE), outer: Mutex::new(std::task::Waker::noop().clone()) });
++    let wrapped = std::task::Waker::from(Arc::clone(&own));
+     // An error here is the client's (reset, malformed request) and has no one to report to.
+     let _ = poll_fn(|cx| {
+         if !shutting_down && shutdown.as_mut().poll(cx).is_ready() {
+@@ -352,7 +377,16 @@
+         if aborted.as_mut().poll(cx).is_ready() {
+             return Poll::Ready(Ok(()));
+         }
+-        let polled = connection.as_mut().poll(cx);
++        own.outer.lock().unwrap().clone_from(cx.waker());
++        own.state.store(POLLING, Ordering::SeqCst);
++        let mut inner = std::task::Context::from_waker(&wrapped);
++        let mut polled = connection.as_mut().poll(&mut inner);
++        if polled.is_pending() && own.state.swap(POLLING, Ordering::SeqCst) == WOKEN {
++            polled = connection.as_mut().poll(&mut inner);
++        }
++        if own.state.swap(IDLE, Ordering::SeqCst) == WOKEN && polled.is_pending() {
++            cx.waker().wake_by_ref();
++        }
+         // Dropped, not shut down: shutting down would first write what the socket will not take.
+         if polled.is_pending()
+             && let Some(stall) = &mut stall

@@ -612,6 +612,7 @@ Which figures decide, adopted by the maintainer on 2026-12-26 after results were
 - CPU per request, the p50 and p99 of each application operation, cancellation responsiveness and correctness decide. Scheduler counters only help explain. This removes nothing that decided before.
 - An event that a timer schedules is judged from when it was due to when it was read; one that an outside action causes, from when it was created. Both times are recorded, and a workload says which its events are before it is run.
 - The operations and the offered rates are named before a campaign, and so is an absolute tolerance for very short timings if a comparison of a server with itself shows one is needed.
+- Past capacity, a latency is read with two things beside it: the wait in the load generator apart from the time served (sent to reply), and requests on connections left idle apart from those on connections used again at once. A figure timed from when due on a few connections can be mostly the generator's own queue, and one from many sparse connections does not stand for a busy one. This changes no limit and re-judges no earlier result.
 
 An inconclusive ratio is not a pass: a criterion is met only when every ratio it covers passes, and an inconclusive one is settled by more runs or left open. The metrics are named before the runs, and no limit is relaxed after its result is seen. An absolute tolerance for very short timings is added only once a comparison of a server with itself shows what it must be. The limits are:
 
@@ -731,6 +732,7 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 
 | Date | Change |
 | --- | --- |
+| 2026-12-28 | Confirmation: past capacity, latency is split into the wait in the load generator and the time served, and busy and idle connections are reported apart. From the investigation the maintainer approved ([why a busy connection waits](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)). |
 | 2026-12-28 | Confirmation: comparisons name the kind of Tokio arrangement, are of backends on one contract, and report rates held as bounds. The maintainer's approval. |
 | 2026-12-26 | Open questions gain the conflict between the queue limit requirement and the scheduler's unlimited run queues. Nothing is decided. |
 | 2026-12-26 | Proposed, awaiting review: memory is bounded by limits on what is admitted and on outstanding tasks; run queues have none and no wake is refused. The maintainer supports bounding admission at connections, handlers and task creation; nothing new is built. |

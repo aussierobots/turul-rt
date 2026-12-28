@@ -1,0 +1,10 @@
+key	value
+what	probe request traces with and without the re-poll prototype, mcp-long-100k, and the run logs
+archive	/u01/turul-evidence/busy-connection-2026-12-28-72ca4ade41ffe0bda9834b20204881514f1ea5e112d9767120058c2f196605aa.tar.zst
+archive_sha256	72ca4ade41ffe0bda9834b20204881514f1ea5e112d9767120058c2f196605aa
+archive_bytes	506232
+stored_on	oats, and a copy on the development host (external volume, turul-evidence/), hash checked there
+host	oats
+measured	2026-12-28
+turul_rt_revision	251138a
+turul_http_revision	c5c2bf7
