@@ -846,3 +846,17 @@ The runtime's own code and the kernel work of sleeping and waking are 12% of nat
 workloads. With a runtime that cost nothing, native would use 10% and 3% less CPU than default Tokio, so the framework
 gate's 15% cannot come from the runtime here. Native's 2.6% more on `a2a-live` is in its reactor and wake-ups.
 [Report](../../benchmarks/runtime-contract/traces/cpu-attribution/README.md).
+
+## What Tokio's next-task slot does that native's does not (2026-12-28)
+
+Read from the code, not measured. Tokio 1.55 keeps the task a running task wakes in a slot no other worker can take,
+wakes nobody when the slot was empty, and runs from it at most three times in a row. Native's default has no slot and
+asks for a sleeping worker at every local push; `worker-local-slots` has a slot that any worker may take, and asks at
+every push into it too. A slot no other worker could see was built and measured (above, "Padding, batched stealing and
+a last-in-first-out slot"): yields and message pairs went from 384 and 866 ns to 255 and 582. It was rejected because a
+task left in it behind a long poll waits while another worker is idle, which the fairness test forbids
+(`crates/turul-rt-executor/tests/fairness.rs`) and Tokio's slot does not promise either.
+
+So native is compared with Tokio while holding a stricter guarantee. Whether that accounts for the extra context
+switches, the parking and waking CPU ([where a request's CPU goes](../../benchmarks/runtime-contract/traces/cpu-attribution/README.md))
+or any of the A2A tail is not known: the hidden slot was never run over HTTP.
