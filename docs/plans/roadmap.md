@@ -18,7 +18,7 @@ For the A2A and MCP frameworks when their migration starts; neither repository c
 | Operation | Class | Scope that owns it |
 | --- | --- | --- |
 | MCP tool, resource and prompt calls | `User`; a tool registered as computing is `Cpu` | request |
-| MCP ping and cancellation | `Control` | request |
+| MCP `server/discover`; on stdio, `notifications/cancelled` | `Control` | request |
 | A2A message send and streaming | `User`; a skill registered as computing is `Cpu` | agent task |
 | A2A get, list and cancel | `Control` | request |
 | Background and durable work | as registered | its own, never a request's |
