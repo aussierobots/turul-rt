@@ -4,13 +4,16 @@ loads, lower being better, with its 95% interval, as pass, fail or inconclusive 
 
 Nothing is scored unless both servers did the same work without error: a failed, stranded or leaked request, a load not
 offered in full, runs that do not pair, or unequal completed work refuses the comparison. Nor is it unless every row
-says what it ran (`EVIDENCE`), except the rows of a file listed in `historical.sha256`: those are provisional, and
+says what it ran (`EVIDENCE`), is the arm that `arms.json` beside the rows declares and measures every operation of
+its load, except the rows of a file listed in `historical.sha256`: those are provisional, and
 their streamed requests are left out, because the loads of the time answered them with an error.
 """
 import collections
 import hashlib
+import json
 import math
 import pathlib
+import re
 import statistics
 import sys
 
@@ -25,20 +28,35 @@ T95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.
        2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042)
 # What the two runs of a pair must share exactly, and what they may differ in by at most a hundredth.
 SAME = ("offered_per_s", "active", "workers", "server_cpus", "worker_cpus", "workload_version")
+# And what the two of a current pair must share as well: one build of one pair of trees, and the load's processors.
+SAME_BUILD = ("rt_rev", "http_rev", "binary", "load_cpus")
 NEAR = ("per_s", "live_events")
 # The rules applied to a campaign. Rules 1, of the historical rows, took every measure and asked for no evidence.
-RULES = 2
+RULES = 3
 # What a row says of what it ran, and what of it all runs of one server on one case must share.
-EVIDENCE = ("workload_version", "rt_rev", "http_rev", "rt_settings", "validated")
-BUILD = ("rt_rev", "http_rev", "rt_settings")
-# The first version of the loads whose streamed requests stream, and those requests by the kind of load, which is how
-# the name of its case starts.
-STREAMING_VERSION = 2
-STREAMED = {"a2a": ("stream",), "mcp": ("progress",), "combined": ("stream", "progress")}
+EVIDENCE = ("workload_version", "rt_rev", "http_rev", "rt_settings", "validated", "given", "binary", "load_cpus",
+            "aborted")
+BUILD = ("rt_rev", "http_rev", "rt_settings", "given", "binary", "load_cpus")
+# The version of the loads a campaign runs.
+WORKLOAD_VERSION = "3"
+# The operations each kind of load makes, by how the name of its case starts, and those answered with a stream of
+# `EVENTS` events.
+MADE = {
+    "mcp-long": ("call", "list", "notify", "progress", "control", "release", "tool"),
+    "a2a-live": ("send", "stream", "poll", "control", "live_due", "release", "tool"),
+    "combined": ("send", "stream", "poll", "call", "list", "notify", "progress", "control", "live_due", "release",
+                 "tool", "busy"),
+}
+CASE = re.compile(r"(mcp-long|a2a-live|combined)-\d+k(-ready|-woken)?")
+STREAMING = ("stream", "progress")
+EVENTS = 16
+# Computing calls: every row of a current campaign has them, and they are reported without deciding.
+REPORTED = ("tool", "busy")
 # Files of rows recorded before a row had to say what it ran, by SHA-256. No file is added to the list.
 HISTORICAL_LIST = pathlib.Path(__file__).resolve().with_name("historical.sha256")
-# Marks a row of a listed file. No field of a row can spell it.
+# Marks a row of a listed file, and holds what a campaign declared of a row's arm. No field of a row can spell them.
 HISTORICAL = object()
+DECLARED = object()
 # The measures of requests that the historical loads answered with an error.
 INVALID_IN_HISTORICAL = ("stream_", "progress_")
 
@@ -56,6 +74,8 @@ def load(*paths):
     for path in paths:
         content = pathlib.Path(path).read_bytes()
         historical = hashlib.sha256(content).hexdigest() in listed
+        beside = pathlib.Path(path).with_name("arms.json")
+        arms = json.loads(beside.read_text(encoding="utf-8")) if beside.exists() else {}
         for line in content.decode("utf-8").splitlines():
             row = dict(field.split("=", 1) for field in line.split("\t") if "=" in field)
             key = row["case"], row["server"], row["run"]
@@ -63,6 +83,8 @@ def load(*paths):
                 raise Refused(f"{key} appears twice")
             if historical:
                 row[HISTORICAL] = True
+            elif row["server"] in arms:
+                row[DECLARED] = arms[row["server"]]
             rows[key] = row
     return rows
 
@@ -93,21 +115,34 @@ def evidence(row):
     missing = [name for name in EVIDENCE if not row.get(name)]
     if missing:
         raise Refused(f"{who} does not say {', '.join(missing)}")
-    version = row["workload_version"]
-    if not version.isdigit() or int(version) < STREAMING_VERSION:
-        raise Refused(f"{who} has workload_version={version}, of loads that did not stream")
+    if row["workload_version"] != WORKLOAD_VERSION:
+        raise Refused(f"{who} has workload_version={row['workload_version']}, and the loads are version {WORKLOAD_VERSION}")
     if row["validated"] != "yes":
         raise Refused(f"{who} was not validated: {row.get('invalid', 'no reason given')}")
     for name in ("rt_rev", "http_rev"):
         if row[name] == "unknown" or row[name].endswith("+dirty"):
             raise Refused(f"{who} has {name}={row[name]}, which identifies no source")
-    for operation in STREAMED.get(row["case"].split("-")[0], ()):
+    if row["aborted"] != "0":
+        raise Refused(f"{who} has aborted={row['aborted']}")
+    if DECLARED not in row:
+        raise Refused(f"{who} is an arm the campaign has not declared")
+    for name in ("given", "rt_settings"):
+        if row[name] != row[DECLARED].get(name):
+            raise Refused(f"{who}: {name} is not what was declared, {row[name]}")
+    case = CASE.fullmatch(row["case"])
+    if not case:
+        raise Refused(f"{who} is of no known load")
+    made = MADE[case[1]]
+    for operation in made:
         absent = [f"{operation}_{p}_us" for p in ("p50", "p99") if f"{operation}_{p}_us" not in row]
         if absent:
             raise Refused(f"{who} has no {', '.join(absent)}")
-        events = row.get(f"{operation}_events", "0")
-        if not events.isdigit() or int(events) < 2:
-            raise Refused(f"{who} has {operation}_events={events}: nothing shows that it streamed")
+    for operation in set(made).intersection(STREAMING):
+        if row.get(f"{operation}_events") != str(EVENTS):
+            raise Refused(f"{who} has {operation}_events={row.get(f'{operation}_events')}, and a stream has {EVENTS}")
+    streams, frames = row.get("done_streams", ""), row.get("done_frames", "")
+    if not (streams.isdigit() and frames.isdigit() and int(streams) > 0 and int(frames) == EVENTS * int(streams)):
+        raise Refused(f"{who} has done_frames={frames} for done_streams={streams}")
 
 
 def check(row):
@@ -153,7 +188,7 @@ def compare(rows, case, a, b):
     for x, y in pairs:
         check(x)
         check(y)
-        for name in SAME:
+        for name in SAME + (() if HISTORICAL in x else SAME_BUILD):
             if x.get(name) != y.get(name):
                 raise Refused(f"{case} run {x['run']}: {name} differs, {x.get(name)} and {y.get(name)}")
         for name in NEAR:
@@ -172,6 +207,19 @@ def compare(rows, case, a, b):
         value, low, high = interval([(float(x[measure]), float(y[measure])) for x, y in pairs])
         found[measure] = Result(value, low, high, verdict(measure, low, high))
     return found
+
+
+def reported(rows, case, a, b):
+    """The computing calls of `a` against `b`, each with its interval: told, and no part of what qualifies."""
+    runs = sorted(run for c, server, run in rows if c == case and server == a)
+    names = [f"{o}_{p}_us" for o in REPORTED for p in ("p50", "p99")]
+    said = {}
+    for name in names:
+        if runs and all(name in rows[case, s, run] for s in (a, b) for run in runs):
+            value, low, high = interval([(float(rows[case, a, run][name]), float(rows[case, b, run][name]))
+                                         for run in runs])
+            said[name] = Result(value, low, high, verdict(name, low, high))
+    return said
 
 
 def counts(found):
@@ -206,6 +254,9 @@ def main(arguments):
             failed = " ".join(f"{short(m)}={r.value:.2f}" for m, r in found.items() if r.verdict == "fail")
             won = " ".join(f"{short(m)}={r.value:.2f}" for m, r in found.items() if wins(r))
             lines.append("    {:22}{}/{}/{}  fails: {}\n{:26}wins: {}".format(case, *counts(found), failed or "-", "", won or "-"))
+            if not provisional(rows):
+                lines.append("{:26}reported only: {}".format("", " ".join(
+                    f"{short(m)}={r.value:.2f}" for m, r in reported(rows, case, a, b).items())))
         print(f"{a} / {b}: pass/fail/inconclusive {total[0]}/{total[1]}/{total[2]}")
         print("\n".join(lines))
 

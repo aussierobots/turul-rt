@@ -20,6 +20,8 @@ exclude = ["tests/ui", "tests/ui.rs"]
 default = ["native"]
 native = ["dep:turul-rt-native"]
 tokio = ["dep:turul-rt-tokio"]
+# The `TURUL_RT_TOKIO_*` variables tune a Tokio runtime that code leaves unset. For measurements.
+tokio-tuning = ["tokio", "turul-rt-tokio/tuning"]
 # The first-party schedulers count what they do.
 counters = ["turul-rt-native?/counters"]
 

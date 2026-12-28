@@ -19,6 +19,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Feature `tokio-tuning` on `turul-rt`: the `TURUL_RT_TOKIO_*` variables, for measuring a tuned Tokio.
+
 - `Runtime::settings()`, hidden from the documentation: what a runtime runs with, after precedence, for the evidence of a measurement.
 - Benchmark scoring rules 2: a row of an application campaign says its workload version, the revisions it was built from, the runtime's settings and that it was validated, and carries the streamed requests its load makes. Rows recorded before are listed by hash, scored without `stream` and `progress`, and marked provisional.
 - A comparison of each native profile with Tokio at its defaults, beside the other two comparisons: ADR-001 now makes all three mandatory, and `traces/named-profiles/three.py` scores them.
@@ -69,6 +71,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The README is written for a first-time user, `docs/README.md` says which document owns each subject, and superseded plans, status records and reports are deleted. Open questions are in the ADRs.
 
 ### Fixed
+
+- The scorer refused too little: it now holds each arm to what its campaign declared, one build for both servers, whole 16-event streams, every operation of a load and no aborted request (scoring rules 3, workload version 3).
 
 - The application loads' streamed requests never streamed, so every result from them is provisional until run on corrected loads.
 - A wake or spawn from another thread that raced a native runtime's shutdown destroyed the task inside the call, and could deadlock that thread on a lock the call held. The task is now destroyed by a short-lived cleanup thread.

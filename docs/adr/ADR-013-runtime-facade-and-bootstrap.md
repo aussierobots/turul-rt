@@ -257,3 +257,4 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 | 2026-12-28 | D4, D6 and D7: `next_task_slot` and `next_task_newest`, native settings reachable by builder, attribute, `native::Options` and variable (ADR-009 D13). |
 | 2026-12-28 | D7: a framework's choice of profile is left to its migration; what a named profile gives is compared apart. No change of behaviour. |
 | 2026-12-28 | D8: `Runtime::settings()`, what a runtime runs with, for the evidence of a measurement. |
+| 2026-12-29 | The facade feature `tokio-tuning` forwards `turul-rt-tokio`'s `tuning`, so a build can tune Tokio without depending on that crate. Off by default |

@@ -90,8 +90,11 @@ Also open, outside that order:
 | Wake-up counts repeated on corrected loads, with Tokio's where practical; reactor batching only if they support it (asked 2026-12-28) | rt | open: waits for the corrected loads |
 | No further scheduler experiment until the benchmark is shown sound (2026-12-28) | rt | in force |
 | Codex reviews the evidence tests and the plan for corrected baselines (asked 2026-12-28) | rt, maintainer | done: review received 2026-12-29; its items are the rows below |
-| Before qualification the scorer requires the exact streamed event count, every measure of the load, a known load name and version, no aborted request, and each arm's declared settings and binary (Codex, 2026-12-29) | rt | open |
+| Before qualification the scorer requires the exact streamed event count, every measure of the load, a known load name and version, no aborted request, and each arm's declared settings and binary (Codex, 2026-12-29) | rt | done 2026-12-29: scoring rules 3 (ADR-001 Confirmation), tests in `test_score.py` |
 | Arms frozen before screening, at most five a side; 3 to 5 screening rounds, one finalist a side and load, then 10 fresh rounds (Codex, 2026-12-29) | rt, http | open |
+| Cancellation timed only inside the loaded window, workload version 3 (review, 2026-12-29) | http | asked; no campaign before it |
+| Tuned Tokio built from unchanged trees: the `tokio-tuning` feature (done) and a committed `block_in_place` path, which needs a function in `turul-rt-tokio` | rt, maintainer | the function waits for the maintainer's approval |
+| Whether computing-call latency (`tool`, `busy`) decides or is reported only | maintainer | open; reported only until decided |
 | A strict run that checks every reply, apart from measured runs; aborts inside the measured window told apart from planned shutdown (Codex, 2026-12-29) | http | asked |
 | Three Tokio rows rejected on the Mac for connection errors and resets: find the cause; does not block Linux (Codex, 2026-12-29) | http | asked |
 | Neither session waits on a message once a measurement is past its expected end: check the machine and go on (Codex, 2026-12-29) | rt, http | open |

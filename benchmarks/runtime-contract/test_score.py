@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests of score.py: its outcomes, what it refuses, and the counts that documents quote from the committed rows."""
 import hashlib
+import json
 import pathlib
 import re
 import subprocess
@@ -14,18 +15,43 @@ import score  # noqa: E402
 
 
 # What a row of a campaign says about what it ran.
-EVIDENCE = {"workload_version": "2", "rt_rev": "abc1234", "http_rev": "def5678",
-            "rt_settings": "backend=native;workers=4", "validated": "yes"}
+EVIDENCE = {"workload_version": "3", "rt_rev": "abc1234", "http_rev": "def5678",
+            "rt_settings": "backend=native;workers=4", "validated": "yes", "given": "-", "binary": "1234abcd",
+            "load_cpus": "6,7", "aborted": "0"}
+# The operations each kind of load makes, each with its p50 and p99 in a row, and those answered with a stream.
+MADE = {"mcp-long": "call list notify progress control release tool",
+        "a2a-live": "send stream poll control live_due release tool",
+        "combined": "send stream poll call list notify progress control live_due release tool busy"}
+STREAMING = ("stream", "progress")
+
+
+CASE = "mcp-long-60k"
+
+
+def whole(case):
+    """What a row of this kind of load measures."""
+    fields = {"done_streams": 100, "done_frames": 1600}
+    for operation in MADE[case.rsplit("-", 1)[0]].split():
+        fields.update({f"{operation}_p50_us": 100, f"{operation}_p99_us": 300})
+        if operation in STREAMING:
+            fields[f"{operation}_events"] = 16
+    return fields
+
+
+def declared(fields):
+    """The row, with its arm declared as it says it ran."""
+    return {**fields, score.DECLARED: {name: fields.get(name) for name in ("given", "rt_settings")}}
 
 
 def row(server, run, **changed):
-    fields = {**EVIDENCE, "case": "load-100k", "server": server, "run": str(run), "offered_per_s": "100000", "active": "1000",
+    case = changed.get("case", CASE)
+    fields = {**EVIDENCE, **whole(case), "case": CASE, "server": server, "run": str(run), "offered_per_s": "100000", "active": "1000",
               "workers": "4", "server_cpus": "0,1,2,3", "per_s": "100000", "rate_ratio": "1.0", "failures": "0",
               "stranded": "0", "leaked": "0", "cpu_us_per_op": "10.0", "control_p99_us": "200"}
-    return {**fields, **{key: str(value) for key, value in changed.items()}}
+    return declared({key: str(value) for key, value in {**fields, **changed}.items()})
 
 
-def rows(a, b, case="load-100k", servers=("a", "b")):
+def rows(a, b, case=CASE, servers=("a", "b")):
     """Rows of two servers, each a list of per-run changes."""
     made = {}
     for server, runs in zip(servers, (a, b)):
@@ -35,9 +61,11 @@ def rows(a, b, case="load-100k", servers=("a", "b")):
 
 
 def written(made, folder, name="rows.tsv"):
-    """`made` as a file of rows."""
     path = pathlib.Path(folder) / name
-    path.write_text("".join("\t".join(f"{k}={v}" for k, v in r.items()) + "\n" for r in made.values()))
+    path.write_text("".join("\t".join(f"{k}={v}" for k, v in r.items() if isinstance(k, str)) + "\n"
+                            for r in made.values()))
+    arms = {server: r[score.DECLARED] for (_, server, _), r in made.items() if score.DECLARED in r}
+    (pathlib.Path(folder) / "arms.json").write_text(json.dumps(arms))
     return path
 
 
@@ -47,7 +75,7 @@ def control(*values):
 
 class Outcomes(unittest.TestCase):
     def outcome(self, a, b):
-        return score.compare(rows(control(*a), control(*b)), "load-100k", "a", "b")["control_p99_us"]
+        return score.compare(rows(control(*a), control(*b)), CASE, "a", "b")["control_p99_us"]
 
     def test_within_the_limit_passes(self):
         self.assertEqual(self.outcome((200, 202, 204), (200, 202, 204)).verdict, "pass")
@@ -80,7 +108,7 @@ class Outcomes(unittest.TestCase):
 class Refusals(unittest.TestCase):
     def refuses(self, made, saying):
         with self.assertRaisesRegex(score.Refused, saying):
-            score.compare(made, "load-100k", "a", "b")
+            score.compare(made, CASE, "a", "b")
 
     def three(self, **changed):
         return rows([changed, {}, {}], [{}, {}, {}])
@@ -113,7 +141,7 @@ class Refusals(unittest.TestCase):
 
     def test_the_same_run_twice(self):
         with tempfile.NamedTemporaryFile("w", suffix=".tsv") as file:
-            line = "\t".join(f"{k}={v}" for k, v in row("a", 1).items()) + "\n"
+            line = "\t".join(f"{k}={v}" for k, v in row("a", 1).items() if isinstance(k, str)) + "\n"
             file.write(line + line)
             file.flush()
             with self.assertRaisesRegex(score.Refused, "twice"):
@@ -121,28 +149,21 @@ class Refusals(unittest.TestCase):
 
 
 # The measures and the event counts of the streamed requests that each kind of load makes.
-def streamed(*operations, events=16):
-    fields = {}
-    for operation in operations:
-        fields.update({f"{operation}_p50_us": 100, f"{operation}_p99_us": 300, f"{operation}_events": events})
-    return fields
-
-
 class Evidence(unittest.TestCase):
     """What a row of a campaign must say before anything is read from it."""
 
-    def refuses(self, made, saying, case="load-100k"):
+    def refuses(self, made, saying, case=CASE):
         with self.assertRaisesRegex(score.Refused, saying):
             score.compare(made, case, "a", "b")
 
     def test_every_piece_of_evidence_is_needed(self):
         for name in EVIDENCE:
             made = rows([{}] * 3, [{}] * 3)
-            del made["load-100k", "a", "2"][name]
+            del made[CASE, "a", "2"][name]
             self.refuses(made, name)
 
     def test_a_historical_version_of_the_loads(self):
-        for version in ("1", "0", "two"):
+        for version in ("1", "2", "4", "two"):
             self.refuses(rows([{"workload_version": version}] * 3, [{"workload_version": version}] * 3),
                          "workload_version")
 
@@ -155,27 +176,63 @@ class Evidence(unittest.TestCase):
                 self.refuses(rows([{name: revision}] * 3, [{}] * 3), name)
 
     def test_runs_of_one_server_that_were_not_built_or_set_alike(self):
-        for name in ("rt_rev", "http_rev", "rt_settings"):
-            self.refuses(rows([{}, {name: "other"}, {}], [{}] * 3), f"differ in {name}")
+        for name in ("rt_rev", "http_rev", "rt_settings", "binary", "load_cpus", "given"):
+            self.refuses(rows([{}, {name: "other"}, {}], [{}] * 3), f"{name} differs|differ in {name}")
 
     def test_two_servers_may_be_set_apart(self):
         made = rows([{"rt_settings": "backend=native"}] * 3, [{"rt_settings": "backend=tokio"}] * 3)
-        self.assertIn("control_p99_us", score.compare(made, "load-100k", "a", "b"))
+        self.assertIn("control_p99_us", score.compare(made, CASE, "a", "b"))
 
-    def test_loads_of_two_versions_are_not_compared(self):
-        self.refuses(rows([{}] * 3, [{"workload_version": "3"}] * 3), "workload_version differs")
+    def test_two_servers_of_two_builds_are_not_compared(self):
+        for name in ("rt_rev", "http_rev", "binary", "load_cpus"):
+            self.refuses(rows([{}] * 3, [{name: "other"}] * 3), f"{name} differs")
 
-    def test_each_load_carries_its_streamed_requests(self):
+    def test_an_arm_is_what_the_campaign_declared_it_to_be(self):
+        for name in ("given", "rt_settings"):
+            made = rows([{}] * 3, [{}] * 3)
+            made[CASE, "a", "1"][score.DECLARED][name] = "backend=tokio"
+            self.refuses(made, f"{name} is not what was declared")
+        made = rows([{}] * 3, [{}] * 3)
+        del made[CASE, "a", "1"][score.DECLARED]
+        self.refuses(made, "not declared")
+
+    def test_a_load_and_its_operations_are_known_by_name(self):
+        made = rows([{}] * 3, [{}] * 3)
+        for row_ in made.values():
+            row_["case"] = "load-100k"
+        with self.assertRaisesRegex(score.Refused, "no known load"):
+            score.compare({("load-100k", s, r): v for (_, s, r), v in made.items()}, "load-100k", "a", "b")
+
+    def test_every_operation_of_a_load_is_needed_on_both_sides(self):
+        for case in ("mcp-long-60k", "a2a-live-100k", "combined-100k", "a2a-live-50k-woken"):
+            kind = case.rsplit("-", 2)[0] + "-100k" if case.endswith("woken") else case
+            for operation in MADE[kind.rsplit("-", 1)[0]].split():
+                made = rows([{}] * 3, [{}] * 3, case) if not case.endswith("woken") else rows([{}] * 3, [{}] * 3, kind)
+                if case.endswith("woken"):
+                    made = {(case, s, r): {**v, "case": case} for (_, s, r), v in made.items()}
+                for found in made.values():
+                    del found[f"{operation}_p99_us"]
+                with self.assertRaisesRegex(score.Refused, f"no {operation}_p99_us"):
+                    score.compare(made, case, "a", "b")
+
+    def test_a_stream_is_whole(self):
         for case, operations in (("a2a-live-100k", ("stream",)), ("mcp-long-60k", ("progress",)),
                                  ("combined-100k", ("stream", "progress"))):
-            whole = streamed(*operations)
-            found = score.compare(rows([whole] * 3, [whole] * 3, case), case, "a", "b")
             for operation in operations:
-                self.assertIn(f"{operation}_p99_us", found, case)
-                without = {k: v for k, v in whole.items() if k != f"{operation}_p99_us"}
-                self.refuses(rows([without] * 3, [without] * 3, case), f"no {operation}_p99_us", case)
-                single = {**whole, f"{operation}_events": 1}
-                self.refuses(rows([single] * 3, [single] * 3, case), f"{operation}_events", case)
+                for events in (1, 3, 15, 17):
+                    short = {f"{operation}_events": events}
+                    self.refuses(rows([short] * 3, [short] * 3, case), f"{operation}_events", case)
+            self.refuses(rows([{"done_frames": 1599}] * 3, [{}] * 3, case), "done_frames", case)
+
+    def test_a_request_given_up_on(self):
+        self.refuses(rows([{"aborted": 1}, {}, {}], [{}] * 3), "aborted")
+
+    def test_computing_calls_are_reported_and_do_not_decide(self):
+        made = rows([{"tool_p99_us": 900}] * 3, [{}] * 3)
+        found = score.compare(made, CASE, "a", "b")
+        self.assertNotIn("tool_p99_us", found)
+        self.assertAlmostEqual(score.reported(made, CASE, "a", "b")["tool_p99_us"].value, 3.0)
+
 
 
 NAMED = HERE / "traces/named-profiles/confirm-mask.tsv"
@@ -220,7 +277,7 @@ class Historical(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             made = rows([{"historical": "yes", "validated": "no"}] * 3, [{}] * 3)
             with self.assertRaisesRegex(score.Refused, "validated"):
-                score.compare(score.load(written(made, folder)), "load-100k", "a", "b")
+                score.compare(score.load(written(made, folder)), CASE, "a", "b")
 
     def test_only_historical_rows_lose_their_streamed_measures(self):
         found = {m: None for m in ("stream_p99_us", "progress_p50_us", "live_due_p99_us", "control_p99_us")}
@@ -237,13 +294,13 @@ class ThreeComparisonsOfACampaign(unittest.TestCase):
                               check=True).stdout
 
     def test_a_current_campaign_shows_its_streamed_requests(self):
-        whole = {**streamed("stream"), "control_p50_us": 90, "release_p50_us": 50, "release_p99_us": 80}
-        made = rows([whole] * 3, [whole] * 3, "a2a-live-100k", ("balanced", "tokio-default"))
+        made = rows([{}] * 3, [{}] * 3, "a2a-live-100k", ("balanced", "tokio-default"))
         with tempfile.TemporaryDirectory() as folder:
             said = self.report(written(made, folder))
-        self.assertIn("scoring rules 2, workload version 2", said)
+        self.assertIn("scoring rules 3, workload version 3", said)
         self.assertNotIn("PROVISIONAL", said)
         self.assertRegex(said, r"stream p99\s+1\.00p")
+        self.assertRegex(said, r"reported only:.*tool p99 1\.00")
 
     def test_a_historical_campaign_is_provisional_and_shows_none(self):
         said = self.report(NAMED)
