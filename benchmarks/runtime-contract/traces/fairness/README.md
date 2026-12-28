@@ -1,5 +1,11 @@
 # Native and Tokio with computing on the serving workers, and on workers of its own
 
+> **Stream and progress figures from the agent loads are withdrawn** (2026-12-28). The `stream` load (`a2a`,
+> `a2a-live`, `combined`) and the `progress` load (`mcp-long`, `combined`) called a method that does not stream, and
+> measured a one-event error reply counted as a success. Held events (`live`, `ticks`) and the runtime's own harness are
+> not affected. Arms were given the same requests, so other comparisons are like for like, but of a load without that
+> streaming work ([detail](../../../../docs/plans/performance-investigation.md)).
+
 2026-12-27. The Linux machine, server on four CPUs under a mask (no worker pinned), load on the other die, eight rounds
 with the server order rotating, one offered rate a case. turul-rt `bee4a18`, turul-http `8119498`.
 [`setup.sh`](setup.sh), [`run.sh`](run.sh), [`rows.tsv`](rows.tsv), [`report.py`](report.py) (its output is

@@ -1,5 +1,11 @@
 # Qualification of each workload
 
+> **Stream and progress figures from the agent loads are withdrawn** (2026-12-28). The `stream` load (`a2a`,
+> `a2a-live`, `combined`) and the `progress` load (`mcp-long`, `combined`) called a method that does not stream, and
+> measured a one-event error reply counted as a success. Held events (`live`, `ticks`) and the runtime's own harness are
+> not affected. Arms were given the same requests, so other comparisons are like for like, but of a load without that
+> streaming work ([detail](../../../../docs/plans/performance-investigation.md)).
+
 Each profile is judged on its own workload, stable Tokio tuned for that workload with as many candidates as native.
 The candidates, the rule that picks one and the measures of the confirmation runs are written here before any run.
 

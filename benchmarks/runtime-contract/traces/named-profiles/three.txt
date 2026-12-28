@@ -1,28 +1,28 @@
 1. native default / Tokio default
-    native / Tokio                      load           CPU    p50 p/f/i  p99 p/f/i  cancel p50, p99  stream, progress, held p99  all
-    balanced / tokio-default            mcp-long-30k   1.01p  6/0/0      6/0/0      0.48p, 0.17p     -, 0.18p, -                 yes
-    balanced / tokio-default            mcp-long-60k   1.01p  6/0/0      6/0/0      0.56p, 0.16p     -, 0.18p, -                 yes
-    balanced / tokio-default            a2a-live-50k   1.02p  3/1/2      1/0/5      1.18f, 1.26i     1.17i, -, 0.51p             no
-    balanced / tokio-default            a2a-live-100k  1.02p  2/2/2      1/2/3      1.06i, 1.65f     1.19i, -, 0.50p             no
-    balanced / tokio-default            combined-50k   1.02p  3/4/3      10/0/0     1.00i, 0.19p     0.11p, 0.11p, 0.14p         no
-    balanced / tokio-default            combined-100k  1.01p  3/5/2      10/0/0     0.90i, 0.22p     0.20p, 0.19p, 0.20p         no
+    native / Tokio                      load           CPU    p50 p/f/i  p99 p/f/i  cancel p50, p99  held event p99  all
+    balanced / tokio-default            mcp-long-30k   1.01p  5/0/0      5/0/0      0.48p, 0.17p     -               yes
+    balanced / tokio-default            mcp-long-60k   1.01p  5/0/0      5/0/0      0.56p, 0.16p     -               yes
+    balanced / tokio-default            a2a-live-50k   1.02p  2/1/2      1/0/4      1.18f, 1.26i     0.51p           no
+    balanced / tokio-default            a2a-live-100k  1.02p  2/1/2      1/2/2      1.06i, 1.65f     0.50p           no
+    balanced / tokio-default            combined-50k   1.02p  3/3/2      8/0/0      1.00i, 0.19p     0.14p           no
+    balanced / tokio-default            combined-100k  1.01p  3/4/1      8/0/0      0.90i, 0.22p     0.20p           no
 2. native profile / Tokio default
-    native / Tokio                      load           CPU    p50 p/f/i  p99 p/f/i  cancel p50, p99  stream, progress, held p99  all
-    mixed-compute / tokio-default       mcp-long-30k   1.01p  6/0/0      6/0/0      0.35p, 0.05p     -, 0.06p, -                 yes
-    mixed-compute / tokio-default       mcp-long-60k   1.01p  6/0/0      6/0/0      0.31p, 0.15p     -, 0.14p, -                 yes
-    mixed-compute / tokio-default       combined-50k   1.03p  9/0/1      10/0/0     0.79p, 0.11p     0.12p, 0.13p, 0.14p         no
-    mixed-compute / tokio-default       combined-100k  1.02p  10/0/0     10/0/0     0.62p, 0.34p     0.23p, 0.24p, 0.23p         yes
-    io-responsive / tokio-default       a2a-live-50k   1.03p  6/0/0      1/0/5      0.95p, 1.20i     1.69i, -, 0.53p             no
-    io-responsive / tokio-default       a2a-live-100k  1.03p  3/0/3      1/0/5      0.94i, 1.40i     1.14i, -, 0.62p             no
+    native / Tokio                      load           CPU    p50 p/f/i  p99 p/f/i  cancel p50, p99  held event p99  all
+    mixed-compute / tokio-default       mcp-long-30k   1.01p  5/0/0      5/0/0      0.35p, 0.05p     -               yes
+    mixed-compute / tokio-default       mcp-long-60k   1.01p  5/0/0      5/0/0      0.31p, 0.15p     -               yes
+    mixed-compute / tokio-default       combined-50k   1.03p  7/0/1      8/0/0      0.79p, 0.11p     0.14p           no
+    mixed-compute / tokio-default       combined-100k  1.02p  8/0/0      8/0/0      0.62p, 0.34p     0.23p           yes
+    io-responsive / tokio-default       a2a-live-50k   1.03p  5/0/0      1/0/4      0.95p, 1.20i     0.53p           no
+    io-responsive / tokio-default       a2a-live-100k  1.03p  3/0/2      1/0/4      0.94i, 1.40i     0.62p           no
 3. tuned native / tuned stable Tokio
-    native / Tokio                      load           CPU    p50 p/f/i  p99 p/f/i  cancel p50, p99  stream, progress, held p99  all
-    mixed-compute / tokio-e7-inplace    mcp-long-30k   1.00p  3/2/1      4/0/2      0.83p, 0.74i     -, 0.62p, -                 no
-    mixed-compute / tokio-e7-inplace    mcp-long-60k   1.00p  4/0/2      6/0/0      0.90i, 0.69p     -, 0.65p, -                 no
-    mixed-compute / tokio-e7-inplace    combined-50k   1.02p  5/1/4      3/0/7      0.87i, 0.51p     0.90p, 0.95i, 0.87p         no
-    mixed-compute / tokio-e7-inplace    combined-100k  1.02p  4/1/5      8/0/2      1.26i, 1.10i     0.83p, 0.83p, 1.07i         no
-    mixed-compute / tokio-e7-cap-pool   mcp-long-30k   0.99p  4/1/1      6/0/0      0.80p, 0.45p     -, 0.57p, -                 no
-    mixed-compute / tokio-e7-cap-pool   mcp-long-60k   0.99p  4/1/1      6/0/0      0.71p, 0.67p     -, 0.68p, -                 no
-    mixed-compute / tokio-e7-cap-pool   combined-50k   1.00p  8/1/1      9/0/1      0.65p, 0.39p     0.87p, 0.91i, 0.81p         no
+    native / Tokio                      load           CPU    p50 p/f/i  p99 p/f/i  cancel p50, p99  held event p99  all
+    mixed-compute / tokio-e7-inplace    mcp-long-30k   1.00p  2/2/1      3/0/2      0.83p, 0.74i     -               no
+    mixed-compute / tokio-e7-inplace    mcp-long-60k   1.00p  3/0/2      5/0/0      0.90i, 0.69p     -               no
+    mixed-compute / tokio-e7-inplace    combined-50k   1.02p  3/1/4      2/0/6      0.87i, 0.51p     0.87p           no
+    mixed-compute / tokio-e7-inplace    combined-100k  1.02p  3/1/4      6/0/2      1.26i, 1.10i     1.07i           no
+    mixed-compute / tokio-e7-cap-pool   mcp-long-30k   0.99p  3/1/1      5/0/0      0.80p, 0.45p     -               no
+    mixed-compute / tokio-e7-cap-pool   mcp-long-60k   0.99p  4/1/0      5/0/0      0.71p, 0.67p     -               no
+    mixed-compute / tokio-e7-cap-pool   combined-50k   1.00p  6/1/1      8/0/0      0.65p, 0.39p     0.81p           no
     mixed-compute / tokio-e7-cap-pool   combined-100k  not scored: combined-100k run 8: unequal work, per_s 100401 and 102880
-    io-responsive / tokio-e7            a2a-live-50k   1.03p  6/0/0      1/4/1      0.94p, 1.15i     1.93f, -, 0.52p             no
-    io-responsive / tokio-e7            a2a-live-100k  1.03p  3/0/3      1/4/1      0.94p, 1.45i     1.38f, -, 0.62p             no
+    io-responsive / tokio-e7            a2a-live-50k   1.03p  5/0/0      1/3/1      0.94p, 1.15i     0.52p           no
+    io-responsive / tokio-e7            a2a-live-100k  1.03p  3/0/2      1/3/1      0.94p, 1.45i     0.62p           no

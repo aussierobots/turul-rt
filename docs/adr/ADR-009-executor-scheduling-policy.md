@@ -234,6 +234,23 @@ The three parts are therefore separate: the application or framework says what k
 3. Waking several workers for one batch of socket events costs context switches. Looked at only if 1 and 2 leave the tail unresolved, by counting wake-ups asked for and made for each batch before any change.
 4. Operations that are always ready hold a worker. No cooperative budget (ADR-002 D10) without a trace that shows it.
 
+**D14. Wake-ups for a batch of socket events** (2026-12-28; hypotheses written before any change).
+
+What the code does today, read and not measured. While an idle worker drives the reactor, a task it wakes is queued on that worker, which runs it itself; another worker is asked for from the second waiting task on, and none while one is already woken and has not looked. Tokio 1.55 sends nothing while it handles events and asks for at most one worker afterwards, if more than one task waits. So the two differ in when the second worker is asked for, part way through a batch or at its end, and not in whether a lone task stays where it is.
+
+Counted before anything is changed, on the A2A load: batches and wakers in each, wake-ups asked for and made, workers woken that found nothing, tasks run for each wake-up, tasks taken from another worker.
+
+- A change that asks once at the end of a batch is made only if batches commonly hold two or more wakers **and** at least a tenth of the wake-ups find nothing to do or lose the batch's first tasks to the woken worker. Otherwise the hypothesis is dropped.
+- A change advances only if it lowers a latency that native fails, named beforehand, by at least 10%, with no material regression elsewhere.
+
+**D15. What the slow requests waited behind** (2026-12-28; hypotheses written before any trace).
+
+The A2A load has 500 computing calls a second that yield. A slow stream or control request may wait (a) behind computing tasks queued on its worker, (b) behind a single long poll, (c) behind a run of always-ready operations, or (d) for its worker to be running at all. A trace records, for requests in the slowest 1%, the age of the task at its poll and what its worker polled meanwhile.
+
+- (a) points at classification: computing spawned as `Cpu`, with compute workers (D8, D9), which exists and is measured with the `turul-http` benchmark server before anything new is built.
+- Bounded priority or an order by queue age is considered only if (a) holds and classification does not answer it.
+- A cooperative budget (ADR-002 D10) is considered only if (c) is shown.
+
 A candidate that passes a five-round screen is confirmed over ten fresh rounds on all loads. ADR-001's limits are unchanged.
 
 The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-task/README.md), 2026-12-28): hypothesis 1 holds, a shared slot under the hand-off costing 1.02 and 1.03 times the default's echo CPU against 1.26 to 1.36 for the free wake rule with or without a slot. Hypothesis 2: with short turns, a private slot takes the primary measure to 0.81 [0.68, 0.95] and the scorer finds no measure failing. Its condition "another measure more than 5% worse" did not say whether a ratio the runs cannot tell from 1 counts; cancellation p99 is 1.09 [0.63, 1.88]. It is read as shown worse, so the candidate advances to confirmation, which applies ADR-001's limits unchanged. A shared slot with the newest task, an extra arm, gives 0.80 [0.56, 1.14] and goes with it. The tail is not resolved against tuned Tokio (1.21), so hypothesis 3 is next.
@@ -334,3 +351,5 @@ The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-t
 | 2026-12-28 | D12: profiles are three intentions, `balanced`, `mixed-compute` and `io-responsive`, with no numbered names while unpublished; `mixed-compute` takes the settings that were confirmed, those of `mixed-compute-2`, which is removed; what a profile leaves to classification and resource settings is stated. The maintainer's decision. |
 | 2026-12-28 | D13: the next-task slot as a setting apart from the wake rule, its private form and the weaker guarantee of it, and the experiments with their stop conditions, before the code. |
 | 2026-12-28 | D12: a profile is also compared with Tokio at its defaults (ADR-001, Confirmation). No change of standing. |
+| 2026-12-28 | D14 and D15: what is counted and traced before wake-ups, ordering or a budget are changed. No behaviour changes. |
+| 2026-12-28 | Every `stream` and `progress` figure from the `turul-http` agent loads is withdrawn, wherever this record quotes one: the loads measured an error reply ([investigation](../plans/performance-investigation.md)). |

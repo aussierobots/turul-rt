@@ -1045,3 +1045,16 @@ No files were changed and no benchmarks were run.
 > 4. Coordinate primary performance metrics and equivalent Tokio tuning with turul-rt. Update the runtime pin and verify the current pair.
 >
 > Leave scheduler experiments to turul-rt. Commit and push verified development work. No parking or publishing.
+
+## Research behind the scheduler hypotheses, 2026-12-28
+
+What other schedulers do about the same delays, and what it predicts here. Only the Tokio rows were checked against source for this entry; the papers are cited from memory of their published results, were not re-read, and none of their figures is relied on.
+
+| Source | Mechanism | Bearing here |
+| --- | --- | --- |
+| Tokio 1.55, `scheduler/multi_thread` (source read) | A task woken by a running task goes to a slot no other worker takes; no notification while a worker handles events; no notification while another worker is searching | Measured for the slot ([`next-task`](../../benchmarks/runtime-contract/traces/next-task/README.md)); notification is ADR-009 D14 |
+| ZygOS (Prekas and others, SOSP 2017) | Queues per core lengthen the tail unless idle cores take waiting work | Stealing exists; whether a waiting task is taken soon enough is ADR-009 D15 |
+| Shinjuku (Kaffes and others, NSDI 2019) | Short requests behind long ones dominate the tail; preemption bounds it | Safe Rust cannot preempt a poll. The remedies open here are classification, separate workers and a cooperative budget (ADR-009 D15) |
+| Shenango (Ousterhout and others, NSDI 2019) | Idle cores are brought in from how long work has queued, not from how much | A candidate order or wake rule by queue age, only if D15 shows queueing behind other tasks |
+
+The hypotheses, what is counted or traced and what ends each are in [ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D14 and D15.

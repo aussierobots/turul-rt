@@ -171,6 +171,8 @@ class ThreeComparisons(unittest.TestCase):
                     found = score.compare(rows, case, a, b)
                 except score.Refused:
                     continue
+                # The agent loads' stream and progress measures are of an error reply, and no verdict may rest on them.
+                found = {m: r for m, r in found.items() if not m.startswith(("stream_", "progress_"))}
                 _, failed, open_ = score.counts(found)
                 if not failed and not open_ and score.wins(found["control_p99_us"]):
                     met.add(case)

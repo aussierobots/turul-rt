@@ -1,5 +1,11 @@
 # Where a slow A2A poll loses its time
 
+> **Stream and progress figures from the agent loads are withdrawn** (2026-12-28). The `stream` load (`a2a`,
+> `a2a-live`, `combined`) and the `progress` load (`mcp-long`, `combined`) called a method that does not stream, and
+> measured a one-event error reply counted as a success. Held events (`live`, `ticks`) and the runtime's own harness are
+> not affected. Arms were given the same requests, so other comparisons are like for like, but of a load without that
+> streaming work ([detail](../../../../docs/plans/performance-investigation.md)).
+
 `a2a-live-100k` on the Linux machine, server on four CPUs under a mask (no worker pinned), six rounds. Beside the usual
 load a sampled client sends about 500 polls a second on 16 connections of its own, each marked by a header, and the
 harness stamps the wake, the read, the handler and the write of those connections only: 18,000 samples a server.

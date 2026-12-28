@@ -1,5 +1,11 @@
 # Whether a worker is free while a woken task waits
 
+> **Stream and progress figures from the agent loads are withdrawn** (2026-12-28). The `stream` load (`a2a`,
+> `a2a-live`, `combined`) and the `progress` load (`mcp-long`, `combined`) called a method that does not stream, and
+> measured a one-event error reply counted as a success. Held events (`live`, `ticks`) and the runtime's own harness are
+> not affected. Arms were given the same requests, so other comparisons are like for like, but of a load without that
+> streaming work ([detail](../../../../docs/plans/performance-investigation.md)).
+
 A woken connection task on `a2a-live` can wait a few hundred microseconds while the server uses under half its CPU
 ([`a2a-waits`](../a2a-waits/README.md)), and the earlier probe did not show whether another worker was free.
 

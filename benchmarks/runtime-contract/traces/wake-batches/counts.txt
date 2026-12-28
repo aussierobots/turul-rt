@@ -1,0 +1,14 @@
+# Totals at the end of one 8 s run after 2 s of warm-up, a2a-live at 100,000 requests a second, 4 workers.
+# batches: [calls, calls with no waker, wakers, calls with two or more], by a busy worker's look, then an idle wait.
+server	plain	short	short-private
+ran	1885862	1874243	1865024
+stolen	757455	539763	518404
+queued_locally	1871775	1860349	1654248
+queued_in_slot	0	0	971439
+queued_shared	15449	15477	15469
+wake_requests	1922328	1880001	1756721
+wake_ups	207556	188312	183071
+slept	207376	188047	182774
+woken_for_nothing	83460	83733	74682
+busy_look_batches	1674,838,24598,760	192008,153618,569025,34706	185785,143621,550383,37705
+idle_wait_batches	80408,31057,786424,33425	70131,26918,242238,28007	74869,26670,261225,31487

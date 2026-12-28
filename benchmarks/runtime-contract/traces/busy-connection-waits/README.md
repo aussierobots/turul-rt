@@ -1,5 +1,11 @@
 # Why a connection that was just used waits longer
 
+> **Stream and progress figures from the agent loads are withdrawn** (2026-12-28). The `stream` load (`a2a`,
+> `a2a-live`, `combined`) and the `progress` load (`mcp-long`, `combined`) called a method that does not stream, and
+> measured a one-event error reply counted as a success. Held events (`live`, `ticks`) and the runtime's own harness are
+> not affected. Arms were given the same requests, so other comparisons are like for like, but of a load without that
+> streaming work ([detail](../../../../docs/plans/performance-investigation.md)).
+
 2026-12-28, Linux, server on four CPUs, load generator on twelve others; turul-rt `251138a`, turul-http `c5c2bf7`,
 hyper 1.13.1. It follows the [overload study](../overload/README.md), where `mcp-long` at 100,000 requests a second
 gave a control median of 859 ms on 4 connections against 57 µs on 64, both offered 500 requests a second.

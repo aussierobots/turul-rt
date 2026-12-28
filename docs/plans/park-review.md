@@ -82,6 +82,7 @@ Also open, outside that order:
 | The existing classification, compute and `Control` mechanisms evaluated together with the best scheduler settings; the generic scheduler screen enables no classification (asked 2026-12-28) | rt, with turul-http | open |
 | Whether the age of a runnable task or always-ready operations explain the remaining tails; bounded priority, age-driven scheduling or a cooperative budget only with traces that support it (asked 2026-12-28) | rt | open |
 | The research and hypotheses recorded in the architecture review and ADRs before implementation; configuration inventory, workload guides, `README.md` and this list updated with verified results. No broad sweeps; 10% on a preselected failing latency to advance (asked 2026-12-28) | rt | open |
+| Agent-load streaming never streamed (found 2026-12-28): figures withdrawn here; `turul-http` fixes the loads, then the streaming claims, CPU a request and capacity on those shapes are measured again before anything rests on them | turul-http, rt | open |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.

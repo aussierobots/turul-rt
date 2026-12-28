@@ -1,5 +1,11 @@
 # The named profiles against tuned Tokio
 
+> **Stream and progress figures from the agent loads are withdrawn** (2026-12-28). The `stream` load (`a2a`,
+> `a2a-live`, `combined`) and the `progress` load (`mcp-long`, `combined`) called a method that does not stream, and
+> measured a one-event error reply counted as a success. Held events (`live`, `ticks`) and the runtime's own harness are
+> not affected. Arms were given the same requests, so other comparisons are like for like, but of a load without that
+> streaming work ([detail](../../../../docs/plans/performance-investigation.md)).
+
 Native selected as an application selects it, by profile name and nothing else, against the stable Tokio arrangements
 that the [qualification](../qualification/README.md) screen chose for each workload. Written before any run.
 
@@ -50,7 +56,7 @@ Counts are measures passing, failing and inconclusive.
 ## The three comparisons
 
 The same rows, scored for each of ADR-001's three comparisons by [`three.py`](three.py) into [`three.txt`](three.txt),
-which has CPU, p50, p99, cancellation and streaming for every load. The second comparison was added after the runs. "All
+which has CPU, p50, p99, cancellation and held events for every load, without the withdrawn measures. The second comparison was added after the runs. "All
 limits" is every measure within its limit and `control` p99 at least 5% better.
 
 | Comparison | Loads meeting all limits | Loads that do not | CPU a request |
@@ -61,7 +67,7 @@ limits" is every measure within its limit and `control` p99 at least 5% better.
 | Tuned native against tuned stable Tokio | none | every load | 0.99 to 1.03 |
 
 - `mixed-compute` against Tokio's defaults: every p99 passes on all four loads it was run on; cancellation p99 is 0.05 to
-  0.34 of Tokio's, stream and progress p99 0.06 to 0.24.
+  0.34 of Tokio's.
 - On `a2a-live` neither native's default nor `io-responsive` is shown within limits against Tokio's defaults: most tail
   measures are inconclusive, and the default's cancellation p99 at 100,000 fails at 1.65.
 - One load of one tuned arm is not scored (unequal completed work).

@@ -871,3 +871,18 @@ intervals from 0.4 to 3).
 So native is compared with Tokio while holding a stricter guarantee. Whether that accounts for the extra context
 switches, the parking and waking CPU ([where a request's CPU goes](../../benchmarks/runtime-contract/traces/cpu-attribution/README.md))
 or any of the A2A tail is not known: the hidden slot was never run over HTTP.
+
+## Defect: the agent loads never streamed (found 2026-12-28)
+
+Found by the `turul-http` side and checked here against its source (`6356f2b`): its benchmark server registers `stream`
+and `stall` as streaming methods, and the `stream` and `progress` loads of the `agent` shapes post `echo` to the
+streaming path, so each got one event carrying a method-not-found error with status 200, counted as a success. So since
+`turul-http` `ea24dac` (2026-12-23):
+
+- every `stream` and `progress` figure from the `a2a`, `a2a-live`, `mcp-long` and `combined` loads is withdrawn,
+  wherever it is quoted, and no claim about streaming responses rests on them;
+- CPU a request and capacity on those loads are of a mix without multi-frame streaming, and will differ once it is fixed;
+- held events from the `live` load, the `ticks` load and the runtime harness are unaffected;
+- the named-profile verdicts on which loads meet every limit are the same with those measures left out.
+
+The loads are being fixed in `turul-http`; runs that are to say anything about these shapes wait for it.
