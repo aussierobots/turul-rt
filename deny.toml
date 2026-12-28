@@ -32,6 +32,8 @@ deny = [
     # browser test runner, a dev-dependency of turul-rt-wasm; `scripts/check-independence.sh` keeps the backend's own
     # build free of tokio.
     "wasm-bindgen-futures",
+    # Declares tokio under the same Emscripten and unstable `cfg`, and comes with the browser bindings.
+    "js-sys",
   ] },
   # Errors are thiserror enums in libraries and a thiserror enum or Box<dyn Error> in binaries and harnesses.
   # `wstd`, the engine of the WASI backend, requires it. No crate here may depend on it.

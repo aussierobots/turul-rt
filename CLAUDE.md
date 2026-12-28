@@ -30,7 +30,7 @@ Research and development: ADR-002, ADR-006, ADR-013 and ADR-014 Accepted and the
 
 ## Hard rules
 
-- `turul-rt-core`, `turul-rt-native` and any wasm backend have no tokio dependency, direct or transitive. Only `turul-rt-tokio` may depend on the tokio runtime; the `turul-rt` facade reaches it only through that crate, under its `tokio` feature.
+- `turul-rt-core`, `turul-rt-native` and any wasm backend have no tokio dependency, direct or transitive (what `js-sys` declares for an Emscripten build with an unstable `cfg`, which nothing here makes, is not one). Only `turul-rt-tokio` may depend on the tokio runtime; the `turul-rt` facade reaches it only through that crate, under its `tokio` feature.
 - No tokio type in any public API outside `turul-rt-tokio`.
 - Outside backend crates, never call `std::time::Instant::now`, `SystemTime::now`, `chrono::Utc::now`, `tokio::spawn` or `std::thread::spawn` (enforced by `clippy.toml`).
 - All first-party crates use safe Rust. `unsafe_code = "forbid"` sits in `[workspace.lints.rust]`, every member (crates, examples, benchmarks) has `[lints] workspace = true` and no lints of its own, and every crate root under `crates/` keeps `#![forbid(unsafe_code)]`; `scripts/check-lints.sh` enforces all three. An exception needs its own ADR: necessity, alternatives, safety invariants, verification (Miri, loom) and maintenance cost, with reproducible benchmarks for a performance exception. The M7 scheduler (ADR-009) is the only anticipated candidate. Dependencies may contain unsafe code; `scripts/audit-unsafe.sh` lists them.

@@ -10,12 +10,21 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# `js-sys` declares tokio for an Emscripten build with an unstable `cfg`, which nothing here makes; what it declares
+# is left out. `cargo tree` refuses to prune a package that a tree does not have, so a tree is read again only if it
+# has it.
+tree_of() {
+  local out
+  out=$(cargo tree "$@") || { local code=$?; printf '%s\n' "$out"; return "$code"; }
+  if grep -Eq '^[0-9]*js-sys ' <<< "$out"; then cargo tree "$@" --prune js-sys; else printf '%s\n' "$out"; fi
+}
+
 fail=0
 # TARGET narrows a check to one platform.
 absent() { # $1 = description, $2 = pattern, rest = cargo tree arguments
   local what="$1" pattern="$2" tree names; shift 2
   # A tree that cannot be read proves nothing, so it fails the check.
-  if ! tree=$(cargo tree "$@" --all-features --target "${TARGET:-all}" -e normal --prefix none 2>&1); then
+  if ! tree=$(tree_of "$@" --all-features --target "${TARGET:-all}" -e normal --prefix none 2>&1); then
     echo "FAIL: $what: cargo tree $* failed"; echo "$tree"; fail=1; return
   fi
   names=$(sed 's/ (\*)//; s/ (proc-macro)//; s/ v[0-9].*//' <<< "$tree" | sort -u)

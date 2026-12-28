@@ -15,12 +15,21 @@ set -uo pipefail
 
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 
+# `js-sys` declares tokio for an Emscripten build with an unstable `cfg`, which nothing here makes; what it declares
+# is left out. `cargo tree` refuses to prune a package that a tree does not have, so a tree is read again only if it
+# has it.
+tree_of() {
+  local out
+  out=$(cargo tree "$@") || { local code=$?; printf '%s\n' "$out"; return "$code"; }
+  if grep -Eq '^[0-9]*js-sys ' <<< "$out"; then cargo tree "$@" --prune js-sys; else printf '%s\n' "$out"; fi
+}
+
 check_root() { # $1 = workspace root; returns 0 when every guarantee holds
   local fail=0 p tree bad
   cd "$1" || return 1
 
   for p in turul-rt-core turul-rt-native; do
-    if ! tree=$(cargo tree -p "$p" --all-features --target all -e normal --prefix none 2>&1); then
+    if ! tree=$(tree_of -p "$p" --all-features --target all -e normal --prefix none 2>&1); then
       echo "FAIL: cargo tree failed for $p"; echo "$tree"; fail=1; continue
     fi
     # Here-strings, not pipes: `grep -q` stops early, and the broken pipe would read as no match.
@@ -30,7 +39,7 @@ check_root() { # $1 = workspace root; returns 0 when every guarantee holds
   done
 
   local workspace features
-  if ! workspace=$(cargo tree --workspace --all-features --target all -e normal --prefix none 2>&1); then
+  if ! workspace=$(tree_of --workspace --all-features --target all -e normal --prefix none 2>&1); then
     echo "FAIL: cargo tree failed for the workspace"; echo "$workspace"; return 1
   fi
   if grep -q '^tokio ' <<< "$workspace"; then
@@ -45,7 +54,7 @@ packages = json.load(sys.stdin)["packages"]
 sys.exit(0 if all(p["features"].get("default") == [] for p in packages if p["name"] == "tokio") else 1)'; then
       default_ok=1
     fi
-    if ! features=$(cargo tree --workspace --all-features --target all -e normal,features -i tokio --prefix depth); then
+    if ! features=$(tree_of --workspace --all-features --target all -e normal,features -i tokio --prefix depth); then
       echo "FAIL: cargo tree could not list the tokio features"; return 1
     fi
     bad=$(awk -v default_ok="$default_ok" '
@@ -81,7 +90,7 @@ make_fixture() { # $1 = dir; manifest lines after [dependencies] for $2 = tokio-
 }
 
 self_test() {
-  local tmp rc_pass rc_fail rc_forward rc_default rc_unread rc_features rc_blind rc_target rc_optional real ok=0
+  local tmp rc_pass rc_fail rc_forward rc_default rc_unread rc_features rc_blind rc_target rc_optional rc_bindings real ok=0
   tmp=$(mktemp -d) || return 1
   make_fixture "$tmp/sync-only" 'tokio = { version = "1", default-features = false, features = ["sync"] }'
   make_fixture "$tmp/sync-default" 'tokio = { version = "1", features = ["sync"] }'
@@ -101,6 +110,12 @@ tokio = { version = \"1\", default-features = false }"
 [features]
 extra = ["dep:tokio"]'
 
+  make_fixture "$tmp/browser-bindings" "" 'js-sys = { path = "../js-sys" }'
+  mkdir -p "$tmp/browser-bindings/js-sys/src"; : > "$tmp/browser-bindings/js-sys/src/lib.rs"
+  printf '[package]\nname = "js-sys"\nversion = "0.0.1"\nedition = "2024"\n\n[target.%s.dependencies]\ntokio = { version = "1", default-features = false, features = ["rt"] }\n' \
+    "'cfg(target_os = \"emscripten\")'" > "$tmp/browser-bindings/js-sys/Cargo.toml"
+  "$SELF" --root "$tmp/browser-bindings" > "$tmp/bindings.log" 2>&1; rc_bindings=$?
+
   "$SELF" --root "$tmp/other-target" > "$tmp/target.log" 2>&1; rc_target=$?
   "$SELF" --root "$tmp/optional" > "$tmp/optional.log" 2>&1; rc_optional=$?
   "$SELF" --root "$tmp/sync-only" > "$tmp/pass.log" 2>&1; rc_pass=$?
@@ -119,6 +134,7 @@ extra = ["dep:tokio"]'
   PATH="$tmp/no-feature-tree:$PATH" "$SELF" --root "$tmp/sync-only" > "$tmp/features.log" 2>&1; rc_features=$?
   PATH="$tmp/no-cargo:$PATH" "$(dirname "$SELF")/check-independence.sh" > "$tmp/blind.log" 2>&1; rc_blind=$?
 
+  if [ "$rc_bindings" -eq 0 ]; then echo "  ok   tokio declared by js-sys passes"; else echo "  BAD  tokio declared by js-sys should pass"; cat "$tmp/bindings.log"; ok=1; fi
   if [ "$rc_unread" -ne 0 ]; then echo "  ok   an unreadable workspace tree fails"; else echo "  BAD  an unreadable workspace tree should fail"; cat "$tmp/unread.log"; ok=1; fi
   if [ "$rc_features" -ne 0 ]; then echo "  ok   an unreadable feature tree fails"; else echo "  BAD  an unreadable feature tree should fail"; cat "$tmp/features.log"; ok=1; fi
   if [ "$rc_target" -ne 0 ]; then echo "  ok   tokio on another target fails"; else echo "  BAD  tokio on another target should fail"; cat "$tmp/target.log"; ok=1; fi

@@ -20,6 +20,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `turul_rt_tokio::block_in_place`, Tokio's facility for a job that must block the calling worker's thread.
+- Dependencies updated, tokio 1.55.1 and turul-rpc 0.2.6 among them. The tokio checks leave out what `js-sys` declares for an Emscripten build.
 - The `TURUL_RT_TOKIO_*` variables are read by every Tokio build; `turul-rt-tokio`'s `tuning` feature is removed.
 
 - `Runtime::settings()`, hidden from the documentation: what a runtime runs with, after precedence, for the evidence of a measurement.
