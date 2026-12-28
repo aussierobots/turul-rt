@@ -89,7 +89,12 @@ Also open, outside that order:
 | Corrected baselines across all three comparisons, with classification and compute and `Control` settings (asked 2026-12-28) | rt, with turul-http | open: waits for the corrected loads; `turul-http` screens them first |
 | Wake-up counts repeated on corrected loads, with Tokio's where practical; reactor batching only if they support it (asked 2026-12-28) | rt | open: waits for the corrected loads |
 | No further scheduler experiment until the benchmark is shown sound (2026-12-28) | rt | in force |
-| Codex reviews the evidence tests and the plan for corrected baselines (asked 2026-12-28) | rt, maintainer | brief to be given to the maintainer once the change is pushed |
+| Codex reviews the evidence tests and the plan for corrected baselines (asked 2026-12-28) | rt, maintainer | done: review received 2026-12-29; its items are the rows below |
+| Before qualification the scorer requires the exact streamed event count, every measure of the load, a known load name and version, no aborted request, and each arm's declared settings and binary (Codex, 2026-12-29) | rt | open |
+| Arms frozen before screening, at most five a side; 3 to 5 screening rounds, one finalist a side and load, then 10 fresh rounds (Codex, 2026-12-29) | rt, http | open |
+| A strict run that checks every reply, apart from measured runs; aborts inside the measured window told apart from planned shutdown (Codex, 2026-12-29) | http | asked |
+| Three Tokio rows rejected on the Mac for connection errors and resets: find the cause; does not block Linux (Codex, 2026-12-29) | http | asked |
+| Neither session waits on a message once a measurement is past its expected end: check the machine and go on (Codex, 2026-12-29) | rt, http | open |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.

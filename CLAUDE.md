@@ -143,7 +143,7 @@ scripts/check-package.sh      # packages the publishable crates, tests them outs
 
 ## Running tests
 
-Use a Haiku agent for tests, gates and scripted runs where it can. It edits and commits nothing and reports exit codes and failing output verbatim; the caller judges failures and checks any figure that lands in git. Nothing else builds or tests during a measured run.
+Use a Haiku agent for tests, gates and scripted runs where it can. It edits and commits nothing and reports exit codes and failing output verbatim; the caller judges failures and checks any figure that lands in git. Nothing else builds or tests during a measured run. A measured run has an owner, a machine and an expected end, said to any session sharing the machine. Past that end, look at the machine's processes and the result file, record the outcome and go on with the queued work: never wait on another session's message.
 
 ## Checking claims
 
