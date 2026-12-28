@@ -74,7 +74,7 @@ Also open, outside that order:
 | Cancelled closures kept under sustained cancellation are bounded | rt | done 2026-12-28: test failed first |
 | Shutdown, cancellation and scoped ownership of blocking jobs shown on both backends | rt | done 2026-12-28: facade tests |
 | Time-boxed campaign selecting native by profile name (`balanced`, `mixed-compute`, `io-responsive`) against equally tuned Tokio | rt | done 2026-12-28: `balanced` qualifies against Tokio's defaults on `mcp-long` only; no profile qualifies against tuned Tokio (`traces/named-profiles/`) |
-| `turul-http` pins `f616a98` or later; `turul-rpc`'s blocking example waits for it | turul-http | pushed as `fd118d9`; its hosted checks pending |
+| `turul-http` pins `f616a98` or later; `turul-rpc`'s blocking example waits for it | turul-http | done: `fd118d9`, hosted checks green 2026-12-28 |
 | `NoThread` shown by the system refusing a thread, on both backends; tested so far with a starter that reports failure and keeps the work | rt | open |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 
