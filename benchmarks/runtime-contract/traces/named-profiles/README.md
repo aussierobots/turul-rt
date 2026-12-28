@@ -46,3 +46,23 @@ Counts are measures passing, failing and inconclusive.
 - Held-stream events, timed from when due, reach the client far sooner from native in every comparison scored.
 - The Tokio arrangements were chosen at an earlier revision, the workers were not pinned, and both ends share one
   machine.
+
+## The three comparisons
+
+The same rows, scored for each of ADR-001's three comparisons by [`three.py`](three.py) into [`three.txt`](three.txt),
+which has CPU, p50, p99, cancellation and streaming for every load. The second comparison was added after the runs. "All
+limits" is every measure within its limit and `control` p99 at least 5% better.
+
+| Comparison | Loads meeting all limits | Loads that do not | CPU a request |
+| --- | --- | --- | --- |
+| Native default against Tokio default | `mcp-long` 30k, 60k | `a2a-live` 50k, 100k; `combined` 50k, 100k | 1.01 to 1.02 |
+| Profile against Tokio default: `mixed-compute` | `mcp-long` 30k, 60k; `combined` 100k | `combined` 50k (one p50 inconclusive) | 1.01 to 1.03 |
+| Profile against Tokio default: `io-responsive` | none | `a2a-live` 50k, 100k | 1.03 |
+| Tuned native against tuned stable Tokio | none | every load | 0.99 to 1.03 |
+
+- `mixed-compute` against Tokio's defaults: every p99 passes on all four loads it was run on; cancellation p99 is 0.05 to
+  0.34 of Tokio's, stream and progress p99 0.06 to 0.24.
+- On `a2a-live` neither native's default nor `io-responsive` is shown within limits against Tokio's defaults: most tail
+  measures are inconclusive, and the default's cancellation p99 at 100,000 fails at 1.65.
+- One load of one tuned arm is not scored (unequal completed work).
+- turul-rt `f616a98`; request scheduling on these arms has not changed since.

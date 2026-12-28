@@ -158,6 +158,33 @@ class QuotedCpu(unittest.TestCase):
                     self.assertLess(abs(found.value - 1), 0.012, (placement, case))
 
 
+class ThreeComparisons(unittest.TestCase):
+    """Which loads meet every limit in each comparison, as the named-profile report states."""
+
+    def test_loads_meeting_all_limits(self):
+        rows = score.load(HERE / "traces/named-profiles/confirm-mask.tsv")
+
+        def meeting(a, b):
+            met = set()
+            for case in score.cases(rows):
+                try:
+                    found = score.compare(rows, case, a, b)
+                except score.Refused:
+                    continue
+                _, failed, open_ = score.counts(found)
+                if not failed and not open_ and score.wins(found["control_p99_us"]):
+                    met.add(case)
+            return met
+
+        mcp = {"mcp-long-30k", "mcp-long-60k"}
+        self.assertEqual(meeting("balanced", "tokio-default"), mcp)
+        self.assertEqual(meeting("mixed-compute", "tokio-default"), mcp | {"combined-100k"})
+        self.assertEqual(meeting("io-responsive", "tokio-default"), set())
+        for tuned in (("mixed-compute", "tokio-e7-inplace"), ("mixed-compute", "tokio-e7-cap-pool"),
+                      ("io-responsive", "tokio-e7")):
+            self.assertEqual(meeting(*tuned), set(), tuned)
+
+
 class SameAsTheHttpSummary(unittest.TestCase):
     """`turul-http`, when it is checked out beside this repository, takes the same interval."""
 

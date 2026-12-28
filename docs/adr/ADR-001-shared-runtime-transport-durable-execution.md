@@ -623,11 +623,19 @@ An inconclusive ratio is not a pass: a criterion is met only when every ratio it
 | p50 and p99 of short requests, control, cancellation and streaming | Each no more than 1.05 times |
 | A win | At least one representative workload metric, chosen before the validation runs, whose whole interval is at least 5% better |
 
-Meeting the first three is parity; only the fourth is a performance advantage, and to beat Tokio is to meet all four. Three comparisons are reported, always apart, and none replaces another.
+Meeting the first three is parity; only the fourth is a performance advantage, and to beat Tokio is to meet all four. **Three comparisons are mandatory.** A report states all three, always apart, each with CPU a request, every operation's p50 and p99, cancellation and streaming, under the limits above; none replaces another.
 
-- **Out of the box:** native's default against Tokio at its defaults, primarily on a combined A2A and MCP workload: both on one server with persistent streams, tools that yield and tools that do not. The default also meets the first three on each single workload at each load, so that the combined figure hides no loss. Tuned Tokio is reported beside it.
-- **Research:** native against Tokio with settings only unstable builds offer. It is not part of the gate, and what it shows changes the verdict of neither other comparison.
-- **Competitive:** each native profile (ADR-009 D12) against stable Tokio tuned for that profile's workload, with the same experimental budget as native. A configuration is chosen in a screen and confirmed in fresh paired runs.
+| Comparison | Native | Tokio | What it answers |
+| --- | --- | --- | --- |
+| Out of the box | its default | its defaults | what a developer who configures nothing gets |
+| By profile | a workload's profile (ADR-009 D12) | its defaults | what selecting a workload's scheduling gives a consumer who configures nothing else |
+| Competitive | tuned for the workload | stable, tuned equally for the workload | engineering qualification: the aim is to beat tuned Tokio |
+
+- **Out of the box** is judged primarily on a combined A2A and MCP workload: both on one server with persistent streams, tools that yield and tools that do not. The default also meets the first three on each single workload at each load, so that the combined figure hides no loss. Tuned Tokio is reported beside it.
+- **By profile** is for the framework that would choose the profile, so that its application configures nothing. No framework selects one yet; until then the benchmark application names it, which is the whole of the consumer's part. It says nothing about tuned Tokio and does not qualify a profile.
+- **Competitive** is each native profile, or the settings chosen for the workload, against stable Tokio tuned for that workload, with the same experimental budget on both sides. A configuration is chosen in a screen and confirmed in fresh paired runs.
+
+Experimental Tokio, with settings only unstable builds offer, is a separate research control: it is not one of the three, is not part of the gate, and what it shows changes no verdict.
 
 Where computing runs, on the workers that serve or on workers of its own, is part of an arrangement and is stated with each result, as is whether it yields. A runtime of its own for computing is stable Tokio, so a profile beats stable Tokio only against the best stable arrangement measured for its workload, the same kind given to both sides. A result stays true of the configuration and revision it was measured with.
 
@@ -764,3 +772,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-27 | Confirmation: how application runs are scored and when a comparison is refused. No limit changes. |
 | 2026-12-28 | `spawn_blocking` is decided and not yet built (ADR-002 D12): the sketch's signatures, the bounds and the name-lookup row follow. The maintainer's instruction. |
 | 2026-12-28 | `spawn_blocking` is built (ADR-002 D12): the sketch's `Backend` method, the bounds and the name-lookup row follow. |
+| 2026-12-28 | Confirmation: three comparisons are mandatory and each is reported in full: out of the box, by profile against Tokio's defaults (new), and competitive. Experimental Tokio is a control beside them. No limit changes. The maintainer's instruction. |

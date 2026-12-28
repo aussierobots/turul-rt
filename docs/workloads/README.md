@@ -2,7 +2,7 @@
 
 Nothing needs configuring: `#[turul_rt::main]` starts the native backend with a worker for each processor. These guides are for an application that has a reason to set more.
 
-**What you set beyond the default is experimental.** No named profile has met every limit against an equally tuned Tokio, so none is recommended over the default; each is there for you to try on your own load. The measurements behind these guides are of synthetic servers on one Linux machine, not of real agent applications.
+**What you set beyond the default is experimental.** No named profile has met every limit against an equally tuned Tokio, so none is recommended over the default; each is there for you to try on your own load. Against Tokio with its own defaults, `mixed-compute` met every limit on an MCP-shaped load and on the higher rate of a combined one, which is a different question ([the three comparisons](../../benchmarks/runtime-contract/traces/named-profiles/README.md#the-three-comparisons)). The measurements behind these guides are of synthetic servers on one Linux machine, not of real agent applications.
 
 ## Which guide
 

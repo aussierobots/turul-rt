@@ -195,7 +195,7 @@ The bound on yielded tasks under the queued hand-off (`fresh_first`) was screene
 
 **Names are for intentions, not for measurements** (decided 2026-12-28). While the crates are unpublished a name holds the settings its evidence now favours: new evidence may change them, in the same commit as the test that pins them, this table and the changelog. There are no numbered profiles, and a name given up is removed. A measurement is recorded by its individual settings and its revision, so that it can be repeated after a name has moved. Whether names freeze at publication is open until then.
 
-**Standing.** All three are experimental: selectable by name for an application to evaluate, and not recommended, since none has qualified under ADR-001's competitive comparison. A combination under measurement is set setting by setting and has no name.
+**Standing.** All three are experimental: selectable by name for an application to evaluate, and not recommended, since none has qualified under ADR-001's competitive comparison. What a profile gives against Tokio at its defaults is ADR-001's comparison by profile, reported apart; meeting its limits there recommends nothing over a tuned Tokio. A combination under measurement is set setting by setting and has no name.
 
 **What the evidence says.**
 
@@ -333,3 +333,4 @@ The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-t
 | 2026-12-28 | D12: a profile may be experimental without having passed; `mixed-compute-2` and `io-responsive` named, holding the settings measured; a name's settings never change; a profile now also says the bound on a busy look, its wake-up and stealing. `mixed-compute` is unchanged. The maintainer's approval. |
 | 2026-12-28 | D12: profiles are three intentions, `balanced`, `mixed-compute` and `io-responsive`, with no numbered names while unpublished; `mixed-compute` takes the settings that were confirmed, those of `mixed-compute-2`, which is removed; what a profile leaves to classification and resource settings is stated. The maintainer's decision. |
 | 2026-12-28 | D13: the next-task slot as a setting apart from the wake rule, its private form and the weaker guarantee of it, and the experiments with their stop conditions, before the code. |
+| 2026-12-28 | D12: a profile is also compared with Tokio at its defaults (ADR-001, Confirmation). No change of standing. |

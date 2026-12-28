@@ -135,7 +135,7 @@ A program tuned for one backend runs on the others, WebAssembly included, so a r
 
 `worker_threads` and `current_thread` are no backend's own: asking for both is an error everywhere, and WebAssembly refuses any worker threads (ADR-014 D6a).
 
-A profile (ADR-009 D12) is named with `profile`, on the builder or `#[turul_rt::main]`, in `native::Options`, or by `TURUL_RT_NATIVE_PROFILE`. One named in code is refused on another backend because an application that asks for a workload's settings must not silently run without them; one that names none is unaffected. On native the two ways of naming it differ:
+A profile (ADR-009 D12) is named with `profile`, on the builder or `#[turul_rt::main]`, in `native::Options`, or by `TURUL_RT_NATIVE_PROFILE`. One named in code is refused on another backend because an application that asks for a workload's settings must not silently run without them; one that names none is unaffected. Which profile a framework would choose for its applications, and how it would say so, is decided with that framework's migration; no mechanism for it exists, and until then an application names it. What a named profile gives a consumer who sets nothing else is compared with Tokio's defaults apart from the other comparisons (ADR-001, Confirmation). On native the two ways of naming it differ:
 
 | | Named in code | Named by the variable |
 | --- | --- | --- |
@@ -254,3 +254,4 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 | 2026-12-28 | D13 and C15: developer guides by workload, their code and commands run by the gates. The maintainer's request. |
 | 2026-12-28 | D6: `max_blocking_threads` and `max_waiting_blocking_jobs`, by builder, attribute, `native::Options` and variable, for every backend with threads, with `blocking_idle_timeout`, `blocking_shutdown_grace` and `Runtime::shutdown_timeout` (ADR-002 D12). Limits named in `native::Options` are complete, and no variable changes them. |
 | 2026-12-28 | D4, D6 and D7: `next_task_slot` and `next_task_newest`, native settings reachable by builder, attribute, `native::Options` and variable (ADR-009 D13). |
+| 2026-12-28 | D7: a framework's choice of profile is left to its migration; what a named profile gives is compared apart. No change of behaviour. |

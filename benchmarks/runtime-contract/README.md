@@ -33,6 +33,13 @@ stranded or leaked request, a load not offered in full, runs that do not pair, o
 [`test_score.py`](test_score.py) also checks that the counts quoted beside committed rows still follow from them; the
 gates run it.
 
+**Three comparisons** (ADR-001, Confirmation) are reported for every application campaign that is to say anything about
+Tokio: native's default and each native profile against Tokio at its defaults, and tuned native against equally tuned
+stable Tokio. A campaign therefore carries a Tokio server at its defaults beside the tuned ones, so that all three come
+from the same paired rounds. Each reports CPU a request, p50, p99, cancellation and streaming;
+[`traces/named-profiles/three.py`](traces/named-profiles/three.py) prints that table. Experimental Tokio is a control of
+its own and in none of the three.
+
 ## Reproduce
 
 Quiet machine assumed. `serve_scaling.py` and `mixed.py` run on Linux and macOS. On Linux they need `taskset` and
