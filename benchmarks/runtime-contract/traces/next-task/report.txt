@@ -1,0 +1,42 @@
+echo, CPU a request against handoff, paired
+      50000 handoff           6.49 us  1.000 [1.000,1.000]  switches 0.941
+      50000 handoff-private   6.46 us  1.002 [0.987,1.017]  switches 0.918
+      50000 handoff-slot      6.58 us  1.015 [1.010,1.020]  switches 0.941
+      50000 local             8.42 us  1.286 [1.208,1.370]  switches 1.730
+      50000 local-slot        8.80 us  1.360 [1.352,1.367]  switches 1.830
+      50000 tokio-e7          6.45 us  0.987 [0.960,1.016]  switches 0.921
+     100000 handoff           6.28 us  1.000 [1.000,1.000]  switches 0.877
+     100000 handoff-private   6.22 us  0.989 [0.984,0.993]  switches 0.838
+     100000 handoff-slot      6.37 us  1.031 [0.999,1.065]  switches 0.879
+     100000 local             8.06 us  1.264 [1.223,1.305]  switches 1.631
+     100000 local-slot        8.19 us  1.291 [1.258,1.325]  switches 1.623
+     100000 tokio-e7          6.19 us  0.979 [0.964,0.995]  switches 0.855
+a2a-live-100k, control_p99_us against its comparison, paired
+    plain-private / plain: 0.86 [0.73,1.00]  5/0/8
+        fails: -
+        wins:  -
+    short-private / short: 0.81 [0.68,0.95]  4/0/9
+        fails: -
+        wins:  -
+    short-shared / short: 0.80 [0.56,1.14]  3/0/10
+        fails: -
+        wins:  -
+    io-responsive / short: 0.95 [0.90,0.99]  7/0/6
+        fails: -
+        wins:  stream_p50=0.90
+    plain-private / tokio-e7: 1.80 [1.59,2.03]  3/6/4
+        fails: send_p50=1.13 poll_p50=2.26 poll_p99=1.49 control_p99=1.80 stream_p50=2.35 stream_p99=1.35
+        wins:  live_due_p50=0.07 live_due_p99=0.52
+    short-private / tokio-e7: 1.21 [1.07,1.37]  4/2/7
+        fails: control_p99=1.21 stream_p99=1.26
+        wins:  live_due_p50=0.07 live_due_p99=0.57
+    short / tokio-e7: 1.50 [1.30,1.74]  4/3/6
+        fails: control_p99=1.50 stream_p50=1.10 stream_p99=1.24
+        wins:  live_due_p50=0.07 live_due_p99=0.60
+    io-responsive   control p99 249 us, CPU 16.32 us an operation, 5 runs
+    plain           control p99 370 us, CPU 16.15 us an operation, 5 runs
+    plain-private   control p99 314 us, CPU 16.18 us an operation, 5 runs
+    short           control p99 261 us, CPU 16.18 us an operation, 5 runs
+    short-private   control p99 209 us, CPU 16.19 us an operation, 5 runs
+    short-shared    control p99 227 us, CPU 16.25 us an operation, 5 runs
+    tokio-e7        control p99 171 us, CPU 15.94 us an operation, 5 runs

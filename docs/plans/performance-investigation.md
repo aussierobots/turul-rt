@@ -862,7 +862,11 @@ rule. `worker-local`, which has that rule and no slot, takes 1.33 and 1.29 times
 scheduler's 1.32 and 1.28, with context switches doubled in both
 ([screen](../../benchmarks/runtime-contract/README.md), `linux-screen-cpu.tsv`; its `worker-local` rows also had 250 µs
 turns, which alone on the default cost nothing). An independent review pointed out the confusion; the experiments that
-separate the two are ADR-009 D13.
+separate the two are ADR-009 D13. **Separated (2026-12-28,
+[`traces/next-task`](../../benchmarks/runtime-contract/traces/next-task/README.md)):** the wake rule costs the CPU, the slot
+almost none. A slot that the newest task takes also lowers A2A `control` p99 by about a fifth with short turns, private
+or shared, in a five-round screen not yet confirmed; cancellation p99 in that screen is too noisy to call (1.09 and 1.12,
+intervals from 0.4 to 3).
 
 So native is compared with Tokio while holding a stricter guarantee. Whether that accounts for the extra context
 switches, the parking and waking CPU ([where a request's CPU goes](../../benchmarks/runtime-contract/traces/cpu-attribution/README.md))

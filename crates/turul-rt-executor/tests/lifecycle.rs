@@ -12,7 +12,7 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
 use std::time::{Duration, Instant};
 
-use turul_rt_executor::Executor;
+use turul_rt_executor::{Executor, NextTask};
 
 struct Unpark(Thread);
 
@@ -897,6 +897,22 @@ suite!(shared_queue, Executor::new);
 suite!(local_queues, Executor::with_local_queues);
 suite!(stealable_slots, Executor::with_stealable_slots);
 suite!(queued_handoff, Executor::with_queued_handoff);
+suite!(queued_handoff_with_a_shared_slot, |workers| {
+    Executor::with_queued_handoff(workers)
+        .with_next_task_slot(NextTask::Shared)
+        .with_newest_in_slot()
+});
+suite!(queued_handoff_with_a_private_slot, |workers| {
+    Executor::with_queued_handoff(workers).with_next_task_slot(NextTask::Private)
+});
+suite!(
+    queued_handoff_with_a_private_slot_for_the_newest,
+    |workers| {
+        Executor::with_queued_handoff(workers)
+            .with_next_task_slot(NextTask::Private)
+            .with_newest_in_slot()
+    }
+);
 suite!(queued_handoff_with_yielded_waiting, |workers| {
     Executor::with_queued_handoff(workers).with_yielded_waiting(2)
 });

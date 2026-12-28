@@ -17,7 +17,9 @@ use futures_io::AsyncRead;
 use crate::driving::{Source, Tuning};
 
 use crate::net::{Lookups, TcpListener, TcpStream, resolve};
-use crate::{Driver, Options, Preset, Profile, Runtime, Scheduler, Settled, Summon, Turn, Turns};
+use crate::{
+    Driver, NextTask, Options, Preset, Profile, Runtime, Scheduler, Settled, Summon, Turn, Turns,
+};
 
 /// Counted by who still holds it, which `Waker::noop` cannot be.
 struct Woken;
@@ -455,6 +457,8 @@ fn short_turns() -> Turns {
         admit_shared: true,
         fresh_first: None,
         steal_half: false,
+        slot: None,
+        newest: false,
     }
 }
 
@@ -514,6 +518,8 @@ fn slices_before_a_read_under_each_setting() {
                     admit_shared,
                     fresh_first: None,
                     steal_half: false,
+                    slot: None,
+                    newest: false,
                 };
                 let delays = slices_before_a_read(&runtime_taking(driver, 2, settings));
                 let yielded = if admit_shared { "admit-shared" } else { "own" };
@@ -817,6 +823,84 @@ fn the_lookup_limits_are_set_in_code_or_by_variable() {
     assert_eq!(limits(code, set).unwrap(), (2, Some(0)));
     let none: &[_] = &[("TURUL_RT_NATIVE_MAX_DNS_LOOKUPS", "0")];
     assert!(limits(Options::new(), none).is_err());
+}
+
+#[test]
+fn a_next_task_slot_is_set_in_code_or_by_variable_on_the_schedulers_it_fits() {
+    let slot = |options: Options, set| {
+        settled(options, 2, set).map(|chosen| (chosen.turns.slot, chosen.turns.newest))
+    };
+    let private: &[_] = &[
+        ("TURUL_RT_NATIVE_NEXT_TASK_SLOT", "private"),
+        ("TURUL_RT_NATIVE_NEXT_TASK_NEWEST", "yes"),
+    ];
+    assert_eq!(slot(Options::new(), &[]).unwrap(), (None, false));
+    assert_eq!(
+        slot(Options::new(), private).unwrap(),
+        (Some(NextTask::Private), true)
+    );
+    let code = Options::new()
+        .next_task_slot(NextTask::Shared)
+        .next_task_newest(false);
+    assert_eq!(
+        slot(code, private).unwrap(),
+        (Some(NextTask::Shared), false)
+    );
+    let local = || Options::new().scheduler(Scheduler::WorkerLocal);
+    assert_eq!(
+        slot(local().next_task_slot(NextTask::Shared), &[]).unwrap(),
+        (Some(NextTask::Shared), false)
+    );
+    assert!(slot(local().next_task_slot(NextTask::Private), &[]).is_err());
+    // A variable is for every runtime of the process: where code chose a scheduler it does not fit, it is passed over.
+    assert_eq!(slot(local(), private).unwrap(), (None, false));
+    // A scheduler with a slot of its own takes the newest too, and has no other slot to be given.
+    let slots = || Options::new().scheduler(Scheduler::WorkerLocalSlots);
+    assert_eq!(
+        slot(slots().next_task_newest(true), &[]).unwrap(),
+        (None, true)
+    );
+    assert!(slot(slots().next_task_slot(NextTask::Shared), &[]).is_err());
+    assert!(slot(Options::new().next_task_newest(true), &[]).is_err());
+    let without: &[_] = &[("TURUL_RT_NATIVE_NEXT_TASK_NEWEST", "yes")];
+    assert!(slot(Options::new(), without).is_err());
+    let unknown: &[_] = &[("TURUL_RT_NATIVE_NEXT_TASK_SLOT", "mine")];
+    assert!(slot(Options::new(), unknown).is_err());
+}
+
+#[test]
+fn a_runtime_with_a_next_task_slot_runs_what_its_tasks_spawn() {
+    for (slot, newest) in [
+        (NextTask::Shared, true),
+        (NextTask::Private, false),
+        (NextTask::Private, true),
+    ] {
+        // Named, so that the suite can run under another scheduler's variable.
+        let options = Options::new()
+            .scheduler(Scheduler::WorkerLocalHandoff)
+            .next_task_slot(slot)
+            .next_task_newest(newest);
+        let runtime = Runtime::multi_thread_with(options, 2).expect("the settings apply");
+        let handle = runtime.handle().clone();
+        let total = runtime.block_on(async move {
+            let parents: Vec<_> = (0..50)
+                .map(|parent| {
+                    let inner = handle.clone();
+                    handle.spawn(async move {
+                        let first = inner.spawn(async move { parent });
+                        let second = inner.spawn(async { 1 });
+                        first.await.unwrap() + second.await.unwrap()
+                    })
+                })
+                .collect();
+            let mut total = 0;
+            for parent in parents {
+                total += parent.await.unwrap();
+            }
+            total
+        });
+        assert_eq!(total, (0..50).sum::<usize>() + 50, "{slot:?} {newest}");
+    }
 }
 
 #[test]

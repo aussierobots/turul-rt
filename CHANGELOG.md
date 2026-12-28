@@ -20,6 +20,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - The `mio-few-share` driver: as `mio-few`, except that the driving worker keeps the first task a turn wakes and shares the rest. Experimental.
+- `next_task_slot` (`shared` or `private`) and `next_task_newest`, or `TURUL_RT_NATIVE_NEXT_TASK_SLOT` and `TURUL_RT_NATIVE_NEXT_TASK_NEWEST`: a slot for the task a running task spawns or wakes, apart from the rule by which workers wake one another, and whether the newest takes it. A private slot is not taken by idle workers, so its task waits for the running poll. Off unless set, in no profile, and experimental.
 - `steal_half`, or `TURUL_RT_NATIVE_STEAL=half`: a worker that steals takes up to half of another's queue, at most 32 tasks, and wakes a worker for what it moves. Off unless set, and experimental.
 - `busy_wake`, or `TURUL_RT_NATIVE_BUSY_WAKE=no`: leaves out the wake-up after a full bounded look, on `mio-few` and `mio-few-share`.
 - `busy_events`, `busy_wake`, `steal_half`, `max_dns_lookups` and `max_waiting_dns_lookups` on the builder and `#[turul_rt::main]`, and the variables `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` and `TURUL_RT_NATIVE_MAX_WAITING_DNS_LOOKUPS`.

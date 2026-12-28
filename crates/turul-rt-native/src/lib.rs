@@ -32,7 +32,7 @@ use crate::driving::Tuning;
 
 pub use crate::driving::Summon;
 
-pub use turul_rt_executor::Turn;
+pub use turul_rt_executor::{NextTask, Turn};
 
 mod driving;
 pub mod net;
@@ -256,6 +256,10 @@ struct Turns {
     fresh_first: Option<usize>,
     /// Whether a worker that steals takes up to half of a queue.
     steal_half: bool,
+    /// The next-task slot the scheduler is given; with none, it keeps its own, if it has one.
+    slot: Option<NextTask>,
+    /// Whether the newest task takes a full slot.
+    newest: bool,
 }
 
 impl Turns {
@@ -267,6 +271,15 @@ impl Turns {
         let executor = match self.fresh_first {
             Some(waits) => executor.with_yielded_waiting(waits),
             None => executor,
+        };
+        let executor = match self.slot {
+            Some(slot) => executor.with_next_task_slot(slot),
+            None => executor,
+        };
+        let executor = if self.newest {
+            executor.with_newest_in_slot()
+        } else {
+            executor
         };
         let executor = if self.steal_half {
             executor.with_half_stealing()
@@ -295,6 +308,8 @@ const LENDING: &str = "TURUL_RT_NATIVE_COMPUTE_LENDING";
 const CONTROL: &str = "TURUL_RT_NATIVE_CONTROL_WORKERS";
 const STEAL: &str = "TURUL_RT_NATIVE_STEAL";
 const SUMMON: &str = "TURUL_RT_NATIVE_SUMMON";
+const NEXT_TASK_SLOT: &str = "TURUL_RT_NATIVE_NEXT_TASK_SLOT";
+const NEXT_TASK_NEWEST: &str = "TURUL_RT_NATIVE_NEXT_TASK_NEWEST";
 const FRESH: &str = "TURUL_RT_NATIVE_FRESH_FIRST";
 const PROFILE: &str = "TURUL_RT_NATIVE_PROFILE";
 
@@ -320,6 +335,8 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | events a busy look takes | [`busy_events`](Self::busy_events) | `TURUL_RT_NATIVE_BUSY_EVENTS` | as a wait does; the `mio` drivers only |
 /// | wake-up after a full busy look | [`busy_wake`](Self::busy_wake) | `TURUL_RT_NATIVE_BUSY_WAKE`: `yes` or `no` | on; where the look is bounded and the driver is watched |
 /// | stealing half a queue | [`steal_half`](Self::steal_half) | `TURUL_RT_NATIVE_STEAL`: `one` or `half` | one task; schedulers whose workers steal only |
+/// | next-task slot | [`next_task_slot`](Self::next_task_slot) | `TURUL_RT_NATIVE_NEXT_TASK_SLOT`: `shared` or `private` | the scheduler's own, if it has one; `worker-local` and `worker-local-handoff` only, `private` the second only |
+/// | newest task takes the slot | [`next_task_newest`](Self::next_task_newest) | `TURUL_RT_NATIVE_NEXT_TASK_NEWEST`: `yes` or `no` | off; where there is a slot |
 /// | name lookups under way at once | [`max_dns_lookups`](Self::max_dns_lookups) | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |
 /// | workers for [`TaskClass::Cpu`] tasks | [`compute_workers`](Self::compute_workers) | `TURUL_RT_NATIVE_COMPUTE_WORKERS` | none |
 /// | idle workers lent to computing | [`compute_lending`](Self::compute_lending) | `TURUL_RT_NATIVE_COMPUTE_LENDING` | none |
@@ -338,6 +355,8 @@ pub struct Options {
     admit_shared: Option<bool>,
     fresh_first: Option<usize>,
     steal_half: Option<bool>,
+    next_task_slot: Option<NextTask>,
+    next_task_newest: Option<bool>,
     watch_period: Option<Duration>,
     busy_events: Option<usize>,
     busy_wake: Option<bool>,
@@ -479,6 +498,37 @@ impl Options {
     pub fn steal_half(mut self, half: bool) -> Self {
         self.steal_half = Some(half);
         self
+    }
+
+    /// Gives each worker a slot for the task a running task spawns or wakes, run before the worker's queue. An idle
+    /// worker may take from a shared slot. A private slot is its own worker's alone and wakes nobody, so what is in it
+    /// waits for the running poll while other workers sleep, and a poll that blocks its thread waiting for that task
+    /// never returns. For `worker-local` and `worker-local-handoff` with worker threads; private for the second only:
+    /// `TURUL_RT_NATIVE_NEXT_TASK_SLOT`, `shared` or `private`.
+    #[must_use]
+    pub fn next_task_slot(mut self, slot: NextTask) -> Self {
+        self.next_task_slot = Some(slot);
+        self
+    }
+
+    /// The slot set in code, if it was.
+    #[must_use]
+    pub fn named_next_task_slot(&self) -> Option<NextTask> {
+        self.next_task_slot
+    }
+
+    /// Whether the newest task takes a full next-task slot, and the one that was there goes on the queue. For a
+    /// scheduler with a slot: `TURUL_RT_NATIVE_NEXT_TASK_NEWEST`, `yes` or `no`.
+    #[must_use]
+    pub fn next_task_newest(mut self, newest: bool) -> Self {
+        self.next_task_newest = Some(newest);
+        self
+    }
+
+    /// Whether the newest task was said, in code, to take the slot.
+    #[must_use]
+    pub fn named_next_task_newest(&self) -> Option<bool> {
+        self.next_task_newest
     }
 
     /// Whether a task that yields lets one task of the shared queue go ahead of it. It applies to a first-party
@@ -934,6 +984,58 @@ impl Options {
             },
         };
 
+        let slottable = has_workers
+            && matches!(
+                scheduler,
+                Scheduler::WorkerLocal | Scheduler::WorkerLocalHandoff
+            );
+        // A private slot goes with the queued hand-off alone: see the executor.
+        let fits = |slot| {
+            slottable && (slot == NextTask::Shared || scheduler == Scheduler::WorkerLocalHandoff)
+        };
+        let no_slot = |slot: NextTask| {
+            inapplicable(format!(
+                "a {} next-task slot does not apply to the scheduler {}",
+                slot.name(),
+                scheduler.name()
+            ))
+        };
+        let slot = match self.next_task_slot {
+            Some(slot) if !fits(slot) => return Err(no_slot(slot)),
+            Some(slot) => Some(slot),
+            None => match named(variable, NEXT_TASK_SLOT, NextTask::parse)? {
+                Some(slot) if fits(slot) => Some(slot),
+                Some(slot) if self.scheduler.is_none() && has_workers => return Err(no_slot(slot)),
+                _ => None,
+            },
+        };
+        let slotted = slot.is_some()
+            || has_workers
+                && matches!(
+                    scheduler,
+                    Scheduler::BorrowedSlots | Scheduler::WorkerLocalSlots
+                );
+        let no_newest = || {
+            inapplicable(format!(
+                "the scheduler {} has no next-task slot for the newest task to take",
+                scheduler.name()
+            ))
+        };
+        let newest = match self.next_task_newest {
+            Some(true) if !slotted => return Err(no_newest()),
+            Some(newest) => newest,
+            None => match named(variable, NEXT_TASK_NEWEST, |value| match value {
+                "yes" => Some(true),
+                "no" => Some(false),
+                _ => None,
+            })? {
+                Some(true) if !slotted && self.scheduler.is_none() && has_workers => {
+                    return Err(no_newest());
+                }
+                newest => slotted && newest == Some(true),
+            },
+        };
+
         Ok(Settled {
             scheduler,
             driver,
@@ -942,6 +1044,8 @@ impl Options {
                 admit_shared,
                 fresh_first,
                 steal_half,
+                slot,
+                newest,
             },
             tuning,
             dns_lookups,

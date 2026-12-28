@@ -12,7 +12,7 @@ use loom::sync::atomic::{AtomicUsize, Ordering};
 use loom::sync::{Arc, Mutex};
 use loom::thread::{self, Thread};
 
-use crate::{Executor, cleanup, lock};
+use crate::{Executor, NextTask, cleanup, lock};
 
 /// A task that never finishes, counting its drops and, when asked, handing out its waker.
 struct Probe {
@@ -357,6 +357,61 @@ fn a_task_spawned_from_a_worker_with_a_local_queue_is_dropped_once() {
 #[test]
 fn a_task_spawned_from_a_worker_with_a_slot_is_dropped_once() {
     a_task_spawned_from_a_worker_is_dropped_once(|| Executor::with_stealable_slots(1));
+}
+
+/// A one-worker executor with a next-task slot that only its worker takes from, for the newest task.
+fn private_slot() -> Executor {
+    Executor::with_queued_handoff(1)
+        .with_next_task_slot(NextTask::Private)
+        .with_newest_in_slot()
+}
+
+#[test]
+fn a_task_spawned_from_a_worker_with_a_private_slot_is_dropped_once() {
+    a_task_spawned_from_a_worker_is_dropped_once(private_slot);
+}
+
+#[test]
+fn a_worker_with_a_private_slot_ends_with_shutdown() {
+    a_worker_ends_with_shutdown(private_slot);
+}
+
+/// A task put out of a full slot by a newer one reaches the queue while shutdown closes both, and each is dropped once.
+#[test]
+fn a_task_displaced_from_a_slot_racing_shutdown_is_dropped_once() {
+    loom::model(|| {
+        let executor = Arc::new(private_slot());
+        let drops = Arc::new(AtomicUsize::new(0));
+        let spawned = Arc::new(AtomicUsize::new(0));
+        let worker = {
+            let executor = Arc::clone(&executor);
+            thread::spawn(move || {
+                let waker = Waker::from(StdArc::new(Unpark(thread::current())));
+                let mut cx = Context::from_waker(&waker);
+                let mut run = pin!(executor.run());
+                while run.as_mut().poll(&mut cx).is_pending() {
+                    thread::park();
+                }
+            })
+        };
+        let (inner, child_drops, made) = (
+            Arc::clone(&executor),
+            Arc::clone(&drops),
+            Arc::clone(&spawned),
+        );
+        executor
+            .spawn(async move {
+                made.fetch_add(2, Ordering::SeqCst);
+                inner.spawn(Probe::new(&child_drops)).detach();
+                inner.spawn(Probe::new(&child_drops)).detach();
+            })
+            .detach();
+        executor.shutdown();
+        worker.join().expect("the worker panicked");
+        cleanup::join();
+        assert_eq!(drops.load(Ordering::SeqCst), spawned.load(Ordering::SeqCst));
+        assert_eq!(executor.registered(), 0);
+    });
 }
 
 #[test]

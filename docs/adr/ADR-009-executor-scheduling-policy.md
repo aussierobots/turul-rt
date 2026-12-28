@@ -223,6 +223,8 @@ The three parts are therefore separate: the application or framework says what k
 - A **shared** slot is the one there is: any idle worker may take it, and a push into it asks for a sleeping worker as any push does. C4 holds.
 - A **private** slot is taken only by its own worker. No worker is woken for a task that went into an empty one. It moves to the worker's queue when the worker steps away from its run loop. **C4 does not hold for it**: the task waits as long as the poll that is running, while other workers sleep, and a poll that blocks its thread waiting for that task never returns. This is what Tokio's slot does. It is off unless chosen, in no profile, and no default without the maintainer.
 - With either, at most three tasks of the slot run in a row while the worker's queue holds any: the queue goes first on every fourth turn.
+- A native task may enter `block_on` again, so a run of another worker can take over a thread. The outer worker's private slot moves to its queue when that run starts; without this the inner call would wait for a task only the outer call could run. A thread inside `block_on` runs tasks as one of the workers and shares that worker's slot.
+- What Tokio does with a task a running task spawns is held by a test (`turul-rt-tokio/tests/next_task.rs`): an idle worker does not take it.
 - The free wake rule with a private slot is refused: it wakes a worker at every take, and the woken one could take nothing.
 
 **Hypotheses, each with what ends it.** The primary measure is `control` p99 on `a2a-live` at 100,000 requests a second, which native fails against tuned Tokio, as a paired ratio over five or more rounds.
@@ -233,6 +235,8 @@ The three parts are therefore separate: the application or framework says what k
 4. Operations that are always ready hold a worker. No cooperative budget (ADR-002 D10) without a trace that shows it.
 
 A candidate that passes a five-round screen is confirmed over ten fresh rounds on all loads. ADR-001's limits are unchanged.
+
+The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-task/README.md), 2026-12-28): hypothesis 1 holds, a shared slot under the hand-off costing 1.02 and 1.03 times the default's echo CPU against 1.26 to 1.36 for the free wake rule with or without a slot. Hypothesis 2: with short turns, a private slot takes the primary measure to 0.81 [0.68, 0.95] and the scorer finds no measure failing. Its condition "another measure more than 5% worse" did not say whether a ratio the runs cannot tell from 1 counts; cancellation p99 is 1.09 [0.63, 1.88]. It is read as shown worse, so the candidate advances to confirmation, which applies ADR-001's limits unchanged. A shared slot with the newest task, an extra arm, gives 0.80 [0.56, 1.14] and goes with it. The tail is not resolved against tuned Tokio (1.21), so hypothesis 3 is next.
 
 ## Consequences
 

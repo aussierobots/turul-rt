@@ -63,7 +63,7 @@ mod model;
 mod sync;
 mod turn;
 mod watch;
-use concurrent_queue::{ConcurrentQueue, PopError, PushError};
+use concurrent_queue::{ConcurrentQueue, ForcePushError, PopError, PushError};
 
 /// The most tasks one steal takes from a queue when half of it is stolen.
 const STOLEN_AT_MOST: usize = 32;
@@ -140,6 +140,41 @@ impl Shard {
     }
 }
 
+/// Who may take the task in a worker's next-task slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NextTask {
+    /// Any idle worker, as it may take a queued task.
+    Shared,
+    /// Only the worker whose slot it is. No worker is woken for it, so it waits as long as the poll that is running,
+    /// however many workers sleep.
+    Private,
+}
+
+impl NextTask {
+    /// The name settings use.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Shared => "shared",
+            Self::Private => "private",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        [Self::Shared, Self::Private]
+            .into_iter()
+            .find(|slot| slot.name() == name)
+    }
+}
+
+/// Who can take what was just queued for a worker.
+enum Reach {
+    AnyWorker,
+    /// It went into an empty private slot.
+    ItsWorker,
+}
+
 /// A worker's tasks that yielded, where those woken from elsewhere run ahead of them.
 struct Yielded {
     queue: ConcurrentQueue<Runnable>,
@@ -156,6 +191,10 @@ struct Core {
     /// One slot for each worker, or none: the task a running task spawned or woke while the slot was empty, which the
     /// worker runs before its queue and any worker may take.
     slots: Vec<ConcurrentQueue<Runnable>>,
+    /// Whether only its own worker takes from a slot.
+    private_slots: bool,
+    /// Whether a task for a full slot takes it, and the one that was there goes on the queue.
+    newest_in_slot: bool,
     /// One for each worker, or none: with them, the oldest task that yielded waits until the worker's queue and slot are
     /// empty, or until `yielded_waits` tasks have gone ahead of it.
     yielded: Vec<Yielded>,
@@ -338,7 +377,7 @@ impl Core {
             Some(index) => match self.push_local_after_shared(index, runnable, yielded) {
                 // A sleeping worker must be able to take the task while the owner runs a long poll. When no worker
                 // sleeps this is one failed compare-and-swap.
-                Ok(()) => {
+                Ok(reach) => {
                     if BETWEEN_POLLS.with(Cell::get) {
                         // This worker is waiting outside its run loop, so it is told to look.
                         self.idle.wake_worker(index);
@@ -347,7 +386,8 @@ impl Core {
                         if self.waiting_for(index) > 1 {
                             self.wake_a_worker();
                         }
-                    } else if self.needs_a_wake(index, yielded) {
+                    } else if matches!(reach, Reach::AnyWorker) && self.needs_a_wake(index, yielded)
+                    {
                         self.wake_a_worker();
                     }
                 }
@@ -383,13 +423,40 @@ impl Core {
             .chain(self.yielded.iter().map(|later| &later.queue))
     }
 
+    /// Every queue of a worker's that another worker may take from.
+    fn takeable_queues(&self) -> impl Iterator<Item = &ConcurrentQueue<Runnable>> {
+        let slots: &[_] = if self.private_slots { &[] } else { &self.slots };
+        self.locals
+            .iter()
+            .chain(slots)
+            .chain(self.yielded.iter().map(|later| &later.queue))
+    }
+
+    /// Moves what waits in worker `index`'s private slot to its queue, where any worker may take it: its own is about
+    /// to do something other than run tasks. Returns whether a task moved.
+    fn give_up_slot(&self, index: usize) -> bool {
+        if !self.private_slots {
+            return false;
+        }
+        let Some(Ok(runnable)) = self.slots.get(index).map(ConcurrentQueue::pop) else {
+            return false;
+        };
+        match self.locals[index].push(runnable) {
+            Ok(()) => true,
+            Err(PushError::Closed(runnable) | PushError::Full(runnable)) => {
+                self.discard(runnable);
+                false
+            }
+        }
+    }
+
     /// [`Core::push_local`], with a task of the shared queue ahead of one that yields, where that is asked for.
     fn push_local_after_shared(
         &self,
         index: usize,
         runnable: Runnable,
         yielded: bool,
-    ) -> Result<(), PushError<Runnable>> {
+    ) -> Result<Reach, PushError<Runnable>> {
         if yielded
             && self.yields_admit_shared
             && let Ok(waiting) = self.queue.pop()
@@ -404,30 +471,47 @@ impl Core {
         self.push_local(index, runnable, yielded)
     }
 
-    /// Queues a task on worker `index`: in its slot when it has one and the slot is empty, else on its queue. A task
-    /// woken while it ran goes on the queue, so that one that yields does not run again ahead of what waits there.
+    /// Queues a task on worker `index`: in its slot when it has one and the slot is empty or takes the newest, else on
+    /// its queue. A task woken while it ran goes on the queue, so that one that yields does not run again ahead of what
+    /// waits there.
     fn push_local(
         &self,
         index: usize,
         runnable: Runnable,
         yielded: bool,
-    ) -> Result<(), PushError<Runnable>> {
+    ) -> Result<Reach, PushError<Runnable>> {
         if yielded && let Some(later) = self.yielded.get(index) {
-            return later
-                .queue
-                .push(runnable)
-                .inspect(|()| self.note(Event::QueuedLocally));
+            later.queue.push(runnable)?;
+            self.note(Event::QueuedLocally);
+            return Ok(Reach::AnyWorker);
         }
+        let in_slot = || {
+            self.note(Event::QueuedInSlot);
+            if self.private_slots {
+                Reach::ItsWorker
+            } else {
+                Reach::AnyWorker
+            }
+        };
         let runnable = match self.slots.get(index).filter(|_| !yielded) {
+            Some(slot) if self.newest_in_slot => match slot.force_push(runnable) {
+                Ok(None) => return Ok(in_slot()),
+                Ok(Some(displaced)) => {
+                    self.note(Event::QueuedInSlot);
+                    displaced
+                }
+                Err(ForcePushError(runnable)) => return Err(PushError::Closed(runnable)),
+            },
             Some(slot) => match slot.push(runnable) {
+                Ok(()) => return Ok(in_slot()),
                 Err(PushError::Full(runnable)) => runnable,
-                other => return other.inspect(|()| self.note(Event::QueuedInSlot)),
+                Err(closed) => return Err(closed),
             },
             None => runnable,
         };
-        self.locals[index]
-            .push(runnable)
-            .inspect(|()| self.note(Event::QueuedLocally))
+        self.locals[index].push(runnable)?;
+        self.note(Event::QueuedLocally);
+        Ok(Reach::AnyWorker)
     }
 
     /// The next task for worker `index` (or for a caller of a tick, with `None`), looking at the worker's own slot and
@@ -466,6 +550,7 @@ impl Core {
                         .or_else(|| {
                             self.slots
                                 .get(victim)
+                                .filter(|_| !self.private_slots)
                                 .and_then(|slot| take(slot, &mut closed))
                         })
                         .or_else(|| {
@@ -533,7 +618,7 @@ impl Core {
             }
             Policy::QueuedHandoff => self.idle.wake_up_and_hand_on(sleeping, index, || {
                 self.asks_to_hand_on(
-                    !self.queue.is_empty() || self.worker_queues().any(|queue| !queue.is_empty()),
+                    !self.queue.is_empty() || self.takeable_queues().any(|queue| !queue.is_empty()),
                 )
             }),
             Policy::Selective => {
@@ -1160,6 +1245,50 @@ impl Executor {
         self
     }
 
+    /// Gives each worker a slot for the task a running task spawns or wakes, which the worker runs before its queue;
+    /// a slot the executor already has is changed to `slot`. This is a scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If the executor is not one of [`Executor::with_local_queues`], [`Executor::with_stealable_slots`] or
+    /// [`Executor::with_queued_handoff`], if `slot` is private and it is not the queued hand-off, or if it already has
+    /// workers or tasks.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_next_task_slot(mut self, slot: NextTask) -> Self {
+        let core =
+            Arc::get_mut(&mut self.core).expect("set before anything else holds the executor");
+        assert!(
+            matches!(core.policy, Policy::Free | Policy::QueuedHandoff) && !core.locals.is_empty(),
+            "a next-task slot is added only to workers' queues that wake freely or hand on"
+        );
+        assert!(
+            slot == NextTask::Shared || core.policy == Policy::QueuedHandoff,
+            "a worker that wakes another at every take would wake it for a slot it cannot take from"
+        );
+        core.slots = (0..core.locals.len())
+            .map(|_| ConcurrentQueue::bounded(1))
+            .collect();
+        core.private_slots = slot == NextTask::Private;
+        self
+    }
+
+    /// The newest task takes a worker's next-task slot, and the one that was there goes on the queue. This is a
+    /// scheduling policy under measurement.
+    ///
+    /// # Panics
+    ///
+    /// If the executor has no next-task slot, or already has workers or tasks.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_newest_in_slot(mut self) -> Self {
+        let core =
+            Arc::get_mut(&mut self.core).expect("set before anything else holds the executor");
+        assert!(!core.slots.is_empty(), "there is no next-task slot to take");
+        core.newest_in_slot = true;
+        self
+    }
+
     /// A worker that steals from another's queue takes up to half of it, at most [`STOLEN_AT_MOST`] tasks, and keeps
     /// the ones it does not run next on its own queue.
     #[must_use]
@@ -1193,6 +1322,8 @@ impl Executor {
                 },
                 watch: None,
                 budget: Budget::default(),
+                private_slots: false,
+                newest_in_slot: false,
                 yields_admit_shared: false,
                 yielded: Vec::new(),
                 yielded_waits: 0,
@@ -1393,9 +1524,14 @@ impl Run {
     /// for ever.
     pub fn step_away(&mut self) {
         let core = &self.core;
+        // This worker's slot, and that of the worker whose thread this is, where a task on it polls a run of its own.
+        let own = core.own_index().filter(|own| *own != self.index);
+        if core.give_up_slot(self.index) | own.is_some_and(|own| core.give_up_slot(own)) {
+            core.wake_a_worker();
+        }
         core.idle
             .wake_up_and_hand_on(&mut self.sleeping, self.index, || {
-                !core.queue.is_empty() || core.worker_queues().any(|queue| !queue.is_empty())
+                !core.queue.is_empty() || core.takeable_queues().any(|queue| !queue.is_empty())
             });
     }
 
@@ -1415,6 +1551,9 @@ impl Run {
 
 impl Drop for Run {
     fn drop(&mut self) {
+        if self.core.give_up_slot(self.index) {
+            self.core.wake_a_worker();
+        }
         self.core.idle.leave(&mut self.sleeping, self.index);
         if self.watcher.take().is_some() {
             self.core.end_watch();
@@ -1427,6 +1566,13 @@ impl Future for Run {
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
         let this = self.get_mut();
+        // A run polled from a task of another worker takes over its thread, and what that worker's private slot holds
+        // would wait for this one.
+        if let Some(outer) = this.core.own_index().filter(|outer| *outer != this.index)
+            && this.core.give_up_slot(outer)
+        {
+            this.core.wake_a_worker();
+        }
         let _home = HomeGuard::enter(this.core.id, this.index, &this.home);
         this.pace.start();
         // Set when this poll gave up a watch over nothing: claiming it again at once would keep the timer running.

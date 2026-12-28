@@ -174,6 +174,8 @@ fn another_backends_settings_are_ignored() {
                 .busy_events(0)
                 .busy_wake(false)
                 .steal_half(true)
+                .next_task_slot("absent")
+                .next_task_newest(true)
                 .max_dns_lookups(0)
                 .max_waiting_dns_lookups(0)
                 .native(Options::new().driver(Driver::Reactor))
@@ -639,6 +641,8 @@ fn a_setting_given_by_name_reaches_native() {
         (native().profile("absent"), "absent"),
         (native().watch_period(zero), "watcher period"),
         (native().fresh_first(0), "at least one other"),
+        (native().next_task_slot("absent"), "absent"),
+        (native().next_task_newest(true), "no next-task slot"),
         (current.admit_shared(true), "admission"),
     ] {
         let refused = builder.build().err().expect(said).to_string();
@@ -670,6 +674,10 @@ fn the_attribute_passes_on_every_setting() {
     async fn busy_wake() {}
     #[turul_rt::main(backend = "native", steal_half = true, current_thread)]
     async fn steal_half() {}
+    #[turul_rt::main(backend = "native", next_task_slot = "absent", worker_threads = 2)]
+    async fn next_task_slot() {}
+    #[turul_rt::main(backend = "native", next_task_newest = true, worker_threads = 2)]
+    async fn next_task_newest() {}
     #[turul_rt::main(backend = "native", max_dns_lookups = 0, worker_threads = 2)]
     async fn dns_lookups() {}
     for (main, said) in [
@@ -683,6 +691,8 @@ fn the_attribute_passes_on_every_setting() {
         (busy_events, "serve no socket"),
         (busy_wake, "bounded look"),
         (steal_half, "stealing half"),
+        (next_task_slot, "absent"),
+        (next_task_newest, "no next-task slot"),
         (dns_lookups, "no name would ever be resolved"),
     ] {
         let panic = std::panic::catch_unwind(main).expect_err(said);

@@ -147,6 +147,8 @@ fn facade_path(given: Option<Path>) -> proc_macro2::TokenStream {
 /// - `watch_period_us = <n>` and `summon = "never"` (or `"several"`, `"any"`): the native backend's experimental `mio-few` settings.
 /// - `busy_events = <n>`, `busy_wake = <bool>` and `steal_half = <bool>`: the native backend's experimental bound on the
 ///   events of a busy look, the wake-up after a full one and the stealing of half a queue.
+/// - `next_task_slot = "shared"` (or `"private"`) and `next_task_newest = <bool>`: the native backend's experimental slot
+///   for the task a running task spawns or wakes, and whether the newest takes it.
 /// - `max_dns_lookups = <n>` and `max_waiting_dns_lookups = <n>`: the native backend's limits on name lookups.
 /// - `max_reserved_tasks = <n>`: the most places the runtime has reserved at once, on every backend.
 /// - `max_blocking_threads = <n>`, `max_waiting_blocking_jobs = <n>`, `blocking_idle_timeout_ms = <n>` and
@@ -194,6 +196,8 @@ fn expand_main(
     let mut busy_events: Option<syn::LitInt> = None;
     let mut busy_wake: Option<syn::LitBool> = None;
     let mut steal_half: Option<syn::LitBool> = None;
+    let mut next_task_slot: Option<LitStr> = None;
+    let mut next_task_newest: Option<syn::LitBool> = None;
     let mut max_dns_lookups: Option<syn::LitInt> = None;
     let mut max_waiting_dns_lookups: Option<syn::LitInt> = None;
     let mut max_reserved_tasks: Option<syn::LitInt> = None;
@@ -252,6 +256,12 @@ fn expand_main(
         } else if argument.path.is_ident("steal_half") {
             once(&argument, steal_half.is_some())?;
             steal_half = Some(argument.value()?.parse()?);
+        } else if argument.path.is_ident("next_task_slot") {
+            once(&argument, next_task_slot.is_some())?;
+            next_task_slot = Some(name(&argument)?);
+        } else if argument.path.is_ident("next_task_newest") {
+            once(&argument, next_task_newest.is_some())?;
+            next_task_newest = Some(argument.value()?.parse()?);
         } else if argument.path.is_ident("max_dns_lookups") {
             once(&argument, max_dns_lookups.is_some())?;
             max_dns_lookups = Some(argument.value()?.parse()?);
@@ -305,7 +315,7 @@ fn expand_main(
             current_thread = true;
         } else {
             return Err(argument.error(
-                "unknown argument; expected `backend`, `profile`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon`, `fresh_first`, `busy_events`, `busy_wake`, `steal_half`, `max_dns_lookups`, `max_waiting_dns_lookups`, `max_reserved_tasks`, `max_blocking_threads`, `max_waiting_blocking_jobs`, `blocking_idle_timeout_ms`, `blocking_shutdown_grace_ms`, `tokio_event_interval`, `tokio_global_queue_interval`, `tokio_busy_events`, `tokio_eager_driver_handoff`, `tokio_lifo_slot`, `compute_workers`, `compute_lending`, `control_workers`, `worker_threads`, `current_thread` or `crate`",
+                "unknown argument; expected `backend`, `profile`, `scheduler`, `driver`, `turn`, `admit_shared`, `watch_period_us`, `summon`, `fresh_first`, `busy_events`, `busy_wake`, `steal_half`, `next_task_slot`, `next_task_newest`, `max_dns_lookups`, `max_waiting_dns_lookups`, `max_reserved_tasks`, `max_blocking_threads`, `max_waiting_blocking_jobs`, `blocking_idle_timeout_ms`, `blocking_shutdown_grace_ms`, `tokio_event_interval`, `tokio_global_queue_interval`, `tokio_busy_events`, `tokio_eager_driver_handoff`, `tokio_lifo_slot`, `compute_workers`, `compute_lending`, `control_workers`, `worker_threads`, `current_thread` or `crate`",
             ));
         }
         if current_thread && worker_threads.is_some() {
@@ -354,6 +364,8 @@ fn expand_main(
     let busy_events = busy_events.map(|most| quote!(.busy_events(#most)));
     let busy_wake = busy_wake.map(|wake| quote!(.busy_wake(#wake)));
     let steal_half = steal_half.map(|half| quote!(.steal_half(#half)));
+    let next_task_slot = next_task_slot.map(|slot| quote!(.next_task_slot(#slot)));
+    let next_task_newest = next_task_newest.map(|newest| quote!(.next_task_newest(#newest)));
     let max_dns_lookups = max_dns_lookups.map(|most| quote!(.max_dns_lookups(#most)));
     let max_waiting_dns_lookups =
         max_waiting_dns_lookups.map(|most| quote!(.max_waiting_dns_lookups(#most)));
@@ -398,6 +410,8 @@ fn expand_main(
                 #busy_events
                 #busy_wake
                 #steal_half
+                #next_task_slot
+                #next_task_newest
                 #max_dns_lookups
                 #max_waiting_dns_lookups
                 #max_reserved_tasks

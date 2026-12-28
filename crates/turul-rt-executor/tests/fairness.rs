@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 use std::future::{Future, poll_fn};
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
@@ -13,7 +13,7 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread, ThreadId};
 use std::time::{Duration, Instant};
 
-use turul_rt_executor::{Executor, placed_on};
+use turul_rt_executor::{Executor, NextTask, Run, Turn, placed_on};
 
 struct Unpark(Thread);
 
@@ -114,6 +114,293 @@ fn stealable_slots() {
 #[test]
 fn queued_handoff() {
     a_task_queued_behind_a_long_task_runs_on_an_idle_worker(Executor::with_queued_handoff(2));
+}
+
+/// The queued hand-off with a next-task slot.
+fn with_slot(workers: usize, slot: NextTask) -> Executor {
+    Executor::with_queued_handoff(workers).with_next_task_slot(slot)
+}
+
+#[test]
+fn queued_handoff_with_a_shared_slot() {
+    a_task_queued_behind_a_long_task_runs_on_an_idle_worker(with_slot(2, NextTask::Shared));
+}
+
+#[test]
+fn queued_handoff_with_a_shared_slot_that_takes_the_newest() {
+    a_task_queued_behind_a_long_task_runs_on_an_idle_worker(
+        with_slot(2, NextTask::Shared).with_newest_in_slot(),
+    );
+}
+
+/// What a task spawns before it holds its worker: whether each ran while it still held it.
+fn ran_while_their_parent_held(
+    executor: Executor,
+    workers_started: usize,
+    spawns: usize,
+) -> Vec<bool> {
+    let executor = Arc::new(executor);
+    let threads = workers(&executor, workers_started);
+    let ran: Vec<_> = (0..spawns)
+        .map(|_| Arc::new(AtomicBool::new(false)))
+        .collect();
+    let release = Arc::new(AtomicBool::new(false));
+    let spawned = Arc::new(AtomicBool::new(false));
+    let inner = Arc::clone(&executor);
+    let task = {
+        let (ran, release, spawned) = (ran.clone(), Arc::clone(&release), Arc::clone(&spawned));
+        executor.spawn(async move {
+            // Long enough for a worker woken to take this task to find nothing and sleep again.
+            thread::sleep(Duration::from_millis(100));
+            for ran in &ran {
+                let (ran, release) = (Arc::clone(ran), Arc::clone(&release));
+                inner
+                    .spawn(async move {
+                        ran.store(true, Ordering::Release);
+                        // Holds its worker too, so that each needs one of its own.
+                        while !release.load(Ordering::Acquire) {
+                            thread::sleep(Duration::from_millis(1));
+                        }
+                    })
+                    .detach();
+            }
+            spawned.store(true, Ordering::Release);
+            while !release.load(Ordering::Acquire) {
+                thread::sleep(Duration::from_millis(1));
+            }
+        })
+    };
+    assert!(wait_for(&spawned, Duration::from_secs(5)));
+    // Waited for, not sampled once: an interpreter is slow to bring a woken worker round.
+    let found = ran
+        .iter()
+        .map(|ran| wait_for(ran, Duration::from_secs(2)))
+        .collect();
+    release.store(true, Ordering::Release);
+    block_on(task);
+    assert!(ran.iter().all(|ran| wait_for(ran, Duration::from_secs(5))));
+    executor.shutdown();
+    for thread in threads {
+        thread.join().expect("a worker panicked");
+    }
+    found
+}
+
+#[test]
+fn each_of_two_spawned_tasks_finds_an_idle_worker() {
+    for (name, executor) in [
+        ("no slot", Executor::with_queued_handoff(3)),
+        ("shared slot", with_slot(3, NextTask::Shared)),
+        (
+            "shared slot, newest",
+            with_slot(3, NextTask::Shared).with_newest_in_slot(),
+        ),
+    ] {
+        assert_eq!(
+            ran_while_their_parent_held(executor, 3, 2),
+            [true, true],
+            "{name}"
+        );
+    }
+}
+
+/// The guarantee a private slot gives up: its task waits for the running poll while another worker sleeps.
+#[test]
+fn a_task_in_a_private_slot_waits_for_the_running_poll() {
+    let executor = with_slot(2, NextTask::Private);
+    assert_eq!(ran_while_their_parent_held(executor, 2, 1), [false]);
+}
+
+/// With the newest in the slot, the first of two goes on the queue, where the idle worker takes it.
+#[test]
+fn a_task_displaced_from_a_private_slot_runs_on_an_idle_worker() {
+    let executor = with_slot(3, NextTask::Private).with_newest_in_slot();
+    assert_eq!(ran_while_their_parent_held(executor, 3, 2), [true, false]);
+}
+
+/// A run of its own polled from a task takes over the thread, so what waits in that thread's private slot is given up.
+#[test]
+fn a_run_entered_from_a_task_gives_up_the_private_slot() {
+    let executor = Arc::new(with_slot(2, NextTask::Private));
+    let threads = workers(&executor, 2);
+    let ran = Arc::new(AtomicBool::new(false));
+    let inner = Arc::clone(&executor);
+    let task = {
+        let ran = Arc::clone(&ran);
+        executor.spawn(async move {
+            thread::sleep(Duration::from_millis(100));
+            let child = Arc::clone(&ran);
+            inner
+                .spawn(async move { child.store(true, Ordering::Release) })
+                .detach();
+            inner.run().step_away();
+            wait_for(&ran, Duration::from_secs(2))
+        })
+    };
+    assert!(block_on(task));
+    executor.shutdown();
+    for thread in threads {
+        thread.join().expect("a worker panicked");
+    }
+}
+
+/// The order a nested `block_on` takes: its run steps away, its future is polled, then its run. What the future spawns
+/// goes into the outer worker's private slot, and has to leave it before the inner call can wait.
+#[test]
+fn what_a_nested_run_loop_spawns_leaves_the_outer_private_slot() {
+    let executor = Arc::new(with_slot(2, NextTask::Private));
+    let threads = workers(&executor, 2);
+    let ran = Arc::new(AtomicBool::new(false));
+    let inner = Arc::clone(&executor);
+    let task = {
+        let ran = Arc::clone(&ran);
+        executor.spawn(async move {
+            thread::sleep(Duration::from_millis(100));
+            // The outer call is this worker's own, so the nested one takes the next place among the workers.
+            let mut run = pin!(inner.run());
+            run.step_away();
+            let child = Arc::clone(&ran);
+            inner
+                .spawn(async move { child.store(true, Ordering::Release) })
+                .detach();
+            assert!(
+                run.as_mut()
+                    .poll(&mut Context::from_waker(Waker::noop()))
+                    .is_pending()
+            );
+            wait_for(&ran, Duration::from_secs(2))
+        })
+    };
+    assert!(block_on(task));
+    executor.shutdown();
+    for thread in threads {
+        thread.join().expect("a worker panicked");
+    }
+}
+
+type Log = Arc<Mutex<Vec<&'static str>>>;
+
+/// An executor of two queues whose turns are one task long, its parent spawned and one poll of one worker made: the
+/// parent has run, and what it spawned waits where the worker left it.
+fn after_one_task(executor: Executor, names: &[&'static str]) -> (Executor, Pin<Box<Run>>, Log) {
+    let executor = executor.with_turns(Turn::Tasks(1), Instant::now);
+    let inner = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&inner);
+    let children: Vec<_> = names
+        .iter()
+        .map(|&name| {
+            let log = Arc::clone(&log);
+            Box::pin(async move { log.lock().unwrap().push(name) })
+        })
+        .collect();
+    let spawner = Arc::new(Mutex::new(Some(children)));
+    let executor = Arc::new(executor);
+    let parent = {
+        let executor = Arc::downgrade(&executor);
+        move || async move {
+            let executor = executor.upgrade().expect("the executor lives");
+            for child in spawner.lock().unwrap().take().expect("polled once") {
+                executor.spawn(child).detach();
+            }
+        }
+    };
+    executor.spawn(parent()).detach();
+    let mut run = Box::pin(executor.run());
+    assert!(
+        run.as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_pending()
+    );
+    let executor = Arc::into_inner(executor).expect("the parent has let go");
+    (executor, run, log)
+}
+
+/// Runs what a caller that is no worker may run.
+fn tick_all(executor: &Executor) {
+    while executor.try_tick() {}
+}
+
+#[test]
+fn only_its_worker_takes_from_a_private_slot() {
+    let (executor, _run, log) =
+        after_one_task(with_slot(2, NextTask::Private), &["first", "second"]);
+    tick_all(&executor);
+    assert_eq!(*log.lock().unwrap(), ["second"], "the first keeps the slot");
+}
+
+#[test]
+fn the_newest_task_takes_the_slot() {
+    let executor = with_slot(2, NextTask::Private).with_newest_in_slot();
+    let (executor, _run, log) = after_one_task(executor, &["first", "second"]);
+    tick_all(&executor);
+    assert_eq!(*log.lock().unwrap(), ["first"], "the second took the slot");
+}
+
+#[test]
+fn stepping_away_gives_up_the_private_slot() {
+    let (executor, mut run, log) = after_one_task(with_slot(2, NextTask::Private), &["child"]);
+    tick_all(&executor);
+    assert!(log.lock().unwrap().is_empty());
+    run.step_away();
+    tick_all(&executor);
+    assert_eq!(*log.lock().unwrap(), ["child"]);
+}
+
+#[test]
+fn a_dropped_worker_gives_up_the_private_slot() {
+    let (executor, run, log) = after_one_task(with_slot(2, NextTask::Private), &["child"]);
+    drop(run);
+    tick_all(&executor);
+    assert_eq!(*log.lock().unwrap(), ["child"]);
+}
+
+/// A task that keeps taking the slot lets what waits on the queue run within four takes.
+#[test]
+fn a_slot_that_stays_full_does_not_hold_the_queue() {
+    fn link(executor: Arc<Executor>, log: Arc<Mutex<Vec<u32>>>, at: u32) {
+        let inner = Arc::clone(&executor);
+        executor
+            .spawn(async move {
+                log.lock().unwrap().push(at);
+                if at < 20 {
+                    link(inner, log, at + 1);
+                }
+            })
+            .detach();
+    }
+    let executor = Arc::new(with_slot(1, NextTask::Private).with_newest_in_slot());
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let parent = {
+        let (executor, log) = (Arc::clone(&executor), Arc::clone(&log));
+        async move {
+            let waiting = Arc::clone(&log);
+            executor
+                .spawn(async move { waiting.lock().unwrap().push(0) })
+                .detach();
+            link(Arc::clone(&executor), log, 1);
+        }
+    };
+    executor.spawn(parent).detach();
+    let mut run = pin!(executor.run());
+    assert!(
+        run.as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_pending()
+    );
+    let log = log.lock().unwrap();
+    assert_eq!(log.len(), 21);
+    let waited = log.iter().position(|&at| at == 0).expect("it ran");
+    assert!(
+        (1..=4).contains(&waited),
+        "it ran after {waited} of the chain"
+    );
+    executor.shutdown();
+}
+
+#[test]
+#[should_panic(expected = "slot it cannot take from")]
+fn a_private_slot_is_refused_where_every_take_wakes() {
+    let _ = Executor::with_local_queues(2).with_next_task_slot(NextTask::Private);
 }
 
 fn half_stealing(workers: usize) -> Executor {

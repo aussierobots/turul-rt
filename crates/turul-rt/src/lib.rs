@@ -47,7 +47,7 @@ pub mod prelude {
 /// What only the native backend takes, for [`Builder::native`]. It is experimental.
 #[cfg(native_backend)]
 pub mod native {
-    pub use turul_rt_native::{Driver, Options, Profile, Scheduler, Summon, Turn};
+    pub use turul_rt_native::{Driver, NextTask, Options, Profile, Scheduler, Summon, Turn};
 }
 
 /// The environment variable that names the backend to run on.
@@ -103,6 +103,10 @@ struct Settings {
     busy_wake: Option<bool>,
     #[cfg(native_backend)]
     steal_half: Option<bool>,
+    #[cfg(native_backend)]
+    next_task_slot: Option<String>,
+    #[cfg(native_backend)]
+    next_task_newest: Option<bool>,
     #[cfg(native_backend)]
     max_dns_lookups: Option<usize>,
     #[cfg(native_backend)]
@@ -305,6 +309,20 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
         }
         options = options.steal_half(half);
     }
+    if let Some(name) = &settings.next_task_slot {
+        if options.named_next_task_slot().is_some() {
+            return Err(twice("choice of next-task slot"));
+        }
+        let slot = turul_rt_native::NextTask::parse(name)
+            .ok_or_else(|| unsupported(format!("native has no next-task slot {name:?}")))?;
+        options = options.next_task_slot(slot);
+    }
+    if let Some(newest) = settings.next_task_newest {
+        if options.named_next_task_newest().is_some() {
+            return Err(twice("choice of whether the newest task takes the slot"));
+        }
+        options = options.next_task_newest(newest);
+    }
     if let Some(most) = settings.max_dns_lookups {
         if options.named_max_dns_lookups().is_some() {
             return Err(twice("limit on name lookups under way"));
@@ -453,6 +471,8 @@ pub struct Builder {
     busy_events: Option<usize>,
     busy_wake: Option<bool>,
     steal_half: Option<bool>,
+    next_task_slot: Option<String>,
+    next_task_newest: Option<bool>,
     max_dns_lookups: Option<usize>,
     max_waiting_dns_lookups: Option<usize>,
     max_reserved_tasks: Option<usize>,
@@ -549,6 +569,20 @@ impl Builder {
     /// native's alone.
     pub fn steal_half(mut self, half: bool) -> Self {
         self.steal_half = Some(half);
+        self
+    }
+
+    /// Native's next-task slot, `shared` or `private`: what a running task spawns or wakes is run by its worker before
+    /// its queue. A private slot is not taken by other workers, so what is in it waits for the running poll.
+    /// Experimental, and native's alone.
+    pub fn next_task_slot(mut self, slot: impl Into<String>) -> Self {
+        self.next_task_slot = Some(slot.into());
+        self
+    }
+
+    /// Whether the newest task takes native's next-task slot from the one in it. Experimental, and native's alone.
+    pub fn next_task_newest(mut self, newest: bool) -> Self {
+        self.next_task_newest = Some(newest);
         self
     }
 
@@ -749,6 +783,10 @@ impl Builder {
             busy_wake: self.busy_wake,
             #[cfg(native_backend)]
             steal_half: self.steal_half,
+            #[cfg(native_backend)]
+            next_task_slot: self.next_task_slot,
+            #[cfg(native_backend)]
+            next_task_newest: self.next_task_newest,
             #[cfg(native_backend)]
             max_dns_lookups: self.max_dns_lookups,
             #[cfg(native_backend)]
