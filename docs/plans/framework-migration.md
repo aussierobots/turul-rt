@@ -23,7 +23,7 @@ At `turul-a2a` 83e9a6d (0.2.16) 25 source files name `tokio::`; at `turul-mcp-fr
 | --- | --- | --- |
 | B1 | Both frameworks serve Lambda through `lambda_http`, with response streaming and authoriser context. No Lambda adapter exists; ADR-001 gives it to `turul-lambda-runtime`, which is not built | Decide whether it is built first, or Lambda stays on its present path for the first migration |
 | B2 | `turul-a2a`'s optional `grpc` feature is tonic over HTTP/2. ADR-001 D1a rules out hyper's HTTP/2, and the Tokio-free one (ADR-004) is Proposed and not built | Leave gRPC on tonic and Tokio beside `turul-http` for the first migration |
-| B3 | A framework cannot build against unpublished crates without both sibling checkouts, or git dependencies with `[patch]` | Decide before `0.1.0`; pinned git revisions suit reproducible CI |
+| B3 | A framework cannot build against unpublished crates by git: these repositories use SHA-256 objects, which Cargo cannot fetch (tried by `turul-a2a` with 1.103 nightly), so `git` with `rev` does not work | Path dependencies on private clones at revisions pinned in committed files; publishing removes it and has to happen before a framework release can be published |
 
 ## Gaps for `turul-http` or the frameworks
 
@@ -39,7 +39,7 @@ Feasible. The client can go first; the server waits on the runtime gaps and on a
 
 **Public API that must change:** `ExecutionContext.cancellation` (every executor sees it), the routers that return `axum::Router` and tonic types, the public `server::in_flight` handle, `TaskEventBroker::subscribe`'s tokio receiver, `TokioDnsResolver`, the tower layers, and `reqwest`, tonic and Lambda types in errors.
 
-**Missing from the runtime contract.** `sync` has only bounded `mpsc`. Needed: `oneshot`, a wake primitive (`Notify`, or `watch`, or `broadcast` as ADR-001 lists), async `Mutex` and `RwLock`, a cloneable abort handle or a documented scope pattern for it, `interval` with a missed-tick policy, draining tasks at shutdown, and a portable virtual clock or the Tokio backend for 32 paused-clock tests.
+**Runtime primitives:** its session first listed `oneshot`, wake-ups, async locks, `interval`, an abort handle and draining as missing, then corrected this after reading the source: runtime-neutral crates cover the first three, a loop on `sleep_until` the interval, one `TaskScope` per executor the abort, and its own registry the draining. It asks for no new primitive. A portable virtual clock, or the Tokio backend, is still needed for 32 paused-clock tests.
 
 **Push delivery's guard against server-side request forgery** (answered by `turul-http` from code, untested): connecting to exactly the checked address works today through the application's own connector, keeping `Host` and SNI and following no redirect, with a connect timeout over TCP and TLS. It needs a client per delivery or no idle connections, or a pooled connection goes to an earlier checked address; the application resolves the name itself. Missing: a public lookup, an idle read timeout, a deadline over the body, and a TLS failure told apart from a connect failure (an API addition). Push stays on `reqwest` until those are decided.
 
