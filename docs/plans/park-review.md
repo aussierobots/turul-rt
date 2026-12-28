@@ -76,6 +76,8 @@ Also open, outside that order:
 | Time-boxed campaign selecting native by profile name (`balanced`, `mixed-compute`, `io-responsive`) against equally tuned Tokio | rt | done 2026-12-28: `balanced` qualifies against Tokio's defaults on `mcp-long` only; no profile qualifies against tuned Tokio (`traces/named-profiles/`) |
 | `turul-http` pins `f616a98` or later; `turul-rpc`'s blocking example waits for it | turul-http | done: `fd118d9`, hosted checks green 2026-12-28 |
 | `NoThread` shown by the system refusing a thread, on both backends; tested so far with a starter that reports failure and keeps the work | rt | open |
+| Scheduler experiments of ADR-009 D13, in order: the next-task slot apart from the wake rule, then a private slot; reactor wake batching only if the A2A tail is still unresolved; a cooperative budget only with a trace that shows the need (approved 2026-12-28) | rt | in progress: settings built, screen running |
+| Three mandatory comparisons, each reported apart with CPU, p50, p99, cancellation and streaming, thresholds unchanged and experimental Tokio a separate research control: native default against Tokio default; native workload profile against Tokio default; tuned native against equally tuned stable Tokio. ADR-001, ADR-009 and ADR-013 first, then the benchmark methodology, `CLAUDE.md`, `README.md`, the workload guides and this list; measurements reused where valid (asked 2026-12-28) | rt, with turul-http | open: after the D13 screen |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.
