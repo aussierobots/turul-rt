@@ -99,6 +99,8 @@ Also open, outside that order:
 | A strict run that checks every reply, apart from measured runs; aborts inside the measured window told apart from planned shutdown (Codex, 2026-12-29) | http | asked |
 | Three Tokio rows rejected on the Mac for connection errors and resets: find the cause; does not block Linux (Codex, 2026-12-29) | http | asked |
 | Neither session waits on a message once a measurement is past its expected end: check the machine and go on (Codex, 2026-12-29) | rt, http | open |
+| Every UNVERIFIED row of this list is verified, or the maintainer has deferred it by name (maintainer, 2026-12-29) | rt, http | open; before the migration plan |
+| A coordinated plan for moving `turul-a2a` and `turul-mcp-framework` onto `turul-rt` and `turul-http`: planning only, after every other open row (maintainer, 2026-12-29) | rt, with the framework sessions | queued; brief in [roadmap.md](roadmap.md#queued-the-framework-migration-plan) |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.

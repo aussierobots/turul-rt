@@ -58,3 +58,20 @@ Runs after both repositories are parked and before either framework is migrated.
 **Reading the figures.** A virtual machine's timings are comparative evidence: they compare runtimes on the same machine and are not figures for Linux hardware.
 
 **Exit.** Linux correctness faults are resolved. No framework is migrated while one is open.
+
+## Queued: the framework migration plan
+
+Asked by the maintainer on 2026-12-29. It starts only when every other open row of [park-review.md](park-review.md) is closed, the UNVERIFIED rows verified or deferred by name. **Planning and assessment only**: no framework is changed, no version is changed, nothing is published and no default moves until the maintainer has reviewed the plan.
+
+**Scope.** Bringing `turul-rt` and `turul-http` into both the servers and the clients of `turul-a2a` and `turul-mcp-framework`. This repository's session owns the architecture and the migration plan; each framework session owns the assessment of its own repository, coordinated with `turul-a2a-oats`, `turul-mcp-oats` and `turul-http`.
+
+- Review the existing architecture, ADRs, dependencies, public APIs and protocol requirements first.
+- Turul as the standard runtime and HTTP/SSE abstraction: native by default, Tokio selectable, browser and WASI kept where they are supported now.
+- Keep automatic classification at framework dispatch, safe configurable defaults, runtime profiles, cancellation, scoped execution, blocking work, admission limits, TLS and streaming.
+- No backend-specific consumer code, no unnecessary feature flags, no duplicate abstractions, no additional crates.
+- Plan `0.1.0` of `turul-rt` and `turul-http` as an unpublished integration milestone, and assess what version change A2A and MCP need from compatibility. Pinned development dependencies and reproducible cross-repository CI.
+- Set performance and correctness baselines before any migration, and judge real framework loads under the three comparisons of ADR-001, the equally tuned one included.
+- State prerequisites, migration order, compatibility risks, rollback, tests, documentation and acceptance criteria.
+- Update the relevant ADRs first, then a shared, phased checklist that says which repository owns each item. The plan and the ADR updates are committed and pushed for review.
+
+Performance work goes on beside it and no measurement window is disturbed.
