@@ -52,10 +52,9 @@ build)
   mkdir -p "$d/bin" "$d/results"
   cargo build -q --release -p turul-http-rpc
   cp "$CARGO_TARGET_DIR/release/turul-http-rpc" "$d/bin/native"
-  # The Tokio server reads its tuning variables only with turul-rt-tokio's `tuning` feature.
   cp benchmarks/rpc/Cargo.toml "$d/Cargo.toml.keep"
   trap 'cp "$d/Cargo.toml.keep" "$d/turul-http/benchmarks/rpc/Cargo.toml"' EXIT
-  sed -i 's|^\[dependencies\]$|[dependencies]\nturul-rt-tokio = { path = "../../../turul-rt/crates/turul-rt-tokio", features = ["tuning"] }|' benchmarks/rpc/Cargo.toml
+  sed -i 's|^\[dependencies\]$|[dependencies]\nturul-rt-tokio = { path = "../../../turul-rt/crates/turul-rt-tokio" }|' benchmarks/rpc/Cargo.toml
   cargo build -q --release -p turul-http-rpc --features turul-rt/tokio
   cp "$CARGO_TARGET_DIR/release/turul-http-rpc" "$d/bin/tokio"
   ;;

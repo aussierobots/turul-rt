@@ -93,8 +93,9 @@ Also open, outside that order:
 | Before qualification the scorer requires the exact streamed event count, every measure of the load, a known load name and version, no aborted request, and each arm's declared settings and binary (Codex, 2026-12-29) | rt | done 2026-12-29: scoring rules 3 (ADR-001 Confirmation), tests in `test_score.py` |
 | Arms frozen before screening, at most five a side; 3 to 5 screening rounds, one finalist a side and load, then 10 fresh rounds (Codex, 2026-12-29) | rt, http | open |
 | Cancellation timed only inside the loaded window, workload version 3 (review, 2026-12-29) | http | asked; no campaign before it |
-| Tuned Tokio built from unchanged trees: the `tokio-tuning` feature (done) and a committed `block_in_place` path, which needs a function in `turul-rt-tokio` | rt, maintainer | the function waits for the maintainer's approval |
-| Whether computing-call latency (`tool`, `busy`) decides or is reported only | maintainer | open; reported only until decided |
+| Tuned Tokio built from unchanged trees: its variables read by every build, and `turul_rt_tokio::block_in_place` (approved 2026-12-29); `turul-http` calls it for its tuned arm | rt, http | rt done; http asked |
+| Computing-call latency (`tool`, `busy`) decides qualification at the 1.05 limit, with as many calls completed (maintainer, 2026-12-29) | rt | done: scoring rules 3 |
+| Whether native should hand a blocked worker's work to another thread, as `block_in_place` does (asked 2026-12-29) | rt, maintainer | assessed, not prototyped (ADR-013); comes back if the corrected comparisons show handing on beats `Cpu` workers |
 | A strict run that checks every reply, apart from measured runs; aborts inside the measured window told apart from planned shutdown (Codex, 2026-12-29) | http | asked |
 | Three Tokio rows rejected on the Mac for connection errors and resets: find the cause; does not block Linux (Codex, 2026-12-29) | http | asked |
 | Neither session waits on a message once a measurement is past its expected end: check the machine and go on (Codex, 2026-12-29) | rt, http | open |

@@ -202,7 +202,7 @@ each turn length, placement of yielding tasks and reactor driver, as the median 
 three runs. It is printed by `cargo test --release -p turul-rt-native --lib
 slices_before_a_read_under_each_setting -- --ignored --nocapture`. In `serve_scaling.py` and `mixed.py` a native server's
 settings are named after its binary, as `CANDIDATE[+DRIVER[+TURN[+YIELDED]]]`, and Turul on Tokio's as
-`tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`, which needs the harness built with `--features tokio-tuning`. Built
+`tokio+EVENT_INTERVAL[+GLOBAL_QUEUE_INTERVAL]`, from the variables every Tokio build reads. Built
 also with `RUSTFLAGS="--cfg tokio_unstable"`, two more parts, each `1` or empty, switch on eager hand-off of the I/O
 driver and switch off the LIFO slot.
 

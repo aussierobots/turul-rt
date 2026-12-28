@@ -7,7 +7,7 @@ mkdir -p "$W/bin"
 ulimit -n 65536
 cd "$W/turul-rt"
 CARGO_TARGET_DIR=$W/target-native cargo build -q --release -p turul-rt-contract-harness --no-default-features --features native
-CARGO_TARGET_DIR=$W/target-tokio cargo build -q --release -p turul-rt-contract-harness --features tokio-tuning
+CARGO_TARGET_DIR=$W/target-tokio cargo build -q --release -p turul-rt-contract-harness
 (cd benchmarks/baseline/tokio-baseline && CARGO_TARGET_DIR=$W/target-plain cargo build -q --release)
 cp "$W/target-native/release/turul-rt-contract-harness" "$W/bin/native"
 cp "$W/target-tokio/release/turul-rt-contract-harness" "$W/bin/tokio"

@@ -1,4 +1,4 @@
-//! What tokio's own builder can be told, set in code or, with the `tuning` feature, by variable.
+//! What tokio's own builder can be told, set in code or by variable.
 
 use std::ffi::OsString;
 use std::io;
@@ -13,7 +13,7 @@ const DISABLE_LIFO_SLOT: &str = "TURUL_RT_TOKIO_DISABLE_LIFO_SLOT";
 
 /// Settings of the tokio runtime. A setting left unset is tokio's own default.
 ///
-/// Code decides. With the `tuning` feature, what code leaves unset is read from `TURUL_RT_TOKIO_EVENT_INTERVAL`,
+/// Code decides. What code leaves unset is read from `TURUL_RT_TOKIO_EVENT_INTERVAL`,
 /// `TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL`, `TURUL_RT_TOKIO_BUSY_EVENTS`, `TURUL_RT_TOKIO_EAGER_DRIVER_HANDOFF` (1) and
 /// `TURUL_RT_TOKIO_DISABLE_LIFO_SLOT` (1). The last two settings need a build with `--cfg tokio_unstable`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -126,11 +126,7 @@ impl Options {
         builder: &mut tokio::runtime::Builder,
         workers: bool,
     ) -> io::Result<Self> {
-        #[cfg(feature = "tuning")]
-        let variable = |name: &str| std::env::var_os(name);
-        #[cfg(not(feature = "tuning"))]
-        let variable = |_: &str| None;
-        let settings = self.resolve(variable, workers)?;
+        let settings = self.resolve(|name| std::env::var_os(name), workers)?;
         if let Some(ticks) = settings.event_interval {
             builder.event_interval(ticks);
         }

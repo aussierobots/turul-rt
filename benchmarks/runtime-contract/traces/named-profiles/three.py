@@ -72,10 +72,6 @@ def main():
                     streamed = [f"{score.short(m).replace('_', ' ')} {cell(found, m)}" for m in STREAMED if m in found]
                     if streamed:
                         print(f"{'':55}{', '.join(streamed)}")
-                    if not score.provisional(rows):
-                        told = score.reported(rows, case, a, b)
-                        print(f"{'':55}reported only: "
-                              + ", ".join(f"{score.short(m).replace('_', ' ')} {cell(told, m)}" for m in told))
 
 
 if __name__ == "__main__":

@@ -92,4 +92,4 @@ Profiles are named for what an application is for ([ADR-009](../adr/ADR-009-exec
 
 ## The other backends
 
-Tokio's tuning (`TURUL_RT_TOKIO_*`, in [`turul-rt-tokio`](../../crates/turul-rt-tokio/src/lib.rs) with its `tuning` feature for the variables) is set by code, builder, attribute or variable and exists so that comparisons are tuned alike. WebAssembly has no scheduling settings.
+Tokio's tuning (`TURUL_RT_TOKIO_*`, in [`turul-rt-tokio`](../../crates/turul-rt-tokio/src/lib.rs)) is set by code, builder, attribute or variable, so that an application, and a comparison, can be tuned alike. WebAssembly has no scheduling settings.

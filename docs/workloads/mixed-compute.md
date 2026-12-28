@@ -88,6 +88,7 @@ The builder has methods of the same names, without `_ms` and taking a `Duration`
 - Shutting down waits for running jobs up to the grace and then leaves them running; it cannot end them.
 - A job that waits for another job can wait for ever when every thread is taken.
 - On Tokio, its own name lookups and file operations, and your own `tokio::task::spawn_blocking`, are not counted by these limits. Native resolves names apart from blocking jobs.
+- A job that must stay on its thread has no portable form. On Tokio alone, `turul_rt_tokio::block_in_place` runs it there and has another thread take over the worker's other work; the calling task cannot be cancelled meanwhile, and the job counts against no limit.
 - WebAssembly has no threads for it: `spawn_blocking` returns `Unsupported`.
 
 ## Lending and control workers

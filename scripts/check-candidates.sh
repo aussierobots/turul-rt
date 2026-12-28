@@ -32,7 +32,7 @@ for candidate in $MIO_DRIVEN; do
     done
 done
 # The measurement-only settings of the Tokio backend.
-cargo test -p turul-rt-tokio --features tuning --lib
+cargo test -p turul-rt-tokio --lib
 
 # A worker's turn and admission from the shared queue at a yield are settings of the first-party executor. The default
 # is a turn of a millisecond on the `mio-few` driver with admission; these are the other ways round.

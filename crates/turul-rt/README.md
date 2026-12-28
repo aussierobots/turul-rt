@@ -53,7 +53,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Tokio eager driver hand-off (`--cfg tokio_unstable`) | `tokio_eager_driver_handoff(true)` | `TURUL_RT_TOKIO_EAGER_DRIVER_HANDOFF` | tokio's own |
 | Tokio LIFO slot (`--cfg tokio_unstable` to turn it off) | `tokio_lifo_slot(false)` | `TURUL_RT_TOKIO_DISABLE_LIFO_SLOT` | tokio's own |
 
-The Tokio variables are read only with `turul-rt-tokio`'s `tuning` feature; the last two take `1`. A program that uses `turul-rt-tokio` directly sets the same with `turul_rt_tokio::Options`.
+The Tokio variables fill what code leaves unset, as the native ones do; the last two take `1`. A program that uses `turul-rt-tokio` directly sets the same with `turul_rt_tokio::Options`.
 
 To turn work away before acting on it, reserve a place for it and spawn the work holding the place. The place is free again once that future is destroyed, however it ends. `spawn` itself is never counted or refused, so only work that reserves is bounded. A handler that computes without yielding in its own task never holds more places than there are workers, so the limit bounds only work that waits or is spawned. A task scope can carry a limit of its own, `handle.scope().max_reserved_tasks(n)`.
 

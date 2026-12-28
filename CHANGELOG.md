@@ -19,7 +19,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Feature `tokio-tuning` on `turul-rt`: the `TURUL_RT_TOKIO_*` variables, for measuring a tuned Tokio.
+- `turul_rt_tokio::block_in_place`, Tokio's facility for a job that must block the calling worker's thread.
+- The `TURUL_RT_TOKIO_*` variables are read by every Tokio build; `turul-rt-tokio`'s `tuning` feature is removed.
 
 - `Runtime::settings()`, hidden from the documentation: what a runtime runs with, after precedence, for the evidence of a measurement.
 - Benchmark scoring rules 2: a row of an application campaign says its workload version, the revisions it was built from, the runtime's settings and that it was validated, and carries the streamed requests its load makes. Rows recorded before are listed by hash, scored without `stream` and `progress`, and marked provisional.

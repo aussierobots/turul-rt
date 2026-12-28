@@ -19,9 +19,6 @@ exclude = ["tests/virtual_time.rs"]
 # A runtime whose clock starts stopped and moves when a test advances it. tokio's own `test-util` slows every clock
 # read, so it is never on by default.
 test-util = ["tokio/test-util"]
-# Lets the `TURUL_RT_TOKIO_*` variables that `Options` lists fill what code leaves unset when a runtime is built.
-# Off by default; code sets the same without it.
-tuning = []
 
 [dependencies]
 turul-rt-core = { workspace = true }

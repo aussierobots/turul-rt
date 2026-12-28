@@ -104,3 +104,28 @@ fn a_tokio_runtime_says_what_it_was_tuned_to() {
         ],
     );
 }
+
+// The variable is set on a process of its own: a test cannot set one for itself.
+#[cfg(feature = "tokio")]
+#[test]
+fn a_tokio_variable_is_read_by_every_build() {
+    const VARIABLE: &str = "TURUL_RT_TOKIO_EVENT_INTERVAL";
+    if std::env::var_os(VARIABLE).is_some() {
+        let runtime = Runtime::builder()
+            .backend("tokio")
+            .build()
+            .expect("a tokio runtime");
+        assert_settings(&runtime, &[("event_interval", "7")]);
+        return;
+    }
+    let child = std::process::Command::new(std::env::current_exe().expect("this test"))
+        .args(["--exact", "a_tokio_variable_is_read_by_every_build"])
+        .env(VARIABLE, "7")
+        .output()
+        .expect("a child process");
+    let said = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && said.contains("1 passed"),
+        "{said}"
+    );
+}

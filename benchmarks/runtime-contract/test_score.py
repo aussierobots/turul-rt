@@ -30,7 +30,7 @@ CASE = "mcp-long-60k"
 
 def whole(case):
     """What a row of this kind of load measures."""
-    fields = {"done_streams": 100, "done_frames": 1600}
+    fields = {"done_streams": 100, "done_frames": 1600, "tool_samples": 350}
     for operation in MADE[case.rsplit("-", 1)[0]].split():
         fields.update({f"{operation}_p50_us": 100, f"{operation}_p99_us": 300})
         if operation in STREAMING:
@@ -227,12 +227,10 @@ class Evidence(unittest.TestCase):
     def test_a_request_given_up_on(self):
         self.refuses(rows([{"aborted": 1}, {}, {}], [{}] * 3), "aborted")
 
-    def test_computing_calls_are_reported_and_do_not_decide(self):
+    def test_computing_calls_decide_and_as_many_must_complete(self):
         made = rows([{"tool_p99_us": 900}] * 3, [{}] * 3)
-        found = score.compare(made, CASE, "a", "b")
-        self.assertNotIn("tool_p99_us", found)
-        self.assertAlmostEqual(score.reported(made, CASE, "a", "b")["tool_p99_us"].value, 3.0)
-
+        self.assertEqual(score.compare(made, CASE, "a", "b")["tool_p99_us"].verdict, "fail")
+        self.refuses(rows([{"tool_samples": 300}] * 3, [{}] * 3), "unequal work, tool_samples")
 
 
 NAMED = HERE / "traces/named-profiles/confirm-mask.tsv"
@@ -300,7 +298,6 @@ class ThreeComparisonsOfACampaign(unittest.TestCase):
         self.assertIn("scoring rules 3, workload version 3", said)
         self.assertNotIn("PROVISIONAL", said)
         self.assertRegex(said, r"stream p99\s+1\.00p")
-        self.assertRegex(said, r"reported only:.*tool p99 1\.00")
 
     def test_a_historical_campaign_is_provisional_and_shows_none(self):
         said = self.report(NAMED)

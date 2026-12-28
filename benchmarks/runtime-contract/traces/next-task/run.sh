@@ -13,7 +13,7 @@ harness=turul-rt-contract-harness
 (cd "$W/turul-rt" &&
   CARGO_TARGET_DIR=$W/target-echo cargo build -q --release -p "$harness" --no-default-features --features native &&
   cp "$W/target-echo/release/$harness" "$B/echo-native" &&
-  CARGO_TARGET_DIR=$W/target-echo cargo build -q --release -p "$harness" --features tokio-tuning &&
+  CARGO_TARGET_DIR=$W/target-echo cargo build -q --release -p "$harness" &&
   cp "$W/target-echo/release/$harness" "$B/echo-tokio")
 arm() { # NAME BINARY ASSIGNMENTS
   printf '#!/bin/sh\nexport %s\nexec %s "$@"\n' "$3" "$B/$2" > "$B/echo-$1"

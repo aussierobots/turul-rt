@@ -227,6 +227,28 @@ struct TokioBackend {
     blocking: BlockingPool,
 }
 
+/// Runs `job`, which blocks its thread, where the caller is, and has another thread take over the calling worker's
+/// other work meanwhile (`tokio::task::block_in_place`).
+///
+/// On a current-thread runtime and outside any runtime there is no worker to hand on: `job` runs where it is, and
+/// whatever shares the thread waits for it. Nothing else in the calling task runs until `job` returns, so it can
+/// neither be cancelled nor time out meanwhile. The jobs are not counted against the blocking limits
+/// ([`Options::blocking`]) and nothing refuses one. Work that may run on another thread belongs in
+/// `RuntimeHandle::spawn_blocking`.
+///
+/// # Panics
+///
+/// Panics where tokio's does: in a task of a `LocalSet`.
+pub fn block_in_place<T>(job: impl FnOnce() -> T) -> T {
+    let handed_on = tokio::runtime::Handle::try_current()
+        .is_ok_and(|handle| handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
+    if handed_on {
+        tokio::task::block_in_place(job)
+    } else {
+        job()
+    }
+}
+
 /// Whether `handle` belongs to a runtime of this backend.
 #[must_use]
 pub fn is_backend_of(handle: &RuntimeHandle) -> bool {
@@ -259,5 +281,35 @@ impl Backend for TokioBackend {
     #[allow(clippy::disallowed_methods)]
     fn wall_now(&self) -> SystemTime {
         SystemTime::now()
+    }
+}
+
+#[cfg(test)]
+mod block_in_place_tests {
+    use super::{Runtime, block_in_place};
+
+    #[test]
+    fn a_worker_s_other_work_goes_on_while_the_job_blocks_its_thread() {
+        let runtime = Runtime::multi_thread(1).expect("a runtime");
+        let handle = runtime.handle();
+        let blocking = handle.spawn({
+            let handle = handle.clone();
+            async move {
+                let (ran, seen) = std::sync::mpsc::channel();
+                let other = handle.spawn(async move { ran.send(()).expect("the job waits") });
+                // Deadlocks, or times out, unless another thread takes over the only worker.
+                let went = block_in_place(|| seen.recv_timeout(std::time::Duration::from_secs(10)));
+                other.await.expect("the other task");
+                went.is_ok()
+            }
+        });
+        assert!(runtime.block_on(blocking).expect("the task"));
+    }
+
+    #[test]
+    fn a_runtime_with_no_worker_to_hand_on_runs_the_job_where_it_is() {
+        let runtime = Runtime::current_thread().expect("a runtime");
+        assert_eq!(runtime.block_on(async { block_in_place(|| 7) }), 7);
+        assert_eq!(block_in_place(|| 8), 8, "outside any runtime");
     }
 }

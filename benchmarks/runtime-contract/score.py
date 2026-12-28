@@ -30,7 +30,7 @@ T95 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.
 SAME = ("offered_per_s", "active", "workers", "server_cpus", "worker_cpus", "workload_version")
 # And what the two of a current pair must share as well: one build of one pair of trees, and the load's processors.
 SAME_BUILD = ("rt_rev", "http_rev", "binary", "load_cpus")
-NEAR = ("per_s", "live_events")
+NEAR = ("per_s", "live_events", "tool_samples", "busy_samples")
 # The rules applied to a campaign. Rules 1, of the historical rows, took every measure and asked for no evidence.
 RULES = 3
 # What a row says of what it ran, and what of it all runs of one server on one case must share.
@@ -50,8 +50,8 @@ MADE = {
 CASE = re.compile(r"(mcp-long|a2a-live|combined)-\d+k(-ready|-woken)?")
 STREAMING = ("stream", "progress")
 EVENTS = 16
-# Computing calls: every row of a current campaign has them, and they are reported without deciding.
-REPORTED = ("tool", "busy")
+# Computing calls, judged like the other operations in a current campaign and not by the rules of the historical rows.
+COMPUTING = ("tool", "busy")
 # Files of rows recorded before a row had to say what it ran, by SHA-256. No file is added to the list.
 HISTORICAL_LIST = pathlib.Path(__file__).resolve().with_name("historical.sha256")
 # Marks a row of a listed file, and holds what a campaign declared of a row's arm. No field of a row can spell them.
@@ -102,7 +102,8 @@ def standing(rows, found):
 
 
 def measures(row):
-    return [f"{o}_{p}_us" for o in OPERATIONS for p in ("p50", "p99") if f"{o}_{p}_us" in row] + [CPU]
+    operations = OPERATIONS if HISTORICAL in row else OPERATIONS + COMPUTING
+    return [f"{o}_{p}_us" for o in operations for p in ("p50", "p99") if f"{o}_{p}_us" in row] + [CPU]
 
 
 def named(row):
@@ -209,19 +210,6 @@ def compare(rows, case, a, b):
     return found
 
 
-def reported(rows, case, a, b):
-    """The computing calls of `a` against `b`, each with its interval: told, and no part of what qualifies."""
-    runs = sorted(run for c, server, run in rows if c == case and server == a)
-    names = [f"{o}_{p}_us" for o in REPORTED for p in ("p50", "p99")]
-    said = {}
-    for name in names:
-        if runs and all(name in rows[case, s, run] for s in (a, b) for run in runs):
-            value, low, high = interval([(float(rows[case, a, run][name]), float(rows[case, b, run][name]))
-                                         for run in runs])
-            said[name] = Result(value, low, high, verdict(name, low, high))
-    return said
-
-
 def counts(found):
     """How many measures pass, fail and are inconclusive."""
     tally = collections.Counter(result.verdict for result in found.values())
@@ -254,9 +242,6 @@ def main(arguments):
             failed = " ".join(f"{short(m)}={r.value:.2f}" for m, r in found.items() if r.verdict == "fail")
             won = " ".join(f"{short(m)}={r.value:.2f}" for m, r in found.items() if wins(r))
             lines.append("    {:22}{}/{}/{}  fails: {}\n{:26}wins: {}".format(case, *counts(found), failed or "-", "", won or "-"))
-            if not provisional(rows):
-                lines.append("{:26}reported only: {}".format("", " ".join(
-                    f"{short(m)}={r.value:.2f}" for m, r in reported(rows, case, a, b).items())))
         print(f"{a} / {b}: pass/fail/inconclusive {total[0]}/{total[1]}/{total[2]}")
         print("\n".join(lines))
 
