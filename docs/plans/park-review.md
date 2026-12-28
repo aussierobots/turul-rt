@@ -68,8 +68,8 @@ Also open, outside that order:
 | `turul-http`'s admission limits (its ADR-005), and the operations and rates of the next campaign | maintainer | to be decided |
 | Whether the executor's cleanup thread stays there or moves to the native backend | maintainer | `CLAUDE.md` keeps thread creation to backend crates |
 | The next HTTP campaign selects native by profile name and records the settings beside it (asked 2026-12-28; only the overload study has; found by auditing past instructions) | rt, with turul-http | open |
-| The provisional blocking limits (64 threads, 256 waiting) checked against a workload that uses them (asked 2026-12-28) | rt, with turul-rpc | open: no workload uses blocking jobs yet |
-| `RequestContext` reaching the scoped `spawn_blocking` | turul-http | put to its maintainer 2026-12-28 |
+| The provisional blocking limits (64 threads, 256 waiting) checked against a workload that uses them (asked 2026-12-28) | rt, with turul-rpc | open: `turul-rpc`'s example sets small limits of its own, so it is no measurement |
+| `RequestContext` reaching the scoped `spawn_blocking` | turul-http | not needed: a handler opens its own scope (withdrawn by `turul-rpc` 2026-12-28) |
 | Links from the workload guides to `turul-http`'s | rt | done 2026-12-28 |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 

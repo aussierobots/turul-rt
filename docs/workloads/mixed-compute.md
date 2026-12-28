@@ -81,6 +81,7 @@ TURUL_MAX_BLOCKING_THREADS=8 TURUL_BLOCKING_SHUTDOWN_GRACE_MS=5000 cargo run -p 
 
 The builder has methods of the same names, without `_ms` and taking a `Duration`. **The defaults are provisional and not measured.** Raise the threads where many slow calls must be in progress at once.
 
+- Spawn on a scope when the job is for one request. `RuntimeHandle::spawn_blocking` has no owner, so its waiting job still runs after the request is gone. In a handler, `RuntimeHandle::current().scope()` is dropped with the handler and takes its waiting jobs with it.
 - A job beyond the running and waiting ones is refused at once with `SpawnBlockingError::Full`: answer the caller that the server is busy.
 - A job that has started cannot be stopped. To let it stop itself, give it a `ScopeHandle` and have it look at `is_cancelled` between steps.
 - Shutting down waits for running jobs up to the grace and then leaves them running; it cannot end them.
