@@ -92,7 +92,7 @@ Also open, outside that order:
 | Codex reviews the evidence tests and the plan for corrected baselines (asked 2026-12-28) | rt, maintainer | done: review received 2026-12-29; its items are the rows below |
 | Before qualification the scorer requires the exact streamed event count, every measure of the load, a known load name and version, no aborted request, and each arm's declared settings and binary (Codex, 2026-12-29) | rt | done 2026-12-29: scoring rules 3 (ADR-001 Confirmation), tests in `test_score.py` |
 | Arms frozen before screening, at most five a side; 3 to 5 screening rounds, one finalist a side and load, then 10 fresh rounds (Codex, 2026-12-29) | rt, http | open |
-| Cancellation timed only inside the loaded window, workload version 3 (review, 2026-12-29) | http | asked; no campaign before it |
+| Cancellation timed only inside the loaded window (version 3), and the MCP loads without client notifications (version 4, maintainer 2026-12-29: all three comparisons use it) | http, rt | scorer at 4; `turul-http` to push its revision |
 | Tuned Tokio built from unchanged trees: its variables read by every build, and `turul_rt_tokio::block_in_place` (approved 2026-12-29); `turul-http` calls it for its tuned arm | rt, http | rt done; http asked |
 | Computing-call latency (`tool`, `busy`) decides qualification at the 1.05 limit, with as many calls completed (maintainer, 2026-12-29) | rt | done: scoring rules 3 |
 | Whether native should hand a blocked worker's work to another thread, as `block_in_place` does (asked 2026-12-29) | rt, maintainer | assessed, not prototyped (ADR-013); comes back if the corrected comparisons show handing on beats `Cpu` workers |
@@ -100,8 +100,8 @@ Also open, outside that order:
 | Three Tokio rows rejected on the Mac for connection errors and resets: find the cause; does not block Linux (Codex, 2026-12-29) | http | asked |
 | Neither session waits on a message once a measurement is past its expected end: check the machine and go on (Codex, 2026-12-29) | rt, http | open |
 | `cargo update` and `cargo clean` in both repositories on both machines, after the three comparisons so their dependency versions do not change between them; full verification after the update (maintainer, 2026-12-29) | rt, http | open |
-| Every UNVERIFIED row of this list is verified, or the maintainer has deferred it by name (maintainer, 2026-12-29) | rt, http | open; before the migration plan |
-| A coordinated plan for moving `turul-a2a` and `turul-mcp-framework` onto `turul-rt` and `turul-http`: planning only, after every other open row (maintainer, 2026-12-29) | rt, with the framework sessions | queued; brief in [roadmap.md](roadmap.md#queued-the-framework-migration-plan) |
+| Every UNVERIFIED row of this list is verified, or the maintainer has deferred it by name (maintainer, 2026-12-29) | rt, http | open |
+| A coordinated plan for moving `turul-a2a` and `turul-mcp-framework` onto `turul-rt` and `turul-http`: planning only, started beside verification (maintainer, 2026-12-29, later the same day); housekeeping does not delay it | rt, with the framework sessions | started; brief in [roadmap.md](roadmap.md#the-framework-migration-plan) |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.

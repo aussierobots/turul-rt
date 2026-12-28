@@ -15,13 +15,13 @@ import score  # noqa: E402
 
 
 # What a row of a campaign says about what it ran.
-EVIDENCE = {"workload_version": "3", "rt_rev": "abc1234", "http_rev": "def5678",
+EVIDENCE = {"workload_version": "4", "rt_rev": "abc1234", "http_rev": "def5678",
             "rt_settings": "backend=native;workers=4", "validated": "yes", "given": "-", "binary": "1234abcd",
             "load_cpus": "6,7", "aborted": "0"}
 # The operations each kind of load makes, each with its p50 and p99 in a row, and those answered with a stream.
-MADE = {"mcp-long": "call list notify progress control release tool",
+MADE = {"mcp-long": "call list progress control release tool",
         "a2a-live": "send stream poll control live_due release tool",
-        "combined": "send stream poll call list notify progress control live_due release tool busy"}
+        "combined": "send stream poll call list progress control live_due release tool busy"}
 STREAMING = ("stream", "progress")
 
 
@@ -163,7 +163,7 @@ class Evidence(unittest.TestCase):
             self.refuses(made, name)
 
     def test_a_historical_version_of_the_loads(self):
-        for version in ("1", "2", "4", "two"):
+        for version in ("1", "2", "3", "two"):
             self.refuses(rows([{"workload_version": version}] * 3, [{"workload_version": version}] * 3),
                          "workload_version")
 
@@ -295,7 +295,7 @@ class ThreeComparisonsOfACampaign(unittest.TestCase):
         made = rows([{}] * 3, [{}] * 3, "a2a-live-100k", ("balanced", "tokio-default"))
         with tempfile.TemporaryDirectory() as folder:
             said = self.report(written(made, folder))
-        self.assertIn("scoring rules 3, workload version 3", said)
+        self.assertIn("scoring rules 3, workload version 4", said)
         self.assertNotIn("PROVISIONAL", said)
         self.assertRegex(said, r"stream p99\s+1\.00p")
 

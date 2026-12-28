@@ -38,13 +38,13 @@ EVIDENCE = ("workload_version", "rt_rev", "http_rev", "rt_settings", "validated"
             "aborted")
 BUILD = ("rt_rev", "http_rev", "rt_settings", "given", "binary", "load_cpus")
 # The version of the loads a campaign runs.
-WORKLOAD_VERSION = "3"
+WORKLOAD_VERSION = "4"
 # The operations each kind of load makes, by how the name of its case starts, and those answered with a stream of
 # `EVENTS` events.
 MADE = {
-    "mcp-long": ("call", "list", "notify", "progress", "control", "release", "tool"),
+    "mcp-long": ("call", "list", "progress", "control", "release", "tool"),
     "a2a-live": ("send", "stream", "poll", "control", "live_due", "release", "tool"),
-    "combined": ("send", "stream", "poll", "call", "list", "notify", "progress", "control", "live_due", "release",
+    "combined": ("send", "stream", "poll", "call", "list", "progress", "control", "live_due", "release",
                  "tool", "busy"),
 }
 CASE = re.compile(r"(mcp-long|a2a-live|combined)-\d+k(-ready|-woken)?")

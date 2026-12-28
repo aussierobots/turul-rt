@@ -59,9 +59,9 @@ Runs after both repositories are parked and before either framework is migrated.
 
 **Exit.** Linux correctness faults are resolved. No framework is migrated while one is open.
 
-## Queued: the framework migration plan
+## The framework migration plan
 
-Asked by the maintainer on 2026-12-29. It starts only when every other open row of [park-review.md](park-review.md) is closed, the UNVERIFIED rows verified or deferred by name. **Planning and assessment only**: no framework is changed, no version is changed, nothing is published and no default moves until the maintainer has reviewed the plan.
+Asked by the maintainer on 2026-12-29, first behind every other open row and then, the same day, **started beside verification**; housekeeping does not delay it. **Planning and assessment only**: no framework is changed, no version is changed, nothing is published and no default moves until the maintainer has reviewed the plan.
 
 **Scope.** Bringing `turul-rt` and `turul-http` into both the servers and the clients of `turul-a2a` and `turul-mcp-framework`. This repository's session owns the architecture and the migration plan; each framework session owns the assessment of its own repository, coordinated with `turul-a2a-oats`, `turul-mcp-oats` and `turul-http`.
 
