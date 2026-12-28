@@ -1,0 +1,199 @@
+== out/a2a-live-100k.native-default.perf	samples=10140
+handler computing	45.38
+kernel: socket reads and writes	20.39
+JSON and RPC	9.31
+HTTP	5.64
+allocator	5.21
+scheduling and waking	3.39
+waiting for sockets	2.86
+kernel: parking and waking	2.57
+kernel: waiting for sockets	2.03
+copying and comparing	1.13
+run queues	0.87
+timers and clock	0.59
+kernel: handler computing	0.20
+socket reads and writes	0.15
+the benchmark's own metering	0.07
+kernel: JSON and RPC	0.04
+kernel: other	0.04
+kernel: HTTP	0.03
+kernel: scheduling and waking	0.02
+other	0.02
+kernel: copying and comparing	0.02
+kernel: timers and clock	0.01
+kernel: memory	0.01
+kernel: allocator	0.01
+#unnamed	0.04	__syscall_cancel_arch_end
+#unnamed	0.01	<async_io::reactor::ReactorLock>::react
+#unnamed	0.01	<std::time::Instant>::elapsed
+== out/a2a-live-100k.native-io.perf	samples=9562
+handler computing	45.50
+kernel: socket reads and writes	20.01
+JSON and RPC	9.52
+HTTP	5.79
+allocator	5.05
+scheduling and waking	3.38
+waiting for sockets	2.59
+kernel: waiting for sockets	2.43
+kernel: parking and waking	2.36
+copying and comparing	1.28
+run queues	1.10
+timers and clock	0.52
+kernel: handler computing	0.14
+socket reads and writes	0.08
+kernel: JSON and RPC	0.04
+kernel: allocator	0.04
+kernel: other	0.04
+the benchmark's own metering	0.04
+kernel: timers and clock	0.03
+other	0.02
+kernel: copying and comparing	0.01
+kernel: memory	0.01
+kernel: scheduling and waking	0.01
+#unnamed	0.04	__syscall_cancel_arch_end
+#unnamed	0.01	<async_io::reactor::ReactorLock>::react
+#unnamed	0.01	async_io::driver::main_loop
+== out/a2a-live-100k.tokio-default.perf	samples=9404
+handler computing	45.86
+kernel: socket reads and writes	20.90
+JSON and RPC	9.60
+HTTP	5.68
+allocator	4.68
+scheduling and waking	4.41
+kernel: waiting for sockets	2.13
+kernel: parking and waking	1.62
+waiting for sockets	1.20
+copying and comparing	1.08
+socket reads and writes	1.02
+timers and clock	0.73
+kernel: handler computing	0.38
+kernel: HTTP	0.33
+run queues	0.18
+the benchmark's own metering	0.09
+kernel: JSON and RPC	0.03
+kernel: other	0.02
+kernel: scheduling and waking	0.01
+kernel: memory	0.01
+kernel: timers and clock	0.01
+kernel: copying and comparing	0.01
+kernel: allocator	0.01
+#unnamed	0.02	__syscall_cancel_arch_end
+== out/a2a-live-100k.tokio-e7.perf	samples=9386
+handler computing	46.51
+kernel: socket reads and writes	20.51
+JSON and RPC	9.56
+HTTP	5.31
+allocator	4.83
+scheduling and waking	4.38
+kernel: waiting for sockets	2.17
+kernel: parking and waking	1.59
+copying and comparing	1.34
+waiting for sockets	1.20
+timers and clock	0.82
+socket reads and writes	0.66
+kernel: handler computing	0.36
+kernel: HTTP	0.34
+the benchmark's own metering	0.14
+run queues	0.11
+kernel: scheduling and waking	0.10
+kernel: allocator	0.03
+kernel: memory	0.02
+kernel: JSON and RPC	0.02
+kernel: other	0.01
+#unnamed	0.01	__syscall_cancel_arch_end
+== out/mcp-long-60k.native-default.perf	samples=17419
+handler computing	49.74
+allocator	24.05
+JSON and RPC	11.11
+kernel: socket reads and writes	8.19
+HTTP	1.85
+scheduling and waking	1.17
+kernel: parking and waking	0.92
+waiting for sockets	0.88
+copying and comparing	0.70
+kernel: waiting for sockets	0.69
+run queues	0.21
+kernel: handler computing	0.17
+timers and clock	0.14
+kernel: JSON and RPC	0.04
+socket reads and writes	0.04
+kernel: allocator	0.04
+the benchmark's own metering	0.03
+kernel: other	0.02
+kernel: copying and comparing	0.01
+kernel: HTTP	0.01
+kernel: scheduling and waking	0.01
+#unnamed	0.02	__syscall_cancel_arch_end
+== out/mcp-long-60k.native-mixed.perf	samples=19232
+handler computing	48.81
+allocator	24.90
+JSON and RPC	10.54
+kernel: socket reads and writes	8.01
+HTTP	2.00
+scheduling and waking	1.21
+kernel: parking and waking	0.93
+waiting for sockets	0.93
+kernel: waiting for sockets	0.90
+copying and comparing	0.68
+run queues	0.40
+timers and clock	0.23
+kernel: handler computing	0.17
+kernel: allocator	0.09
+socket reads and writes	0.06
+the benchmark's own metering	0.05
+kernel: JSON and RPC	0.03
+kernel: other	0.02
+kernel: memory	0.01
+other	0.01
+kernel: run queues	0.01
+kernel: copying and comparing	0.01
+kernel: HTTP	0.01
+#unnamed	0.02	__syscall_cancel_arch_end
+#unnamed	0.01	async_io::driver::main_loop
+== out/mcp-long-60k.tokio-default.perf	samples=17155
+handler computing	50.11
+allocator	23.68
+JSON and RPC	11.56
+kernel: socket reads and writes	8.11
+HTTP	1.91
+scheduling and waking	1.33
+copying and comparing	0.72
+kernel: waiting for sockets	0.71
+kernel: parking and waking	0.53
+waiting for sockets	0.37
+socket reads and writes	0.33
+kernel: handler computing	0.19
+timers and clock	0.13
+kernel: allocator	0.09
+kernel: HTTP	0.09
+kernel: JSON and RPC	0.05
+the benchmark's own metering	0.03
+run queues	0.02
+kernel: memory	0.01
+kernel: copying and comparing	0.01
+kernel: other	0.01
+#unnamed	0.01	__syscall_cancel_arch_end
+== out/mcp-long-60k.tokio-inplace.perf	samples=16781
+handler computing	49.34
+allocator	24.07
+JSON and RPC	11.13
+kernel: socket reads and writes	8.12
+HTTP	2.01
+scheduling and waking	1.52
+kernel: parking and waking	0.82
+kernel: waiting for sockets	0.77
+copying and comparing	0.72
+waiting for sockets	0.41
+timers and clock	0.33
+socket reads and writes	0.31
+kernel: handler computing	0.15
+kernel: JSON and RPC	0.07
+run queues	0.05
+kernel: HTTP	0.05
+kernel: allocator	0.05
+the benchmark's own metering	0.03
+kernel: scheduling and waking	0.02
+kernel: copying and comparing	0.01
+kernel: other	0.01
+kernel: memory	0.01
+#unnamed	0.01	__syscall_cancel_arch_end

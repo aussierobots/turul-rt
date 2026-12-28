@@ -1,0 +1,10 @@
+key	value
+what	perf samples with call stacks and counter runs of the RPC server, a2a-live-100k and mcp-long-60k, both binaries
+archive	/u01/turul-evidence/cpu-attribution-2026-12-28-a2401eb12893fd960c7c36dee016c109707ef17a8e291612c3c74dac013b299c.tar.zst
+archive_sha256	a2401eb12893fd960c7c36dee016c109707ef17a8e291612c3c74dac013b299c
+archive_bytes	9741495
+stored_on	oats, and a copy on the development host (external volume, turul-evidence/), hash checked there
+host	oats
+measured	2026-12-28
+turul_rt_revision	b3f8a44
+turul_http_revision	a3d7367

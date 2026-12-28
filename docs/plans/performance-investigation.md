@@ -838,3 +838,11 @@ its worker, so a connection that sends again within a few milliseconds waits wit
 native. No connection is starved and no runtime defect was found. Polling the connection again at once helps native's
 defaults and `SUMMON=any` and hurts the arrangements that had served idle connections fastest, so it is not adopted.
 [Report](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md).
+
+## Where a request's CPU goes (2026-12-28)
+
+The runtime's own code and the kernel work of sleeping and waking are 12% of native's CPU on `a2a-live` and 4% on
+`mcp-long`. Run queues are under 1%, so native's extra instructions a message are not worth optimising for these
+workloads. With a runtime that cost nothing, native would use 10% and 3% less CPU than default Tokio, so the framework
+gate's 15% cannot come from the runtime here. Native's 2.6% more on `a2a-live` is in its reactor and wake-ups.
+[Report](../../benchmarks/runtime-contract/traces/cpu-attribution/README.md).

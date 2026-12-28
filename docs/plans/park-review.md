@@ -8,6 +8,21 @@ turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and 
 
 **Parking is deferred.** From 2026-12-23 both repositories are in a performance phase. It reports three comparisons at fixed rates, always apart and none replacing another (ADR-001, Confirmation; maintainer, 2026-12-27). **Out of the box:** native's default against default Tokio on a combined A2A and MCP workload, with each single workload within limits too. **Competitive:** native's workload profiles against stable Tokio tuned equally for that workload. A profile is recommended only after it passes with no worker pinned to a core. **Research:** native against Tokio with settings only unstable builds offer; not part of the gate. Where computing runs is part of an arrangement and is stated with each result; `a2a-live` computes in slices that yield, `mcp-long` without yielding, the combined load both. This checklist is kept for the later parking review; final soaks are deferred with it.
 
+## Parking review
+
+Prepared 2026-12-28. The decision is the maintainer's; approving the report on the native backend is also what allows framework work.
+
+**Recommended: park the standalone research and integrate one real framework next.** The runtime is too small a share of a request for more runtime work to reach the open targets on these loads ([CPU attribution](../../benchmarks/runtime-contract/traces/cpu-attribution/README.md)), and no framework has been measured.
+
+| What holds, on one Linux machine with synthetic loads | What does not |
+| --- | --- |
+| Native's defaults lead default Tokio on `mcp-long` within capacity: `control` p99 0.15 to 0.19 of Tokio's ([qualification](../../benchmarks/runtime-contract/traces/qualification/README.md)) | No profile qualifies against an equally tuned Tokio |
+| Compute isolation, lending, `Control` workers, places for reserved work and scoped cancellation are built and tested, off unless set | `a2a-live`: request latency behind, and 2 to 3% more CPU a request |
+| Both backends held every rate tried, with no failed request in the confirmation runs | Past capacity, control and cancellation behind |
+| | 15% better CPU than Tokio is not reachable through the runtime on these loads |
+
+Parking accepts the FAIL rows below as known limits. It leaves open: the UNVERIFIED rows (mostly HTTP runs that are `turul-http`'s, and tests and concurrency models traced to ADRs), the wording of ADR-001 and ADR-009, which stay Proposed, and the example application.
+
 ## Current work
 
 One order of priority (maintainer, 2026-12-27). The aim is native ahead of an equally tuned stable Tokio on representative A2A and MCP workloads, through policies configured for each workload. The limits of ADR-001 are unchanged and so is the development default. Research qualification (CPU within 3%, latency within 5%, a preselected gain of 5%) and final framework qualification (15% better throughput or CPU per request) are judged apart.
@@ -22,7 +37,7 @@ One order of priority (maintainer, 2026-12-27). The aim is native ahead of an eq
 | 6 | `mcp-long` past capacity (approved 2026-12-28): admission reservations and compute isolation at equal resources, with work accepted and refused, cancellation, control latency, processor time and recovery; server latency told apart from queueing in the load generator. Refusing work must not be what improves the figure — done 2026-12-28 ([`traces/overload`](../../benchmarks/runtime-contract/traces/overload/README.md)): native behind Tokio past capacity in every arrangement; recovery holds; why some connections wait far longer is row 10 | rt, with turul-http | done |
 | 7 | Tokio comparisons kept apart and each configuration stated exactly; rates held are bounds tested, not capacity (approved 2026-12-28) — done 2026-12-28 | rt | done |
 | 8 | One bounded feasibility assessment of concrete generic spawn paths: allocations, binary size, compile time. Nothing built without a demonstrated gain (approved 2026-12-28) — done 2026-12-28 ([`traces/spawn-paths`](../../benchmarks/runtime-contract/traces/spawn-paths/README.md)): not recommended | rt | done |
-| 9 | Documents reconciled with 4 to 8 and 10, then the parking review — documents done; the parking review is the maintainer's to call | rt | the maintainer decides |
+| 9 | Documents reconciled, then the parking review — prepared 2026-12-28, above | rt | the maintainer decides |
 | 10 | Why some connections wait far longer past capacity (from 6) — answered: a connection used again soon waits behind the queue, on both backends; the one fix tried is a trade and is not recommended ([report](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)) | rt | done |
 
 Outside this order: wake placement (time box used, no mechanism named, [`traces/sched-chain`](../../benchmarks/runtime-contract/traces/sched-chain)); message passing with many pairs ([performance-investigation.md](performance-investigation.md), native's run queue on [roadmap.md](roadmap.md)); the Tokio spawn wrapper, kept as it is; workload classes, built and off by default, with turul-http's request context to follow ([`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation)).
@@ -40,8 +55,8 @@ Also open, outside that order:
 | A re-run against the unchanged pin beside any A2A candidate (approved 2026-12-27) | rt, with http | no candidate: nothing changed |
 | Fairness runs: the loads with computing on the serving workers and on workers of its own, both sides, Tokio also with its busy-event cap, `a2a-live` also without its computing calls, default against default beside them (maintainer, 2026-12-27) | rt | done: [fairness runs](../../benchmarks/runtime-contract/traces/fairness/README.md). Native's tuned setting is ahead of the best stable Tokio arrangement measured on `mcp-long` and the combined load, behind on `a2a-live` |
 | Whether the results justify a better native default. [Measured 2026-12-27](../../benchmarks/runtime-contract/traces/tuned-echo/README.md): the tuned HTTP setting costs 28 to 30% more echo CPU, from `worker-local-slots`. Today's scheduler with `tasks:7` and 32 busy events costs 0 to 3% there, and against default Tokio on the HTTP loads passes, fails and leaves open 37/3/7 where today's default has 30/9/8; it gives up `mcp-long` control p99 (1.41× today's default) and some message cost (mostly to 12%, one case 28%). No change without the maintainer's approval | maintainer | decided 2026-12-27: no change now; today's default, the short-turn candidate and the tuned setting all stay available |
-| A report on readiness for framework migration, after the two targeted A2A changes allowed by the plan below (maintainer, 2026-12-27) | rt | after those |
-| One scoring of paired runs, with regression tests, refusing unequal work and failed requests; counts quoted in documents checked against the committed rows (maintainer, 2026-12-27) | rt | to do |
+| A report on readiness for framework migration, after the two targeted A2A changes allowed by the plan below (maintainer, 2026-12-27) | rt | done: the parking review above. Neither targeted change was used |
+| One scoring of paired runs, with regression tests, refusing unequal work and failed requests; counts quoted in documents checked against the committed rows (maintainer, 2026-12-27) | rt | done: `benchmarks/runtime-contract/score.py`, `test_score.py` |
 | `turul-http`'s admission limits (its ADR-005), and the operations and rates of the next campaign | maintainer | to be decided |
 | Whether the executor's cleanup thread stays there or moves to the native backend | maintainer | `CLAUDE.md` keeps thread creation to backend crates |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
