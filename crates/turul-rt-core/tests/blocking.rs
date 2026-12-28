@@ -335,3 +335,64 @@ fn wait_for(done: impl Fn() -> bool) {
     }
     panic!("it did not happen");
 }
+
+#[test]
+fn a_job_accepted_while_a_thread_is_still_starting_is_not_left_when_the_start_fails() {
+    // The first start is held until the second job has been offered, and then fails.
+    let (entered, in_start) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    let held_start = Mutex::new(Some((entered, released)));
+    let pool = BlockingPool::new(limits(1, 1), move |work| {
+        let first = held_start.lock().unwrap().take();
+        let Some((entered, released)) = first else {
+            return on_a_thread(work);
+        };
+        entered.send(()).unwrap();
+        released.recv().unwrap();
+        Err(std::io::Error::other("no threads"))
+    });
+    let handle = RuntimeHandle::new(Pooled(Some(pool)));
+    let offer = |handle: RuntimeHandle| {
+        #[allow(clippy::disallowed_methods)]
+        std::thread::spawn(move || handle.spawn_blocking(|| 7))
+    };
+    let first = offer(handle.clone());
+    in_start.recv().unwrap();
+    let second = offer(handle);
+    std::thread::sleep(Duration::from_millis(100));
+    release.send(()).unwrap();
+    assert!(matches!(
+        first.join().unwrap(),
+        Err(SpawnBlockingError::NoThread(_))
+    ));
+    // Accepted means it runs.
+    let accepted = second.join().unwrap().expect("a thread could be started");
+    assert_eq!(wait(accepted).unwrap(), 7);
+}
+
+#[test]
+fn cancelled_jobs_that_no_thread_has_destroyed_are_bounded() {
+    // One thread, held by a job, and no other to be had: nothing but the pool's callers can destroy.
+    let started = AtomicUsize::new(0);
+    let pool = BlockingPool::new(limits(1, 1), move |work| {
+        if started.fetch_add(1, Ordering::SeqCst) == 0 {
+            return on_a_thread(work);
+        }
+        Err(std::io::Error::other("no threads"))
+    });
+    let handle = RuntimeHandle::new(Pooled(Some(pool)));
+    let (release, first) = held(&handle);
+    let retained = Arc::new(());
+    for _ in 0..100 {
+        let owned = Arc::clone(&retained);
+        let join = handle
+            .spawn_blocking(move || drop(owned))
+            .expect("its place was freed by the cancellation before");
+        join.abort();
+    }
+    // At most as many as the limits admit, waiting to be destroyed.
+    let kept = Arc::strong_count(&retained) - 1;
+    assert!(kept <= 2, "{kept} cancelled jobs are kept");
+    drop(release);
+    wait(first).unwrap();
+}

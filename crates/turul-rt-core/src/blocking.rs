@@ -137,7 +137,10 @@ mod pool {
         /// Jobs cancelled while they waited, to be destroyed by a thread of the pool.
         cancelled: Vec<Job>,
         running: usize,
+        /// Threads that run jobs, those still being started included.
         threads: usize,
+        /// Those of them known to have started. Only these are relied on by a job that starts none of its own.
+        started: usize,
         idle: usize,
         /// Whether a thread has been started only to destroy cancelled jobs.
         cleaning: bool,
@@ -150,6 +153,8 @@ mod pool {
         work: Condvar,
         /// Signalled when a job ends.
         done: Condvar,
+        /// Signalled when a thread has started, or could not be.
+        start_known: Condvar,
         next: AtomicU64,
         limits: BlockingLimits,
         grace: Mutex<Duration>,
@@ -196,6 +201,7 @@ mod pool {
                     state: Mutex::new(State::default()),
                     work: Condvar::new(),
                     done: Condvar::new(),
+                    start_known: Condvar::new(),
                     next: AtomicU64::new(0),
                     grace: Mutex::new(limits.shutdown_grace),
                     limits,
@@ -216,34 +222,56 @@ mod pool {
             if job.poll(&Waker::from(std::sync::Arc::clone(&cancel))) {
                 return Ok(());
             }
-            let mut state = inner.lock();
-            // Seen under the lock: a cancellation that comes later finds the job in the queue.
-            if state.closed || cancel.woken.load(Ordering::SeqCst) {
-                drop(state);
-                return Ok(());
-            }
             let max = inner
                 .limits
                 .max_threads
                 .saturating_add(inner.limits.max_waiting_jobs);
-            if state.waiting.len() + state.running >= max {
+            let mut state = inner.lock();
+            // Cancelled jobs are destroyed by the pool's threads. Where those do not keep up, or none can be had, the
+            // caller destroys them, so that what is kept of them stays within the limits.
+            if state.cancelled.len() >= max {
+                let cancelled = std::mem::take(&mut state.cancelled);
                 drop(state);
-                return Err(SpawnBlockingError::Full { max });
+                drop(cancelled);
+                state = inner.lock();
+            }
+            loop {
+                // Seen under the lock: a cancellation that comes later finds the job in the queue.
+                if state.closed || cancel.woken.load(Ordering::SeqCst) {
+                    drop(state);
+                    return Ok(());
+                }
+                if state.waiting.len() + state.running >= max {
+                    drop(state);
+                    return Err(SpawnBlockingError::Full { max });
+                }
+                let all = state.threads >= inner.limits.max_threads;
+                // A thread that has started takes every waiting job before it ends.
+                if state.started > 0 && (all || state.waiting.len() < state.idle) {
+                    state.waiting.insert(id, job);
+                    inner.work.notify_one();
+                    return Ok(());
+                }
+                if !all {
+                    break;
+                }
+                // Every thread is still being started, and any of them may fail.
+                state = inner
+                    .start_known
+                    .wait(state)
+                    .unwrap_or_else(PoisonError::into_inner);
             }
             state.waiting.insert(id, job);
-            if state.waiting.len() <= state.idle || state.threads >= inner.limits.max_threads {
-                inner.work.notify_one();
-                return Ok(());
-            }
             state.threads += 1;
             drop(state);
-            let Err(error) = self.start_thread(Inner::run) else {
+            let Err(error) = self.start_runner() else {
                 return Ok(());
             };
             let mut state = inner.lock();
             state.threads -= 1;
-            // With another thread alive the job is run by it; with none it is withdrawn and refused.
-            if state.threads == 0
+            inner.start_known.notify_all();
+            // With a started thread the job is run by it; with none it is withdrawn and refused.
+            if state.started == 0
                 && let Some(refused) = state.waiting.remove(&id)
             {
                 drop(state);
@@ -253,8 +281,18 @@ mod pool {
             Ok(())
         }
 
+        /// Starts a thread that runs jobs, which the caller has counted in `threads`.
+        fn start_runner(&self) -> io::Result<()> {
+            let counted = std::sync::Arc::new(AtomicBool::new(false));
+            let in_thread = std::sync::Arc::clone(&counted);
+            self.start_thread(move |inner| inner.run(&in_thread))?;
+            // The thread may have run already, and even ended.
+            self.inner.count_started(&mut self.inner.lock(), &counted);
+            Ok(())
+        }
+
         /// Starts a thread on `body`. After an error `body` never runs, whatever `start` does with the work.
-        fn start_thread(&self, body: fn(&Arc<Inner>)) -> io::Result<()> {
+        fn start_thread(&self, body: impl FnOnce(&Arc<Inner>) + Send + 'static) -> io::Result<()> {
             let claimed = std::sync::Arc::new(AtomicBool::new(false));
             let (inner, claim) = (Arc::clone(&self.inner), std::sync::Arc::clone(&claimed));
             let started = (self.inner.start)(Box::new(move || {
@@ -273,6 +311,7 @@ mod pool {
         pub fn close(&self) {
             let mut state = self.inner.lock();
             state.closed = true;
+            self.inner.start_known.notify_all();
             let waiting = std::mem::take(&mut state.waiting);
             let cancelled = std::mem::take(&mut state.cancelled);
             self.inner.work.notify_all();
@@ -348,6 +387,14 @@ mod pool {
             self.state.lock().unwrap_or_else(PoisonError::into_inner)
         }
 
+        /// Counts a thread as started, once: by the thread itself or by whoever started it, whichever is first.
+        fn count_started(&self, state: &mut State, counted: &AtomicBool) {
+            if !counted.swap(true, Ordering::SeqCst) {
+                state.started += 1;
+                self.start_known.notify_all();
+            }
+        }
+
         /// Takes a waiting job out of the queue, freeing its place. It is destroyed by a thread of the pool and not
         /// here: this is called from inside a wake-up, where a destructor may need a lock that is held.
         fn cancel(self: &Arc<Self>, id: u64) {
@@ -390,9 +437,10 @@ mod pool {
         }
 
         /// Runs jobs until there is none and the thread has been idle long enough.
-        fn run(self: &Arc<Self>) {
+        fn run(self: &Arc<Self>, counted: &AtomicBool) {
             let outer = RUNNING_FOR.replace(Arc::as_ptr(self) as usize);
             let mut state = self.lock();
+            self.count_started(&mut state, counted);
             loop {
                 if let Some(job) = state.cancelled.pop() {
                     drop(state);
@@ -429,6 +477,7 @@ mod pool {
                 }
             }
             state.threads -= 1;
+            state.started -= 1;
             drop(state);
             RUNNING_FOR.set(outer);
         }

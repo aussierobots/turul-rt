@@ -88,3 +88,31 @@ fn a_place_released_while_another_is_asked_for_is_never_lost() {
         block_on(handle.spawn_blocking(|| ()).unwrap()).unwrap();
     });
 }
+
+#[test]
+fn a_job_accepted_while_the_only_start_fails_still_runs() {
+    loom::model(|| {
+        let failed = Arc::new(AtomicUsize::new(0));
+        let mut limits = BlockingLimits::default();
+        limits.max_threads = 1;
+        limits.max_waiting_jobs = 1;
+        limits.idle_timeout = Duration::ZERO;
+        let first = Arc::clone(&failed);
+        let handle = RuntimeHandle::new(Pooled(BlockingPool::new(limits, move |work| {
+            if first.fetch_add(1, Ordering::SeqCst) == 0 {
+                return Err(std::io::Error::other("no threads"));
+            }
+            thread::spawn(work);
+            Ok(())
+        })));
+        let offer = |handle: RuntimeHandle| match handle.spawn_blocking(|| ()) {
+            // Accepted means it runs: a job left in the queue is a deadlock here.
+            Ok(join) => block_on(join).unwrap(),
+            Err(error) => assert!(matches!(error, SpawnBlockingError::NoThread(_))),
+        };
+        let other = handle.clone();
+        let second = thread::spawn(move || offer(other));
+        offer(handle);
+        second.join().unwrap();
+    });
+}

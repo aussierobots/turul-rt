@@ -83,6 +83,7 @@ The builder has methods of the same names, without `_ms` and taking a `Duration`
 
 - Spawn on a scope when the job is for one request. `RuntimeHandle::spawn_blocking` has no owner, so its waiting job still runs after the request is gone. In a handler, `RuntimeHandle::current().scope()` is dropped with the handler and takes its waiting jobs with it.
 - A job beyond the running and waiting ones is refused at once with `SpawnBlockingError::Full`: answer the caller that the server is busy.
+- A cancelled waiting job's closure is dropped on a blocking thread. If cancellations outrun those threads, a later `spawn_blocking` call drops the backlog itself, so do not call it holding a lock such a drop needs.
 - A job that has started cannot be stopped. To let it stop itself, give it a `ScopeHandle` and have it look at `is_cancelled` between steps.
 - Shutting down waits for running jobs up to the grace and then leaves them running; it cannot end them.
 - A job that waits for another job can wait for ever when every thread is taken.

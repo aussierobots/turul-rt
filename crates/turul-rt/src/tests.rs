@@ -902,6 +902,45 @@ fn returns(backend: &str, end: impl FnOnce() + Send + 'static) {
 
 #[test]
 #[cfg_attr(miri, ignore = "Miri runs no runtime with threads here")]
+fn a_waiting_job_that_is_cancelled_never_runs_and_frees_its_place_on_every_backend() {
+    for backend in available() {
+        let runtime = Runtime::builder()
+            .backend(backend)
+            .worker_threads(2)
+            .max_blocking_threads(1)
+            .max_waiting_blocking_jobs(1)
+            .build()
+            .expect("builds");
+        let handle = runtime.handle();
+        // One place, taken by a job that holds the only thread until the end.
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let running = handle
+            .spawn_blocking(move || released.recv().is_err())
+            .expect("accepted");
+        for way in ["abort", "scope cancel", "scope drop"] {
+            let scope = handle.scope();
+            let waiting = scope
+                .spawn_blocking(move || panic!("a cancelled job ran"))
+                .expect("the waiting place is free");
+            assert!(handle.spawn_blocking(|| ()).is_err(), "{backend}, {way}");
+            match way {
+                "abort" => waiting.abort(),
+                "scope cancel" => scope.cancel(),
+                _ => drop(scope),
+            }
+            let ended: Result<(), _> = runtime.block_on(waiting);
+            assert!(
+                matches!(ended, Err(crate::JoinError::Cancelled)),
+                "{backend}, {way}"
+            );
+        }
+        drop(release);
+        assert!(runtime.block_on(running).expect("completes"), "{backend}");
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "Miri runs no runtime with threads here")]
 fn shutting_down_waits_no_longer_than_the_grace_for_a_job_that_is_stuck() {
     for backend in available() {
         for explicit in [false, true] {
