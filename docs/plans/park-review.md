@@ -71,6 +71,8 @@ Also open, outside that order:
 | The provisional blocking limits (64 threads, 256 waiting) checked against a workload that uses them (asked 2026-12-28) | rt, with turul-rpc | open: `turul-rpc`'s example sets small limits of its own, so it is no measurement |
 | `RequestContext` reaching the scoped `spawn_blocking` | turul-http | not needed: a handler opens its own scope (withdrawn by `turul-rpc` 2026-12-28) |
 | Links from the workload guides to `turul-http`'s | rt | done 2026-12-28 |
+| `turul-http` moves its `turul-rt` pin to `973d2ea` or later; `turul-rpc`'s blocking example waits for it | turul-http | open: to be asked once hosted checks pass here |
+| `NoThread` shown by the system refusing a thread, on both backends; tested so far with a starter that reports failure and keeps the work | rt | open |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.
