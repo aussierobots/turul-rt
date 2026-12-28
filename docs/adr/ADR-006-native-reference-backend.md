@@ -54,13 +54,13 @@ Called on one of the runtime's own workers, shutdown joins none of them: it deta
 
 **D8. Candidates.** Beside the reference the backend has the first-party executor of `turul-rt-executor` in nine forms, chosen when a runtime starts: `borrowed` (a handle in each task) and `worker-local` (each worker makes the runtime current once, ADR-002 D2), each with and without a slot for one task per worker that any worker may take (`borrowed-slots`, `worker-local-slots`); and five scheduling policies on the worker-local form, `worker-local-handoff`, `worker-local-watched`, `worker-local-selective`, `owned` and `owned-lending` (ADR-009 D3). `Scheduler::ALL` lists them, `Options` names one with the driver and the turn settings, `Runtime::multi_thread_with` and `Runtime::current_thread_with` start it, and `TURUL_RT_NATIVE_CANDIDATE` names the one `multi_thread` and `current_thread` start where code names none. The default and what is kept are ADR-009 D10's. This is the list as built on 2026-12-25: ADR-009 owns it, and changing it there does not supersede this ADR. `TURUL_RT_NATIVE_DRIVER` chooses how a worker waits among six drivers: `reactor` (`async_io::block_on`), `park`, `reactor-home`, `mio`, `mio-per-worker` and `mio-few` (ADR-009 D7).
 
-**D9. Blocking pool** (decided 2026-12-28, not built yet; the contract is ADR-002 D12). Jobs run on threads of their own, apart from the serving, compute and `Control` workers. A thread is started when a job waits and fewer than `max_blocking_threads` exist, takes jobs in the order they were accepted, and ends after ten seconds with none. It works alike under every scheduler and with `current_thread`.
+**D9. Blocking pool** (2026-12-28; the contract is ADR-002 D12). The pool is `turul-rt-core`'s `BlockingPool`; this backend gives it threads of their own, named `turul-rt-native-blocking`, apart from the serving, compute and `Control` workers. A thread is started when a job waits and fewer than `max_blocking_threads` exist, takes jobs in the order they were accepted, and ends after the idle timeout with none. It works alike under every scheduler and with `current_thread`. `Runtime::shutdown` and drop close the pool first, stop the workers and cancel the tasks, then wait for running jobs up to the grace, so that a job waiting for a task sees it go.
 
 Name lookups were considered for this pool and keep threads of their own. Sharing it would let jobs that never return hold every thread and stop name resolution, and lookups would take threads that jobs wait for. A second pool for lookups alone would change only how often a thread is started, which nothing measured calls for.
 
 ### Not built
 
-- Weighted shares between execution classes, `spawn_blocking` (D9), `spawn_local`, the cooperative budget (ADR-002 D9, D10) and `shutdown(grace)`.
+- Weighted shares between execution classes, `spawn_local`, the cooperative budget (ADR-002 D9, D10) and `shutdown(grace)`.
 - TLS in this backend, which `turul-http` layers over its sockets, and the connection cap.
 - A final default scheduler: the development default is ADR-009 D10's, and the final one waits for the comparison.
 
@@ -89,7 +89,7 @@ Name lookups were considered for this pool and keep threads of their own. Sharin
 
 The sockets of `net` are held to one suite with the tokio backend's, `crates/turul-rt-core/tests/common/sockets.rs`, on both flavours: bytes both ways, a transfer larger than the buffers, half-close, a dropped or aborted end, refused and busy ports, several accept loops on one listener, many connections and IPv6. It found that this backend's `poll_close` only flushed, so a peer reading to the end waited for ever; it now shuts down the sending half. The transport checks run in the `turul-http` repository.
 
-The pool of D9 will be held to `conformance::CHECKS`, its own tests and a loom model, and a test holds that a name lookup completes while every blocking thread is held.
+The pool of D9 is held to `conformance::CHECKS`, its own tests and a loom model, and a test holds that a name lookup completes while every blocking thread is held.
 
 A runtime dropped by its own tasks is held to `crates/turul-rt-core/tests/common/destruction.rs`, on both backends and, here, on every candidate.
 
@@ -121,3 +121,4 @@ A runtime dropped by its own tasks is held to `crates/turul-rt-core/tests/common
 | 2026-12-23 | D5: sockets may wait on an experimental reactor of the runtime's own. |
 | 2026-12-23 | D5: a read that has emptied a socket takes the reactor's report from being woken, after asking `async-io` for readiness was found to keep a busy runtime from ever reading. |
 | 2026-12-28 | D9: the blocking pool; name lookups considered for it and kept apart. |
+| 2026-12-28 | D9 built: the core's pool on threads of this backend. |

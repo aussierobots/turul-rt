@@ -39,13 +39,13 @@ One order of priority (maintainer, 2026-12-27). The aim is native ahead of an eq
 | 8 | One bounded feasibility assessment of concrete generic spawn paths: allocations, binary size, compile time. Nothing built without a demonstrated gain (approved 2026-12-28) — done 2026-12-28 ([`traces/spawn-paths`](../../benchmarks/runtime-contract/traces/spawn-paths/README.md)): not recommended | rt | done |
 | 9 | Documents reconciled, then the parking review — prepared 2026-12-28, above | rt | the maintainer decides |
 | 10a | Workload guides under `docs/workloads/`, their code and commands run by the gates (maintainer, 2026-12-28) | rt | done at `98a0b2b`; links to `turul-http`'s guides once it has pushed them |
-| 10b | `spawn_blocking` before parking (maintainer, 2026-12-28): amended ADRs, then built and verified (ADR-002 D12, ADR-006 D9). Reviewed and approved with the amendments in rows 10c to 10h | rt | being built |
-| 10c | A cancelled waiting job releases its place at once | rt | open |
-| 10d | Configurable shutdown grace (30 s), idle retirement (10 s), 64 blocking threads and 256 waiting jobs, each by builder, attribute and variable; documented as provisional | rt | open |
-| 10e | Limits bound Turul's running and waiting jobs on Tokio too; `NoThread` holds there and a refused job never runs | rt | open |
-| 10f | Tests: cancellation racing start, capacity recovery, shutdown past a stuck job, drop from inside a job, thread failure, nesting when full, retirement and re-creation, loom admission, WebAssembly `Unsupported`, DNS with every thread held | rt | open |
-| 10g | ADR-002, ADR-006, ADR-013, guides, configuration reference, traceability, `TaskClass::Blocking` told apart from `spawn_blocking` | rt | open |
-| 10h | Send the built commit to `turul-rpc` (its example) and `turul-http` | rt | open |
+| 10b | `spawn_blocking` before parking (maintainer, 2026-12-28): amended ADRs, then built and verified (ADR-002 D12, ADR-006 D9). Reviewed and approved with the amendments in rows 10c to 10h | rt | done: built and verified locally; hosted CI on the pushed commit |
+| 10c | A cancelled waiting job releases its place at once | rt | done: tested, with the only thread held |
+| 10d | Configurable shutdown grace (30 s), idle retirement (10 s), 64 blocking threads and 256 waiting jobs, each by builder, attribute and variable; documented as provisional | rt | done; the defaults stay provisional (row below) |
+| 10e | Limits bound Turul's running and waiting jobs on Tokio too; `NoThread` holds there and a refused job never runs | rt | done; thread failure tested with a starter that reports it and keeps the work, not by making the system refuse a thread |
+| 10f | Tests: cancellation racing start, capacity recovery, shutdown past a stuck job, drop from inside a job, thread failure, nesting when full, retirement and re-creation, loom admission, WebAssembly `Unsupported`, DNS with every thread held | rt | done |
+| 10g | ADR-002, ADR-006, ADR-013, guides, configuration reference, traceability, `TaskClass::Blocking` told apart from `spawn_blocking` | rt | done |
+| 10h | Send the built commit to `turul-rpc` (its example) and `turul-http` | rt | sent with the built commit |
 | 10 | Why some connections wait far longer past capacity (from 6) — answered: a connection used again soon waits behind the queue, on both backends; the one fix tried is a trade and is not recommended ([report](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)) | rt | done |
 
 Outside this order: wake placement (time box used, no mechanism named, [`traces/sched-chain`](../../benchmarks/runtime-contract/traces/sched-chain)); message passing with many pairs ([performance-investigation.md](performance-investigation.md), native's run queue on [roadmap.md](roadmap.md)); the Tokio spawn wrapper, kept as it is; workload classes, built and off by default, with turul-http's request context to follow ([`traces/compute-separation`](../../benchmarks/runtime-contract/traces/compute-separation)).
@@ -70,7 +70,7 @@ Also open, outside that order:
 | The next HTTP campaign selects native by profile name and records the settings beside it (asked 2026-12-28; only the overload study has; found by auditing past instructions) | rt, with turul-http | open |
 | The provisional blocking limits (64 threads, 256 waiting) checked against a workload that uses them (asked 2026-12-28) | rt, with turul-rpc | open: no workload uses blocking jobs yet |
 | `RequestContext` reaching the scoped `spawn_blocking` | turul-http | put to its maintainer 2026-12-28 |
-| Links from the workload guides to `turul-http`'s | rt | waits for `turul-http` to push them |
+| Links from the workload guides to `turul-http`'s | rt | done 2026-12-28 |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.

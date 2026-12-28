@@ -27,7 +27,8 @@ pub enum TaskClass {
     /// Work that computes for long between awaits. The native backend keeps it off the workers that serve I/O when
     /// it has compute workers.
     Cpu,
-    /// Work that blocks its thread. There is no blocking pool yet, so no backend treats it apart.
+    /// Work that blocks its thread. No backend treats a future of this class apart, so it isolates nothing:
+    /// synchronous work goes through [`RuntimeHandle::spawn_blocking`](crate::RuntimeHandle::spawn_blocking).
     Blocking,
 }
 

@@ -183,6 +183,59 @@ pub async fn check_panic(handle: &RuntimeHandle) {
     );
 }
 
+/// Blocking jobs run off the workers, report what they did once started, and are refused as unsupported where there
+/// is no thread for them.
+pub async fn check_blocking(handle: &RuntimeHandle) {
+    #[cfg(target_arch = "wasm32")]
+    assert!(matches!(
+        handle.spawn_blocking(|| ()),
+        Err(crate::SpawnBlockingError::Unsupported)
+    ));
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // The job waits for a task, so it must not be holding the thread that runs tasks.
+        let (send, receive) = std::sync::mpsc::channel();
+        let waiting = handle
+            .spawn_blocking(move || receive.recv().map(|sent: u8| sent + 1))
+            .expect("accepted");
+        handle
+            .spawn(async move { send.send(6).expect("the job waits") })
+            .await
+            .expect("completes");
+        assert_eq!(waiting.await.expect("completes"), Ok(7));
+
+        let own = handle
+            .spawn_blocking(RuntimeHandle::current)
+            .expect("accepted");
+        assert_eq!(&own.await.expect("completes"), handle);
+
+        let panicked: JoinHandle<()> = handle
+            .spawn_blocking(|| panic!("conformance: expected panic"))
+            .expect("accepted");
+        assert!(panicked.await.expect_err("panicked").is_panic());
+
+        let scope = handle.scope();
+        let (started, has_started) = async_channel::bounded(1);
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let running = scope
+            .spawn_blocking(move || {
+                started.send_blocking(()).expect("awaited");
+                released.recv().is_ok()
+            })
+            .expect("accepted");
+        has_started.recv().await.expect("the job starts");
+        running.abort();
+        scope.cancel();
+        release.send(()).expect("the job waits");
+        assert!(running.await.expect("a started job ran to its end"));
+
+        let late = scope
+            .spawn_blocking(|| panic!("conformance: a cancelled scope ran a job"))
+            .expect("accepted");
+        assert_cancelled::<()>(late.await);
+    }
+}
+
 /// A reserved place is held while its task runs, and is free by the time the task's handle reports its end: completed,
 /// aborted, cancelled by its scope, or panicked where a panic is caught. The places are a scope's, so that the check
 /// leaves the runtime's limit alone.
@@ -390,6 +443,7 @@ pub const CHECKS: &[Check] = checks![
     check_abort_drops_the_future_first,
     check_panic,
     check_reserved_places,
+    check_blocking,
     check_task_context,
     check_detach,
     check_scope_cancels_on_drop,

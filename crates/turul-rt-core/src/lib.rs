@@ -13,6 +13,7 @@ pub mod net;
 pub mod sync;
 pub mod testing;
 
+mod blocking;
 mod cancel;
 mod class;
 mod context;
@@ -33,6 +34,9 @@ pub mod prelude {
     };
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use blocking::BlockingPool;
+pub use blocking::{BlockingLimits, SpawnBlockingError};
 pub use cancel::{CancellationToken, CancelledFuture};
 pub use class::{TaskBuilder, TaskClass};
 #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]

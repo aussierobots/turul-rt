@@ -35,7 +35,7 @@ async fn main() {
 
 ## Cancellation does not stop a computation
 
-A cancelled task is stopped the next time it would run: at an await. One that computes without awaiting runs on, and one waiting for a compute worker is dropped when a worker reaches it. `TaskClass::Blocking` changes nothing here, since there is no blocking pool. A computation that must stop early has to look:
+A cancelled task is stopped the next time it would run: at an await. One that computes without awaiting runs on, and one waiting for a compute worker is dropped when a worker reaches it. `TaskClass::Blocking` changes nothing here. The same holds for a [blocking job](mixed-compute.md#calls-that-block): one still waiting is discarded when it is aborted or its scope is cancelled, and one that has started runs to its end, its handle reporting what it did. A computation that must stop early has to look:
 
 ```rust
 use turul_rt::ScopeHandle;
@@ -67,3 +67,5 @@ Cancelling is only as quick as the worker that has to run the cancelled task or 
 ```bash
 TURUL_RT_NATIVE_PROFILE=mixed-compute cargo run -p example-workload-guides
 ```
+
+The HTTP side of this guide: [turul-http, cancellation](https://github.com/aussierobots/turul-http/blob/main/docs/workloads/cancellation.md).

@@ -25,6 +25,10 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Backend | `backend("tokio")`, `#[turul_rt::main(backend = "tokio")]` | `TURUL_BACKEND` | `native`; a backend that is not in the build is an error, and none stands in for it |
 | Worker threads | `worker_threads(4)`, or `current_thread()` | | one for each processor |
 | Places for reserved work at once, for each runtime, on every backend | `max_reserved_tasks(n)`, `#[turul_rt::main(max_reserved_tasks = n)]` | `TURUL_MAX_RESERVED_TASKS` | no limit |
+| Blocking jobs running at once, on every backend with threads | `max_blocking_threads(n)`, `#[turul_rt::main(max_blocking_threads = n)]` | `TURUL_MAX_BLOCKING_THREADS` | 64 |
+| Blocking jobs waiting beyond those | `max_waiting_blocking_jobs(n)`, `#[turul_rt::main(max_waiting_blocking_jobs = n)]` | `TURUL_MAX_WAITING_BLOCKING_JOBS` | 256 |
+| How long an idle blocking thread is kept | `blocking_idle_timeout(..)`, `#[turul_rt::main(blocking_idle_timeout_ms = n)]` | `TURUL_BLOCKING_IDLE_TIMEOUT_MS` | 10 seconds |
+| How long shutdown waits for running blocking jobs | `blocking_shutdown_grace(..)`, `#[turul_rt::main(blocking_shutdown_grace_ms = n)]`, or `Runtime::shutdown_timeout` | `TURUL_BLOCKING_SHUTDOWN_GRACE_MS` | 30 seconds |
 | Native profile (experimental) | `profile("io-responsive")`, `#[turul_rt::main(profile = "io-responsive")]`, or `native::Options::profile` | `TURUL_RT_NATIVE_PROFILE` | none: the general-purpose default |
 | Native scheduler | `scheduler("worker-local")`, or `native::Options::scheduler` | `TURUL_RT_NATIVE_CANDIDATE` | `worker-local-handoff` |
 | Native reactor driver | `driver("reactor")`, or `native::Options::driver` | `TURUL_RT_NATIVE_DRIVER` | `mio-few` with worker threads on Unix, otherwise `reactor` |

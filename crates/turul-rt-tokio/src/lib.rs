@@ -7,6 +7,7 @@
 
 use std::future::Future;
 use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 pub mod net;
 mod options;
@@ -14,9 +15,19 @@ mod options;
 pub use options::Options;
 
 use turul_rt_core::testing::{TestOptions, TestRuntime};
-use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime};
+use turul_rt_core::{
+    Backend, BlockingLimits, BlockingPool, BoxFuture, Duration, ErasedTask, Instant, RuntimeHandle,
+    SystemTime,
+};
+
+/// Tokio's own limit on its blocking threads, which its name lookups and file operations use. Blocking jobs are given
+/// threads beyond it, so that they never take one of those.
+const TOKIO_BLOCKING_THREADS: usize = 512;
 
 /// A tokio runtime with the I/O and timer drivers enabled (`enable_all`).
+///
+/// Dropping it discards the blocking jobs still waiting and waits for those running no longer than the shutdown grace,
+/// unless it is dropped where a tokio runtime is current, where it waits for none.
 ///
 /// It may be dropped anywhere. Dropped where a tokio runtime is current (in a task, a `block_on`, a blocking-pool
 /// thread or a thread that has entered a handle, of this runtime or another), it is told to stop and is not waited for:
@@ -26,6 +37,16 @@ pub struct Runtime {
     /// Present until `drop` takes it.
     inner: Option<tokio::runtime::Runtime>,
     handle: RuntimeHandle,
+    blocking: BlockingPool,
+}
+
+/// Gives tokio's blocking pool room for `limits` and its idle threads the same life.
+fn size_blocking(builder: &mut tokio::runtime::Builder, limits: &BlockingLimits) -> io::Result<()> {
+    limits.check()?;
+    builder
+        .max_blocking_threads(TOKIO_BLOCKING_THREADS.saturating_add(limits.max_threads))
+        .thread_keep_alive(limits.idle_timeout);
+    Ok(())
 }
 
 fn no_workers() -> io::Error {
@@ -49,7 +70,9 @@ impl Runtime {
         let mut builder = tokio::runtime::Builder::new_multi_thread();
         builder.worker_threads(workers).enable_all();
         options.apply(&mut builder, true)?;
-        Ok(Self::new(builder.build()?))
+        let limits = options.blocking.unwrap_or_default();
+        size_blocking(&mut builder, &limits)?;
+        Ok(Self::new(builder.build()?, limits))
     }
 
     /// A single-threaded runtime, driven by [`Runtime::block_on`].
@@ -62,17 +85,36 @@ impl Runtime {
         let mut builder = tokio::runtime::Builder::new_current_thread();
         builder.enable_all();
         options.apply(&mut builder, false)?;
-        Ok(Self::new(builder.build()?))
+        let limits = options.blocking.unwrap_or_default();
+        size_blocking(&mut builder, &limits)?;
+        Ok(Self::new(builder.build()?, limits))
     }
 
-    fn new(inner: tokio::runtime::Runtime) -> Self {
+    fn new(inner: tokio::runtime::Runtime, mut limits: BlockingLimits) -> Self {
+        // Tokio keeps the idle threads, so the pool's runners end as soon as there is no job.
+        limits.idle_timeout = Duration::ZERO;
+        let tokio = inner.handle().clone();
+        let blocking = BlockingPool::new(limits, move |work| {
+            // Tokio panics where the system starts no thread and it has none. It may have queued the work by then,
+            // which the pool ignores from the moment it is told.
+            catch_unwind(AssertUnwindSafe(|| drop(tokio.spawn_blocking(work))))
+                .map_err(|_| io::Error::other("tokio could not start a blocking thread"))
+        });
         let handle = RuntimeHandle::new(TokioBackend {
             handle: inner.handle().clone(),
+            blocking: blocking.clone(),
         });
         Self {
             inner: Some(inner),
             handle,
+            blocking,
         }
+    }
+
+    /// Shuts down as dropping the runtime does, waiting `grace` for running blocking jobs instead of the configured time.
+    pub fn shutdown_timeout(self, grace: Duration) {
+        self.blocking.set_shutdown_grace(grace);
+        drop(self);
     }
 
     /// The handle for this runtime. Every call returns a clone of the same handle. Tasks spawned through it
@@ -94,13 +136,18 @@ impl Runtime {
 
 impl Drop for Runtime {
     fn drop(&mut self) {
+        self.blocking.close();
+        let Some(inner) = self.inner.take() else {
+            return;
+        };
         // tokio panics when a runtime is dropped where the thread must not block, which is inside any of its tasks or
         // `block_on`, and gives no way to ask. So the drop does not wait wherever a tokio runtime is current; elsewhere
         // the field drops as tokio's runtime does, which waits.
-        if tokio::runtime::Handle::try_current().is_ok()
-            && let Some(inner) = self.inner.take()
-        {
+        if tokio::runtime::Handle::try_current().is_ok() {
             inner.shutdown_background();
+        } else if self.blocking.is_busy() {
+            // Tasks are cancelled first, so that a job waiting for one sees it go.
+            inner.shutdown_timeout(self.blocking.shutdown_grace());
         }
     }
 }
@@ -119,7 +166,9 @@ impl TestRuntime for Runtime {
         if options.start_paused {
             Self::pause(&mut builder, options)?;
         }
-        Ok(Self::new(builder.build()?))
+        let limits = BlockingLimits::default();
+        size_blocking(&mut builder, &limits)?;
+        Ok(Self::new(builder.build()?, limits))
     }
 
     fn block_on<F: Future>(&self, future: F) -> F::Output {
@@ -158,6 +207,7 @@ pub async fn advance(duration: turul_rt_core::Duration) {
 
 struct TokioBackend {
     handle: tokio::runtime::Handle,
+    blocking: BlockingPool,
 }
 
 /// Whether `handle` belongs to a runtime of this backend.
@@ -170,6 +220,10 @@ impl Backend for TokioBackend {
     fn spawn(&self, task: ErasedTask) {
         // The task reports its own result and is aborted through its own handle, so tokio's join handle is not kept.
         drop(self.handle.spawn(task));
+    }
+
+    fn blocking_pool(&self) -> Option<&BlockingPool> {
+        Some(&self.blocking)
     }
 
     fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()> {

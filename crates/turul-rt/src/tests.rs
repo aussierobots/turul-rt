@@ -823,3 +823,254 @@ fn the_reserved_task_limit_is_read_from_its_variable() {
         );
     }
 }
+
+/// Jobs that are accepted and held until the sender is dropped, taken until one is refused: the places there are.
+fn hold_blocking(
+    handle: &RuntimeHandle,
+) -> (Vec<std::sync::mpsc::Sender<()>>, Vec<crate::JoinHandle<()>>) {
+    let mut held = (Vec::new(), Vec::new());
+    while held.0.len() < 16 {
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let Ok(job) = handle.spawn_blocking(move || {
+            let _ = released.recv();
+        }) else {
+            break;
+        };
+        held.0.push(release);
+        held.1.push(job);
+    }
+    held
+}
+
+fn blocking_places(runtime: &Runtime) -> usize {
+    hold_blocking(&runtime.handle()).0.len()
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "Miri runs no runtime with threads here")]
+fn the_blocking_limits_apply_on_every_backend() {
+    for backend in available() {
+        let builder = || Runtime::builder().backend(backend).worker_threads(2);
+        let runtime = builder()
+            .max_blocking_threads(2)
+            .max_waiting_blocking_jobs(1)
+            .build()
+            .expect("builds");
+        assert_eq!(blocking_places(&runtime), 3, "{backend}");
+
+        let none = builder().max_blocking_threads(0).build();
+        let error = none.err().expect("refused");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{backend}");
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "Miri runs no runtime with threads here")]
+fn an_idle_blocking_thread_is_given_up_after_its_time() {
+    for backend in available() {
+        let runtime = Runtime::builder()
+            .backend(backend)
+            .worker_threads(2)
+            .blocking_idle_timeout(Duration::from_millis(20))
+            .build()
+            .expect("builds");
+        let thread = || {
+            let job = runtime
+                .handle()
+                .spawn_blocking(|| std::thread::current().id())
+                .expect("accepted");
+            runtime.block_on(job).expect("completes")
+        };
+        let first = thread();
+        std::thread::sleep(Duration::from_millis(500));
+        assert_ne!(thread(), first, "{backend}");
+    }
+}
+
+/// Runs `end` on another thread and fails if it has not returned within ten seconds.
+#[allow(clippy::disallowed_methods)]
+fn returns(backend: &str, end: impl FnOnce() + Send + 'static) {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        end();
+        let _ = done.send(());
+    });
+    finished
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap_or_else(|_| panic!("{backend}: shutting down did not end"));
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "Miri runs no runtime with threads here")]
+fn shutting_down_waits_no_longer_than_the_grace_for_a_job_that_is_stuck() {
+    for backend in available() {
+        for explicit in [false, true] {
+            let runtime = Runtime::builder()
+                .backend(backend)
+                .worker_threads(2)
+                .max_blocking_threads(1)
+                .max_waiting_blocking_jobs(1)
+                .blocking_shutdown_grace(Duration::from_millis(if explicit {
+                    600_000
+                } else {
+                    100
+                }))
+                .build()
+                .expect("builds");
+            let handle = runtime.handle();
+            // Held to the end of the test: the running job never returns before then.
+            let (held, mut jobs) = hold_blocking(&handle);
+            let waiting = jobs.pop().expect("one waits");
+            std::thread::sleep(Duration::from_millis(50));
+            returns(backend, move || {
+                if explicit {
+                    runtime.shutdown_timeout(Duration::from_millis(100));
+                } else {
+                    drop(runtime);
+                }
+            });
+            let after = Runtime::builder()
+                .backend(backend)
+                .worker_threads(1)
+                .build()
+                .expect("builds");
+            assert!(
+                matches!(after.block_on(waiting), Err(crate::JoinError::Cancelled)),
+                "{backend}"
+            );
+            let late = handle.spawn_blocking(|| ()).expect("accepted");
+            assert!(
+                matches!(after.block_on(late), Err(crate::JoinError::Cancelled)),
+                "{backend}"
+            );
+            drop(held);
+        }
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "Miri runs no runtime with threads here")]
+fn a_runtime_dropped_inside_one_of_its_own_blocking_jobs_does_not_wait_for_itself() {
+    for backend in available() {
+        let runtime = Runtime::builder()
+            .backend(backend)
+            .worker_threads(2)
+            .blocking_shutdown_grace(Duration::from_secs(600))
+            .build()
+            .expect("builds");
+        let handle = runtime.handle();
+        returns(backend, move || {
+            let (done, finished) = std::sync::mpsc::channel();
+            drop(
+                handle
+                    .spawn_blocking(move || {
+                        drop(runtime);
+                        done.send(()).expect("awaited");
+                    })
+                    .expect("accepted"),
+            );
+            finished.recv().expect("the job drops the runtime");
+        });
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "Miri has no sockets")]
+fn a_name_is_resolved_while_every_blocking_job_thread_is_held() {
+    for backend in available() {
+        let runtime = Runtime::builder()
+            .backend(backend)
+            .worker_threads(2)
+            .max_blocking_threads(1)
+            .max_waiting_blocking_jobs(1)
+            .build()
+            .expect("builds");
+        let held = hold_blocking(&runtime.handle());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("binds");
+        let port = listener.local_addr().expect("an address").port();
+        let net = runtime.net();
+        let connected = runtime.block_on(async {
+            RuntimeHandle::current()
+                .timeout(Duration::from_secs(10), net.connect("localhost", port))
+                .await
+        });
+        connected
+            .unwrap_or_else(|_| panic!("{backend}: the lookup waited for the jobs"))
+            .expect("connects");
+        drop(held);
+    }
+}
+
+/// The variables set the limits where code does not, for every backend, and a value they cannot take fails the build.
+#[test]
+#[cfg_attr(miri, ignore = "Miri cannot start a process")]
+fn the_blocking_limits_are_read_from_their_variables() {
+    const CHILD: &str = "TURUL_RT_TEST_BLOCKING";
+    if let Ok(expected) = std::env::var(CHILD) {
+        for backend in available() {
+            let builder = || Runtime::builder().backend(backend).worker_threads(2);
+            match expected.as_str() {
+                "refused" => {
+                    let error = builder().build().err().expect("refused");
+                    assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{backend}");
+                }
+                places => {
+                    let built = builder().build().expect("builds");
+                    assert_eq!(
+                        blocking_places(&built),
+                        places.parse::<usize>().unwrap(),
+                        "{backend}"
+                    );
+                    // The stuck jobs above were released; the grace is the variable's.
+                    returns(backend, move || drop(built));
+                }
+            }
+            if expected != "refused" {
+                let coded = builder()
+                    .max_blocking_threads(3)
+                    .max_waiting_blocking_jobs(2)
+                    .build()
+                    .expect("code decides");
+                assert_eq!(blocking_places(&coded), 5, "{backend}");
+            }
+        }
+        return;
+    }
+    let test = "tests::the_blocking_limits_are_read_from_their_variables";
+    for (threads, expected) in [("1", "3"), ("many", "refused"), ("0", "refused")] {
+        let child = std::process::Command::new(std::env::current_exe().expect("a test binary"))
+            .args(["--exact", test])
+            .env(CHILD, expected)
+            .env(crate::MAX_BLOCKING_THREADS, threads)
+            .env(crate::MAX_WAITING_BLOCKING_JOBS, "2")
+            .env(crate::BLOCKING_IDLE_TIMEOUT_MS, "20")
+            .env(crate::BLOCKING_SHUTDOWN_GRACE_MS, "100")
+            .output()
+            .expect("runs itself");
+        assert!(
+            child.status.success(),
+            "{threads}: {}",
+            String::from_utf8_lossy(&child.stdout)
+        );
+    }
+}
+
+#[test]
+#[cfg_attr(
+    not(feature = "native"),
+    ignore = "names no backend, so needs the default"
+)]
+#[cfg_attr(miri, ignore = "Miri runs no runtime with threads here")]
+fn the_attribute_sets_the_blocking_limits() {
+    #[turul_rt::main(
+        max_blocking_threads = 1,
+        max_waiting_blocking_jobs = 0,
+        blocking_idle_timeout_ms = 20,
+        blocking_shutdown_grace_ms = 100,
+        current_thread
+    )]
+    async fn places() -> usize {
+        hold_blocking(&RuntimeHandle::current()).0.len()
+    }
+    assert_eq!(places(), 1);
+}

@@ -9,6 +9,10 @@ use std::task::{Context, Poll};
 #[cfg(all(feature = "executor", not(any(loom, target_arch = "wasm32"))))]
 use turul_rt_executor::Executor;
 
+use crate::blocking::SpawnBlockingError;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::blocking::{BlockingPool, Grant, Job};
+use crate::cancel::CancellationToken;
 use crate::class::{TaskBuilder, TaskClass};
 use crate::context;
 use crate::marker::{BoxFuture, MaybeSend, MaybeSync};
@@ -84,6 +88,12 @@ pub trait Backend: Any + MaybeSend + MaybeSync {
 
     fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()>;
     fn now(&self) -> Instant;
+
+    /// The pool that runs this backend's blocking jobs, or `None` where it has no thread for them.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn blocking_pool(&self) -> Option<&BlockingPool> {
+        None
+    }
     fn wall_now(&self) -> SystemTime;
 }
 
@@ -208,6 +218,70 @@ impl RuntimeHandle {
     /// accepting the work, and spawn [`Reservation::hold`] of it. `spawn` itself is neither counted nor refused.
     pub fn try_reserve(&self) -> Result<Reservation, ReservationsFull> {
         self.shared.places.take()
+    }
+
+    /// Runs `job`, synchronous work that may block, on a thread kept for it and never on a worker. A job over the
+    /// runtime's [limits](BlockingLimits) is refused at once. A job that has started is not stopped by anything:
+    /// [`JoinHandle::abort`] then changes nothing, and the handle reports what the job did.
+    pub fn spawn_blocking<F, R>(&self, job: F) -> Result<JoinHandle<R>, SpawnBlockingError>
+    where
+        F: FnOnce() -> R + MaybeSend + 'static,
+        R: MaybeSend + 'static,
+    {
+        self.blocking_job(None, job)
+    }
+
+    /// A blocking job that `token`'s cancellation stops while it waits.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn blocking_job<F, R>(
+        &self,
+        token: Option<CancellationToken>,
+        job: F,
+    ) -> Result<JoinHandle<R>, SpawnBlockingError>
+    where
+        F: FnOnce() -> R + Send + 'static,
+        R: Send + 'static,
+    {
+        let pool = self
+            .shared
+            .backend
+            .blocking_pool()
+            .ok_or(SpawnBlockingError::Unsupported)?;
+        let granted = Grant::default();
+        let grant = std::sync::Arc::clone(&granted);
+        let mut cancelled = token.map(|token| token.cancelled());
+        let mut job = Some(job);
+        let (task, join) = task::new(
+            self,
+            std::future::poll_fn(move |cx| {
+                // Taken first, so that the place is given up however this poll ends.
+                let place = grant
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take();
+                if let Some(cancelled) = &mut cancelled
+                    && Pin::new(cancelled).poll(cx).is_ready()
+                {
+                    return Poll::Ready(Err(JoinError::Cancelled));
+                }
+                let Some(_place) = place else {
+                    return Poll::Pending;
+                };
+                let job = job.take().expect("a job is polled to its end once");
+                Poll::Ready(Ok(job()))
+            }),
+        );
+        pool.submit(Job::new(task, granted))?;
+        Ok(join)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn blocking_job<F, R>(
+        &self,
+        _token: Option<CancellationToken>,
+        _job: F,
+    ) -> Result<JoinHandle<R>, SpawnBlockingError> {
+        Err(SpawnBlockingError::Unsupported)
     }
 
     /// Opens a task scope on this handle.

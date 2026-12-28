@@ -92,5 +92,6 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 | 2026-12-25 | D6a: a native profile named in code is an error on wasm. The maintainer's decision. |
 | 2026-12-25 | The contract checks, all but the panic check, run on both targets. |
 | 2026-12-25 | Reassessed against those checks: what was open before building is settled, and the checks of Confirmation run in CI, the HTTP ones in the `turul-http` repository's. Not run there: a body failing after the head on `wasi:http`, `fetch` in a worker scope or against a body limit, and a long streamed body through `WasiClient`. Still Proposed. |
+| 2026-12-28 | `spawn_blocking` (ADR-002 D12) is `Unsupported` on both WebAssembly targets, which have no thread for it; `check_blocking` holds that there. |
 | 2026-12-27 | Task classes (ADR-002 D9) are accepted on the WebAssembly backends and treated as `User`: the host loop is the only executor, and `schedules` answers no for each. |
 | 2026-12-27 | Scope: this record hosts applications on WebAssembly. Running a single sandboxed WebAssembly tool inside a server is a future execution provider (ADR-001), neither designed nor enabled here. |

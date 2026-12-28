@@ -64,6 +64,7 @@ The executor's lifecycle suite runs on a shared queue, local queues, slots, hand
 | `watch_period` | 1 ms | HTTP, `a2a` at 100,000 a second under a mask: 100 ms took poll p99 from 484 to 637 µs | option tests |
 | `max_dns_lookups`, `max_waiting_dns_lookups` | 64, no limit | safety limits, not measured for speed | the lookup tests of `turul-rt-native` |
 | `max_reserved_tasks` (every backend) | no limit | admission of work, not a scheduling policy; not measured for speed | `turul-rt-core/tests/reservations.rs`, its loom model, `check_reserved_places`, facade tests |
+| `max_blocking_threads`, `max_waiting_blocking_jobs`, `blocking_idle_timeout`, `blocking_shutdown_grace` (every backend with threads) | 64, 256, 10 s, 30 s | provisional safety limits, not measured | `turul-rt-core/tests/blocking.rs`, its loom model, facade tests |
 | `profile` | none | three experimental profiles, none qualified (below) | option tests |
 
 ## Profiles

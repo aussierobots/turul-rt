@@ -76,7 +76,7 @@ This record describes more than exists. On 2026-12-25:
 | Handles, tasks, scopes, cancellation, bounded `mpsc`, clocks, socket traits, the facade | built (ADR-002, ADR-013) |
 | Native, Tokio and WebAssembly backends | built (ADR-006, ADR-009, ADR-014) |
 | HTTP/1.1 server and client with TLS, `wasi:http` both ways, browser `fetch`, SSE | built, in the `turul-http` repository |
-| Execution classes, stuck-worker monitor, `spawn_local`, `spawn_blocking` (decided, ADR-002 D12), `shutdown(grace)`, the cooperative budget | not built (ADR-002 D9, D10) |
+| Execution classes, stuck-worker monitor, `spawn_local`, `shutdown(grace)`, the cooperative budget | not built (ADR-002 D9, D10) |
 | `Interval`, virtual time that is backend-independent or advances itself, the other synchronisation primitives | not built |
 | `HostCapabilities`, the frameworks' execution profiles, start-up validation | not built |
 | The free functions over the current handle, `AbortHandle` | not built |
@@ -215,7 +215,7 @@ impl RuntimeHandle {
 pub trait Backend: MaybeSend + MaybeSync + 'static {
     fn spawn(&self, task: ErasedTask);
     fn spawn_local(&self, task: LocalErasedTask);
-    fn spawn_blocking(&self, job: ErasedTask) -> Result<(), SpawnBlockingError>;
+    fn blocking_pool(&self) -> Option<&BlockingPool>;
     fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn RawSleep>>;
     fn now(&self) -> Instant;
     fn wall_now(&self) -> SystemTime;
@@ -276,11 +276,11 @@ Every own primitive lands with written invariants, loom tests of its atomic path
 | Executor | `async-executor` (multi-thread) and `async-task` | Own: worker-local ready queues, a cross-thread injection queue, configurable work stealing |
 | Reactor | `async-io` 2 (dedicated reactor thread or driven on park) | Measured choice among dedicated thread, shared, per-worker (`polling` 3), and Linux io\_uring |
 | Timers | `async-io` timers | Per-worker hierarchical wheel |
-| Blocking | Not built (decided: ADR-002 D12, ADR-006 D9): a host name is resolved on a thread per lookup, at most 64 at once on native unless set otherwise | Own bounded pool |
+| Blocking | A bounded pool of its own (ADR-002 D12, ADR-006 D9) | Own bounded pool |
 | Default for the frameworks? | Only if it passes the benchmark gate against tokio | Only if it beats the reference backend and tokio under the gate |
 | Design record | This ADR | ADR-006 (reference backend) and ADR-009 (scheduler), written from M3 measurements |
 
-Scheduling requirements the Turul scheduler (M7) must meet, whatever its design. They are not a description of what is built (ADR-009 D3 and D9, and [`policy-inventory.md`](../plans/policy-inventory.md)): of these, native has workers for `Cpu` tasks and, as a setting, for `Control`, both off by default; weighted shares, the cooperative budget and the stuck-worker monitor are not built. `spawn_blocking`, with threads of its own, is decided (ADR-002 D12) and not built.
+Scheduling requirements the Turul scheduler (M7) must meet, whatever its design. They are not a description of what is built (ADR-009 D3 and D9, and [`policy-inventory.md`](../plans/policy-inventory.md)): of these, native has workers for `Cpu` tasks and, as a setting, for `Control`, both off by default; weighted shares, the cooperative budget and the stuck-worker monitor are not built. Synchronous work has threads of its own through `spawn_blocking` (ADR-002 D12).
 
 1. `Send` tasks can move between workers; `spawn_local` tasks never move.
 2. Weighted priority by class as above, with a guaranteed minimum share for `User` work.
@@ -500,7 +500,7 @@ Acceptance criteria, enforced in CI for each framework and each supported featur
 | Signals | Native host adapter only (SIGTERM, SIGINT → shutdown); not part of `turul-rt` |
 | Panics | Captured per task on native; documented as aborting on wasm32-unknown; a panic in a`  Control ` task is logged at error level |
 | Memory bounds | What a server, client or framework lets in can be limited by configuration, and every channel, SSE buffer and task map that the runtime or a framework creates has a limit and a documented overflow behaviour (reject, lag, or disconnect). A scheduler's run queues and its registry of live tasks have no limit (Admission limits, below) |
-| DNS | The native backend resolves a host name on a thread per lookup, so that no worker is blocked. It will stay apart from the blocking pool of `spawn_blocking`, so that jobs that hold every thread cannot stop name resolution (ADR-006 D9). At most 64 lookups are under way at once in each runtime unless `native::Options::max_dns_lookups` says otherwise. One over that waits, and how many wait is not bounded unless `native::Options::max_waiting_dns_lookups` is set, and then one more fails at once |
+| DNS | The native backend resolves a host name on a thread per lookup, so that no worker is blocked. It stays apart from the blocking pool of `spawn_blocking`, so that jobs that hold every thread cannot stop name resolution (ADR-006 D9). At most 64 lookups are under way at once in each runtime unless `native::Options::max_dns_lookups` says otherwise. One over that waits, and how many wait is not bounded unless `native::Options::max_waiting_dns_lookups` is set, and then one more fails at once |
 | Platforms | First host: macOS aarch64 on fig (M5 Mac Studio), where all development, tests and benchmarks run first. Linux x86\_64 and aarch64 and AWS Lambda follow once fig results exist and Nick approves the hosts. Windows: open question. wasm32-unknown-unknown and wasm32-wasip2: tested per host. |
 | MSRV | One policy for all turul crates: the higher of the two frameworks’ (A2A declares Rust 1.94, edition 2024; MCP declares none today) |
 | Unsafe code | None in first-party crates; exceptions by ADR only (Native runtime) |
@@ -528,7 +528,7 @@ Memory is bounded by limiting what is let in, never by limiting a run queue. Lim
 | Application tasks | Decided (ADR-002 D11): `max_reserved_tasks`, builder, macro and variable, sizing `RuntimeHandle::try_reserve`. It is named for what it counts, and "admission" already names a scheduler setting | None | Fails at once |
 | Scope | Decided (ADR-002 D11): `TaskScope::max_reserved_tasks`, apart from the runtime's places | None | Fails at once |
 | Name lookups | Built on native: `native::Options::max_dns_lookups`, the place held until the resolver returns, its caller cancelled or not, and `max_waiting_dns_lookups`, unset by default, over which a lookup fails. Both are also on the builder, the macro and variables. Tokio resolves on its blocking pool, which caps the threads and not the wait | 64 (chosen, not measured) | Waits, within the caller's deadline or cancel |
-| Blocking work | Decided (ADR-002 D12), not built: `max_blocking_threads` and `max_waiting_blocking_jobs`, on the builder, the macro and variables, on every backend with threads | 512 threads, Tokio's own; 1024 waiting (chosen, not measured) | Fails at once |
+| Blocking work | Built (ADR-002 D12): `max_blocking_threads` and `max_waiting_blocking_jobs`, on the builder, the attribute and variables, on every backend with threads | 64 threads and 256 waiting (provisional, not measured) | Fails at once |
 
 The runtime's places are a count in `turul-rt-core` with no dependency, since nothing waits for one. They are in the runtime handle, so every backend honours them. The lookup bound that waits is a bounded `async-channel`. A proposed limit of another kind that a backend cannot honour is refused and not ignored, so that no limit is silently absent: that would differ from ADR-013 D7, which ignores another backend's tuning settings. The lookup bound that is built is a native setting and, like the others, is ignored on Tokio. The frameworks' own limits are theirs to design.
 
@@ -763,3 +763,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-27 | Confirmation: three comparisons reported apart (out of the box, competitive stable, research with unstable settings), where computing runs stated with each result. The maintainer's direction. Proposed with it and awaiting review: a profile beats stable Tokio only against the best stable arrangement measured. |
 | 2026-12-27 | Confirmation: how application runs are scored and when a comparison is refused. No limit changes. |
 | 2026-12-28 | `spawn_blocking` is decided and not yet built (ADR-002 D12): the sketch's signatures, the bounds and the name-lookup row follow. The maintainer's instruction. |
+| 2026-12-28 | `spawn_blocking` is built (ADR-002 D12): the sketch's `Backend` method, the bounds and the name-lookup row follow. |

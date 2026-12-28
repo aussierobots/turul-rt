@@ -49,3 +49,5 @@ Details and revisions: [qualification](../../benchmarks/runtime-contract/traces/
 - Handlers that compute for milliseconds beside requests that must answer quickly: [mixed compute](mixed-compute.md).
 - Many short requests or streams, and you have measured a latency problem: [I/O responsive](io-responsive.md).
 - More offered than the server can carry: [overload](overload.md).
+
+The HTTP side of this guide: [turul-http, balanced](https://github.com/aussierobots/turul-http/blob/main/docs/workloads/balanced.md).

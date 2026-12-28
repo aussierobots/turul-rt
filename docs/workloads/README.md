@@ -23,7 +23,7 @@ For HTTP and server-sent events see [turul-http](https://github.com/aussierobots
 | --- | --- | --- | --- |
 | Task class | what kind of work a task is | `handle.task().class(TaskClass::Cpu)` | a framework where it dispatches; an application may override |
 | Profile | how the shared workers schedule | `profile = "mixed-compute"` | the application |
-| Resources and limits | workers for a class, places for reserved work | `compute_workers = 2`, `max_reserved_tasks = 1000` | the application |
+| Resources and limits | workers for a class, places for reserved work, blocking threads | `compute_workers = 2`, `max_reserved_tasks = 1000`, `max_blocking_threads = 64` | the application |
 
 They are separate. A profile starts no extra workers and sets no limit.
 
@@ -34,7 +34,7 @@ They are separate. A profile starts no extra workers and sets no limit.
 | `User` | ordinary asynchronous work; what an unnamed spawn gets | runs it on the shared workers |
 | `Control` | cancellation, status and the protocol's own traffic | runs it on its own workers if `control_workers` is set, otherwise with the rest |
 | `Cpu` | work that computes for long between awaits | runs it on compute workers if `compute_workers` is set, otherwise with the rest |
-| `Blocking` | work that blocks its thread | runs it with the rest: there is no blocking pool, so **it isolates nothing** |
+| `Blocking` | work that blocks its thread | runs it with the rest, so **it isolates nothing**: put synchronous work through [`spawn_blocking`](mixed-compute.md#calls-that-block) |
 
 A class is the task's own: what that task spawns is `User` unless it says otherwise. `handle.schedules(class)` says whether the runtime treats a class apart. The Tokio and WebAssembly backends run every class alike.
 
@@ -83,3 +83,5 @@ TURUL_BACKEND=tokio cargo run -p example-workload-guides --features turul-rt/tok
 ## The defaults
 
 The native backend, a worker for each processor, no compute or `Control` workers, no limit on reserved work, and 64 name lookups at a time with no limit on those waiting. Every setting, with its variable and default, is in the [configuration reference](../../crates/turul-rt/README.md#configuration).
+
+The HTTP side of these guides: [turul-http's workload guides](https://github.com/aussierobots/turul-http/blob/main/docs/workloads/README.md).

@@ -2,6 +2,7 @@
 
 use std::future::Future;
 
+use crate::blocking::SpawnBlockingError;
 use crate::cancel::{CancellationToken, CancelledFuture};
 use crate::class::TaskBuilder;
 use crate::handle::RuntimeHandle;
@@ -34,6 +35,16 @@ impl TaskScope {
         F::Output: MaybeSend + 'static,
     {
         self.handle().spawn(future)
+    }
+
+    /// Runs `job` as [`RuntimeHandle::spawn_blocking`] does, owned by this scope: cancelling the scope stops it while
+    /// it waits for a thread, and does not stop it once it has started.
+    pub fn spawn_blocking<F, R>(&self, job: F) -> Result<JoinHandle<R>, SpawnBlockingError>
+    where
+        F: FnOnce() -> R + MaybeSend + 'static,
+        R: MaybeSend + 'static,
+    {
+        self.handle.blocking_job(Some(self.token.clone()), job)
     }
 
     /// A task to spawn on this scope with what is said about it, such as its [`TaskClass`](crate::TaskClass). It is owned and cancelled
@@ -94,6 +105,15 @@ impl ScopeHandle {
         F::Output: MaybeSend + 'static,
     {
         self.task().spawn(future)
+    }
+
+    /// Runs `job` on the scope, as [`TaskScope::spawn_blocking`] does.
+    pub fn spawn_blocking<F, R>(&self, job: F) -> Result<JoinHandle<R>, SpawnBlockingError>
+    where
+        F: FnOnce() -> R + MaybeSend + 'static,
+        R: MaybeSend + 'static,
+    {
+        self.runtime.blocking_job(Some(self.token.clone()), job)
     }
 
     /// A task to spawn on the scope with what is said about it, such as its [`TaskClass`](crate::TaskClass).

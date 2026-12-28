@@ -10,7 +10,7 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}/loom"
 # interleaving that needs at most four context switches.
 export LOOM_MAX_PREEMPTIONS="${LOOM_MAX_PREEMPTIONS:-4}"
 models=("$@")
-[[ ${#models[@]} -gt 0 ]] || models=(cancellation task executor reactor)
+[[ ${#models[@]} -gt 0 ]] || models=(cancellation task blocking executor reactor)
 for model in "${models[@]}"; do
   case "$model" in
     cancellation)
@@ -19,6 +19,10 @@ for model in "${models[@]}"; do
     task)
       # The two-thread task models are small enough to explore without a pre-emption bound.
       env -u LOOM_MAX_PREEMPTIONS RUSTFLAGS="--cfg loom ${RUSTFLAGS:-}" cargo test --release -p turul-rt-core --test loom_task
+      ;;
+    blocking)
+      # The blocking pool: a job aborted as a thread takes it, and a place released while another is asked for.
+      RUSTFLAGS="--cfg loom ${RUSTFLAGS:-}" cargo test --release -p turul-rt-core --test loom_blocking
       ;;
     executor)
       # The executor, on its own code: the idle-worker protocol (a task queued while workers go to sleep always reaches

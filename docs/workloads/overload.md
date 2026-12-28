@@ -49,3 +49,5 @@ On an MCP-shaped load offered more than four processors could carry ([overload](
 - On both backends, a connection that sends again within a few milliseconds waits far longer than one left idle, longer on native ([why](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)).
 
 `Control` and compute workers ([mixed compute](mixed-compute.md)) are the other means; neither has been shown to make native match Tokio past capacity.
+
+The HTTP side of this guide: [turul-http, overload](https://github.com/aussierobots/turul-http/blob/main/docs/workloads/overload.md).

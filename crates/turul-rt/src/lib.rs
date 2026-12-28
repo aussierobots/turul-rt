@@ -56,6 +56,18 @@ pub const BACKEND: &str = "TURUL_BACKEND";
 /// The environment variable that sets [`Builder::max_reserved_tasks`] where code does not.
 pub const MAX_RESERVED_TASKS: &str = "TURUL_MAX_RESERVED_TASKS";
 
+/// The environment variable that sets [`Builder::max_blocking_threads`] where code does not.
+pub const MAX_BLOCKING_THREADS: &str = "TURUL_MAX_BLOCKING_THREADS";
+
+/// The environment variable that sets [`Builder::max_waiting_blocking_jobs`] where code does not.
+pub const MAX_WAITING_BLOCKING_JOBS: &str = "TURUL_MAX_WAITING_BLOCKING_JOBS";
+
+/// The environment variable that sets [`Builder::blocking_idle_timeout`], in milliseconds, where code does not.
+pub const BLOCKING_IDLE_TIMEOUT_MS: &str = "TURUL_BLOCKING_IDLE_TIMEOUT_MS";
+
+/// The environment variable that sets [`Builder::blocking_shutdown_grace`], in milliseconds, where code does not.
+pub const BLOCKING_SHUTDOWN_GRACE_MS: &str = "TURUL_BLOCKING_SHUTDOWN_GRACE_MS";
+
 /// The backend a runtime starts on when none is named.
 const DEFAULT: &str = if cfg!(target_arch = "wasm32") {
     "wasm"
@@ -106,6 +118,78 @@ struct Settings {
     native: Option<turul_rt_native::Options>,
     #[cfg(tokio_backend)]
     tokio: turul_rt_tokio::Options,
+    #[cfg(any(native_backend, tokio_backend))]
+    blocking: BlockingSettings,
+}
+
+/// The limits of blocking work that code or a variable set.
+#[cfg_attr(not(any(native_backend, tokio_backend)), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Default)]
+struct BlockingSettings {
+    max_threads: Option<usize>,
+    max_waiting_jobs: Option<usize>,
+    idle_timeout: Option<Duration>,
+    shutdown_grace: Option<Duration>,
+}
+
+impl BlockingSettings {
+    /// `self`, with what code left unset read from `variable`.
+    #[cfg(any(native_backend, tokio_backend))]
+    fn filled(mut self, variable: impl Fn(&str) -> io::Result<Option<usize>>) -> io::Result<Self> {
+        let millis = |name| -> io::Result<Option<Duration>> {
+            Ok(variable(name)?.map(|millis| Duration::from_millis(millis as u64)))
+        };
+        if self.max_threads.is_none() {
+            self.max_threads = variable(MAX_BLOCKING_THREADS)?;
+        }
+        if self.max_waiting_jobs.is_none() {
+            self.max_waiting_jobs = variable(MAX_WAITING_BLOCKING_JOBS)?;
+        }
+        if self.idle_timeout.is_none() {
+            self.idle_timeout = millis(BLOCKING_IDLE_TIMEOUT_MS)?;
+        }
+        if self.shutdown_grace.is_none() {
+            self.shutdown_grace = millis(BLOCKING_SHUTDOWN_GRACE_MS)?;
+        }
+        if self.max_threads == Some(0) {
+            return Err(invalid(&format!(
+                "the blocking threads ({MAX_BLOCKING_THREADS} or max_blocking_threads) are at least 1"
+            )));
+        }
+        Ok(self)
+    }
+
+    /// Whether anything was set.
+    #[cfg(native_backend)]
+    fn any(self) -> bool {
+        self.max_threads.is_some()
+            || self.max_waiting_jobs.is_some()
+            || self.idle_timeout.is_some()
+            || self.shutdown_grace.is_some()
+    }
+
+    /// The limits to start a backend with: what was set, and the defaults for the rest.
+    #[cfg(any(native_backend, tokio_backend))]
+    fn limits(self) -> BlockingLimits {
+        let mut limits = BlockingLimits::default();
+        limits.max_threads = self.max_threads.unwrap_or(limits.max_threads);
+        limits.max_waiting_jobs = self.max_waiting_jobs.unwrap_or(limits.max_waiting_jobs);
+        limits.idle_timeout = self.idle_timeout.unwrap_or(limits.idle_timeout);
+        limits.shutdown_grace = self.shutdown_grace.unwrap_or(limits.shutdown_grace);
+        limits
+    }
+}
+
+/// The whole number the variable `name` holds, if it is set.
+#[cfg(any(native_backend, tokio_backend))]
+fn number(name: &str) -> io::Result<Option<usize>> {
+    match std::env::var(name) {
+        Ok(text) => Ok(Some(text.parse().map_err(|_| {
+            invalid(&format!("{name} is not a whole number: {text:?}"))
+        })?)),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(error) => Err(invalid(&format!("{name}: {error}"))),
+    }
 }
 
 type Start = fn(&Settings) -> io::Result<Inner>;
@@ -251,6 +335,12 @@ fn start_native(settings: &Settings) -> io::Result<Inner> {
         }
         options = options.max_waiting_dns_lookups(most);
     }
+    // Limits named in the native options are code's and complete; a variable does not change them.
+    if options.named_blocking().is_none() {
+        options = options.blocking(settings.blocking.filled(number)?.limits());
+    } else if settings.blocking.any() {
+        return Err(twice("limits of blocking work"));
+    }
     Ok(Inner::Native(match settings.workers {
         Some(workers) => turul_rt_native::Runtime::multi_thread_with(options, workers)?,
         None => turul_rt_native::Runtime::current_thread_with(options)?,
@@ -266,7 +356,9 @@ fn twice(setting: &str) -> io::Error {
 
 #[cfg(tokio_backend)]
 fn start_tokio(settings: &Settings) -> io::Result<Inner> {
-    let options = settings.tokio;
+    let options = settings
+        .tokio
+        .blocking(settings.blocking.filled(number)?.limits());
     Ok(Inner::Tokio(match settings.workers {
         Some(workers) => turul_rt_tokio::Runtime::multi_thread_with(options, workers)?,
         None => turul_rt_tokio::Runtime::current_thread_with(options)?,
@@ -364,6 +456,7 @@ pub struct Builder {
     max_dns_lookups: Option<usize>,
     max_waiting_dns_lookups: Option<usize>,
     max_reserved_tasks: Option<usize>,
+    blocking: BlockingSettings,
     worker_threads: Option<usize>,
     current_thread: bool,
     compute_workers: Option<usize>,
@@ -539,6 +632,33 @@ impl Builder {
         self
     }
 
+    /// The most jobs of [`RuntimeHandle::spawn_blocking`](RuntimeHandle::spawn_blocking) that run at once, each on a
+    /// thread of its own, on every backend with threads: 64, or what [`MAX_BLOCKING_THREADS`] says. At least one.
+    pub fn max_blocking_threads(mut self, most: usize) -> Self {
+        self.blocking.max_threads = Some(most);
+        self
+    }
+
+    /// The most blocking jobs that wait for a thread: 256, or what [`MAX_WAITING_BLOCKING_JOBS`] says. A job beyond
+    /// those running and waiting is refused at once.
+    pub fn max_waiting_blocking_jobs(mut self, most: usize) -> Self {
+        self.blocking.max_waiting_jobs = Some(most);
+        self
+    }
+
+    /// How long a blocking thread with no job is kept: 10 seconds, or what [`BLOCKING_IDLE_TIMEOUT_MS`] says.
+    pub fn blocking_idle_timeout(mut self, idle: Duration) -> Self {
+        self.blocking.idle_timeout = Some(idle);
+        self
+    }
+
+    /// How long shutting the runtime down waits for running blocking jobs: 30 seconds, or what
+    /// [`BLOCKING_SHUTDOWN_GRACE_MS`] says. Waiting ends then; a job cannot be stopped and goes on.
+    pub fn blocking_shutdown_grace(mut self, grace: Duration) -> Self {
+        self.blocking.shutdown_grace = Some(grace);
+        self
+    }
+
     /// The number of worker threads of a multi-thread runtime.
     pub fn worker_threads(mut self, workers: usize) -> Self {
         self.worker_threads = Some(workers);
@@ -643,6 +763,8 @@ impl Builder {
             native: self.native,
             #[cfg(tokio_backend)]
             tokio,
+            #[cfg(any(native_backend, tokio_backend))]
+            blocking: self.blocking,
         })
         .map(Runtime)
         .inspect(|runtime| {
@@ -701,6 +823,20 @@ macro_rules! on_backend {
 }
 
 impl Runtime {
+    /// Shuts the runtime down as dropping it does, waiting `grace` for running blocking jobs instead of the configured
+    /// time. A job cannot be stopped: one still running after `grace` goes on.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+    pub fn shutdown_timeout(self, grace: Duration) {
+        match self.0 {
+            #[cfg(native_backend)]
+            Inner::Native(runtime) => runtime.shutdown_timeout(grace),
+            #[cfg(tokio_backend)]
+            Inner::Tokio(runtime) => runtime.shutdown_timeout(grace),
+            #[cfg(target_arch = "wasm32")]
+            Inner::Wasm(_) => {}
+        }
+    }
+
     pub fn builder() -> Builder {
         Builder::default()
     }

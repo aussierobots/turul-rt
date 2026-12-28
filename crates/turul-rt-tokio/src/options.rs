@@ -3,6 +3,8 @@
 use std::ffi::OsString;
 use std::io;
 
+use turul_rt_core::BlockingLimits;
+
 const EVENT_INTERVAL: &str = "TURUL_RT_TOKIO_EVENT_INTERVAL";
 const GLOBAL_QUEUE_INTERVAL: &str = "TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL";
 const BUSY_EVENTS: &str = "TURUL_RT_TOKIO_BUSY_EVENTS";
@@ -22,6 +24,7 @@ pub struct Options {
     busy_events: Option<usize>,
     eager_driver_handoff: Option<bool>,
     lifo_slot: Option<bool>,
+    pub(crate) blocking: Option<BlockingLimits>,
 }
 
 impl Options {
@@ -57,6 +60,14 @@ impl Options {
     /// `tokio_unstable`.
     pub fn lifo_slot(mut self, kept: bool) -> Self {
         self.lifo_slot = Some(kept);
+        self
+    }
+
+    /// The limits of `RuntimeHandle::spawn_blocking`: the jobs that run at once, those that may wait, how long an idle
+    /// thread is kept and how long shutdown waits. [`BlockingLimits::default`] unless set. The jobs run on tokio's
+    /// blocking pool, which is made large enough for them beyond tokio's own 512 threads.
+    pub fn blocking(mut self, limits: BlockingLimits) -> Self {
+        self.blocking = Some(limits);
         self
     }
 

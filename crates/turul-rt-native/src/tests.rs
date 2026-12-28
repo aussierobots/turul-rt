@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread;
 use std::time::Duration;
-use turul_rt_core::TaskClass;
+use turul_rt_core::{BlockingLimits, TaskClass};
 
 use futures_io::AsyncRead;
 
@@ -39,6 +39,7 @@ fn runtime_taking(driver: Driver, workers: usize, turns: Turns) -> Runtime {
         Tuning::default(),
         Lookups::default(),
         super::Side::default(),
+        BlockingLimits::default(),
     )
     .unwrap()
 }
@@ -55,6 +56,7 @@ fn a_connections_task_is_owned_by_the_worker_whose_reactor_has_its_socket() {
             Tuning::default(),
             Lookups::default(),
             super::Side::default(),
+            BlockingLimits::default(),
         )
         .unwrap();
         let (bound, address) = mpsc::channel();

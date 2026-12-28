@@ -40,3 +40,5 @@ TURUL_RT_NATIVE_PROFILE=io-responsive cargo run -p example-workload-guides
 - Its better results were on loads that mix short requests with computation and streams, which is not what its name says it is for. Treat the name as an intention still to be earned.
 
 It starts no compute workers and sets no limit.
+
+The HTTP side of this guide: [turul-http, io-responsive](https://github.com/aussierobots/turul-http/blob/main/docs/workloads/io-responsive.md).

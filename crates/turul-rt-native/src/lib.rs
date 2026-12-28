@@ -23,7 +23,8 @@ use async_executor::Executor as ReferenceExecutor;
 use turul_rt_core::Lent;
 use turul_rt_core::testing::{TestOptions, TestRuntime};
 use turul_rt_core::{
-    Backend, BoxFuture, ErasedTask, Instant, RuntimeHandle, SystemTime, TaskClass,
+    Backend, BlockingLimits, BlockingPool, BoxFuture, ErasedTask, Instant, RuntimeHandle,
+    SystemTime, TaskClass,
 };
 use turul_rt_executor::Executor;
 
@@ -346,6 +347,7 @@ pub struct Options {
     compute_workers: Option<usize>,
     compute_lending: Option<usize>,
     control_workers: Option<usize>,
+    blocking: Option<BlockingLimits>,
 }
 
 impl From<Scheduler> for Options {
@@ -447,6 +449,20 @@ impl Options {
     pub fn max_dns_lookups(mut self, most: usize) -> Self {
         self.dns_lookups = Some(most);
         self
+    }
+
+    /// The limits of [`RuntimeHandle::spawn_blocking`]: its threads, the jobs that may wait, how long an idle thread is
+    /// kept and how long shutdown waits. [`BlockingLimits::default`] unless set.
+    #[must_use]
+    pub fn blocking(mut self, limits: BlockingLimits) -> Self {
+        self.blocking = Some(limits);
+        self
+    }
+
+    /// The blocking limits set here, if any.
+    #[must_use]
+    pub fn named_blocking(&self) -> Option<BlockingLimits> {
+        self.blocking
     }
 
     /// The most name lookups waiting for a place at once: no limit unless set. A connect that would be one more fails at
@@ -1162,6 +1178,7 @@ struct NativeBackend(
     Arc<net::Sockets>,
     Option<Arc<Executor>>,
     Option<Arc<Executor>>,
+    BlockingPool,
 );
 
 /// The socket state of the runtime `handle` belongs to, if it is one of this backend's.
@@ -1192,6 +1209,10 @@ impl Backend for NativeBackend {
             }),
             Engine::Reference(_) => None,
         }
+    }
+
+    fn blocking_pool(&self) -> Option<&BlockingPool> {
+        Some(&self.4)
     }
 
     fn compute_executor(&self) -> Option<Lent<'_>> {
@@ -1315,6 +1336,8 @@ pub struct Runtime {
     control: Option<Arc<Executor>>,
     /// The threads of both.
     side_workers: Vec<JoinHandle<()>>,
+    /// The threads of [`RuntimeHandle::spawn_blocking`], which serve nothing else.
+    blocking: BlockingPool,
 }
 
 impl Runtime {
@@ -1327,7 +1350,15 @@ impl Runtime {
         tuning: Tuning,
         lookups: net::Lookups,
         side: Side,
+        limits: BlockingLimits,
     ) -> io::Result<Self> {
+        limits.check()?;
+        let blocking = BlockingPool::new(limits, |work| {
+            thread::Builder::new()
+                .name("turul-rt-native-blocking".to_owned())
+                .spawn(work)
+                .map(drop)
+        });
         let Side {
             compute,
             lending,
@@ -1357,6 +1388,7 @@ impl Runtime {
             sockets.clone(),
             compute.clone(),
             control.clone(),
+            blocking.clone(),
         ));
         let (stop, stopped) = async_channel::bounded::<()>(1);
         let mut threads = Vec::with_capacity(workers);
@@ -1413,6 +1445,7 @@ impl Runtime {
             compute,
             control,
             side_workers,
+            blocking,
         })
     }
 
@@ -1439,6 +1472,7 @@ impl Runtime {
                 lending: chosen.compute_lending,
                 control: chosen.control_workers.map(|count| (count, chosen.turns)),
             },
+            options.blocking.unwrap_or_default(),
         )
     }
 
@@ -1534,12 +1568,15 @@ impl Runtime {
     /// The reference scheduler has one gap: a task that another thread wakes while the executor is being dropped can be
     /// left queued for ever, so that its future is not dropped and its handle does not resolve.
     pub fn shutdown(&mut self) {
+        // No job is accepted from here, and those waiting are discarded.
+        self.blocking.close();
         let current = thread::current().id();
         let on_side = self
             .side_workers
             .iter()
             .any(|worker| worker.thread().id() == current);
-        if on_side || self.own_worker().is_some() {
+        let on_worker = on_side || self.own_worker().is_some();
+        if on_worker {
             // Dropping a join handle detaches its thread.
             self.workers.clear();
             self.side_workers.clear();
@@ -1567,6 +1604,16 @@ impl Runtime {
         }
         // The tasks have gone; what still waits on a socket of this runtime does so from elsewhere.
         self.sockets.close();
+        // Last, so that a job waiting for one of those tasks has seen it go.
+        if !on_worker {
+            self.blocking.wait();
+        }
+    }
+
+    /// Shuts down as dropping the runtime does, waiting `grace` for running blocking jobs instead of the configured time.
+    pub fn shutdown_timeout(self, grace: Duration) {
+        self.blocking.set_shutdown_grace(grace);
+        drop(self);
     }
 
     /// Which of its workers the calling thread is, if any.
