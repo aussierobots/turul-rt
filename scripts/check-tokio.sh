@@ -28,6 +28,19 @@ check_root() { # $1 = workspace root; returns 0 when every guarantee holds
   local fail=0 p tree bad
   cd "$1" || return 1
 
+  # What is left out is left out on one condition only: the packages that declare tokio for the browser bindings may
+  # declare it for nothing else.
+  if ! cargo metadata --format-version 1 2>/dev/null | python3 -c '
+import json, sys
+allowed = "cfg(all(target_os = \"emscripten\", wasm_bindgen_unstable_tokio))"
+wider = [(p["name"], d["target"]) for p in json.load(sys.stdin)["packages"] if p["name"] in ("js-sys", "wasm-bindgen-futures")
+         for d in p["dependencies"] if d["name"] == "tokio" and d["kind"] != "dev" and d["target"] != allowed]
+for name, target in wider:
+    print(f"{name} declares tokio under {target}")
+sys.exit(1 if wider else 0)'; then
+    echo "FAIL: the browser bindings declare tokio beyond the Emscripten condition, or their manifests could not be read"; fail=1
+  fi
+
   for p in turul-rt-core turul-rt-native; do
     if ! tree=$(tree_of -p "$p" --all-features --target all -e normal --prefix none 2>&1); then
       echo "FAIL: cargo tree failed for $p"; echo "$tree"; fail=1; continue
@@ -90,7 +103,7 @@ make_fixture() { # $1 = dir; manifest lines after [dependencies] for $2 = tokio-
 }
 
 self_test() {
-  local tmp rc_pass rc_fail rc_forward rc_default rc_unread rc_features rc_blind rc_target rc_optional rc_bindings real ok=0
+  local tmp rc_pass rc_fail rc_forward rc_default rc_unread rc_features rc_blind rc_target rc_optional rc_bindings rc_wider real ok=0
   tmp=$(mktemp -d) || return 1
   make_fixture "$tmp/sync-only" 'tokio = { version = "1", default-features = false, features = ["sync"] }'
   make_fixture "$tmp/sync-default" 'tokio = { version = "1", features = ["sync"] }'
@@ -113,8 +126,11 @@ extra = ["dep:tokio"]'
   make_fixture "$tmp/browser-bindings" "" 'js-sys = { path = "../js-sys" }'
   mkdir -p "$tmp/browser-bindings/js-sys/src"; : > "$tmp/browser-bindings/js-sys/src/lib.rs"
   printf '[package]\nname = "js-sys"\nversion = "0.0.1"\nedition = "2024"\n\n[target.%s.dependencies]\ntokio = { version = "1", default-features = false, features = ["rt"] }\n' \
-    "'cfg(target_os = \"emscripten\")'" > "$tmp/browser-bindings/js-sys/Cargo.toml"
+    "'cfg(all(target_os = \"emscripten\", wasm_bindgen_unstable_tokio))'" > "$tmp/browser-bindings/js-sys/Cargo.toml"
   "$SELF" --root "$tmp/browser-bindings" > "$tmp/bindings.log" 2>&1; rc_bindings=$?
+  cp -R "$tmp/browser-bindings" "$tmp/wider-bindings"
+  sed 's/^\[target\..*\.dependencies\]$/[dependencies]/' "$tmp/browser-bindings/js-sys/Cargo.toml" > "$tmp/wider-bindings/js-sys/Cargo.toml"
+  "$SELF" --root "$tmp/wider-bindings" > "$tmp/wider.log" 2>&1; rc_wider=$?
 
   "$SELF" --root "$tmp/other-target" > "$tmp/target.log" 2>&1; rc_target=$?
   "$SELF" --root "$tmp/optional" > "$tmp/optional.log" 2>&1; rc_optional=$?
@@ -135,6 +151,7 @@ extra = ["dep:tokio"]'
   PATH="$tmp/no-cargo:$PATH" "$(dirname "$SELF")/check-independence.sh" > "$tmp/blind.log" 2>&1; rc_blind=$?
 
   if [ "$rc_bindings" -eq 0 ]; then echo "  ok   tokio declared by js-sys passes"; else echo "  BAD  tokio declared by js-sys should pass"; cat "$tmp/bindings.log"; ok=1; fi
+  if [ "$rc_wider" -ne 0 ]; then echo "  ok   tokio declared wider by js-sys fails"; else echo "  BAD  tokio declared wider by js-sys should fail"; cat "$tmp/wider.log"; ok=1; fi
   if [ "$rc_unread" -ne 0 ]; then echo "  ok   an unreadable workspace tree fails"; else echo "  BAD  an unreadable workspace tree should fail"; cat "$tmp/unread.log"; ok=1; fi
   if [ "$rc_features" -ne 0 ]; then echo "  ok   an unreadable feature tree fails"; else echo "  BAD  an unreadable feature tree should fail"; cat "$tmp/features.log"; ok=1; fi
   if [ "$rc_target" -ne 0 ]; then echo "  ok   tokio on another target fails"; else echo "  BAD  tokio on another target should fail"; cat "$tmp/target.log"; ok=1; fi
