@@ -104,7 +104,7 @@ No agent run until `turul-http` says its corrected loads are sound. The limits o
 
 | Step | What | Goes on only if |
 | --- | --- | --- |
-| 1 | `turul-http`: streamed requests that stream (yielding, already ready and woken from outside, with the same bytes), a reply check before load, measured responses checked, a working drain check, arms in balanced order; a short screen on each machine | the screen is validated |
+| 1 | `turul-http`: streamed requests that stream (yielding, already ready and woken from outside, with the same bytes), a reply check before load, measured responses checked, a working drain check, arms in balanced order; a short screen on each machine | the screen is validated, and says which rates the measuring machine can be offered in full: any other is dropped from step 4, and said so (the combined load at 100,000 may be one) |
 | 2 | Every arm built from one committed `turul-rt` and one committed `turul-http` revision; every row carries its evidence | `score.py` accepts the rows |
 | 3 | Tuned settings chosen again for both sides, with equal effort: stable Tokio (default, event interval, busy-event cap, `block_in_place`, compute pool) and native (the profiles, and both next-task slots with 7-task turns and 32 events) on a few short rounds. Both were chosen on loads that never streamed | one tuned arrangement a side and workload is fixed before step 4 |
 | 4 | Ten paired rounds of fresh runs holding all three comparisons, on `mcp-long` 30,000 and 60,000, `a2a-live` 50,000 and 100,000 and the combined load at both, the server held to four processors | every refusal is explained |
