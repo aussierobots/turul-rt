@@ -13,6 +13,9 @@ Three rounds at the higher load on the Linux machine, four workers, server on fo
 | `mcp-long-60k`, `mixed-compute` | the `mixed-compute` preset; slots, `tasks:7`, 32 events; slots, `adaptive:50`; hand-off, `tasks:7`, 32 events; slots, `tasks:7`, 32 events, computing on 4 workers | defaults; every 7 tasks; every 7 tasks, computing on 4 workers; the same with 32 busy events; every 7 tasks, `block_in_place` |
 | `a2a-live-100k`, `io-responsive` | default; slots, `tasks:7`, 32 events; hand-off, `tasks:7`, 32 events; slots, `tasks:7`; slots, `adaptive:50` | defaults; every 7 tasks; 32 busy events; every 7 tasks and 32 busy events; every 7 tasks, shared queue every 7 |
 
+`mixed-compute` below names the workload. Its confirmed native setting is `worker-local-slots` with `adaptive:50`; the
+profile then of that name, screened here as `native-preset`, was the default with `SUMMON=any`.
+
 `block_in_place` is Tokio's usual arrangement for a handler that computes without yielding. It is a change to a scratch
 copy of the RPC server ([`inplace.py`](inplace.py)), not part of `turul-http`.
 

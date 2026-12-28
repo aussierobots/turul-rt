@@ -14,8 +14,8 @@ POOL = "EVENT_INTERVAL=7,TURUL_RPC_COMPUTE_WORKERS=4"
 ADMIT = "TURUL_RPC_ADMIT=1,TURUL_MAX_RESERVED_TASKS=64"
 ARMS = {
     "native-default": f"{NATIVE}:default",
-    "native-mixed-compute": f"{NATIVE}:default,PROFILE=mixed-compute",
-    "native-mixed-compute-2": f"{NATIVE}:default,PROFILE=mixed-compute-2",
+    "native-mixed-compute": f"{NATIVE}:default,SUMMON=any",
+    "native-mixed-compute-2": f"{NATIVE}:default,CANDIDATE=worker-local-slots,TURN=adaptive:50",
     "native-isolated": f"{NATIVE}:default,{ISOLATED}",
     "native-isolated-admit": f"{NATIVE}:default,{ISOLATED},{ADMIT}",
     "tokio-default": TOKIO,

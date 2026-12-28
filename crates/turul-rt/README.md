@@ -58,15 +58,15 @@ let Ok(place) = handle.try_reserve() else {
 scope.spawn(place.hold(serve(request)));
 ```
 
-A profile is a complete set of the native settings for a kind of workload. For each setting the first of these decides: code that sets it, the profile named in code, its variable, the profile that the environment names, the default. So no variable changes a profile named in code. Naming one in code on a runtime that is not on native is an error, unlike the other native settings; a program that names none runs anywhere, and other backends do not read `TURUL_RT_NATIVE_PROFILE`.
+A profile is a complete set of the native settings for what an application is for. For each setting the first of these decides: code that sets it, the profile named in code, its variable, the profile that the environment names, the default. So no variable changes a profile named in code. Naming one in code on a runtime that is not on native is an error, unlike the other native settings; a program that names none runs anywhere, and other backends do not read `TURUL_RT_NATIVE_PROFILE`.
 
-Every profile is experimental: none has qualified, and none is recommended over the default. Try one against your own load before keeping it. A name's settings never change.
+Every profile is experimental: none has qualified, and none is recommended over the default. Try one against your own load before keeping it. While the crate is unpublished, what a name holds may change.
 
 | Profile | For | Watch for |
 |---|---|---|
-| `io-responsive` | requests and long-lived streams with little computation | |
+| `balanced` | no particular shape | the default settings, by name |
 | `mixed-compute` | requests beside handlers that compute for milliseconds | |
-| `mixed-compute-2` | the same, with other settings | no better than `mixed-compute` where measured; offered more than it could carry, some clients' requests waited far longer |
+| `io-responsive` | requests and long-lived streams with little computation | |
 
 ```rust,ignore
 #[turul_rt::main(profile = "io-responsive")]
@@ -75,7 +75,9 @@ async fn main() {
 }
 ```
 
-A setting given beside a profile overrides that part of it, as in `#[turul_rt::main(profile = "mixed-compute-2", compute_workers = 2)]`. The settings each name stands for are in [ADR-009](https://github.com/aussierobots/turul-rt/blob/main/docs/adr/ADR-009-executor-scheduling-policy.md) D12.
+A profile sets how the workers schedule and nothing else: it starts no compute or `Control` workers and sets no limit. Those act only on work your application has marked, by the class it spawns a task with or the place it reserves, so set them beside the profile once it does.
+
+A setting given beside a profile overrides that part of it, as in `#[turul_rt::main(profile = "mixed-compute", compute_workers = 2)]`. The settings each name stands for are in [ADR-009](https://github.com/aussierobots/turul-rt/blob/main/docs/adr/ADR-009-executor-scheduling-policy.md) D12.
 
 `#[turul_rt::main]` takes, under the method's name, every one of these that the builder has a method for, such as `#[turul_rt::main(turn = "adaptive:250")]` (the watcher period is `watch_period_us`). The native settings are experimental. The `reference` scheduler takes no turn or admission setting and uses the `reactor` driver unless told otherwise. The [`native-scheduling`](https://github.com/aussierobots/turul-rt/blob/main/examples/native-scheduling/src/main.rs) example runs what follows with more of them set.
 

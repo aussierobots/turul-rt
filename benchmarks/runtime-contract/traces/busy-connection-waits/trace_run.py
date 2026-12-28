@@ -11,8 +11,8 @@ import time
 HARNESS, load_binary, NATIVE, TOKIO, OUT, ROUNDS, RATES_ASKED, *WANTED = sys.argv[1:]
 ARMS = {
     "native-default": f"{NATIVE}:default",
-    "native-mixed-compute": f"{NATIVE}:default,PROFILE=mixed-compute",
-    "native-mixed-compute-2": f"{NATIVE}:default,PROFILE=mixed-compute-2",
+    "native-mixed-compute": f"{NATIVE}:default,SUMMON=any",
+    "native-mixed-compute-2": f"{NATIVE}:default,CANDIDATE=worker-local-slots,TURN=adaptive:50",
     "tokio-default": TOKIO,
     "tokio-inplace": f"{TOKIO},EVENT_INTERVAL=7,TURUL_RPC_BLOCK_IN_PLACE=1",
 }

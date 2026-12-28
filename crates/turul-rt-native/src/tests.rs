@@ -950,11 +950,11 @@ fn woken_ahead_of_yielded_is_set_in_code_or_by_variable_and_only_for_the_hand_of
 
 #[test]
 fn a_profiles_bound_on_yielded_tasks_is_passed_over_where_the_scheduler_has_none() {
-    fn bounded(profile: Profile) -> Preset {
-        Preset {
+    fn bounded(profile: Profile) -> Option<Preset> {
+        profile.preset().map(|preset| Preset {
             fresh_first: Some(4),
-            ..profile.preset()
-        }
+            ..preset
+        })
     }
     let waits = |scheduler| {
         Options::new()
@@ -980,15 +980,17 @@ fn a_profile_fills_in_what_neither_code_nor_a_variable_says() {
                 .map(|(_, v)| (*v).to_owned()))
         })
     };
-    let summon = |options, set| settled(options, 2, set).unwrap().tuning.summon;
+    let turn = |options, set| settled(options, 2, set).unwrap().turns.turn;
+    let micros = |n| Some(Turn::Adaptive(Duration::from_micros(n)));
     let in_code = Options::new().profile(Profile::MixedCompute);
     let named: Variables = &[("TURUL_RT_NATIVE_PROFILE", "mixed-compute")];
-    assert_eq!(summon(Options::new(), &[]), Summon::Several);
-    assert_eq!(summon(Options::new(), named), Summon::Any);
-    assert_eq!(summon(in_code, &[]), Summon::Any);
+    assert_eq!(turn(Options::new(), &[]), micros(1000));
+    assert_eq!(turn(Options::new(), named), micros(50));
+    assert_eq!(turn(in_code, &[]), micros(50));
 
     // A setting made in code overrides the profile named in code.
-    assert_eq!(summon(in_code.summon(Summon::Never), &[]), Summon::Never);
+    let longer = Turn::Adaptive(Duration::from_micros(250));
+    assert_eq!(turn(in_code.turn(longer), &[]), micros(250));
     // No variable changes a profile named in code, whatever it says.
     let other: Variables = &[
         ("TURUL_RT_NATIVE_SUMMON", "never"),
@@ -1001,25 +1003,24 @@ fn a_profile_fills_in_what_neither_code_nor_a_variable_says() {
         ("TURUL_RT_NATIVE_PROFILE", "nonsense"),
     ];
     let chosen = settled(in_code, 2, other).unwrap();
-    assert_eq!(chosen.scheduler, Scheduler::WorkerLocalHandoff);
-    assert_eq!(
-        chosen.turns.turn,
-        Some(Turn::Adaptive(Duration::from_millis(1)))
-    );
+    assert_eq!(chosen.scheduler, Scheduler::WorkerLocalSlots);
+    assert_eq!(chosen.turns.turn, micros(50));
     assert_eq!(chosen.turns.fresh_first, None);
-    assert_eq!(chosen.tuning.summon, Summon::Any);
+    assert_eq!(chosen.tuning.summon, Summon::Several);
     assert_eq!(chosen.driver, Driver::MioFew);
     assert!(chosen.turns.admit_shared);
     assert_eq!(chosen.tuning.watch_period, Duration::from_millis(1));
+    // Naming the general default in code is complete too.
+    let balanced = Options::new().profile(Profile::Balanced);
+    assert_eq!(turn(balanced, other), micros(1000));
     // A setting made in code overrides the profile that a variable names.
-    let never = Options::new().summon(Summon::Never);
-    assert_eq!(summon(never, named), Summon::Never);
+    assert_eq!(turn(Options::new().turn(longer), named), micros(250));
     // A variable overrides the profile that a variable names.
     let overridden: Variables = &[
         ("TURUL_RT_NATIVE_PROFILE", "mixed-compute"),
-        ("TURUL_RT_NATIVE_SUMMON", "never"),
+        ("TURUL_RT_NATIVE_TURN", "adaptive:250"),
     ];
-    assert_eq!(summon(Options::new(), overridden), Summon::Never);
+    assert_eq!(turn(Options::new(), overridden), micros(250));
 
     // What of a profile does not fit what was chosen is passed over.
     let other_driver: Variables = &[
@@ -1035,19 +1036,12 @@ fn a_profile_fills_in_what_neither_code_nor_a_variable_says() {
     assert!(settled(Options::new(), 0, named).is_ok());
 }
 
-/// The settings each profile was measured with, as the variables that set them one at a time. What a profile holds
-/// and this does not name is the default.
-const MEASURED: &[(&str, &[(&str, &str)])] = &[
+/// The settings each profile holds, as the variables that set them one at a time. What this does not name is the
+/// default.
+const HELD: &[(&str, &[(&str, &str)])] = &[
+    ("balanced", &[]),
     (
         "mixed-compute",
-        &[
-            ("TURUL_RT_NATIVE_CANDIDATE", "worker-local-handoff"),
-            ("TURUL_RT_NATIVE_TURN", "adaptive:1000"),
-            ("TURUL_RT_NATIVE_SUMMON", "any"),
-        ],
-    ),
-    (
-        "mixed-compute-2",
         &[
             ("TURUL_RT_NATIVE_CANDIDATE", "worker-local-slots"),
             ("TURUL_RT_NATIVE_TURN", "adaptive:50"),
@@ -1065,7 +1059,7 @@ const MEASURED: &[(&str, &[(&str, &str)])] = &[
 
 #[cfg(unix)]
 #[test]
-fn each_profile_is_the_settings_its_name_was_measured_with() {
+fn each_profile_holds_the_settings_listed_for_its_name() {
     let settled = |options: Options, set: &[(&str, &str)]| {
         options
             .settle(4, &|name| {
@@ -1077,9 +1071,9 @@ fn each_profile_is_the_settings_its_name_was_measured_with() {
             .unwrap()
     };
     let names: Vec<_> = Profile::ALL.iter().map(|profile| profile.name()).collect();
-    let measured: Vec<_> = MEASURED.iter().map(|(name, _)| *name).collect();
-    assert_eq!(names, measured);
-    for (name, variables) in MEASURED {
+    let held: Vec<_> = HELD.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, held);
+    for (name, variables) in HELD {
         let profile = Profile::parse(name).unwrap();
         let by_setting = settled(Options::new(), variables);
         assert_eq!(

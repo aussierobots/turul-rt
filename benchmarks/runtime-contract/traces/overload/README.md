@@ -10,7 +10,7 @@ CPUs and no more, whatever threads it starts. [`run.py`](run.py) reuses the load
 
 | Arrangement | Native | Tokio |
 | --- | --- | --- |
-| As configured by default | defaults; `mixed-compute`; `mixed-compute-2` (each by `TURUL_RT_NATIVE_PROFILE`) | defaults |
+| As configured by default | defaults; `SUMMON=any`; `worker-local-slots` with `TURN=adaptive:50` | defaults |
 | A handler hands its worker on | none | every 7 tasks, `block_in_place` ([`inplace.py`](inplace.py)) |
 | Computing on 4 threads of its own | 4 compute workers, `work` calls classified `Cpu` | every 7 tasks, a second runtime of 4 workers |
 | The same, admitting 64 `work` calls | as above, `try_reserve`, limit 64 | as above, `try_reserve`, limit 64 |
@@ -26,6 +26,9 @@ the first server rotating by round.
 Control is offered twice at 500 a second: `control` on 4 connections, as in earlier runs, and `probe` on 64. A request
 is timed from when it was due, so on 4 connections a reply slower than 8 ms queues the next one in the generator;
 `probe` queues only past 128 ms and stands for the server.
+
+The rows and [`report.txt`](report.txt) call the second and third native arrangements `native-mixed-compute` and
+`native-mixed-compute-2`, after the profiles that held those settings at the revision measured.
 
 ## Criteria, fixed beforehand
 
@@ -54,8 +57,8 @@ summarised by [`report.py`](report.py) into [`report.txt`](report.txt). Native's
 | Arrangement | Native | Tokio |
 | --- | --- | --- |
 | Defaults | 1.8 ms | 11.3 ms |
-| `mixed-compute` / `block_in_place` | 1.0 ms | 1.8 ms |
-| `mixed-compute-2` / second runtime | 1.0 ms | 1.9 ms |
+| `SUMMON=any` / `block_in_place` | 1.0 ms | 1.8 ms |
+| slots `adaptive:50` / second runtime | 1.0 ms | 1.9 ms |
 | Compute workers / with admission | 1.6 / 1.6 ms | |
 
 **Past capacity** (100,000 a second):
@@ -73,7 +76,7 @@ summarised by [`report.py`](report.py) into [`report.txt`](report.txt). Native's
 | Failures, handlers left running | none |
 | Admission is not the gain | holds on all completions (1.13 native, 1.06 Tokio), but **`work` calls completed fell to 0.60 (native) and 0.72 (Tokio)**: the better control figures are bought by refusing computing |
 
-- `mixed-compute`, the preset as it stood, does within capacity what `mixed-compute-2` does.
+- `SUMMON=any` does within capacity what slots with `adaptive:50` does.
 - Native's compute workers gain nothing within capacity and, past it, complete 14% less than Tokio's second runtime.
 - **The 4-connection `control` median of 859 ms is mostly the load generator's own queue**, and no connection is
   starved. Since traced ([why a busy connection waits](../busy-connection-waits/README.md)): past capacity a connection

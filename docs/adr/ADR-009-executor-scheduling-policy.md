@@ -183,28 +183,33 @@ The bound on yielded tasks under the queued hand-off (`fresh_first`) was screene
 
 **The 250 µs turn** (`adaptive:250`), measured 2026-12-24 against the default millisecond and not adopted. Without HTTP, five paired runs (runtime-contract `wake-one-mixed.tsv`, `wake-one-echo.tsv`): median p99 beside cancellable computing 358, 328 and 562 µs for short, control and cancel requests against 886, 840 and 1,249; beside fixed computation 1,148 and 1,099 against 1,553 and 1,558; echo processor time a request unchanged, and so still 1.08 and 1.17 times that of Tokio with `event_interval` 7. Over HTTP, three paired runs (`turul-http` `1ce4fb9`), no gain was established. On Linux x86_64 without HTTP, five paired runs (`linux-turn250-mixed.tsv`): p99 0.70 to 0.89 of `event_interval` 7 with about one worker computing and beside cancellable computing, and level at the median beside about three workers of fixed computing. With about three of four workers computing without yielding, short turns have measured worse than turns of 200 tasks. It is set with `turn("adaptive:250")`, on the builder or `#[turul_rt::main]`, or `TURUL_RT_NATIVE_TURN`.
 
-**D12. Profiles** (decided 2026-12-25; amended 2026-12-28). A profile is a named set of the native backend's settings for a kind of workload, named for how the work behaves and never for a protocol. It is complete: it says the scheduler, driver, turn, admission, second wake-up, watcher period, yielded-task bound, the bound on the events of a busy look, the wake-up after a full one and whether a steal takes half a queue, so that a change of the default leaves it alone. It holds nothing the settings cannot express, and no workload is detected. The general-purpose default (D10) is not a profile and stays what a runtime has when none is named. How a profile is named and what overrides it is ADR-013 D7 and D11.
+**D12. Profiles** (decided 2026-12-25; amended 2026-12-28). A profile is a named set of the native backend's settings for what an application is for, named for how the work behaves and never for a protocol. It is complete: it says the scheduler, driver, turn, admission, second wake-up, watcher period, yielded-task bound, the bound on the events of a busy look, the wake-up after a full one and whether a steal takes half a queue. It holds nothing the settings cannot express, and no workload is detected. How a profile is named and what overrides it is ADR-013 D7 and D11.
 
-**A name's settings never change.** A later combination for the same workload takes the name with the next number (`mixed-compute`, then `mixed-compute-2`). An application that named a profile therefore keeps what it was measured with.
+| Profile | For | Scheduler | Turn | Events of a busy look | Second wake-up |
+| --- | --- | --- | --- | --- | --- |
+| `balanced` | no particular shape: the general default (D10) by name | the default | the default | the default | the default |
+| `mixed-compute` | requests beside handlers that compute for milliseconds | `worker-local-slots` | adaptive, 50 µs | unbounded | several |
+| `io-responsive` | requests and long-lived streams with little computation | `worker-local-slots` | 7 tasks | 32 | several |
 
-**Three kinds of configuration.**
+`balanced` sets what naming nothing sets, and follows the default if it changes; named in code it is complete like the others, so no variable then changes the runtime. The other two say every value, those equal to the default too, so that a change of default leaves them alone, and use `mio-few`, admission from the shared queue, a watcher period of a millisecond, no yielded-task bound, the wake-up after a full bounded look and steals of one task.
 
-| Kind | Meaning | Today |
-| --- | --- | --- |
-| Supported profile | qualified under ADR-001's competitive comparison, unpinned, and recommended | none |
-| Experimental profile | selectable by name, for an application to evaluate; not recommended | the three below |
-| Benchmark candidate | a combination of individual settings under measurement; no name | every other |
+**Names are for intentions, not for measurements** (decided 2026-12-28). While the crates are unpublished a name holds the settings its evidence now favours: new evidence may change them, in the same commit as the test that pins them, this table and the changelog. There are no numbered profiles, and a name given up is removed. A measurement is recorded by its individual settings and its revision, so that it can be repeated after a name has moved. Whether names freeze at publication is open until then.
 
-All three profiles use the `mio-few` driver, admission from the shared queue, a watcher period of a millisecond, no yielded-task bound, the wake-up after a full bounded look, and steals of one task.
+**Standing.** All three are experimental: selectable by name for an application to evaluate, and not recommended, since none has qualified under ADR-001's competitive comparison. A combination under measurement is set setting by setting and has no name.
 
-| Profile | Scheduler | Turn | Events of a busy look | Second wake-up |
-| --- | --- | --- | --- | --- |
-| `mixed-compute` | `worker-local-handoff` | adaptive, 1 ms | unbounded | any |
-| `mixed-compute-2` | `worker-local-slots` | adaptive, 50 µs | unbounded | several |
-| `io-responsive` | `worker-local-slots` | 7 tasks | 32 | several |
+**What the evidence says.**
 
-- `mixed-compute` and `mixed-compute-2` are for requests beside handlers that compute for milliseconds. In the screen of 2026-12-28 on `mcp-long` at 60,000 requests a second (three rounds, four processors) their control p99 was 1,033 and 997 µs; over all latency measures the geometric mean of `mixed-compute-2` against `mixed-compute` was 0.848, so only its settings went on to confirmation. `mixed-compute` itself has therefore not been confirmed. In the overload study, chosen by name, the two did alike within capacity: control p99 1.0 ms against 1.8 for Tokio's `block_in_place` (five rounds, [`traces/overload`](../../benchmarks/runtime-contract/traces/overload/README.md)). `mixed-compute-2`'s settings met no case in full against the best Tokio arrangement measured, and past the rate the server could carry, a client on 4 control connections waited longest under them ([`traces/qualification`](../../benchmarks/runtime-contract/traces/qualification/README.md)).
-- `io-responsive` is for requests and long-lived streams with little computation. Its settings met no `a2a-live` case against tuned Tokio in the same runs.
+- `mixed-compute` holds what the rule written before the runs chose for `mcp-long` and what was then confirmed over ten rounds ([`traces/qualification`](../../benchmarks/runtime-contract/traces/qualification/README.md)). It did not meet every limit against the best Tokio arrangement measured. The name held `worker-local-handoff` with the second wake-up after any woken task until 2026-12-28; that setting had been screened once, against this one, over three rounds, and not confirmed.
+- `io-responsive` met no `a2a-live` case against tuned Tokio in the same runs.
+- Past the rate the server can carry, no setting is established as best for a connection that is used again at once ([`traces/busy-connection-waits`](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)).
+
+**What a profile leaves to others.** A profile sets how the shared workers schedule. It turns on no compute workers, lending, `Control` workers or admission limit, `mixed-compute` included, for three reasons.
+
+- Each acts only on work that something has marked. Compute and `Control` workers take only tasks spawned with that class, and a limit applies only to places the application reserves; an ordinary spawn is never refused. Until a framework classifies at dispatch (ADR-002 D9) most applications mark nothing, and the workers would be idle threads.
+- Each cost something where it was measured: past capacity, computing on workers of its own completed less, and admission refused work ([`traces/overload`](../../benchmarks/runtime-contract/traces/overload/README.md)).
+- Their sizes depend on the machine and on what the application can refuse, and no value has been found that is safe for any application.
+
+The three parts are therefore separate: the application or framework says what kind of work a task is, the profile says how the shared workers schedule, and the application says what resources and limits there are, each by its own setting beside the profile. Whether a profile should also set resources is to be measured once a framework classifies.
 
 ## Consequences
 
@@ -299,3 +304,4 @@ All three profiles use the `mio-few` driver, admission from the shared queue, a 
 | 2026-12-27 | Records the fairness runs: native computing on its serving workers leads Tokio with computing workers of its own on `mcp-long` and the combined load, not on `a2a-live`. No decision changes. |
 | 2026-12-28 | D12: what the qualification runs measured for `mixed-compute` and `io-responsive`. No profile, preset or default changes. |
 | 2026-12-28 | D12: a profile may be experimental without having passed; `mixed-compute-2` and `io-responsive` named, holding the settings measured; a name's settings never change; a profile now also says the bound on a busy look, its wake-up and stealing. `mixed-compute` is unchanged. The maintainer's approval. |
+| 2026-12-28 | D12: profiles are three intentions, `balanced`, `mixed-compute` and `io-responsive`, with no numbered names while unpublished; `mixed-compute` takes the settings that were confirmed, those of `mixed-compute-2`, which is removed; what a profile leaves to classification and resource settings is stated. The maintainer's decision. |

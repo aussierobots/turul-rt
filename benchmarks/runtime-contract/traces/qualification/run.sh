@@ -10,7 +10,7 @@ unset WORKER_CPUS
 n=$W/bin/native t=$W/bin/tokio
 declare -A S=(
   [native-default]="$n:default"
-  [native-preset]="$n:default,PROFILE=mixed-compute"
+  [native-preset]="$n:default,SUMMON=any"
   [native-tuned]="$n:default,CANDIDATE=worker-local-slots,TURN=tasks:7,BUSY_EVENTS=32"
   [native-slots-adaptive]="$n:default,CANDIDATE=worker-local-slots,TURN=adaptive:50"
   [native-short]="$n:default,TURN=tasks:7,BUSY_EVENTS=32"

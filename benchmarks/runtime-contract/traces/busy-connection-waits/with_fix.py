@@ -11,8 +11,8 @@ text = text[:start] + """FIX_NATIVE, FIX_TOKIO = os.environ["NATIVE_FIX"], os.en
 ARMS = {}
 for name, native, tokio in (("", NATIVE, TOKIO), ("-fix", FIX_NATIVE, FIX_TOKIO)):
     ARMS[f"native-default{name}"] = f"{native}:default"
-    ARMS[f"native-mixed-compute{name}"] = f"{native}:default,PROFILE=mixed-compute"
-    ARMS[f"native-mixed-compute-2{name}"] = f"{native}:default,PROFILE=mixed-compute-2"
+    ARMS[f"native-mixed-compute{name}"] = f"{native}:default,SUMMON=any"
+    ARMS[f"native-mixed-compute-2{name}"] = f"{native}:default,CANDIDATE=worker-local-slots,TURN=adaptive:50"
     ARMS[f"tokio-default{name}"] = tokio
     ARMS[f"tokio-inplace{name}"] = f"{tokio},EVENT_INTERVAL=7,TURUL_RPC_BLOCK_IN_PLACE=1"
 """ + text[end:]

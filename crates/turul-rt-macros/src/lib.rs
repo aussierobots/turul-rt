@@ -142,7 +142,7 @@ fn facade_path(given: Option<Path>) -> proc_macro2::TokenStream {
 /// - `driver = "<name>"`, `turn = "adaptive:<microseconds>"` (or `elapsed:`, or `tasks:<n>`) and
 ///   `admit_shared = <bool>`: the native backend's experimental settings, as the builder's methods of those names take
 ///   them.
-/// - `profile = "mixed-compute"` (or `"mixed-compute-2"`, `"io-responsive"`): the native backend's settings for a kind of workload, which another backend refuses.
+/// - `profile = "mixed-compute"` (or `"balanced"`, `"io-responsive"`): the native backend's settings for what the application is for, which another backend refuses.
 /// - `fresh_first = <n>`: the native backend's experimental bound on woken tasks ahead of yielded ones.
 /// - `watch_period_us = <n>` and `summon = "never"` (or `"several"`, `"any"`): the native backend's experimental `mio-few` settings.
 /// - `busy_events = <n>`, `busy_wake = <bool>` and `steal_half = <bool>`: the native backend's experimental bound on the

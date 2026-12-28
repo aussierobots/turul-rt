@@ -85,7 +85,7 @@ Errors:
 - Scheduling is configured per backend. Design for any number of backends and policies.
 - One `main` branch carries the policies. An experimental implementation is merged behind a setting that is off unless chosen, inside the existing executor or backend, never as a copy. A disappointing result under one configuration does not remove it; only a correctness failure that cannot be fixed, or the maintainer, does (ADR-009 D10).
 - A native setting an application may choose is reachable alike through `native::Options`, the builder, `#[turul_rt::main]` and a variable. Adding or changing one updates [`policy-inventory.md`](docs/plans/policy-inventory.md) with what was measured and what tests it.
-- A profile name's settings never change: a measured combination gets a new name, experimental until it qualifies, and a test holds each name to its settings (ADR-009 D12).
+- A profile is named for what an application is for and never numbered. While unpublished, a name's settings follow the evidence and a test holds them; a measurement is recorded by its individual settings, never by a profile name alone (ADR-009 D12).
 - Consumers hold no selection logic: no `#[cfg]` on a backend, feature list or backend test in a binary or example. Only a harness that measures one backend's internals, or an example of one backend's own facility, names it.
 - A macro expands only to paths of the crate that exports it.
 - Consumers never name a task class for each operation: an unnamed spawn is `User`, frameworks classify at dispatch with application and registration overrides, and scheduling knows no protocol (ADR-002 D9).

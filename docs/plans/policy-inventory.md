@@ -68,15 +68,15 @@ The executor's lifecycle suite runs on a shared queue, local queues, slots, hand
 
 ## Profiles
 
-A name's settings never change ([ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D12). **Supported** profiles: none. **Experimental**, selectable by name:
+Profiles are named for what an application is for ([ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D12). **Supported** profiles: none. **Experimental**, selectable by name:
 
 | Profile | Settings | Measured ([runs of 2026-12-28](../../benchmarks/runtime-contract/traces/qualification/README.md)) |
 | --- | --- | --- |
+| `balanced` | the default | the out-of-the-box comparison: meets every limit on three of four `mcp-long` cases, behind on `a2a-live` |
+| `mixed-compute` | `worker-local-slots`, `adaptive:50` | confirmation: no case met in full against the best Tokio arrangement |
 | `io-responsive` | `worker-local-slots`, `tasks:7`, 32 events | confirmation: no `a2a-live` case met against tuned Tokio |
-| `mixed-compute` | `worker-local-handoff`, adaptive 1 ms, `summon=any` | screened, not confirmed: `mcp-long` at 60,000 a second, control p99 1.0 ms against 1.8 for tuned Tokio ([overload study](../../benchmarks/runtime-contract/traces/overload/README.md), 5 rounds); past capacity behind Tokio |
-| `mixed-compute-2` | `worker-local-slots`, `adaptive:50` | confirmation: no case met in full against the best Tokio arrangement; in the overload study no better than `mixed-compute`, and past capacity the slowest for a client on 4 connections |
 
-`each_profile_is_the_settings_its_name_was_measured_with` holds each name to these settings. Every other combination is a **benchmark candidate**: set by the individual settings and unnamed.
+`each_profile_holds_the_settings_listed_for_its_name` holds each name to these settings. Every other combination is a **benchmark candidate**: set by the individual settings and unnamed.
 
 ## Workload classes
 

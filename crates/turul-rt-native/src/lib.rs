@@ -43,26 +43,26 @@ mod tests;
 /// The reference executor behind its backend. Shutdown takes it away, which cancels every task still pending.
 type Slot = Mutex<Option<Arc<ReferenceExecutor<'static>>>>;
 
-/// A named, complete set of settings for a kind of workload, named for how the work behaves. All are experimental:
-/// none is recommended over the default. A name's settings never change; a later combination for the same workload
-/// takes the name with the next number. Code chooses one with [`Options::profile`]; the environment variable
-/// `TURUL_RT_NATIVE_PROFILE` names one as [`Profile::name`] spells it.
+/// A named, complete set of settings for what an application is for, named for how the work behaves. All are
+/// experimental: none is recommended over naming nothing, and while the crate is unpublished what a name holds may
+/// change. A profile sets how the workers schedule; compute workers, `Control` workers and limits are set beside it.
+/// Code chooses one with [`Options::profile`]; the environment variable `TURUL_RT_NATIVE_PROFILE` names one as
+/// [`Profile::name`] spells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Profile {
-    /// Requests beside handlers that compute for milliseconds: a second worker is summoned after any turn that woke a
-    /// task.
+    /// No particular shape: the default settings, by name.
+    Balanced,
+    /// Requests beside handlers that compute for milliseconds: a slot for each worker's next task and turns of 50
+    /// microseconds.
     MixedCompute,
-    /// The same workload with a slot for each worker's next task and turns of 50 microseconds. Offered more than it
-    /// can carry, some of its connections have waited far longer than under the default.
-    MixedCompute2,
     /// Requests and long-lived streams with little computation: a slot for each worker's next task, turns of 7 tasks
     /// and at most 32 events from a busy look at the sockets.
     IoResponsive,
 }
 
 /// What a profile puts in place of the defaults. It says each value, those equal to today's defaults too, so that a
-/// change of default leaves the profile as it was measured.
+/// change of default leaves the profile as it is.
 #[derive(Clone, Copy)]
 struct Preset {
     scheduler: Scheduler,
@@ -78,13 +78,13 @@ struct Preset {
 }
 
 impl Profile {
-    pub const ALL: [Self; 3] = [Self::MixedCompute, Self::MixedCompute2, Self::IoResponsive];
+    pub const ALL: [Self; 3] = [Self::Balanced, Self::MixedCompute, Self::IoResponsive];
 
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::Balanced => "balanced",
             Self::MixedCompute => "mixed-compute",
-            Self::MixedCompute2 => "mixed-compute-2",
             Self::IoResponsive => "io-responsive",
         }
     }
@@ -94,7 +94,8 @@ impl Profile {
         Self::ALL.into_iter().find(|profile| profile.name() == name)
     }
 
-    fn preset(self) -> Preset {
+    /// Nothing for [`Self::Balanced`], whose every setting is the default.
+    fn preset(self) -> Option<Preset> {
         let common = Preset {
             scheduler: Scheduler::WorkerLocalHandoff,
             driver: Driver::MioFew,
@@ -108,21 +109,18 @@ impl Profile {
             steal_half: false,
         };
         match self {
-            Self::MixedCompute => Preset {
-                summon: Summon::Any,
-                ..common
-            },
-            Self::MixedCompute2 => Preset {
+            Self::Balanced => None,
+            Self::MixedCompute => Some(Preset {
                 scheduler: Scheduler::WorkerLocalSlots,
                 turn: Turn::Adaptive(Duration::from_micros(50)),
                 ..common
-            },
-            Self::IoResponsive => Preset {
+            }),
+            Self::IoResponsive => Some(Preset {
                 scheduler: Scheduler::WorkerLocalSlots,
                 turn: Turn::Tasks(7),
                 busy_events: Some(32),
                 ..common
-            },
+            }),
         }
     }
 }
@@ -310,7 +308,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 ///
 /// | Setting | Method | Variable | Default |
 /// |---|---|---|---|
-/// | profile | [`profile`](Self::profile) | `TURUL_RT_NATIVE_PROFILE`: `mixed-compute`, `mixed-compute-2` or `io-responsive` | none |
+/// | profile | [`profile`](Self::profile) | `TURUL_RT_NATIVE_PROFILE`: `balanced`, `mixed-compute` or `io-responsive` | none |
 /// | scheduler | [`scheduler`](Self::scheduler) | `TURUL_RT_NATIVE_CANDIDATE` | [`Scheduler::WorkerLocalHandoff`] |
 /// | driver | [`driver`](Self::driver) | `TURUL_RT_NATIVE_DRIVER` | [`Driver::MioFew`] with worker threads on Unix and a first-party scheduler, otherwise [`Driver::Reactor`] |
 /// | turn | [`turn`](Self::turn) | `TURUL_RT_NATIVE_TURN`: `tasks:64`, `elapsed:1000` or `adaptive:1000`, in microseconds | adaptive, a millisecond; the reference has none |
@@ -602,7 +600,7 @@ impl Options {
         self,
         workers: usize,
         variable: &impl Fn(&str) -> io::Result<Option<String>>,
-        preset_of: fn(Profile) -> Preset,
+        preset_of: fn(Profile) -> Option<Preset>,
     ) -> io::Result<Settled> {
         let has_workers = workers > 0;
         if let Some(profile) = self.profile
@@ -624,7 +622,7 @@ impl Options {
             Some(profile) => Some(profile),
             None => named(variable, PROFILE, Profile::parse)?.filter(|_| has_workers),
         };
-        let preset = profile.map(preset_of);
+        let preset = profile.and_then(preset_of);
         let scheduler = match self.scheduler {
             Some(scheduler) => scheduler,
             None => named(variable, SCHEDULER, Scheduler::parse)?

@@ -836,5 +836,5 @@ The binaries of the message runs (`0f0518e`), `sched/…/inside/immediate/trivia
 Past capacity, reading a request body makes hyper wake the connection's own task, which then queues behind everything on
 its worker, so a connection that sends again within a few milliseconds waits with it: on both backends, longer on
 native. No connection is starved and no runtime defect was found. Polling the connection again at once helps native's
-defaults and `mixed-compute` and hurts the arrangements that had served idle connections fastest, so it is not adopted.
+defaults and `SUMMON=any` and hurts the arrangements that had served idle connections fastest, so it is not adopted.
 [Report](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md).

@@ -31,8 +31,8 @@ to reply), and adds a probe on 4 connections offered only 50 a second. Two runs 
 
 | Server | Probes on | 4 connections, 500/s: served | waited in the generator | 64 connections, 500/s: served | 4 connections, 50/s: served |
 | --- | --- | --- | --- | --- | --- |
-| native `mixed-compute-2` | the generator's CPUs | 6.9–16.3 ms | 0.92–2.7 s | 50–58 µs | 50–62 µs |
-| native `mixed-compute-2` | CPUs of their own | 7.1–14.0 ms | 35 ms–2.2 s | 47–52 µs | 46–47 µs |
+| native slots `adaptive:50` | the generator's CPUs | 6.9–16.3 ms | 0.92–2.7 s | 50–58 µs | 50–62 µs |
+| native slots `adaptive:50` | CPUs of their own | 7.1–14.0 ms | 35 ms–2.2 s | 47–52 µs | 46–47 µs |
 | Tokio, `block_in_place` | the generator's CPUs | 3.0–4.2 ms | under 2 µs | 76–78 µs | 84–86 µs |
 | Tokio, `block_in_place` | CPUs of their own | 2.7–3.3 ms | under 2 µs | 71–73 µs | 64–69 µs |
 
@@ -46,7 +46,7 @@ to reply), and adds a probe on 4 connections offered only 50 a second. Two runs 
 
 [`instrument.py`](instrument.py) records, in a copy of turul-rt, when each probe connection's task is queued, polled,
 reads and writes; [`client.py`](client.py) stamps each request on the same clock and [`an.py`](an.py) joins them. One
-run of native `mixed-compute-2`, 7,350 probe requests.
+run of native slots `adaptive:50`, 7,350 probe requests.
 
 | 4 connections, 500/s: the task when the request was sent | Requests | Served, median | p90 |
 | --- | --- | --- | --- |
@@ -74,16 +74,16 @@ the overload study's loads on each server with and without it, five rounds (`a2a
 | Server | Control p99 (4 connections) | `probe` p50 (64) | Call p99 | Cancellation p99 | Done a second |
 | --- | --- | --- | --- | --- | --- |
 | native defaults | 333 → 22 ms | 4.2 → 5.1 ms | 131 → 21 ms | 27 → 20 ms | 89,200 → 88,500 |
-| native `mixed-compute` | 1,706 → 52 ms | 4.8 → 5.1 ms | 88 → 20 ms | 25 → 19 ms | 88,500 → 88,300 |
-| native `mixed-compute-2` | 349 → 2,378 ms | 0.06 → 7.3 ms | 38 → 45 ms | 24 → 42 ms | 87,200 → 77,300 |
+| native `SUMMON=any` | 1,706 → 52 ms | 4.8 → 5.1 ms | 88 → 20 ms | 25 → 19 ms | 88,500 → 88,300 |
+| native slots `adaptive:50` | 349 → 2,378 ms | 0.06 → 7.3 ms | 38 → 45 ms | 24 → 42 ms | 87,200 → 77,300 |
 | Tokio defaults | 18 → 17 ms | 3.7 → 5.8 ms | 17 → 17 ms | 18 → 15 ms | 90,600 → 89,400 |
 | Tokio, `block_in_place` | 20 → 340 ms | 0.08 → 6.6 ms | 15 → 78 ms | 15 → 19 ms | 86,600 → 85,700 |
 
-- It helps the two native settings without a short turn, and `mixed-compute` most: there the five-round ranges of
+- It helps the two native settings without a short turn, and `SUMMON=any` most: there the five-round ranges of
   control, call and cancellation p99 do not overlap or barely do. On native's defaults the control ranges overlap
   (107–990 against 20–571 ms).
 - It hurts the two arrangements that had served idle connections in tens of microseconds. With every request now
-  arriving as a fresh wake-up, idle connections lose their place ahead of the queue. `mixed-compute-2` also completes 11%
+  arriving as a fresh wake-up, idle connections lose their place ahead of the queue. Slots with `adaptive:50` also completes 11%
   less; why was not established.
 - Within capacity (60,000 a second) and on `a2a-live` at 100,000 (three rounds) it changes little.
 
@@ -105,3 +105,6 @@ wake-up is hyper's and the long polls are computations that complete no runtime 
 Linux, `SERVER_CPUS=0,1,2,3 LOAD_CPUS=6,18,7,19,8,20,9,21,10,22,11,23`, servers built as
 [`../overload/setup.sh`](../overload/setup.sh) builds them; the trace from a second copy with `instrument.py` applied.
 The raw events are archived ([manifest](../../linux-busy-connection-archive.tsv)).
+
+The rows and scripts call `SUMMON=any` `native-mixed-compute` and slots with `adaptive:50` `native-mixed-compute-2`,
+after the profiles that held those settings at the revision measured.
