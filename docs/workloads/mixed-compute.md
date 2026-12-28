@@ -118,6 +118,6 @@ Both are built and tested; what they are worth has not been established.
 
 ## What was measured
 
-The profile's setting was confirmed over ten rounds on an MCP-shaped load. Against the best Tokio arrangement measured, control latency was ahead at the higher load and behind at the lower one, and it **did not qualify**. Past the rate the server can carry it did markedly worse than Tokio on the control requests of a few busy connections ([qualification](../../benchmarks/runtime-contract/traces/qualification/README.md), [busy connections](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)).
+The profile's setting was confirmed over ten rounds on an MCP-shaped load. Against the best Tokio arrangement measured, control latency was ahead at the higher load and behind at the lower one, and it **did not qualify**, nor did it when selected by name ([named profiles](../../benchmarks/runtime-contract/traces/named-profiles/README.md)). Past the rate the server can carry it did markedly worse than Tokio on the control requests of a few busy connections ([qualification](../../benchmarks/runtime-contract/traces/qualification/README.md), [busy connections](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)).
 
 The HTTP side of this guide: [turul-http, mixed-compute](https://github.com/aussierobots/turul-http/blob/main/docs/workloads/mixed-compute.md).

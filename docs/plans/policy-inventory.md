@@ -71,11 +71,11 @@ The executor's lifecycle suite runs on a shared queue, local queues, slots, hand
 
 Profiles are named for what an application is for ([ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D12). **Supported** profiles: none. **Experimental**, selectable by name:
 
-| Profile | Settings | Measured ([runs of 2026-12-28](../../benchmarks/runtime-contract/traces/qualification/README.md)) |
+| Profile | Settings | Measured ([selected by name, 2026-12-28](../../benchmarks/runtime-contract/traces/named-profiles/README.md)) |
 | --- | --- | --- |
-| `balanced` | the default | the out-of-the-box comparison: meets every limit on three of four `mcp-long` cases, behind on `a2a-live` |
-| `mixed-compute` | `worker-local-slots`, `adaptive:50` | confirmation: no case met in full against the best Tokio arrangement |
-| `io-responsive` | `worker-local-slots`, `tasks:7`, 32 events | confirmation: no `a2a-live` case met against tuned Tokio |
+| `balanced` | the default | against Tokio's defaults meets every limit on both `mcp-long` loads, behind on `a2a-live`; no load met against tuned Tokio |
+| `mixed-compute` | `worker-local-slots`, `adaptive:50` | no load met in full against either tuned Tokio arrangement; ahead or level on most measures |
+| `io-responsive` | `worker-local-slots`, `tasks:7`, 32 events | no `a2a-live` load met against tuned Tokio; narrows `balanced`'s gap |
 
 `each_profile_holds_the_settings_listed_for_its_name` holds each name to these settings. Every other combination is a **benchmark candidate**: set by the individual settings and unnamed.
 

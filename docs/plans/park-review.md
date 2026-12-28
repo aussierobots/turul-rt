@@ -73,7 +73,7 @@ Also open, outside that order:
 | A job accepted while a thread was still starting must not be left if the start fails | rt | done 2026-12-28: test failed first, loom model |
 | Cancelled closures kept under sustained cancellation are bounded | rt | done 2026-12-28: test failed first |
 | Shutdown, cancellation and scoped ownership of blocking jobs shown on both backends | rt | done 2026-12-28: facade tests |
-| Time-boxed campaign selecting native by profile name (`balanced`, `mixed-compute`, `io-responsive`) against equally tuned Tokio | rt | in progress |
+| Time-boxed campaign selecting native by profile name (`balanced`, `mixed-compute`, `io-responsive`) against equally tuned Tokio | rt | done 2026-12-28: `balanced` qualifies against Tokio's defaults on `mcp-long` only; no profile qualifies against tuned Tokio (`traces/named-profiles/`) |
 | `turul-http` moves its `turul-rt` pin to `973d2ea` or later; `turul-rpc`'s blocking example waits for it | turul-http | open: to be asked once hosted checks pass here |
 | `NoThread` shown by the system refusing a thread, on both backends; tested so far with a starter that reports failure and keeps the work | rt | open |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |

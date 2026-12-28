@@ -16,3 +16,33 @@ Pinned workers are not run. Loads: `mcp-long` at 30,000 and 60,000 requests a se
 Measures and limits are those of ADR-001 as [`score.py`](../../score.py) applies them, the win measure `control` p99:
 a profile qualifies on a load where every measure passes and that one is at least 5% better over its whole interval.
 Scored by [`report.py`](report.py).
+
+## Result
+
+2026-12-28, turul-rt f616a98, turul-http 7a3943c, ten rounds: [`confirm-mask.tsv`](confirm-mask.tsv), scored into
+[`confirm-mask.txt`](confirm-mask.txt). 280 runs, no failed, aborted or stranded request. One comparison on one load is
+not scored: in round 8 one server of `combined-100k` completed more work than the rest.
+
+Counts are measures passing, failing and inconclusive.
+
+| Comparison | Load | Counts | `control` p99, native over Tokio | Qualifies |
+| --- | --- | --- | --- | --- |
+| `balanced` / Tokio default | `mcp-long` 30k | 13/0/0 | 0.20 | yes |
+| | `mcp-long` 60k | 13/0/0 | 0.18 | yes |
+| | `a2a-live` 50k, 100k | 5/1/7, 4/4/5 | 1.20, 1.44 | no |
+| | `combined` 50k, 100k | 14/4/3, 14/5/2 | 0.11, 0.18 | no |
+| `balanced` / tuned Tokio | all six | from 1/10/2 to 10/7/4 | 0.95 to 4.32 | no |
+| `mixed-compute` / `block_in_place` | `mcp-long` 30k, 60k | 8/2/3, 11/0/2 | 1.03, 0.62 | no |
+| | `combined` 50k, 100k | 9/1/11, 13/1/7 | 0.95, 0.83 | no |
+| `mixed-compute` / separate runtime | `mcp-long` 30k, 60k | 11/1/1, 11/1/1 | 0.69, 0.56 | no |
+| | `combined` 50k | 18/1/2 | 0.67 | no |
+| `io-responsive` / `tokio-e7` | `a2a-live` 50k, 100k | 8/4/1, 5/4/4 | 1.28, 1.55 | no |
+
+- Against Tokio's defaults, `balanced` has a fifth or less of the slowest-1% control delay on `mcp-long`, at equal CPU
+  per request. On `a2a-live` it is behind on the slowest 1% of control requests.
+- Against tuned Tokio, `mixed-compute` is ahead or level on most measures of the computing loads, but no load meets
+  every limit.
+- `a2a-live` remains behind: `io-responsive` narrows the gap that `balanced` leaves and does not close it.
+- Held-stream events, timed from when due, reach the client far sooner from native in every comparison scored.
+- The Tokio arrangements were chosen at an earlier revision, the workers were not pinned, and both ends share one
+  machine.

@@ -36,6 +36,7 @@ TURUL_RT_NATIVE_PROFILE=io-responsive cargo run -p example-workload-guides
 ## What was measured
 
 - On the A2A-shaped load it was chosen for, it **did not qualify**: with the server held to four processors an equally tuned Tokio was ahead on send, poll and stream latency, and with each worker pinned to one the two were closer. Events from held streams arrived sooner than on Tokio, timed from when they were due ([qualification](../../benchmarks/runtime-contract/traces/qualification/README.md)).
+- Selected by name, it narrowed the default's gap on that load without closing it ([named profiles](../../benchmarks/runtime-contract/traces/named-profiles/README.md)).
 - On very small requests it **costs about 30% more CPU a request than the default**, from the scheduler it uses ([tuned setting](../../benchmarks/runtime-contract/traces/tuned-echo/README.md)). The same settings were slower than the default, by up to half again, at most ways of passing messages between tasks.
 - Its better results were on loads that mix short requests with computation and streams, which is not what its name says it is for. Treat the name as an intention still to be earned.
 

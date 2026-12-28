@@ -42,7 +42,7 @@ Against Tokio with its own defaults, on Linux:
 - Both kinds together: well ahead on control latency, behind on some medians.
 - Past the rate the server can carry: behind on control and cancellation.
 
-Details and revisions: [qualification](../../benchmarks/runtime-contract/traces/qualification/README.md) and [overload](../../benchmarks/runtime-contract/traces/overload/README.md).
+Details and revisions: [qualification](../../benchmarks/runtime-contract/traces/qualification/README.md), [overload](../../benchmarks/runtime-contract/traces/overload/README.md) and [the profiles selected by name](../../benchmarks/runtime-contract/traces/named-profiles/README.md).
 
 ## When to look further
 
