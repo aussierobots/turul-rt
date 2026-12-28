@@ -1,4 +1,9 @@
 //! What a runtime says it runs with, which is what the evidence of a measurement records.
+// The backends whose settings are checked here are native-target ones, and a build may have neither.
+#![cfg(all(
+    any(feature = "native", feature = "tokio"),
+    not(target_arch = "wasm32")
+))]
 
 use turul_rt::Runtime;
 
