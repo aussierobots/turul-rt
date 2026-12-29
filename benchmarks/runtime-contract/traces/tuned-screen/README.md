@@ -12,3 +12,15 @@ Chooses the one arm a side and load that the confirmation campaign runs: native 
 **Rates.** `mcp-long` 30k and 40k, `a2a-live` 50k and 100k, `combined` 50k and 75k. The upper rates of the two computing loads are lower than the default comparisons' 60k and 100k, which were beyond capacity for every server on version 4; 40k and 75k were then checked to be delivered in full, on native's default and Tokio's, before the screen ran. The confirmation uses the same rates.
 
 `screen.sh declare DIR` runs each arm once and `declare.py` writes `arms.json` from what each said, committed before the screen.
+
+## The choice
+
+[`pick.py`](pick.py) applies the rule to [`rows.tsv`](rows.tsv), three rounds of 2026-12-29, 174 rows, every one validated and every load delivered in full.
+
+| Load | Native | Tokio |
+| --- | --- | --- |
+| `mcp-long` | `mixed-compute` | `event_interval=7` with `block_in_place` |
+| `a2a-live` | short turns, shared newest-task slot | `event_interval=7`, `global_queue_interval=7` |
+| `combined` | short turns, shared newest-task slot | `event_interval=7` with `block_in_place` |
+
+`screen.sh confirm DIR` then runs these six, ten rounds, into `confirm.tsv`.

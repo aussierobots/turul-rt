@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # `screen.sh declare DIR` probes every arm once, for what it runs with. `screen.sh ROUNDS DIR` screens them.
+# `screen.sh confirm DIR` runs ten rounds of the arm chosen for each side and load, into DIR/confirm.tsv.
 # DIR holds clean clones `turul-rt` and `turul-http` and the server built by the latter's `benchmarks/rpc/build.sh`
 # at DIR/server. Five arms a side at most. Rows into DIR/rows.tsv, or DIR/probe.tsv for `declare`.
 set -euo pipefail
@@ -29,7 +30,18 @@ declare -A S=(
 computing_tokio=(tokio-e7 tokio-e7-cap tokio-e7-inplace tokio-e7-pool tokio-e7-cap-pool)
 mcp=(balanced mixed-compute short-shared short-private mixed-isolated "${computing_tokio[@]}")
 a2a=(balanced io-responsive short-shared short-private tokio-default tokio-e7 tokio-cap tokio-e7-cap tokio-e7-global)
+combined=("${mcp[@]}")
 out=$W/rows.tsv
+rounds=$1
+if [[ $1 == confirm ]]; then
+  # The arms `pick.py` chose from the screen's rows.
+  mcp=(mixed-compute tokio-e7-inplace)
+  a2a=(short-shared tokio-e7-global)
+  combined=(short-shared tokio-e7-inplace)
+  out=$W/confirm.tsv
+  rounds=10
+  rm -f "$out"
+fi
 
 measure() { # ROUND CASE RATE NAME...
   local round=$1 case=$2 rate=$3
@@ -58,7 +70,7 @@ if [[ $1 == declare ]]; then
   exit
 fi
 
-for r in $(seq "$1"); do
+for r in $(seq "$rounds"); do
   for rate in 30000 40000; do
     measure "$r" "mcp-long-$(( rate / 1000 ))k" "$rate" "${mcp[@]}"
   done
@@ -66,7 +78,7 @@ for r in $(seq "$1"); do
     measure "$r" "a2a-live-$(( rate / 1000 ))k" "$rate" "${a2a[@]}"
   done
   for rate in 50000 75000; do
-    measure "$r" "combined-$(( rate / 1000 ))k" "$rate" "${mcp[@]}"
+    measure "$r" "combined-$(( rate / 1000 ))k" "$rate" "${combined[@]}"
   done
   echo "round $r $(date +%T)"
 done
