@@ -95,6 +95,8 @@ Lambda, gRPC and the storage that needs Tokio stay on their current implementati
 
 **`turul-a2a`'s server baselines are recorded** (2026-12-29, its pull request 8: 200 runs, none refused). As it reports: sends run at about 15 and 30 in a hundred of the four processors, since above that its in-memory store pauses the server; streams and cancellations are limited by 64 connections rather than CPU; and `a2a-load` and `oha` agree on rate but not on median latency (19 against 328 µs on one operation), so its latencies are not set beside `turul-mcp-framework`'s. Its client is measured later, the released client at the baseline revision paired with the new one.
 
+**The pair to pin** (2026-12-29, `mpsc` `try_send` and `try_recv` included): `turul-rt` `a1af56dfa5fbeff088981a8a9866a4d62096b399fb496494076c21ada3052b53` with `turul-http` `33d2d5f6dc30cbacd71a32a504deedc60e699ed9c70c99b3e1dc3aa5f0d70db8`. `turul-http`'s session reports its full local gates passing on the same code.
+
 **Tasks workers before `turul-task` exists:** a scope the server owns. Shutdown drains first, awaiting each worker's handle up to the grace, then cancels the scope; a scope alone can only cancel.
 
 ## Baseline method
