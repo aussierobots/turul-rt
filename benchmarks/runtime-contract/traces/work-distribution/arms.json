@@ -1,0 +1,22 @@
+{
+ "native": {
+  "given": "-",
+  "rt_settings": "backend=native;workers=4;scheduler=worker-local-handoff;driver=mio-few;turn=adaptive:1000;admit_shared=yes;fresh_first=none;steal_half=no;next_task_slot=none;next_task_newest=no;watch_period_us=1000;summon=several;busy_events=none;busy_wake=-;dns_lookups=64;dns_waiting=none;compute_workers=0;compute_lending=0;control_workers=0;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "owned-lending": {
+  "given": "TURUL_RT_NATIVE_CANDIDATE=owned-lending",
+  "rt_settings": "backend=native;workers=4;scheduler=owned-lending;driver=mio-few;turn=adaptive:1000;admit_shared=no;fresh_first=none;steal_half=no;next_task_slot=none;next_task_newest=no;watch_period_us=1000;summon=several;busy_events=none;busy_wake=-;dns_lookups=64;dns_waiting=none;compute_workers=0;compute_lending=0;control_workers=0;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "steal-half": {
+  "given": "TURUL_RT_NATIVE_STEAL=half",
+  "rt_settings": "backend=native;workers=4;scheduler=worker-local-handoff;driver=mio-few;turn=adaptive:1000;admit_shared=yes;fresh_first=none;steal_half=yes;next_task_slot=none;next_task_newest=no;watch_period_us=1000;summon=several;busy_events=none;busy_wake=-;dns_lookups=64;dns_waiting=none;compute_workers=0;compute_lending=0;control_workers=0;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "tokio-default": {
+  "given": "-",
+  "rt_settings": "backend=tokio;workers=4;event_interval=default;global_queue_interval=default;busy_events=default;eager_driver_handoff=no;lifo_slot=yes;tokio_unstable=no;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "tokio-e7": {
+  "given": "TURUL_RT_TOKIO_EVENT_INTERVAL=7",
+  "rt_settings": "backend=tokio;workers=4;event_interval=7;global_queue_interval=default;busy_events=default;eager_driver_handoff=no;lifo_slot=yes;tokio_unstable=no;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ }
+}
