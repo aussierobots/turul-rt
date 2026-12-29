@@ -89,11 +89,15 @@ Each step is its own pull request in the owning repository, and leaves the suite
 
 Lambda, gRPC and the storage that needs Tokio stay on their current implementations, isolated, at first. A Lambda adapter is later work.
 
+`turul-a2a`'s client starts without waiting for its server's phase 1, on its maintainer's instruction to its session.
+
 **Tasks workers before `turul-task` exists:** a scope the server owns. Shutdown drains first, awaiting each worker's handle up to the grace, then cancels the scope; a scope alone can only cancel.
 
 ## Baseline method
 
 The same for both frameworks, so their figures compare: the Linux measuring machine with nothing else running; the server on Tokio's defaults with 4 worker threads, held to processors 0 to 3; the load generator (`oha`) on processors 6 to 11 and 18 to 23; an in-memory store. Each operation the framework serves is offered at a fixed rate on 64 connections, and beside them a status-type probe on 4 connections at 500 a second. Two rates, chosen so the server uses about 40 and about 70 in a hundred of its four processors. Each run is 2 s of warm-up and 8 s measured, 10 runs at each rate. Recorded: p50 and p99 of each operation, streaming ones to their last event with the events counted, cancellation, CPU a request, rate achieved, errors, and the revisions measured. A run below 99 in a hundred of its rate, or with an error, is not a baseline.
+
+**Where `turul-a2a` differs**, as its session reports: its own load generator (`a2a-load`) in place of `oha`, which makes a fresh running task for each cancellation, checks every reply, counts stream events and times from the scheduled send; one plain operation is also run with `oha`, so the two generators can be compared. Its figures are set beside `turul-mcp-framework`'s only through that comparison. It measures its released server twice, with `TCP_NODELAY` off as released and on: the session reports that off, a 16-chunk stream takes about 41 ms against 0.2 ms on one connection, so that the port is not credited with that difference.
 
 ## Risks
 
