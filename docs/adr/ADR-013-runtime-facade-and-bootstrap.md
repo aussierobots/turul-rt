@@ -221,6 +221,7 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-29 | D5: the facade sets TCP keepalive, and a user timeout on opened connections, by default; `Net::with_tcp` changes them. Core's traits are unchanged. The maintainer's approval. |
 | 2026-12-25 | Accepted by the maintainer, once hosted CI passed on the two configuration fixes. |
 | 2026-12-26 | D6, D7: every native setting is reachable by options, builder, attribute and variable; the watcher period and second wake-up apply to `mio-few-share` as to `mio-few`, and the wake-up after a bounded look is refused on other drivers. The maintainer's direction. |
 | 2026-12-25 | D7: a profile's yielded-task bound is passed over where the scheduler has none. The native backend now does that, and refuses the variables of `mio-few` beside a variable that names the `reference` scheduler, as D11 says. |

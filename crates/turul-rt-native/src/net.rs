@@ -395,6 +395,26 @@ impl Wake for Report {
     }
 }
 
+#[cfg(unix)]
+impl std::os::fd::AsFd for TcpStream {
+    fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        match &self.socket {
+            Connected::Async(socket) => socket.get_ref().as_fd(),
+            Connected::Own(socket) => socket.get().as_fd(),
+        }
+    }
+}
+
+#[cfg(windows)]
+impl std::os::windows::io::AsSocket for TcpStream {
+    fn as_socket(&self) -> std::os::windows::io::BorrowedSocket<'_> {
+        match &self.socket {
+            Connected::Async(socket) => socket.get_ref().as_socket(),
+            Connected::Own(socket) => socket.get().as_socket(),
+        }
+    }
+}
+
 impl TcpStream {
     /// The runtime's own reactor that reports this socket, if one does.
     #[cfg(test)]

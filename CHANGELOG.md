@@ -6,6 +6,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- TCP keepalive is on by default (idle 15 s, interval 15 s, 3 retries) on the connections a `Net` opens and its listeners accept, and opened connections have a 30 s user timeout on Linux-family systems (accepted ones only if asked). `Net::with_tcp` and `TcpOptions` change or remove them; `TcpStream::tcp_options` reads them back. Adds `socket2`. The backend crates' streams implement `AsFd` (`AsSocket` on Windows).
 - `spawn_blocking` on `RuntimeHandle`, `TaskScope` and `ScopeHandle`: synchronous work on threads kept for it, bounded and refused at once beyond the limit, on the native and Tokio backends; `Unsupported` on WebAssembly. A waiting job that is cancelled frees its place at once; a started one runs to its end. New settings by builder, attribute and variable, `max_blocking_threads` (64), `max_waiting_blocking_jobs` (256), `blocking_idle_timeout` (10 s) and `blocking_shutdown_grace` (30 s), and `Runtime::shutdown_timeout`.
 - Workload guides under `docs/workloads/`: what to set for a kind of server, what it costs and what has been measured. Their code is compiled and run, and the commands they show are run, by the gates.
 - The native profiles are `balanced` (the default settings, by name), `mixed-compute` and `io-responsive`, all experimental and none recommended over the default. `mixed-compute` now holds `worker-local-slots` with `adaptive:50`, the settings measured for that workload. A profile also says the bound on a busy look and stealing.

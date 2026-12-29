@@ -71,6 +71,20 @@ impl TcpStream {
     }
 }
 
+#[cfg(unix)]
+impl std::os::fd::AsFd for TcpStream {
+    fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+#[cfg(windows)]
+impl std::os::windows::io::AsSocket for TcpStream {
+    fn as_socket(&self) -> std::os::windows::io::BorrowedSocket<'_> {
+        self.0.as_socket()
+    }
+}
+
 impl futures_io::AsyncRead for TcpStream {
     fn poll_read(
         mut self: Pin<&mut Self>,

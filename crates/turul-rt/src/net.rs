@@ -4,7 +4,7 @@
 // A wasm build has no sockets: the socket types have no values there, and what would use one is unreachable.
 #![cfg_attr(
     target_arch = "wasm32",
-    allow(unreachable_code, unused_variables, unused_mut)
+    allow(unreachable_code, unused_variables, unused_mut, dead_code)
 )]
 
 use std::fmt;
@@ -18,11 +18,150 @@ use std::pin::Pin;
 #[cfg(native_backend)]
 use std::pin::pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 pub use turul_rt_core::net::{Connect, DEFAULT_BACKLOG, Listener};
 use turul_rt_core::{BoxFuture, RuntimeHandle};
 
 use crate::Kind;
+
+/// The probes that find an idle connection whose other end has gone. Times are whole seconds, rounded up. Where a
+/// platform cannot set the interval or the number of probes, its own is used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TcpKeepalive {
+    /// How long a connection is idle before the first probe.
+    pub idle: Duration,
+    /// The time between probes that go unanswered.
+    pub interval: Duration,
+    /// How many unanswered probes end the connection.
+    pub retries: u32,
+}
+
+impl Default for TcpKeepalive {
+    fn default() -> Self {
+        Self {
+            idle: Duration::from_secs(15),
+            interval: Duration::from_secs(15),
+            retries: 3,
+        }
+    }
+}
+
+/// What a [`Net`] sets on the TCP connections it opens and on those its listeners accept. `None` leaves the operating
+/// system's behaviour.
+///
+/// A user timeout ends a connection whose sent data goes unacknowledged, or cannot be sent, for that long. The second
+/// includes a live peer that has stopped reading, so accepted connections have none unless it is asked for. It exists
+/// on Linux, Android and Fuchsia and is ignored elsewhere; where it applies, it also decides when unanswered keepalive
+/// probes end a connection, in place of their number. Neither covers the time it takes to connect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TcpOptions {
+    /// Keepalive, on connections of both directions. On by default.
+    pub keepalive: Option<TcpKeepalive>,
+    /// The user timeout of connections this `Net` opens: 30 seconds by default.
+    pub connect_user_timeout: Option<Duration>,
+    /// The user timeout of connections its listeners accept: none by default.
+    pub accept_user_timeout: Option<Duration>,
+}
+
+impl Default for TcpOptions {
+    fn default() -> Self {
+        Self {
+            keepalive: Some(TcpKeepalive::default()),
+            connect_user_timeout: Some(Duration::from_secs(30)),
+            accept_user_timeout: None,
+        }
+    }
+}
+
+/// What a connection's socket reports: [`TcpStream::tcp_options`]. A field is `None` where the platform does not say,
+/// and `user_timeout` also where none is set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AppliedTcpOptions {
+    pub keepalive: bool,
+    pub idle: Option<Duration>,
+    pub interval: Option<Duration>,
+    pub retries: Option<u32>,
+    pub user_timeout: Option<Duration>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod options {
+    use std::io;
+    use std::time::Duration;
+
+    use socket2::SockRef;
+
+    use super::{AppliedTcpOptions, TcpKeepalive};
+
+    fn whole_seconds(time: Duration) -> Duration {
+        Duration::from_secs(time.as_secs() + u64::from(time.subsec_nanos() > 0))
+    }
+
+    #[cfg_attr(
+        not(any(target_os = "linux", target_os = "android", target_os = "fuchsia")),
+        allow(unused_variables)
+    )]
+    pub(super) fn apply(
+        socket: &SockRef<'_>,
+        keepalive: Option<TcpKeepalive>,
+        user_timeout: Option<Duration>,
+    ) -> io::Result<()> {
+        if let Some(keepalive) = keepalive {
+            let probes = socket2::TcpKeepalive::new().with_time(whole_seconds(keepalive.idle));
+            #[cfg(any(
+                target_os = "linux",
+                target_os = "android",
+                target_os = "fuchsia",
+                target_os = "freebsd",
+                target_os = "netbsd",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "windows"
+            ))]
+            let probes = probes
+                .with_interval(whole_seconds(keepalive.interval))
+                .with_retries(keepalive.retries);
+            socket.set_tcp_keepalive(&probes)?;
+        }
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "fuchsia"))]
+        if user_timeout.is_some() {
+            socket.set_tcp_user_timeout(user_timeout)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn read(socket: &SockRef<'_>) -> io::Result<AppliedTcpOptions> {
+        #[allow(unused_mut)]
+        let mut applied = AppliedTcpOptions {
+            keepalive: socket.keepalive()?,
+            idle: None,
+            interval: None,
+            retries: None,
+            user_timeout: None,
+        };
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "android",
+            target_os = "fuchsia",
+            target_os = "freebsd",
+            target_os = "netbsd",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows"
+        ))]
+        {
+            applied.idle = Some(socket.tcp_keepalive_time()?);
+            applied.interval = Some(socket.tcp_keepalive_interval()?);
+            applied.retries = Some(socket.tcp_keepalive_retries()?);
+        }
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "fuchsia"))]
+        {
+            applied.user_timeout = socket.tcp_user_timeout()?;
+        }
+        Ok(applied)
+    }
+}
 
 /// Makes the sockets of one runtime: the current one, from [`Net::current`], or a given one, from
 /// [`Runtime::net`](crate::Runtime::net). A Tokio socket is made by a task of its runtime, which must therefore be
@@ -34,6 +173,7 @@ use crate::Kind;
 pub struct Net {
     kind: Kind,
     runtime: RuntimeHandle,
+    tcp: TcpOptions,
 }
 
 impl fmt::Debug for Net {
@@ -46,7 +186,18 @@ impl fmt::Debug for Net {
 
 impl Net {
     pub(crate) fn new(kind: Kind, runtime: RuntimeHandle) -> Self {
-        Self { kind, runtime }
+        Self {
+            kind,
+            runtime,
+            tcp: TcpOptions::default(),
+        }
+    }
+
+    /// This `Net` with `options` for the connections it opens and for the listeners it binds from now on.
+    #[must_use]
+    pub fn with_tcp(mut self, options: TcpOptions) -> Self {
+        self.tcp = options;
+        self
     }
 
     /// The sockets of the runtime the caller is running on. An error outside a runtime, and on a backend whose sockets
@@ -120,6 +271,7 @@ impl Net {
         Ok(TcpListener {
             socket,
             runtime: self.runtime.clone(),
+            tcp: self.tcp,
         })
     }
 
@@ -142,7 +294,14 @@ impl Net {
             #[cfg(target_arch = "wasm32")]
             Kind::Wasm => return Err(no_sockets()),
         };
-        Ok(TcpStream(socket))
+        let stream = TcpStream(socket);
+        #[cfg(not(target_arch = "wasm32"))]
+        options::apply(
+            &stream.socket(),
+            self.tcp.keepalive,
+            self.tcp.connect_user_timeout,
+        )?;
+        Ok(stream)
     }
 }
 
@@ -197,6 +356,7 @@ enum Listening {
 pub struct TcpListener {
     socket: Listening,
     runtime: RuntimeHandle,
+    tcp: TcpOptions,
 }
 
 impl TcpListener {
@@ -207,7 +367,10 @@ impl TcpListener {
 
     /// Waits for the next connection.
     pub async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
-        match self.socket {
+        #[cfg(target_arch = "wasm32")]
+        match self.socket {}
+        #[cfg(not(target_arch = "wasm32"))]
+        let (stream, peer) = match self.socket {
             #[cfg(native_backend)]
             Listening::Native(ref listener) => listener
                 .accept()
@@ -218,7 +381,16 @@ impl TcpListener {
                 .accept()
                 .await
                 .map(|(stream, peer)| (TcpStream(Connected::Tokio(stream)), peer)),
-        }
+        }?;
+        // As with the other socket options: a connection that is already dead must not stop the listener.
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = options::apply(
+            &stream.socket(),
+            self.tcp.keepalive,
+            self.tcp.accept_user_timeout,
+        );
+        #[cfg(not(target_arch = "wasm32"))]
+        Ok((stream, peer))
     }
 
     /// The address listened on.
@@ -262,6 +434,24 @@ impl TcpStream {
     /// Connects on the current runtime; [`Net::connect`] for another.
     pub async fn connect(host: &str, port: u16) -> io::Result<Self> {
         Net::current()?.connect(host, port).await
+    }
+
+    /// What this connection's socket has of [`TcpOptions`], read from the operating system.
+    pub fn tcp_options(&self) -> io::Result<AppliedTcpOptions> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return options::read(&self.socket());
+        #[cfg(target_arch = "wasm32")]
+        match self.0 {}
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn socket(&self) -> socket2::SockRef<'_> {
+        match self.0 {
+            #[cfg(native_backend)]
+            Connected::Native(ref stream) => stream.into(),
+            #[cfg(tokio_backend)]
+            Connected::Tokio(ref stream) => stream.into(),
+        }
     }
 
     /// The address of the other end.

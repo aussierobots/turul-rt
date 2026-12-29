@@ -1265,6 +1265,7 @@ dependencies = [
  "futures-io",
  "gloo-timers",
  "js-sys",
+ "socket2",
  "trybuild",
  "turul-rt-core",
  "turul-rt-macros",

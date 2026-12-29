@@ -101,6 +101,25 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
+## TCP options
+
+The sockets a `Net` makes have TCP keepalive on, on connections it opens and on those its listeners accept, so an idle connection whose other end has gone ends in an error in place of staying open. `Net::with_tcp` changes or removes each setting, for one client by giving it that `Net` and for one server by binding with it; `TcpStream::tcp_options` reads back what a socket has.
+
+| `TcpOptions` field | Default |
+| --- | --- |
+| `keepalive` | idle 15 s, then every 15 s, ending after 3 unanswered probes |
+| `connect_user_timeout` | 30 s |
+| `accept_user_timeout` | none |
+
+```rust,ignore
+let net = runtime.net().with_tcp(TcpOptions { accept_user_timeout: Some(Duration::from_secs(60)), ..Default::default() });
+```
+
+- A user timeout ends a connection whose sent data goes unacknowledged or cannot be sent for that long, including to a live peer that has stopped reading. Set it on accepted connections only where no reader may stall that long.
+- It exists on Linux, Android and Fuchsia only. Where set, it also decides when unanswered probes end a connection, so on Linux an idle connection to a vanished peer ends after about 30 s by default, and elsewhere after about 60 s. An accepted connection with data unacknowledged by a vanished peer waits for the system's retransmission to give up, which on Linux is about 15 minutes.
+- Platforms that cannot set the probe interval or count use their own. Neither setting covers the time taken to connect.
+- Sockets not made through a `Net` (a backend's own `net` module, or another library's) get none of this. WebAssembly has no sockets.
+
 ## WebAssembly
 
 The same manifest line and imports build for the browser (`wasm32-unknown-unknown`) and WASI preview 2 (`wasm32-wasip2`), on the backend `wasm`, with no feature to set. There the host's event loop runs everything:

@@ -91,6 +91,7 @@ Also open, outside that order:
 | Past capacity native degrades worse than Tokio on the computing loads (found 2026-12-29: control p99 45 to 730 ms against 12 to 22 ms at `mcp-long` 60k and `combined` 100k) | rt | open |
 | **First priority (maintainer, 2026-12-29).** The stall at `combined` 75k: runtime defect or measurement failure | rt | done: a measurement failure, reproduced 1 in 60. Connection attempts dropped at the start of the load (listen queue of 128, both backends) outlasted the warm-up; the scorer refuses such a row ([report](../../benchmarks/runtime-contract/traces/tuned-screen/README.md)) |
 | A configurable listen backlog, 1024 by default on both backends (maintainer, 2026-12-29) | rt | done (ADR-006 D5a) |
+| TCP keepalive on by default, a user timeout on opened connections only, configurable with `Net::with_tcp` (maintainer, 2026-12-29) | rt | done (ADR-006 D5b); a truly vanished peer, macOS and Windows are untested |
 | The load's start corrections verified on their own, apart from the longer backlog (maintainer, 2026-12-29) | rt, with http | open |
 | Loads open their connections before the measured warm-up, or wait longer, so dropped attempts stay out of the window | http | asked 2026-12-29 |
 | No further scheduler experiment until the benchmark is shown sound (2026-12-28) | rt | in force |

@@ -1165,3 +1165,152 @@ fn the_attribute_sets_the_blocking_limits() {
     }
     assert_eq!(places(), 1);
 }
+
+/// A connection and its accepted end, on a listener and a connector made by `net`.
+#[cfg(target_os = "linux")]
+async fn pair(net: &Net) -> (net::TcpStream, net::TcpStream) {
+    let listener = listen(net).await;
+    let port = listener.local_addr().expect("bound").port();
+    let client = net.connect("127.0.0.1", port).await.expect("connects");
+    let (server, _) = listener.accept().await.expect("accepts");
+    (client, server)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn connections_carry_the_tcp_options_of_their_net() {
+    use crate::net::{TcpKeepalive, TcpOptions};
+
+    let seconds = Duration::from_secs;
+    for backend in available() {
+        let runtime = Runtime::builder().backend(backend).build().expect("builds");
+        let net = runtime.net();
+        runtime.block_on(async move {
+            let (client, server) = pair(&net).await;
+            for (stream, user_timeout) in [(&client, Some(seconds(30))), (&server, None)] {
+                let applied = stream.tcp_options().expect("reads");
+                assert!(applied.keepalive);
+                assert_eq!(applied.idle, Some(seconds(15)));
+                assert_eq!(applied.interval, Some(seconds(15)));
+                assert_eq!(applied.retries, Some(3));
+                assert_eq!(applied.user_timeout, user_timeout);
+            }
+            let changed = net.clone().with_tcp(TcpOptions {
+                keepalive: Some(TcpKeepalive {
+                    idle: Duration::from_millis(1500),
+                    interval: seconds(3),
+                    retries: 5,
+                }),
+                connect_user_timeout: None,
+                accept_user_timeout: Some(seconds(7)),
+            });
+            let (client, server) = pair(&changed).await;
+            let (client, server) = (
+                client.tcp_options().expect("reads"),
+                server.tcp_options().expect("reads"),
+            );
+            assert_eq!(client.idle, Some(seconds(2)));
+            assert_eq!(client.retries, Some(5));
+            assert_eq!(client.user_timeout, None);
+            assert_eq!(server.interval, Some(seconds(3)));
+            assert_eq!(server.user_timeout, Some(seconds(7)));
+            let off = net.with_tcp(TcpOptions {
+                keepalive: None,
+                connect_user_timeout: None,
+                accept_user_timeout: None,
+            });
+            let (client, server) = pair(&off).await;
+            for stream in [client, server] {
+                let applied = stream.tcp_options().expect("reads");
+                assert!(!applied.keepalive);
+                assert_eq!(applied.user_timeout, None);
+            }
+        });
+    }
+}
+
+/// A peer that stops reading ends a connection with a user timeout, and not one without.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_user_timeout_ends_a_connection_whose_peer_stops_reading() {
+    use std::future::poll_fn;
+    use std::pin::Pin;
+
+    use futures_io::AsyncWrite;
+
+    use crate::net::TcpOptions;
+
+    /// Writes to a peer that reads nothing until an error, or for `limit`.
+    async fn fails_within(
+        mut stream: net::TcpStream,
+        runtime: &RuntimeHandle,
+        limit: Duration,
+    ) -> bool {
+        let block = vec![0_u8; 65_536];
+        let writing = async move {
+            loop {
+                let wrote = poll_fn(|cx| Pin::new(&mut stream).poll_write(cx, &block)).await;
+                if wrote.is_err() {
+                    break;
+                }
+            }
+        };
+        runtime.timeout(limit, writing).await.is_ok()
+    }
+
+    for backend in available() {
+        let runtime = Runtime::builder().backend(backend).build().expect("builds");
+        let handle = runtime.handle();
+        let net = runtime.net().with_tcp(TcpOptions {
+            connect_user_timeout: Some(Duration::from_secs(1)),
+            ..TcpOptions::default()
+        });
+        runtime.block_on(async move {
+            let limit = Duration::from_secs(20);
+            let (client, _unread) = pair(&net).await;
+            assert!(fails_within(client, &handle, limit).await, "{backend}");
+            let (_unread, server) = pair(&net).await;
+            assert!(
+                !fails_within(server, &handle, Duration::from_secs(4)).await,
+                "{backend}"
+            );
+        });
+    }
+}
+
+/// A live connection that says nothing outlasts the time it would take to give up on a peer that had gone: its probes
+/// are answered.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_silent_connection_with_a_live_peer_is_kept() {
+    use std::future::poll_fn;
+    use std::pin::Pin;
+
+    use futures_io::{AsyncRead, AsyncWrite};
+
+    use crate::net::{TcpKeepalive, TcpOptions};
+
+    let second = Duration::from_secs(1);
+    for backend in available() {
+        let runtime = Runtime::builder().backend(backend).build().expect("builds");
+        let handle = runtime.handle();
+        let net = runtime.net().with_tcp(TcpOptions {
+            keepalive: Some(TcpKeepalive {
+                idle: second,
+                interval: second,
+                retries: 2,
+            }),
+            connect_user_timeout: Some(second * 2),
+            accept_user_timeout: Some(second * 2),
+        });
+        runtime.block_on(async move {
+            let (mut client, mut server) = pair(&net).await;
+            handle.sleep_until(handle.now() + second * 6).await;
+            let wrote = poll_fn(|cx| Pin::new(&mut client).poll_write(cx, b"x")).await;
+            assert_eq!(wrote.expect("writes"), 1, "{backend}");
+            let mut read = [0_u8; 1];
+            let got = poll_fn(|cx| Pin::new(&mut server).poll_read(cx, &mut read)).await;
+            assert_eq!(got.expect("reads"), 1, "{backend}");
+        });
+    }
+}
