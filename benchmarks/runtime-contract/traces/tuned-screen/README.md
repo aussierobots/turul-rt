@@ -9,4 +9,6 @@ Chooses the one arm a side and load that the confirmation campaign runs: native 
 
 **The choice, fixed before the run.** For each load family and side: of the arms whose rows all validated and whose CPU a request is within 1.03 times the side's lowest, the one with the lowest geometric mean of every operation's p50 and p99 over both rates, each taken as a ratio to the side's first arm in the table. A screen is not a result and no figure from it is reported as one.
 
+**Rates.** `mcp-long` 30k and 40k, `a2a-live` 50k and 100k, `combined` 50k and 75k. The upper rates of the two computing loads are lower than the default comparisons' 60k and 100k, which were beyond capacity for every server on version 4; 40k and 75k were then checked to be delivered in full, on native's default and Tokio's, before the screen ran. The confirmation uses the same rates.
+
 `screen.sh declare DIR` runs each arm once and `declare.py` writes `arms.json` from what each said, committed before the screen.

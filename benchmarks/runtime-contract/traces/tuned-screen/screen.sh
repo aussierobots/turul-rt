@@ -59,11 +59,13 @@ if [[ $1 == declare ]]; then
 fi
 
 for r in $(seq "$1"); do
-  for rate in 30000 60000; do
+  for rate in 30000 40000; do
     measure "$r" "mcp-long-$(( rate / 1000 ))k" "$rate" "${mcp[@]}"
   done
   for rate in 50000 100000; do
     measure "$r" "a2a-live-$(( rate / 1000 ))k" "$rate" "${a2a[@]}"
+  done
+  for rate in 50000 75000; do
     measure "$r" "combined-$(( rate / 1000 ))k" "$rate" "${mcp[@]}"
   done
   echo "round $r $(date +%T)"
