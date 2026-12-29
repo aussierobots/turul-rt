@@ -23,7 +23,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           # The test runner has to be the version of `wasm-bindgen` in Cargo.lock.
-          tool: cargo-deny,wasmtime,wasm-bindgen@0.2.130
+          tool: cargo-deny,wasmtime,wasm-bindgen@0.2.131
       # The workspace tests run under coverage, and Clippy, loom, Miri and the safe-Rust check each have a workflow.
       - name: Run the gates
         run: scripts/ci-gates.sh
