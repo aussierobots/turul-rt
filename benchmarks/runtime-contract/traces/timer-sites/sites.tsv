@@ -1,0 +1,4 @@
+load	requests	events_a_request	site	registered	fired	dropped
+stream	1000	16	turul-http src/body.rs:311 (heartbeat)	16005	0	16005
+stream	1000	16	turul-http src/hyper/timer.rs:65 (connection, 80 connections)	81	0	81
+echo	1000	0	turul-http src/hyper/timer.rs:65 (connection, 80 connections)	81	0	81

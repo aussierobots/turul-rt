@@ -27,7 +27,7 @@ What a framework knows about an operation is declarative metadata and optional: 
 
 ## Queued tasks
 
-- **Workload-aware scheduling** (requested 2026-12-23): the Control, User, Cpu and Blocking classes with protected control, bounded compute capacity and lending of idle capacity, prototyped on the existing mechanisms. It follows the current comparisons with Tokio. Approved to build on 2026-12-26; the scope is row 4 of [park-review.md](park-review.md).
+- **Workload-aware scheduling** (requested 2026-12-23): the Control, User, Cpu and Blocking classes with protected control, bounded compute capacity and lending of idle capacity, prototyped on the existing mechanisms. It follows the current comparisons with Tokio. Approved to build on 2026-12-26; what is open is in [park-review.md](park-review.md).
 - **Native run queue**: on one worker its `push` and `pop` are the largest cost of a message ([performance-investigation.md](performance-investigation.md)).
 - **Compile-time specialisation of the Tokio spawn path**: deferred 2026-12-26; assessed 2026-12-28 and not recommended ([`traces/spawn-paths`](../../benchmarks/runtime-contract/traces/spawn-paths/README.md)).
 - **Adapting a worker's turn to the load** inside one configuration: to be investigated, not started (ADR-009 D7).

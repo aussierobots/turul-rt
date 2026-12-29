@@ -40,6 +40,8 @@ Counting only: no setting was swept and no default changed. 2026-12-30, 07:37 to
 
 A woken worker runs about 70 tasks. About one wake in five is for nothing. Tokio prints no matching counts.
 
+These counts are from a build with `counters`, whose cost is not measured: they say what happens, not how fast. The timers are the response's keep-alive sleep, one an event ([`timer-sites`](../timer-sites/README.md)).
+
 ## Not measured
 
 Who woke which thread: it needs kernel tracing, which this account may not read. While a load runs: `sudo perf record -a -g -e sched:sched_waking -e sched:sched_switch -o /tmp/wake.data -- sleep 3`.
