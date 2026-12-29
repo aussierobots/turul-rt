@@ -53,6 +53,8 @@ Feasible. The client can go first; the server waits on the runtime gaps and on a
 
 **Its own ADR and plan** are proposed in [turul-a2a pull request 7](https://github.com/aussierobots/turul-a2a/pull/7), as one breaking `0.3.0` for client and server, which its session says the maintainer decided; that differs from the planning-only brief here and from the `0.4.0` above, and is not confirmed to this plan. Reviewed here so far: its sections on the root scope, task classes and shutdown. The first two match the contract. Shutdown has to await each aborted executor's handle before it commits a failure for its task, because cancelling takes effect at the next poll and a scope cannot be awaited.
 
+**Its proposed ways for the open items** (not yet approved): Lambda, gRPC, DynamoDB and SQS on the Tokio backend only, isolated by crate or feature and refused with an error on native; SQLite and PostgreSQL tried on native with `sqlx`'s smol runtime, Tokio only if the parity suites fail; its libraries depend on `turul-rt-core` alone, so the application chooses the backend; order of tests on the Tokio backend, client, server runtime calls, server HTTP and Lambda adapter, push and isolation, examples, comparison, one pull request each; rollback by reverting, with nothing published until all steps are done; accepted when the wire contract is unchanged, the suites pass on both backends and paired benchmarks run against Tokio baselines. It takes those baselines and pins versions first, and **starts no migration until the maintainer has reviewed this plan**.
+
 ## Decisions for the maintainer, so far
 
 | Question | Ways |
