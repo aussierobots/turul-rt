@@ -42,6 +42,22 @@ A woken worker runs about 70 tasks. About one wake in five is for nothing. Tokio
 
 These counts are from a build with `counters`, whose cost is not measured: they say what happens, not how fast. The timers are the response's keep-alive sleep, one an event ([`timer-sites`](../timer-sites/README.md)).
 
+## Where the workers switch out
+
+[`sites.py`](sites.py), rows in [`sites.tsv`](sites.tsv): the stack at every context switch of the worker threads for one second, one run each, `turul-rt` `07fb648` and `turul-a2a` `d56f9c8` built with line tables. Switches per request offered:
+
+| Load | Server | Reactor wait | Parked | Contended lock | All |
+| --- | --- | --- | --- | --- | --- |
+| stream 3,500 | native | 10.9 | 12.9 | 1.7 | 25.8 |
+| | Tokio | 6.3 | 11.7 | 0.36 | 18.4 |
+| get 145,000 | native | 1.10 | 0.81 | under 0.02 | 1.92 |
+| | Tokio | 0.70 | 0.10 | under 0.02 | 0.81 |
+
+- **Nearly every switch is a worker going idle**, 93 in a hundred on native's streams: waiting in the reactor or parked. Allocation by the application is not where they switch.
+- On streams most of native's excess is reactor waits (4.6 a request), then the contended lock (1.3) and parking (1.2). On reads it is parking (0.7), then reactor waits (0.4).
+- The contended lock is one in the C library; one stack looked at by hand was the allocator's arena lock under `realloc`. Its callers were not counted.
+- A park is told from a lock by the value the futex wait expected. Tokio parks on a condition variable, which the script reports as `other futex wait`; that this is its park is inferred. Callers above the C library's `syscall` were not recovered.
+
 ## Not measured
 
 Who woke which thread: it needs kernel tracing, which this account may not read. While a load runs: `sudo perf record -a -g -e sched:sched_waking -e sched:sched_switch -o /tmp/wake.data -- sleep 3`.

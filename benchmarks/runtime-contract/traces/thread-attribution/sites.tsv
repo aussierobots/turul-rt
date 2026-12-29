@@ -1,0 +1,87 @@
+shape	arm	kind	switches	share
+stream	native	thread park (futex)	51637	0.4998
+stream	native	reactor wait	43737	0.4233
+stream	native	lock	6747	0.0653
+stream	native	allocator	757	0.0073
+stream	native	elsewhere: __syscall_cancel_arch_end	156	0.0015
+stream	native	elsewhere: no user stack	87	0.0008
+stream	native	contended std mutex (futex)	75	0.0007
+stream	native	syscall: not a futex wait	56	0.0005
+stream	native	elsewhere: __memcmp_evex_movbe	25	0.0002
+stream	native	elsewhere: cfree@GLIBC_2.2.5	10	0.0001
+stream	native	elsewhere: _int_free_chunk	10	0.0001
+stream	native	elsewhere: __memmove_avx512_unaligned_erms	9	0.0001
+stream	native	elsewhere: clock_gettime@@GLIBC_2.17	5	0.0000
+stream	native	elsewhere: __libc_malloc2	4	0.0000
+stream	native	elsewhere: _int_free_create_chunk	3	0.0000
+stream	native	elsewhere: __sched_yield	3	0.0000
+stream	tokio	other futex wait	46778	0.6358
+stream	tokio	reactor wait	25059	0.3406
+stream	tokio	lock	1450	0.0197
+stream	tokio	allocator	230	0.0031
+stream	tokio	syscall: not a futex wait	11	0.0001
+stream	tokio	elsewhere: __syscall_cancel_arch_end	10	0.0001
+stream	tokio	elsewhere: no user stack	5	0.0001
+stream	tokio	lock: drop_glue<bytes::bytes::Shared>	4	0.0001
+stream	tokio	lock: drop_key_val<alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrI	4	0.0001
+stream	tokio	elsewhere: __memmove_avx512_unaligned_erms	4	0.0001
+stream	tokio	lock: serialize<serde_json::value::ser::MapKeySerializer>	2	0.0000
+stream	tokio	elsewhere: _int_free_chunk	2	0.0000
+stream	tokio	lock: <turul_a2a::http::Inner>::route::{closure#0}	1	0.0000
+stream	tokio	allocator: serialize<serde_json::value::ser::MapKeySerializer>	1	0.0000
+stream	tokio	lock: drop_glue<turul_a2a::storage::in_memory::StoredTask>	1	0.0000
+stream	tokio	lock: drop_in_place<serde_json::value::Value>	1	0.0000
+stream	tokio	lock: clone<turul_a2a_proto::lf::a2a::v1::part::Content>	1	0.0000
+stream	tokio	lock: drop_glue<turul_a2a_types::artifact::Artifact>	1	0.0000
+stream	tokio	elsewhere: lock	1	0.0000
+stream	tokio	lock: with_capacity_in<turul_a2a_proto::lf::a2a::v1::Artifact, alloc::alloc::Global>	1	0.0000
+stream	tokio	lock: try_new_uninit_in<alloc::collections::btree::node::LeafNode<alloc::string::String, serde_json::value::Value>, 	1	0.0000
+stream	tokio	lock: to_vec<serde_json::value::Value>	1	0.0000
+stream	tokio	allocator: new<turul_rt_core::task::Run<turul_rt_core::class::{impl#1}::spawn::{async_block_env#1}<turul_a2a::server::spa	1	0.0000
+stream	tokio	lock: with_capacity_in<turul_a2a_proto::lf::a2a::v1::Part, alloc::alloc::Global>	1	0.0000
+stream	tokio	lock: <turul_a2a::storage::in_memory::InMemoryA2aStorage as turul_a2a::storage::atomic::A2aAtomicStore>::update_task	1	0.0000
+get	native	reactor wait	159992	0.5735
+get	native	thread park (futex)	118380	0.4244
+get	native	lock	252	0.0009
+get	native	elsewhere: __syscall_cancel_arch_end	149	0.0005
+get	native	syscall: not a futex wait	89	0.0003
+get	native	elsewhere: no user stack	36	0.0001
+get	native	elsewhere: __memmove_avx512_unaligned_erms	33	0.0001
+get	native	contended std mutex (futex)	12	0.0000
+get	native	allocator	8	0.0000
+get	native	elsewhere: __libc_malloc2	2	0.0000
+get	native	elsewhere: _int_free_chunk	2	0.0000
+get	native	elsewhere: __memcmp_evex_movbe	2	0.0000
+get	native	elsewhere: drop<dyn turul_a2a::storage::event_store::A2aEventStore, alloc::alloc::Global>	1	0.0000
+get	native	elsewhere: __internal_syscall_cancel	1	0.0000
+get	native	elsewhere: cfree@GLIBC_2.2.5	1	0.0000
+get	tokio	reactor wait	102472	0.8742
+get	tokio	other futex wait	14430	0.1231
+get	tokio	lock	130	0.0011
+get	tokio	elsewhere: __syscall_cancel_arch_end	45	0.0004
+get	tokio	elsewhere: __memmove_avx512_unaligned_erms	45	0.0004
+get	tokio	elsewhere: no user stack	30	0.0003
+get	tokio	lock: drop_glue<bytes::bytes_mut::Shared>	15	0.0001
+get	tokio	lock: new<turul_a2a::http::{impl#1}::handle::{async_block_env#0}>	12	0.0001
+get	tokio	lock: new<turul_rt_core::task::Run<turul_rt_core::class::{impl#1}::spawn::{async_block_env#1}<turul_a2a::server::ser	5	0.0000
+get	tokio	allocator	5	0.0000
+get	tokio	syscall: not a futex wait	4	0.0000
+get	tokio	elsewhere: __libc_malloc2	4	0.0000
+get	tokio	elsewhere: clock_gettime@@GLIBC_2.17	4	0.0000
+get	tokio	contended std mutex (futex)	2	0.0000
+get	tokio	elsewhere: _int_free_chunk	2	0.0000
+get	tokio	lock: drop_key_val<alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrI	1	0.0000
+get	tokio	elsewhere: drop<turul_http::context::Served, alloc::alloc::Global>	1	0.0000
+get	tokio	elsewhere: free_perturb	1	0.0000
+get	tokio	elsewhere: append_elements_unreserved<u8, alloc::alloc::Global>	1	0.0000
+get	tokio	executor park	1	0.0000
+get	tokio	elsewhere: <turul_rt_core::cancel::CancelledFuture as core::future::future::Future>::poll	1	0.0000
+get	tokio	elsewhere: <http::header::map::HeaderMap>::try_reserve_one	1	0.0000
+get	tokio	allocator: <a2a_bench_server::Bench as turul_a2a::executor::AgentExecutor>::agent_card	1	0.0000
+get	tokio	lock: serialize<serde_json::value::ser::MapKeySerializer>	1	0.0000
+get	tokio	elsewhere: <turul_a2a::http::Inner>::route::{closure#0}	1	0.0000
+get	tokio	elsewhere: <serde_json::value::ser::SerializeMap as serde_core::ser::SerializeStruct>::serialize_field::<alloc::string::S	1	0.0000
+get	tokio	elsewhere: write<turul_a2a_proto::lf::a2a::v1::Part>	1	0.0000
+get	tokio	elsewhere: <u32>::_fmt_inner	1	0.0000
+get	tokio	elsewhere: cfree@GLIBC_2.2.5	1	0.0000
+get	tokio	elsewhere: __madvise	1	0.0000
