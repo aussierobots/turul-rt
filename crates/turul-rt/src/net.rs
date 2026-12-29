@@ -367,9 +367,9 @@ impl TcpListener {
 
     /// Waits for the next connection.
     pub async fn accept(&self) -> io::Result<(TcpStream, SocketAddr)> {
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(not(any(native_backend, tokio_backend)))]
         match self.socket {}
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(any(native_backend, tokio_backend))]
         let (stream, peer) = match self.socket {
             #[cfg(native_backend)]
             Listening::Native(ref listener) => listener
@@ -383,13 +383,13 @@ impl TcpListener {
                 .map(|(stream, peer)| (TcpStream(Connected::Tokio(stream)), peer)),
         }?;
         // As with the other socket options: a connection that is already dead must not stop the listener.
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(any(native_backend, tokio_backend))]
         let _ = options::apply(
             &stream.socket(),
             self.tcp.keepalive,
             self.tcp.accept_user_timeout,
         );
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(any(native_backend, tokio_backend))]
         Ok((stream, peer))
     }
 
