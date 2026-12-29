@@ -105,7 +105,7 @@ Also open, outside that order:
 | Every UNVERIFIED row of this list is verified, or the maintainer has deferred it by name (maintainer, 2026-12-29) | rt, http | open |
 | The framework migration plan: written, with both assessments; integration approved as development work (maintainer, 2026-12-29) | rt, with the framework sessions | done; [framework-migration.md](framework-migration.md) |
 | `mpsc` `try_send` and `try_recv` with tests (maintainer, 2026-12-29) | rt | done |
-| Tokio baselines of both frameworks before any integration (maintainer, 2026-12-29) | a2a, mcp; rt for the measuring slots | `turul-a2a` server done (its pull request 8), client paired later; `turul-mcp` measuring |
+| Tokio baselines of both frameworks before any integration (maintainer, 2026-12-29) | a2a, mcp; rt for the measuring slots | done for both servers 2026-12-29; `turul-a2a`'s client measured later, paired |
 | The three comparisons on real framework workloads (maintainer, 2026-12-29) | all | after integration |
 | ARM64 validation and performance qualification before final adoption (maintainer, 2026-12-29) | rt | open; does not block integration |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
