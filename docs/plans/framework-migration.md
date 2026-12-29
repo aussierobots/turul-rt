@@ -97,6 +97,8 @@ Lambda, gRPC and the storage that needs Tokio stay on their current implementati
 
 **`turul-mcp-framework`'s server baseline is recorded** (2026-12-29, branch `feat/0.5.0-baselines`: 20 cases, 10 runs each, every rate held, as its session reports). Both frameworks' released servers leave `TCP_NODELAY` off; this one measured streamed replies at about 1,550 a second without it and 8,000 with it, and its baseline includes the correction. Both `turul-rt` backends set `TCP_NODELAY` on what they accept and connect, so a ported server has it, and the port is compared with the corrected baseline.
 
+**First integration results, as the framework sessions report them** (2026-12-29, pinned pair below; not verified here): `turul-a2a`'s client is ported, its tests passing on native and Tokio and against a live server from WebAssembly under Node; `turul-mcp-framework`'s 2026-07-28 server runs on `turul-http`, its server suites passing on Tokio (460 tests) and a smaller set on native (JSON and streamed tool calls, background tasks, a shutdown that lets a request finish). Neither reports a gap in `turul-rt` or `turul-http`.
+
 **The pair to pin** (2026-12-29, `mpsc` `try_send` and `try_recv` included): `turul-rt` `a1af56dfa5fbeff088981a8a9866a4d62096b399fb496494076c21ada3052b53` with `turul-http` `33d2d5f6dc30cbacd71a32a504deedc60e699ed9c70c99b3e1dc3aa5f0d70db8`. `turul-http`'s session reports its full local gates passing on the same code.
 
 **Tasks workers before `turul-task` exists:** a scope the server owns. Shutdown drains first, awaiting each worker's handle up to the grace, then cancels the scope; a scope alone can only cancel.
