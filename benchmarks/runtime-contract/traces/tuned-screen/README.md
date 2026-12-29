@@ -24,3 +24,25 @@ Chooses the one arm a side and load that the confirmation campaign runs: native 
 | `combined` | short turns, shared newest-task slot | `event_interval=7` with `block_in_place` |
 
 `screen.sh confirm DIR` then runs these six, ten rounds, into `confirm.tsv`.
+
+## Confirmation: tuned native against tuned stable Tokio
+
+2026-12-29, ten rounds of the six chosen arms, 120 rows, every one validated; same revisions and binary as the screen (turul-rt `4843717`, `turul-http` `b452cee`, workload version 4). [`confirm.tsv`](confirm.tsv) holds the rows and [`report.py`](report.py) prints every figure below from them.
+
+| Case | Native arm / Tokio arm | Pass | Fail | Inconclusive |
+| --- | --- | --- | --- | --- |
+| `mcp-long` 30k | `mixed-compute` / `block_in_place` | 5 | 0 | 8 |
+| `mcp-long` 40k | `mixed-compute` / `block_in_place` | 8 | 1 | 4 |
+| `combined` 50k | short turns / `block_in_place` | 16 | 1 | 6 |
+| `combined` 75k | short turns / `block_in_place` | not compared | | |
+| `a2a-live` 50k | short turns / `global_queue_interval=7` | 7 | 5 | 3 |
+| `a2a-live` 100k | short turns / `global_queue_interval=7` | 5 | 1 | 9 |
+
+- **Computing loads: level, with some tails ahead.** Native's p99 is 15 to 25 in a hundred lower for stream, progress, list and computing calls at `combined` 50k, and for computing calls at `mcp-long` 40k. It fails control p50 at `mcp-long` 40k (1.12) and send p50 at `combined` 50k (1.17). The large margins native showed against Tokio's defaults are not there against `block_in_place`.
+- **`a2a-live`: native is behind.** At 50k its p99 is 45 to 87 in a hundred higher for send, poll, control and stream. At 100k the one failure is poll p50 (1.19) and most tails are inconclusive.
+- **Held-stream events arrive sooner on native at the median**, at about a tenth of Tokio's time on the `a2a-live` and `combined` 50k cases.
+- **CPU a request is the same**, within 2 in a hundred.
+- **`combined` 75k is not compared.** In round 9 native answered 2 in a hundred more requests than the rest of the rounds and its control p99 was 48 ms against about 1.5 ms: it stalled once and caught up inside the window. The scorer refuses unequal work, and no round is dropped after the fact.
+- **ADR-001's qualification is not met.** No load family passes every measure.
+
+What each side needed: Tokio's computing arm changes application code (`block_in_place` around computing calls); native's computing arms are settings only.
