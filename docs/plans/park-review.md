@@ -32,7 +32,7 @@ Revised 2026-12-30, after a review found a count of 13.6 timers a request explai
 | Order | Work | Owner | Done when | State |
 | --- | --- | --- | --- | --- |
 | 1 | The timer record corrected: a streamed reply registers one timer an event, at its keep-alive sleep ([`timer-sites`](../../benchmarks/runtime-contract/traces/timer-sites/README.md)) | rt | the record matches a count by call site | done 2026-12-30 |
-| 2 | That timer churn: the present code, no keep-alive and a reused deadline compared on both backends, keeping the comment after silence and the slow-reader protection | turul-http | a stream's timers do not grow with its events, and the effect is measured | asked 2026-12-30 |
+| 2 | That timer churn: the present code, no keep-alive and a reused deadline compared on both backends, keeping the comment after silence and the slow-reader protection | turul-http | a stream's timers do not grow with its events, and the effect is measured | fixed in `turul-http` `b817709` (one timer a body, 16 to 1 for 16 frames); effect not sized (macOS screen too noisy), Linux wake-ups to measure |
 | 3 | What instrumentation costs: paired release builds with counters off, counters on and tracing on, and the harness's own counters. Only an uninstrumented build qualifies | rt-oats; turul-http for its harness | each cost has a figure and an interval | asked 2026-12-30 |
 | 4 | Where worker threads block, then which wake-ups and hand-offs are unnecessary | rt-oats | each large site has its share | in progress |
 | 5 | One targeted, configurable change from 2 to 4, keeping card and get tail latency, against tuned Tokio from clean revisions | rt | 10% on a failing measure named beforehand, nothing materially worse | after 3 and 4 |
@@ -85,6 +85,7 @@ Also open, outside that order (finished items are in history):
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 | A measured row says whether its server counted, and `score.py` refuses one that did (review, 2026-12-30). Tracing is applied from outside and cannot be told by the server | rt | done 2026-12-30 |
 | The production mix of operations, to weight the regression screen; unknown, so nothing is weighted | maintainer | to be given, or left unweighted |
+| 25 connection resets in one native run of the reused keep-alive deadline (macOS, `turul-http` screen), not reproduced in others; cause to be found before that code is relied on | turul-http | asked 2026-12-30 |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.
 
