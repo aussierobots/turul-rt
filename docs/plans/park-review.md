@@ -86,6 +86,7 @@ Also open, outside that order (finished items are in history):
 | A measured row says whether its server counted, and `score.py` refuses one that did (review, 2026-12-30). Tracing is applied from outside and cannot be told by the server | rt | done 2026-12-30 |
 | The production mix of operations, to weight the regression screen; unknown, so nothing is weighted | maintainer | to be given, or left unweighted |
 | 25 connection resets in one native run of the reused keep-alive deadline (macOS, `turul-http` screen), not reproduced in others; cause to be found before that code is relied on | turul-http | not reproduced in 20 paired runs of each build; those requests reached no handler, and the changed code runs only on a returned response; cause not established (`turul-http` `fa543e1`) |
+| Linux confirmation of the keep-alive fix on both backends (CPU, timer registrations, worker wake-ups, latency), the listen backlog in effect confirmed (somaxconn 128 on the Mac, 4096 on the Linux machine), and a count of other timers on hot paths, client and stalled writes included (review, 2026-12-30) | turul-http | asked 2026-12-30 |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.
 
