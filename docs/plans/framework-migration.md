@@ -1,6 +1,6 @@
 # Framework migration plan (draft)
 
-**Draft for the maintainer's review. Nothing here is approved, and no framework, version or default changes until it is.** Brief: [roadmap](roadmap.md#the-framework-migration-plan). Started 2026-12-29; `turul-mcp-framework`'s own assessment is outstanding.
+**Draft for the maintainer's review. Nothing here is approved, and no framework, version or default changes until it is.** Brief: [roadmap](roadmap.md#the-framework-migration-plan). Started 2026-12-29; both framework sessions have returned their assessments.
 
 What ADR-001 already says changes in each framework is in [adr-001-impact.md](adr-001-impact.md), and where they use Tokio in [baseline-inventory.md](baseline-inventory.md). This plan does not repeat them.
 
@@ -11,7 +11,7 @@ What ADR-001 already says changes in each framework is in [adr-001-impact.md](ad
 | Architecture, this plan, the runtime contract and backends | `turul-rt` |
 | HTTP, SSE, TLS, client | `turul-http` |
 | Assessment and, later, migration of `turul-a2a` | its session (returned 2026-12-29) |
-| Assessment and, later, migration of `turul-mcp-framework` | its session (asked 2026-12-29, not yet started) |
+| Assessment and, later, migration of `turul-mcp-framework` | its session (returned 2026-12-29) |
 
 ## Surveyed
 
@@ -55,6 +55,66 @@ Feasible. The client can go first; the server waits on the runtime gaps and on a
 
 **Its proposed ways for the open items** (not yet approved): Lambda, gRPC, DynamoDB and SQS on the Tokio backend only, isolated by crate or feature and refused with an error on native; SQLite and PostgreSQL tried on native with `sqlx`'s smol runtime, Tokio only if the parity suites fail; its libraries depend on `turul-rt-core` alone, so the application chooses the backend; order of tests on the Tokio backend, client, server runtime calls, server HTTP and Lambda adapter, push and isolation, examples, comparison, one pull request each; rollback by reverting, with nothing published until all steps are done; accepted when the wire contract is unchanged, the suites pass on both backends and paired benchmarks run against Tokio baselines. It takes those baselines and pins versions first, and **starts no migration until the maintainer has reviewed this plan**.
 
+## `turul-mcp-framework` (its session's assessment, by reading `main` at 85d21942)
+
+The 2026-07-28 HTTP server and the client can move; 2025-11-25 stays on Tokio, as its own build. There is no stdio transport.
+
+**Public API that must change:** `RouteHandler` (hyper types, implemented by applications), the prelude's re-export of `tokio` (and of `lambda_http` in the Lambda crate), `StreamManager`'s Tokio types, `StreamableHttpHandler` and its response helpers, and the client's Tokio channel and guard types.
+
+**Runtime use:** request cancellation on a closed response stream fits the request scope; Tasks workers are spawned apart from the request and need a server-owned scope; `SessionContext::should_log_sync` blocks a worker with `block_on` and is removed first; there is no shutdown or drain today. From `turul-rt-core` it lacks `mpsc` `try_send` and `try_recv` (listen broadcast relies on `try_send` so one slow reader does not hold the rest), and uses an unbounded send better made bounded, `oneshot`, async locks, an interval and a stream over a receiver, the last four coverable by runtime-neutral crates.
+
+**Dispatch and classes:** one method sees every request. `Control`: discover, the list methods, `tasks/get`, `update` and `cancel`, and setting up `subscriptions/listen`. `User`: tool calls, reads, prompts, completion, custom handlers and Tasks workers. `Cpu` only by an override on a tool's registration; a blocking tool calls `spawn_blocking` itself. Middleware, token validation and key fetches run before every method, so a `Control` request can wait on them.
+
+**Stays on Tokio for now:** SQL and AWS storage, Lambda, and OAuth until `turul-jwt-validator` has a transport that does not need Tokio. Its minimum Rust version rises to 1.94.
+
+**Tests and baselines:** 1545 `#[tokio::test]` across both lanes and wire-level suites that speak HTTP, which are the ones held constant. **No performance baseline exists.** **Version:** `0.5.0`, which needs the maintainer's word.
+
+It also reports that `tasks/get`, `update` and `cancel` now carry the caller (the store is keyed by the token's `sub`), which `adr-001-impact.md` does not say; without OAuth the task id is still the only check.
+
+## Order
+
+Each step is its own pull request in the owning repository, and leaves the suites passing.
+
+| Phase | Work | Owner | Starts when |
+| --- | --- | --- | --- |
+| 0 | This plan reviewed; the decisions below taken | maintainer | now |
+| 0 | Tokio performance baselines of both frameworks' servers and clients | a2a, mcp | a quiet measuring machine |
+| 0 | A pinned pair of `turul-rt` and `turul-http`, consumed by path from private clones, and CI that builds the set from those pins | rt, http, a2a, mcp | pairs exist; CI after review |
+| 0 | `mpsc` `try_send` and `try_recv` in the contract, if approved | rt | review |
+| 0 | A Tokio-free transport for `turul-jwt-validator`, or OAuth stays on Tokio | jwt-validator | review |
+| 1 | Tokio types and re-exports out of public APIs, blocking calls removed; still on Tokio, behaviour unchanged except the types | a2a, mcp | phase 0 |
+| 2 | Clients onto `turul-http` | a2a, mcp; http for gaps | 1 |
+| 3 | Server cores onto `RuntimeHandle` and scopes, classification at dispatch, shutdown with a grace; Tokio backend | a2a, mcp | 1 |
+| 4 | Serving onto `turul-http`'s handler; routing and CORS in the frameworks | a2a, mcp; http for gaps | 3 |
+| 5 | Native for the parts proven to run on it; the comparisons on real framework loads | all | 4 |
+| 6 | Lambda, once an adapter exists | rt, a2a, mcp | adapter built |
+
+**Tasks workers before `turul-task` exists:** a scope the server owns. Shutdown drains first, awaiting each worker's handle up to the grace, then cancels the scope; a scope alone can only cancel.
+
+## Risks
+
+| Risk | Held by |
+| --- | --- |
+| Native tasks call into libraries that need a Tokio runtime (SQL, AWS SDK, tonic) and fail at run time | Those parts are refused on native with an error at build or start, and tested |
+| Cancellation or commit-after-cancel behaviour is lost | Existing cancellation suites run unchanged; a commit follows the awaited handle of what it commits for |
+| Control work starved by other work, lease renewal above all | Classes set at dispatch; a test under computing load |
+| The guard against server-side request forgery weakens | Push stays on `reqwest` until the client has what it needs |
+| A client silently stops honouring proxies or redirects | Each difference from `reqwest` decided and written before phase 2 |
+| An application's code names a type that changes | One breaking release a framework, with migration notes |
+
+## Rollback
+
+Revert the pull request while nothing is published; after publishing, the previous release, kept patchable until the port has run in production. No compatibility switch is kept in code. Choosing Tokio at startup stays available where a part misbehaves on native.
+
+## Acceptance
+
+- Wire behaviour unchanged: the protocol and wire-level suites pass as they are.
+- All suites pass on the Tokio backend, and on native for every part claimed to support it.
+- No library names a backend, and no public API names a Tokio type except in parts declared Tokio-only.
+- Cancellation, deadlines, shutdown and admission have tests in each framework.
+- The three comparisons of ADR-001 on real framework loads, against the baselines of phase 0, judged by ADR-001's thresholds.
+- ADRs, READMEs, migration notes and changelogs say what changed; independent package checks pass where publication is possible.
+
 ## Decisions for the maintainer, so far
 
 | Question | Ways |
@@ -65,6 +125,11 @@ Feasible. The client can go first; the server waits on the runtime gaps and on a
 | `into_router` | Keep returning `axum::Router`, or change it |
 | Graceful shutdown for A2A | A new feature: add it, or keep today's behaviour |
 | Native by default | Now, or only after ADR-001's gate, as now decided |
+| ARM64 validation before framework changes | Keep (as decided), or drop |
+| `mpsc` `try_send` and `try_recv` in the contract | Add (proposed), or have the frameworks design around them |
+| HTTP/2 for clients | Accept HTTP/1.1 (today), or require HTTP/2 before the port |
+| `turul-a2a` version | One `0.3.0`, as its session reports you decided, or `0.4.0` |
+| `turul-mcp-framework` `0.5.0`, `turul-rt` and `turul-http` `0.1.0` | Approve the minor bumps |
 
 ## Conflicts with what is already decided
 
@@ -73,7 +138,3 @@ Feasible. The client can go first; the server waits on the runtime gaps and on a
 | ADR-001 M3: Tokio stays the frameworks' default backend; `CLAUDE.md`: they default to native once ADR-001's gate passes | Native by default | The maintainer says whether the gate still applies |
 | Linux ARM64 validation precedes any framework change (ADR-001, roadmap) | Not mentioned | Kept unless the maintainer drops it |
 | Versions: a minor bump only for a new MCP revision or the maintainer's word | `0.1.0` for `turul-rt` and `turul-http` | The brief is that word for the plan; the bump itself waits for approval |
-
-## Still to write
-
-Migration order, compatibility risks, rollback, tests, documentation, acceptance criteria, baselines and the phased checklist, once both framework assessments are in.
