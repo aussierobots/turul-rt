@@ -53,3 +53,23 @@ On an MCP-shaped load offered more than four processors could carry ([overload](
 `Control` and compute workers ([mixed compute](mixed-compute.md)) are the other means; neither has been shown to make native match Tokio past capacity.
 
 The HTTP side of this guide: [turul-http, overload](https://github.com/aussierobots/turul-http/blob/main/docs/workloads/overload.md).
+
+## A burst of new connections
+
+A listener queues 1024 connections that have not been accepted. What arrives beyond that is dropped by the system and tried again by the client after 1 s, then 2 s. Where many clients connect at once, as after a restart, choose a longer queue for that listener:
+
+```rust,no_run
+use std::net::SocketAddr;
+use turul_rt::net::Net;
+
+#[turul_rt::main]
+async fn main() -> std::io::Result<()> {
+    let addr = SocketAddr::from(([0, 0, 0, 0], 8080));
+    let listener = Net::current()?.listener().backlog(4096).bind(addr).await?;
+    loop {
+        let (_connection, _peer) = listener.accept().await?;
+    }
+}
+```
+
+The system may cap it (`net.core.somaxconn` on Linux). The queue admits nothing: how many connections are served at once is the transport's limit, and how much work is accepted is admission, above.

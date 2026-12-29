@@ -262,3 +262,4 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 | 2026-12-28 | D7: a framework's choice of profile is left to its migration; what a named profile gives is compared apart. No change of behaviour. |
 | 2026-12-28 | D8: `Runtime::settings()`, what a runtime runs with, for the evidence of a measurement. |
 | 2026-12-29 | D11: Tokio's variables are read by every build and the `tuning` feature is gone; `turul_rt_tokio::block_in_place`, a facility of that backend only, and no portable form (both approved by the maintainer) |
+| 2026-12-29 | The facade's `Net::listener()` sets one listener's backlog (ADR-006 D5a); `Net::bind` keeps its form and takes the default of 1024. A per-listener setting, so it has no attribute or variable |

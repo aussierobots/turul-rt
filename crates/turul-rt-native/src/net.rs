@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
 use std::task::{Context, Poll, Wake, Waker, ready};
+use turul_rt_core::net::DEFAULT_BACKLOG;
 
 use crate::driving::Source as _;
 
@@ -21,6 +22,11 @@ use crate::driving::JoinHandle;
 use crate::driving::Tuning;
 use crate::reactor::{Driven, Reactor, Registered};
 
+/// Sets how many connections a listening socket queues before they are accepted.
+fn queue(listener: &std::net::TcpListener, backlog: u32) -> io::Result<()> {
+    socket2::SockRef::from(listener).listen(i32::try_from(backlog).unwrap_or(i32::MAX))
+}
+
 /// What a listener waits on.
 enum Listening {
     Async(Async<std::net::TcpListener>),
@@ -28,17 +34,20 @@ enum Listening {
 }
 
 impl Listening {
-    fn bind(addr: SocketAddr, reactor: Option<Arc<Driven>>) -> io::Result<Self> {
+    fn bind(addr: SocketAddr, backlog: u32, reactor: Option<Arc<Driven>>) -> io::Result<Self> {
         if let Some(reactor) = reactor {
             // Bound as `async-io` binds it, so that both have the same socket options.
             let listener = std::net::TcpListener::bind(addr)?;
+            queue(&listener, backlog)?;
             listener.set_nonblocking(true)?;
             let listener = mio::net::TcpListener::from_std(listener);
             return reactor
                 .register(listener, mio::Interest::READABLE)
                 .map(Self::Own);
         }
-        Async::<std::net::TcpListener>::bind(addr).map(Self::Async)
+        let listener = Async::<std::net::TcpListener>::bind(addr)?;
+        queue(listener.get_ref(), backlog)?;
+        Ok(Self::Async(listener))
     }
 }
 
@@ -287,9 +296,14 @@ impl Owner {
 impl TcpListener {
     /// Binds to `addr`. Port 0 picks a free port, which [`TcpListener::local_addr`] reports.
     pub async fn bind(addr: SocketAddr) -> io::Result<Self> {
+        Self::bind_with_backlog(addr, DEFAULT_BACKLOG).await
+    }
+
+    /// [`TcpListener::bind`], queueing at most `backlog` connections that have not been accepted.
+    pub async fn bind_with_backlog(addr: SocketAddr, backlog: u32) -> io::Result<Self> {
         let owner = Owner::current();
         owner.open()?;
-        Listening::bind(addr, owner.reactor()).map(|socket| Self { socket, owner })
+        Listening::bind(addr, backlog, owner.reactor()).map(|socket| Self { socket, owner })
     }
 
     /// Waits for the next connection.

@@ -21,6 +21,7 @@ exclude = ["tests/virtual_time.rs"]
 test-util = ["tokio/test-util"]
 
 [dependencies]
+socket2 = { workspace = true }
 turul-rt-core = { workspace = true }
 tokio = { workspace = true }
 futures-io = { workspace = true }

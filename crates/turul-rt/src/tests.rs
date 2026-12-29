@@ -510,6 +510,48 @@ fn sockets_of_a_runtime_that_has_shut_down_report_errors() {
     }
 }
 
+/// Connects `wanted` times to a listener that accepts nothing, and counts the connections the system completes: those
+/// its queue has room for.
+fn queued(backlog: Option<u32>, wanted: usize, backend: &str) -> usize {
+    let runtime = on(backend);
+    let net = runtime.net();
+    let listener = runtime
+        .block_on(async {
+            let any = ([127, 0, 0, 1], 0).into();
+            match backlog {
+                Some(backlog) => net.listener().backlog(backlog).bind(any).await,
+                None => net.bind(any).await,
+            }
+        })
+        .expect("binds");
+    let addr = listener.local_addr().expect("an address");
+    let mut held = Vec::new();
+    for _ in 0..wanted {
+        match std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(200)) {
+            Ok(stream) => held.push(stream),
+            Err(_) => break,
+        }
+    }
+    held.len()
+}
+
+#[test]
+fn a_listener_queues_no_more_connections_than_its_backlog_allows() {
+    for backend in available() {
+        let queued = queued(Some(1), 20, backend);
+        assert!((1..20).contains(&queued), "{backend}: {queued} queued");
+    }
+}
+
+/// The system caps a backlog. Linux's cap is above the default here, and others' may not be.
+#[test]
+fn a_listener_queues_a_burst_of_connections_by_default() {
+    let burst = if cfg!(target_os = "linux") { 300 } else { 100 };
+    for backend in available() {
+        assert_eq!(queued(None, burst, backend), burst, "{backend}");
+    }
+}
+
 /// Code holding no runtime takes its sockets from the one it runs on, in the first task and in a spawned one.
 #[test]
 fn sockets_are_made_on_the_current_runtime_and_nowhere_else() {

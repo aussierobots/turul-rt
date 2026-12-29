@@ -28,6 +28,7 @@ atomic-waker = { workspace = true }
 async-channel = { workspace = true }
 futures-io = { workspace = true }
 mio = { workspace = true }
+socket2 = { workspace = true }
 
 # Built only with `--cfg readiness_model`, which puts the socket readiness protocol on loom's synchronisation types. It
 # is not `--cfg loom`, under which `async-io` and `async-executor` do not build.

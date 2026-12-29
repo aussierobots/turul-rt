@@ -19,6 +19,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- A listener's backlog is configurable, `Net::listener().backlog(n)`, and is 1024 by default on both backends, where it
+  was 128.
 - `sync::mpsc`: `Sender::try_send` and `Receiver::try_recv`.
 - `turul_rt_tokio::block_in_place`, Tokio's facility for a job that must block the calling worker's thread.
 - Dependencies updated, tokio 1.55.1 and turul-rpc 0.2.6 among them. The tokio checks leave out what `js-sys` declares for an Emscripten build.

@@ -8,6 +8,7 @@ use std::pin::{Pin, pin};
 use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead as _, AsyncWrite as _, ReadBuf};
+use turul_rt_core::net::DEFAULT_BACKLOG;
 
 /// A listening TCP socket. Must be created inside a task of this backend; it and what it accepts belong to that task's
 /// runtime, whoever accepts.
@@ -20,7 +21,13 @@ pub struct TcpListener {
 impl TcpListener {
     /// Binds to `addr`. Port 0 picks a free port, which [`TcpListener::local_addr`] reports.
     pub async fn bind(addr: SocketAddr) -> io::Result<Self> {
+        Self::bind_with_backlog(addr, DEFAULT_BACKLOG).await
+    }
+
+    /// [`TcpListener::bind`], queueing at most `backlog` connections that have not been accepted.
+    pub async fn bind_with_backlog(addr: SocketAddr, backlog: u32) -> io::Result<Self> {
         let listener = tokio::net::TcpListener::bind(addr).await?;
+        socket2::SockRef::from(&listener).listen(i32::try_from(backlog).unwrap_or(i32::MAX))?;
         Ok(Self {
             listener,
             runtime: tokio::runtime::Handle::current(),

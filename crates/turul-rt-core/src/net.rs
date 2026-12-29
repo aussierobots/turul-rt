@@ -8,6 +8,10 @@ use futures_io::{AsyncRead, AsyncWrite};
 
 use crate::{BoxFuture, MaybeSend, MaybeSync, RuntimeHandle};
 
+/// The connections a listener queues before they are accepted, unless its binder chooses otherwise. The system may cap
+/// it.
+pub const DEFAULT_BACKLOG: u32 = 1024;
+
 /// Accepts connections.
 pub trait Listener: MaybeSend + MaybeSync + 'static {
     /// A connection, as a byte stream.

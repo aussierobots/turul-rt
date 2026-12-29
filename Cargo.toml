@@ -95,6 +95,7 @@ async-trait = { version = "0.1", default-features = false }
 # Tests and benchmarks only.
 # Timers of the test backend that owns an executor.
 async-io = { version = "2", default-features = false }
+socket2 = { version = "0.6", default-features = false }
 # Counts heap allocations, so the allocation cost of a spawn is measured and not assumed.
 dhat = { version = "0.3", default-features = false }
 # Property tests over operation sequences, and tokio's own token as the differential oracle for the cancellation token.

@@ -19,7 +19,7 @@ use std::pin::Pin;
 use std::pin::pin;
 use std::task::{Context, Poll};
 
-pub use turul_rt_core::net::{Connect, Listener};
+pub use turul_rt_core::net::{Connect, DEFAULT_BACKLOG, Listener};
 use turul_rt_core::{BoxFuture, RuntimeHandle};
 
 use crate::Kind;
@@ -87,15 +87,31 @@ impl Net {
 
     /// Binds to `addr`. Port 0 picks a free port, which [`TcpListener::local_addr`] reports.
     pub async fn bind(&self, addr: SocketAddr) -> io::Result<TcpListener> {
+        self.listener().bind(addr).await
+    }
+
+    /// A listener of this runtime with settings of its own.
+    pub fn listener(&self) -> ListenerBuilder {
+        ListenerBuilder {
+            net: self.clone(),
+            backlog: DEFAULT_BACKLOG,
+        }
+    }
+
+    async fn listen(&self, addr: SocketAddr, backlog: u32) -> io::Result<TcpListener> {
         let socket = match self.kind {
             #[cfg(native_backend)]
             Kind::Native => self
-                .entered(turul_rt_native::net::TcpListener::bind(addr))
+                .entered(turul_rt_native::net::TcpListener::bind_with_backlog(
+                    addr, backlog,
+                ))
                 .await
                 .map(Listening::Native)?,
             #[cfg(tokio_backend)]
             Kind::Tokio => self
-                .on_runtime(turul_rt_tokio::net::TcpListener::bind(addr))
+                .on_runtime(turul_rt_tokio::net::TcpListener::bind_with_backlog(
+                    addr, backlog,
+                ))
                 .await
                 .map(Listening::Tokio)?,
             #[cfg(target_arch = "wasm32")]
@@ -127,6 +143,28 @@ impl Net {
             Kind::Wasm => return Err(no_sockets()),
         };
         Ok(TcpStream(socket))
+    }
+}
+
+/// The settings of one listener, from [`Net::listener`].
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct ListenerBuilder {
+    net: Net,
+    backlog: u32,
+}
+
+impl ListenerBuilder {
+    /// The connections queued before they are accepted, [`DEFAULT_BACKLOG`] unless set. The system may cap it. It is
+    /// no limit on the connections served at once.
+    pub fn backlog(mut self, backlog: u32) -> Self {
+        self.backlog = backlog;
+        self
+    }
+
+    /// Binds to `addr`, as [`Net::bind`] does.
+    pub async fn bind(self, addr: SocketAddr) -> io::Result<TcpListener> {
+        self.net.listen(addr, self.backlog).await
     }
 }
 
