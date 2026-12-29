@@ -4,7 +4,7 @@ Supporting material for [ADR-001](../adr/ADR-001-shared-runtime-transport-durabl
 
 What ADR-001 changes in each framework’s public API, how much internal code moves, and how each tokio-coupled dependency is handled. Native trait signatures do not change; `MaybeSend` is `Send` there.
 
-## turul-a2a to 0.4
+## turul-a2a 0.2.16 to 0.3
 
 | Item | Today | After | Adopter impact |
 | --- | --- | --- | --- |

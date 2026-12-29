@@ -1,6 +1,6 @@
 # Framework migration plan (draft)
 
-**Draft for the maintainer's review. Nothing here is approved, and no framework, version or default changes until it is.** Brief: [roadmap](roadmap.md#the-framework-migration-plan). Started 2026-12-29; both framework sessions have returned their assessments.
+**Integration approved by the maintainer on 2026-12-29, as development work.** `turul-a2a` 0.3.0, `turul-mcp-framework` 0.5.0 and `turul-rt`/`turul-http` 0.1.0 are internal milestones: nothing is published, and no production default changes until qualification. Integration starts once each framework's Tokio baselines are recorded. ARM64 validation and performance qualification are required before final adoption and do not block experimental integration. Brief: [roadmap](roadmap.md#the-framework-migration-plan). Started 2026-12-29; both framework sessions have returned their assessments.
 
 What ADR-001 already says changes in each framework is in [adr-001-impact.md](adr-001-impact.md), and where they use Tokio in [baseline-inventory.md](baseline-inventory.md). This plan does not repeat them.
 
@@ -73,23 +73,27 @@ It also reports that `tasks/get`, `update` and `cancel` now carry the caller (th
 
 ## Order
 
-Each step is its own pull request in the owning repository, and leaves the suites passing.
+Each step is its own pull request in the owning repository, and leaves the suites passing. Both backends are configurable from the start; production defaults stay as they are.
 
 | Phase | Work | Owner | Starts when |
 | --- | --- | --- | --- |
-| 0 | This plan reviewed; the decisions below taken | maintainer | now |
-| 0 | Tokio performance baselines of both frameworks' servers and clients | a2a, mcp | a quiet measuring machine |
-| 0 | A pinned pair of `turul-rt` and `turul-http`, consumed by path from private clones, and CI that builds the set from those pins | rt, http, a2a, mcp | pairs exist; CI after review |
-| 0 | `mpsc` `try_send` and `try_recv` in the contract, if approved | rt | review |
-| 0 | A Tokio-free transport for `turul-jwt-validator`, or OAuth stays on Tokio | jwt-validator | review |
-| 1 | Tokio types and re-exports out of public APIs, blocking calls removed; still on Tokio, behaviour unchanged except the types | a2a, mcp | phase 0 |
-| 2 | Clients onto `turul-http` | a2a, mcp; http for gaps | 1 |
-| 3 | Server cores onto `RuntimeHandle` and scopes, classification at dispatch, shutdown with a grace; Tokio backend | a2a, mcp | 1 |
+| 0 | Tokio baselines of both frameworks' servers and clients (method below) | a2a, mcp | a quiet measuring machine |
+| 0 | A pinned pair of `turul-rt` and `turul-http`, consumed by path from private clones, and CI that builds the set from those pins | rt, http, a2a, mcp | now |
+| 0 | `mpsc` `try_send` and `try_recv` | rt | done |
+| 1 | Tokio types and re-exports out of public APIs, blocking calls removed; still on Tokio, behaviour unchanged except the types. Graceful shutdown and automatic classification | a2a, mcp | that framework's baselines |
+| 2 | Clients onto `turul-http` (HTTP/1.1 first; HTTP/2 stays where it is required today) | a2a, mcp; http for gaps | 1 |
+| 3 | Server cores onto `RuntimeHandle` and scopes; native and Tokio selectable | a2a, mcp | 1 |
 | 4 | Serving onto `turul-http`'s handler; routing and CORS in the frameworks | a2a, mcp; http for gaps | 3 |
-| 5 | Native for the parts proven to run on it; the comparisons on real framework loads | all | 4 |
-| 6 | Lambda, once an adapter exists | rt, a2a, mcp | adapter built |
+| 5 | The three comparisons on real framework loads | all | 4 |
+| 6 | Before final adoption: performance qualification (ADR-001) and Linux ARM64 validation | all | 5 |
+
+Lambda, gRPC and the storage that needs Tokio stay on their current implementations, isolated, at first. A Lambda adapter is later work.
 
 **Tasks workers before `turul-task` exists:** a scope the server owns. Shutdown drains first, awaiting each worker's handle up to the grace, then cancels the scope; a scope alone can only cancel.
+
+## Baseline method
+
+The same for both frameworks, so their figures compare: the Linux measuring machine with nothing else running; the server on Tokio's defaults with 4 worker threads, held to processors 0 to 3; the load generator (`oha`) on processors 6 to 11 and 18 to 23; an in-memory store. Each operation the framework serves is offered at a fixed rate on 64 connections, and beside them a status-type probe on 4 connections at 500 a second. Two rates, chosen so the server uses about 40 and about 70 in a hundred of its four processors. Each run is 2 s of warm-up and 8 s measured, 10 runs at each rate. Recorded: p50 and p99 of each operation, streaming ones to their last event with the events counted, cancellation, CPU a request, rate achieved, errors, and the revisions measured. A run below 99 in a hundred of its rate, or with an error, is not a baseline.
 
 ## Risks
 
@@ -111,30 +115,30 @@ Revert the pull request while nothing is published; after publishing, the previo
 - Wire behaviour unchanged: the protocol and wire-level suites pass as they are.
 - All suites pass on the Tokio backend, and on native for every part claimed to support it.
 - No library names a backend, and no public API names a Tokio type except in parts declared Tokio-only.
-- Cancellation, deadlines, shutdown and admission have tests in each framework.
+- Cancellation, deadlines, shutdown and admission have tests in each framework; a request body over its limit is refused while it is read, not after.
 - The three comparisons of ADR-001 on real framework loads, against the baselines of phase 0, judged by ADR-001's thresholds.
 - ADRs, READMEs, migration notes and changelogs say what changed; independent package checks pass where publication is possible.
 
-## Decisions for the maintainer, so far
+## Decided by the maintainer (2026-12-29)
+
+| Question | Decision |
+| --- | --- |
+| When integration starts | After the Tokio baselines; experimental, before ARM64 and qualification |
+| Publishing | None; the versions above are internal milestones |
+| Backends | Native and Tokio configurable; production defaults kept until qualification |
+| Lambda, gRPC, storage on Tokio | Isolated on their current implementations at first |
+| `try_send`, `try_recv` | Added |
+
+## Still open
 
 | Question | Ways |
 | --- | --- |
-| Lambda | Build the adapter first, or leave Lambda on its present path |
-| gRPC | Leave on tonic and Tokio (proposed), or wait for HTTP/2 |
-| SQL and DynamoDB users | Stay on the Tokio backend (proposed), or wait |
-| `into_router` | Keep returning `axum::Router`, or change it |
-| Graceful shutdown for A2A | A new feature: add it, or keep today's behaviour |
-| Native by default | Now, or only after ADR-001's gate, as now decided |
-| ARM64 validation before framework changes | Keep (as decided), or drop |
-| `mpsc` `try_send` and `try_recv` in the contract | Add (proposed), or have the frameworks design around them |
-| HTTP/2 for clients | Accept HTTP/1.1 (today), or require HTTP/2 before the port |
-| `turul-a2a` version | One `0.3.0`, as its session reports you decided, or `0.4.0` |
-| `turul-mcp-framework` `0.5.0`, `turul-rt` and `turul-http` `0.1.0` | Approve the minor bumps |
+| `into_router` in `turul-a2a` | Its plan removes `axum` from the public API with equivalent custom routes, as its session reports was decided |
+| Client gaps against `reqwest` (redirects, proxies, whole-response deadline, TLS failure told apart) | Settled one by one before phase 2 |
 
-## Conflicts with what is already decided
+## What this changed in earlier decisions
 
-| Decided | The brief asks | Needs |
-| --- | --- | --- |
-| ADR-001 M3: Tokio stays the frameworks' default backend; `CLAUDE.md`: they default to native once ADR-001's gate passes | Native by default | The maintainer says whether the gate still applies |
-| Linux ARM64 validation precedes any framework change (ADR-001, roadmap) | Not mentioned | Kept unless the maintainer drops it |
-| Versions: a minor bump only for a new MCP revision or the maintainer's word | `0.1.0` for `turul-rt` and `turul-http` | The brief is that word for the plan; the bump itself waits for approval |
+| Earlier | Now |
+| --- | --- |
+| No framework is ported until ADR-001's gate passes | Experimental integration after baselines; the gate and ARM64 validation precede final adoption and any change of production default |
+| A minor bump only for a new MCP revision or the maintainer's word | The maintainer's word, given for the milestones above |

@@ -101,7 +101,11 @@ Also open, outside that order:
 | Neither session waits on a message once a measurement is past its expected end: check the machine and go on (Codex, 2026-12-29) | rt, http | open |
 | `cargo update` and `cargo clean` in both repositories on both machines, after the three comparisons so their dependency versions do not change between them; full verification after the update (maintainer, 2026-12-29) | rt, http | open |
 | Every UNVERIFIED row of this list is verified, or the maintainer has deferred it by name (maintainer, 2026-12-29) | rt, http | open |
-| A coordinated plan for moving `turul-a2a` and `turul-mcp-framework` onto `turul-rt` and `turul-http`: planning only, started beside verification (maintainer, 2026-12-29, later the same day); housekeeping does not delay it | rt, with the framework sessions | started; brief in [roadmap.md](roadmap.md#the-framework-migration-plan) |
+| The framework migration plan: written, with both assessments; integration approved as development work (maintainer, 2026-12-29) | rt, with the framework sessions | done; [framework-migration.md](framework-migration.md) |
+| `mpsc` `try_send` and `try_recv` with tests (maintainer, 2026-12-29) | rt | done |
+| Tokio baselines of both frameworks before any integration (maintainer, 2026-12-29) | a2a, mcp; rt for the measuring slots | method in the plan; slots after the tuned comparisons |
+| The three comparisons on real framework workloads (maintainer, 2026-12-29) | all | after integration |
+| ARM64 validation and performance qualification before final adoption (maintainer, 2026-12-29) | rt | open; does not block integration |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.
