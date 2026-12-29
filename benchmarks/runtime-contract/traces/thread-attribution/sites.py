@@ -42,6 +42,9 @@ def kind(frames):
                                 re.search(r"^(std|core|alloc)::|lock_contended|futex", caller):
                             return f"{name}: {caller.split(' (')[0][:110]}"
                 return name
+    if frames and frames[0].split(" (")[0] == "syscall":
+        # The C library's `syscall` says nothing of what was asked: name the callers.
+        return "syscall from: " + " < ".join(frame.split(" (")[0][:70] for frame in frames[1:5])
     first = frames[0].split(" (")[0] if frames else "no user stack"
     return f"elsewhere: {first[:110]}"
 
