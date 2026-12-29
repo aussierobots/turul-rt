@@ -36,7 +36,7 @@ Revised 2026-12-30, after a review found a count of 13.6 timers a request explai
 | 3 | What instrumentation costs: paired release builds with counters off, counters on and tracing on, and the harness's own counters. Only an uninstrumented build qualifies | rt-oats; turul-http for its harness | each cost has a figure and an interval | asked 2026-12-30 |
 | 4 | Where worker threads block, then which wake-ups and hand-offs are unnecessary | rt-oats | each large site has its share | in progress |
 | 5 | One targeted, configurable change from 2 to 4, keeping card and get tail latency, against tuned Tokio from clean revisions | rt | 10% on a failing measure named beforehand, nothing materially worse | after 3 and 4 |
-| 6 | Regression screen: the MCP operations and workflow of ADR-001 (Confirmation) and `turul-http`'s A2A-shaped loads, in the existing harnesses; this repository scores. Nothing in `turul-a2a` and no combined workflow (maintainer, 2026-12-30) | mcp, turul-http, rt | it runs from the existing harnesses, replies checked | MCP list agreed 2026-12-30 |
+| 6 | Regression screen: the MCP operations of ADR-001 (Confirmation) and `turul-http`'s A2A-shaped loads, in the existing harnesses; this repository scores. Nothing in `turul-a2a` (maintainer, 2026-12-30), and no end-to-end workflow | mcp, turul-http, rt | it runs from the existing harnesses, replies checked | MCP list agreed 2026-12-30 |
 | 7 | The three comparisons on that screen, tuned Tokio included | rt, rt-oats | each reported apart | after 3 and 6 |
 | 8 | Multicore screen with the unrestricted configuration, kept short | rt-oats; turul-http for transport | as ADR-001 (Confirmation) | after 3 and 4 |
 
