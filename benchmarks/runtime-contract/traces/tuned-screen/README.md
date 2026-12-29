@@ -38,7 +38,7 @@ Chooses the one arm a side and load that the confirmation campaign runs: native 
 | `a2a-live` 50k | short turns / `global_queue_interval=7` | 7 | 5 | 3 |
 | `a2a-live` 100k | short turns / `global_queue_interval=7` | 5 | 1 | 9 |
 
-- **Computing loads: level, with some tails ahead.** Native's p99 is 15 to 25 in a hundred lower for stream, progress, list and computing calls at `combined` 50k, and for computing calls at `mcp-long` 40k. It fails control p50 at `mcp-long` 40k (1.12) and send p50 at `combined` 50k (1.17). The large margins native showed against Tokio's defaults are not there against `block_in_place`.
+- **Computing loads: some measures ahead, few behind, many not settled.** An inconclusive measure is no finding either way; it does not show the two as equal. Native's p99 is 15 to 25 in a hundred lower for stream, progress, list and computing calls at `combined` 50k, and for computing calls at `mcp-long` 40k. It fails control p50 at `mcp-long` 40k (1.12) and send p50 at `combined` 50k (1.17). The large margins native showed against Tokio's defaults are not there against `block_in_place`.
 - **`a2a-live`: native is behind.** At 50k its p99 is 45 to 87 in a hundred higher for send, poll, control and stream. At 100k the one failure is poll p50 (1.19) and most tails are inconclusive.
 - **Held-stream events arrive sooner on native at the median**, at about a tenth of Tokio's time on the `a2a-live` and `combined` 50k cases.
 - **CPU a request is the same**, within 2 in a hundred.
