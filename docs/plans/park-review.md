@@ -99,6 +99,7 @@ Also open, outside that order:
 | Whether half stealing improves the existing tuned native profiles, not only the default (maintainer, 2026-12-30) | rt-oats | open |
 | Remaining A2A latency on corrected loads and real framework integration: socket-to-poll and wake-to-run delays first, using the framework sessions' measurements; no broad synthetic sweep (maintainer, 2026-12-30) | rt, turul-a2a-oats | open: turul-a2a's real server (`d56f9c8`, its `benchmarks/results/`, turul-rt `a1af56df`, one task a steal) reports native server CPU 12 to 37% above Tokio on every shape, subscribe delivery p50 14 µs above and status p99 higher under fast streams; scheduling delays were not instrumented; rerun at `7cf613c` asked (not checked here) |
 | Documents and dashboards label each comparison for what it is (maintainer, 2026-12-30) | rt | open |
+| Multicore scalability: 1, 2, 4, 6, 8, 12 cores and automatic, native against equally tuned Tokio on equal processors; fixed rate, maximum throughput and overload apart; method in ADR-001, Confirmation (maintainer, 2026-12-30) | rt-oats | queued behind the A2A rerun and the tuned comparison |
 | Loads open their connections before the measured warm-up, or wait longer, so dropped attempts stay out of the window | http | asked 2026-12-29 |
 | No further scheduler experiment until the benchmark is shown sound (2026-12-28) | rt | in force |
 | Codex reviews the evidence tests and the plan for corrected baselines (asked 2026-12-28) | rt, maintainer | done: review received 2026-12-29; its items are the rows below |
