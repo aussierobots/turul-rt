@@ -30,6 +30,7 @@ impl Wake for Wakes {
 struct State {
     tasks: Mutex<Vec<ErasedTask>>,
     wakes: Arc<Wakes>,
+    sleeps: AtomicUsize,
 }
 
 /// Cloning shares the task list, so a test keeps one clone to drive the tasks and gives another to a handle.
@@ -56,6 +57,11 @@ impl Manual {
         self.0.tasks.lock().unwrap().clear();
     }
 
+    /// The sleeps asked of the backend.
+    pub fn sleeps(&self) -> usize {
+        self.0.sleeps.load(Ordering::SeqCst)
+    }
+
     /// How often a task's waker has been woken, which is how `abort` asks to have a task polled.
     pub fn wakes(&self) -> usize {
         self.0.wakes.count()
@@ -68,6 +74,7 @@ impl Backend for Manual {
     }
 
     fn sleep_until(&self, _deadline: Instant) -> BoxFuture<'static, ()> {
+        self.0.sleeps.fetch_add(1, Ordering::SeqCst);
         Box::pin(async {})
     }
 

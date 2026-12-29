@@ -310,13 +310,16 @@ impl RuntimeHandle {
         duration: Duration,
         future: F,
     ) -> Result<F::Output, Elapsed> {
-        let mut sleep = self.sleep_until(self.now() + duration);
+        let deadline = self.now() + duration;
+        // Asked of the backend only once the future has to wait: most are ready at once.
+        let mut sleep: Option<Sleep> = None;
         let mut future = std::pin::pin!(future);
         std::future::poll_fn(|cx| {
             if let Poll::Ready(output) = future.as_mut().poll(cx) {
                 return Poll::Ready(Ok(output));
             }
-            if Pin::new(&mut sleep).poll(cx).is_ready() {
+            let sleep = sleep.get_or_insert_with(|| self.sleep_until(deadline));
+            if Pin::new(sleep).poll(cx).is_ready() {
                 return Poll::Ready(Err(Elapsed));
             }
             Poll::Pending

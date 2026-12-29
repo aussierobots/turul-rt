@@ -90,3 +90,20 @@ fn a_scope_from_a_handle_spawns_on_that_handles_backend() {
     };
     assert_eq!(seen, handle);
 }
+
+#[test]
+fn a_timeout_asks_for_a_sleep_only_when_its_future_has_to_wait() {
+    let backend = Manual::default();
+    let handle = RuntimeHandle::new(backend.clone());
+    let mut cx = Context::from_waker(Waker::noop());
+
+    let ready = pin!(handle.timeout(Duration::from_secs(1), async { 7 })).poll(&mut cx);
+    assert!(matches!(ready, Poll::Ready(Ok(7))));
+    assert_eq!(backend.sleeps(), 0);
+
+    // The hand-driven backend completes a sleep at once, so a future that waits has its time run out.
+    let waiting =
+        pin!(handle.timeout(Duration::from_secs(1), std::future::pending::<()>())).poll(&mut cx);
+    assert!(matches!(waiting, Poll::Ready(Err(_))));
+    assert_eq!(backend.sleeps(), 1);
+}
