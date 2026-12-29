@@ -27,8 +27,31 @@ KINDS = (
 )
 
 
-def frames_of(sample):
-    return [line.split(None, 1)[1] for line in sample[1:] if len(line.split(None, 1)) == 2 and "[unknown]" not in line]
+def records_of(text):
+    """Each sample's lines: a line that does not begin with a space starts the next."""
+    records = []
+    for line in text.splitlines():
+        if line[:1] not in ("", " ", "\t"):
+            records.append([line])
+        elif records and line.strip():
+            records[-1].append(line)
+    return records
+
+
+def frames_of(record):
+    """The named user-space frames, innermost first."""
+    lines = (line.split(None, 1) for line in record[1:] if " ABI:" not in line)
+    return [parts[1].strip() for parts in lines if len(parts) == 2 and "[unknown]" not in parts[1]]
+
+
+def futex_of(record):
+    """What a wait in the C library's `syscall` is for, from the value the thread expected to find there. The standard
+    library parks a thread on -1 and waits for a contended mutex on 2; its condition variable waits on a count."""
+    registers = dict(re.findall(r"\b(SI|DX):(0x[0-9a-f]+)", " ".join(line for line in record if " ABI:" in line)))
+    if int(registers.get("SI", "0x0"), 16) & 0x7f not in (0, 9):
+        return "syscall: not a futex wait"
+    value = int(registers.get("DX", "0x0"), 16) & 0xffffffff
+    return {0xffffffff: "thread park (futex)", 2: "contended std mutex (futex)"}.get(value, "other futex wait")
 
 
 def kind(frames):
@@ -42,9 +65,6 @@ def kind(frames):
                                 re.search(r"^(std|core|alloc)::|lock_contended|futex", caller):
                             return f"{name}: {caller.split(' (')[0][:110]}"
                 return name
-    if frames and frames[0].split(" (")[0] == "syscall":
-        # The C library's `syscall` says nothing of what was asked: name the callers.
-        return "syscall from: " + " < ".join(frame.split(" (")[0][:70] for frame in frames[1:5])
     first = frames[0].split(" (")[0] if frames else "no user stack"
     return f"elsewhere: {first[:110]}"
 
@@ -65,6 +85,7 @@ with open(OUT, "w", encoding="utf-8") as out:
                 time.sleep(3)
                 data = str(SCRATCH / f"{shape}-{arm}.data")
                 subprocess.run(["perf", "record", "-q", "-e", "context-switches", "-c", "1", "--call-graph", "dwarf,8192",
+                                "--user-regs=si,dx",
                                 "-m", "64", "-o", data, "-p", str(server.pid), "--", "sleep", "1"], check=True)
                 load.wait()
             finally:
@@ -72,13 +93,14 @@ with open(OUT, "w", encoding="utf-8") as out:
                 load.wait()
                 server.kill()
                 server.wait()
-            text = subprocess.run(["perf", "script", "-i", data, "-F", "comm,tid,ip,sym"], check=True,
+            text = subprocess.run(["perf", "script", "-i", data, "-F", "comm,tid,ip,sym,uregs"], check=True,
                                   capture_output=True, text=True).stdout
             found = collections.Counter()
-            for block in text.split("\n\n"):
-                lines = [line.strip() for line in block.split("\n") if line.strip()]
-                if lines and lines[0].startswith(WORKERS):
-                    found[kind(frames_of(lines))] += 1
+            for record in records_of(text):
+                if record[0].startswith(WORKERS):
+                    frames = frames_of(record)
+                    waits = frames and frames[0].split(" (")[0] == "syscall"
+                    found[futex_of(record) if waits else kind(frames)] += 1
             total = sum(found.values())
             for name, count in found.most_common():
                 out.write(f"{shape}\t{arm}\t{name}\t{count}\t{count / total:.4f}\n")
