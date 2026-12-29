@@ -22,8 +22,12 @@ CPU_WITHIN = 1.03
 def choose(rows, family, arms):
     """The arm of `arms` to confirm on `family`, and each arm's figure with whether its CPU allows it."""
     mine = {key: row for key, row in rows.items() if key[0].startswith(family + "-") and key[1] in arms}
-    for row in mine.values():
-        score.check(row)
+    for key, row in list(mine.items()):
+        try:
+            score.check(row)
+        except score.Refused as refused:
+            print(f"left out: {refused}", file=sys.stderr)
+            del mine[key]
     cases = sorted({case for case, _, _ in mine})
 
     def median(case, arm, measure):

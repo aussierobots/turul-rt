@@ -50,6 +50,8 @@ MADE = {
 CASE = re.compile(r"(mcp-long|a2a-live|combined)-\d+k(-ready|-woken)?")
 STREAMING = ("stream", "progress")
 EVENTS = 16
+# The most a server may answer against what was offered. More means requests held back before the measured window.
+MOST_ANSWERED = 1.02
 # Computing calls, judged like the other operations in a current campaign and not by the rules of the historical rows.
 COMPUTING = ("tool", "busy")
 # Files of rows recorded before a row had to say what it ran, by SHA-256. No file is added to the list.
@@ -155,6 +157,8 @@ def check(row):
             raise Refused(f"{who} has {count}={row[count]}")
     if float(row["rate_ratio"]) < 0.99:
         raise Refused(f"{who} was offered its load only {row['rate_ratio']} in full")
+    if HISTORICAL not in row and float(row["per_s"]) > MOST_ANSWERED * float(row["offered_per_s"]):
+        raise Refused(f"{who} answered {row['per_s']} a second, more than it was offered, {row['offered_per_s']}")
     if HISTORICAL not in row:
         evidence(row)
 

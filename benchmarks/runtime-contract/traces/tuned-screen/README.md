@@ -25,6 +25,8 @@ Chooses the one arm a side and load that the confirmation campaign runs: native 
 
 `screen.sh confirm DIR` then runs these six, ten rounds, into `confirm.tsv`.
 
+One row of the screen, `short-shared` at `combined` 75k in round 3, answered more than it was offered, a rule added after the run (below). `pick.py` leaves it out and says so; the choice is the same.
+
 ## Confirmation: tuned native against tuned stable Tokio
 
 2026-12-29, ten rounds of the six chosen arms, 120 rows, every one validated; same revisions and binary as the screen (turul-rt `4843717`, `turul-http` `b452cee`, workload version 4). [`confirm.tsv`](confirm.tsv) holds the rows and [`report.py`](report.py) prints every figure below from them.
@@ -42,6 +44,7 @@ Chooses the one arm a side and load that the confirmation campaign runs: native 
 - **`a2a-live`: native is behind.** At 50k its p99 is 45 to 87 in a hundred higher for send, poll, control and stream. At 100k the one failure is poll p50 (1.19) and most tails are inconclusive.
 - **Held-stream events arrive sooner on native at the median**, at about a tenth of Tokio's time on the `a2a-live` and `combined` 50k cases.
 - **CPU a request is the same**, within 2 in a hundred.
+- **The cause of that stall, found the same day, is at the start of the load, not in scheduling.** Both backends listen with a queue of 128 connections and the loads open over a thousand at once, so Linux drops 1,000 to 1,400 attempts a run on either backend and retries them after 1 s and then 2 s. In a run reproduced with every request's record kept (1 of 60), the second retry outlasted the 2 s warm-up, and the requests held back were sent inside the window on top of the offered rate: list requests were late until the backlog was gone, and streamed and computing requests were slow while it lasted. The scorer now refuses a row that answered more than 1.02 times its offered rate. That native short turns was the arm both times is two events, not a finding.
 - **`combined` 75k is not compared.** In round 9 native answered 2 in a hundred more requests than the rest of the rounds and its control p99 was 48 ms against about 1.5 ms: it stalled once and caught up inside the window. The scorer refuses unequal work, and no round is dropped after the fact.
 - **ADR-001's qualification is not met.** No load family passes every measure.
 

@@ -123,6 +123,12 @@ class Refusals(unittest.TestCase):
     def test_a_load_not_offered_in_full(self):
         self.refuses(self.three(rate_ratio=0.98), "in full")
 
+    def test_a_server_that_answered_more_than_it_was_offered(self):
+        # Requests held back before the measured window and answered inside it.
+        more = [{"per_s": 102100}] * 3
+        self.refuses(rows(more, more), "more than it was offered")
+        score.check(row("a", 1, per_s=101900))
+
     def test_unequal_completed_work(self):
         self.refuses(self.three(per_s=97000), "unequal work")
         self.refuses(rows([{"live_events": 90}] * 3, [{"live_events": 100}] * 3), "unequal work")
