@@ -93,6 +93,8 @@ Lambda, gRPC and the storage that needs Tokio stay on their current implementati
 
 `turul-mcp-framework`'s session, in its own design (its ADR-042, proposed): classification arrives with the runtime handle in phase 3, not phase 1, since on plain Tokio types it would be a setting that does nothing; and the work goes to a `feat/0.5.0` branch, so that `main` stays releasable for 0.4.x fixes while the branch depends on these crates by path.
 
+**`turul-a2a`'s server baselines are recorded** (2026-12-29, its pull request 8: 200 runs, none refused). As it reports: sends run at about 15 and 30 in a hundred of the four processors, since above that its in-memory store pauses the server; streams and cancellations are limited by 64 connections rather than CPU; and `a2a-load` and `oha` agree on rate but not on median latency (19 against 328 µs on one operation), so its latencies are not set beside `turul-mcp-framework`'s. Its client is measured later, the released client at the baseline revision paired with the new one.
+
 **Tasks workers before `turul-task` exists:** a scope the server owns. Shutdown drains first, awaiting each worker's handle up to the grace, then cancels the scope; a scope alone can only cancel.
 
 ## Baseline method
