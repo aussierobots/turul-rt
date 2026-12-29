@@ -21,7 +21,8 @@ EVIDENCE = {"workload_version": "4", "rt_rev": "abc1234", "http_rev": "def5678",
 # The operations each kind of load makes, each with its p50 and p99 in a row, and those answered with a stream.
 MADE = {"mcp-long": "call list progress control release tool",
         "a2a-live": "send stream poll control live_due release tool",
-        "combined": "send stream poll call list progress control live_due release tool busy"}
+        "combined": "send stream poll call list progress control live_due release tool busy",
+        "mcp-stream": "progress control release"}
 STREAMING = ("stream", "progress")
 
 
@@ -210,7 +211,7 @@ class Evidence(unittest.TestCase):
             score.compare({("load-100k", s, r): v for (_, s, r), v in made.items()}, "load-100k", "a", "b")
 
     def test_every_operation_of_a_load_is_needed_on_both_sides(self):
-        for case in ("mcp-long-60k", "a2a-live-100k", "combined-100k", "a2a-live-50k-woken"):
+        for case in ("mcp-long-60k", "a2a-live-100k", "combined-100k", "a2a-live-50k-woken", "mcp-stream-28k"):
             kind = case.rsplit("-", 2)[0] + "-100k" if case.endswith("woken") else case
             for operation in MADE[kind.rsplit("-", 1)[0]].split():
                 made = rows([{}] * 3, [{}] * 3, case) if not case.endswith("woken") else rows([{}] * 3, [{}] * 3, kind)
@@ -223,7 +224,7 @@ class Evidence(unittest.TestCase):
 
     def test_a_stream_is_whole(self):
         for case, operations in (("a2a-live-100k", ("stream",)), ("mcp-long-60k", ("progress",)),
-                                 ("combined-100k", ("stream", "progress"))):
+                                 ("combined-100k", ("stream", "progress")), ("mcp-stream-28k", ("progress",))):
             for operation in operations:
                 for events in (1, 3, 15, 17):
                     short = {f"{operation}_events": events}

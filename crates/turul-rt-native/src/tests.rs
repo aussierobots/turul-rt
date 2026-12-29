@@ -456,7 +456,7 @@ fn short_turns() -> Turns {
         turn: Some(Turn::Adaptive(Duration::from_millis(1))),
         admit_shared: true,
         fresh_first: None,
-        steal_half: false,
+        steal_half: true,
         slot: None,
         newest: false,
     }
@@ -946,9 +946,27 @@ fn half_stealing_is_set_in_code_or_by_variable_where_workers_steal() {
     let half: &[_] = &[("TURUL_RT_NATIVE_STEAL", "half")];
     let steals =
         |options: Options, set| settled(options, 2, set).map(|chosen| chosen.turns.steal_half);
-    assert!(!steals(Options::new(), &[]).unwrap());
+    let one: &[_] = &[("TURUL_RT_NATIVE_STEAL", "one")];
+    // Half is the default wherever workers steal, and `balanced` named in code holds it against any variable.
+    assert!(steals(Options::new(), &[]).unwrap());
+    assert!(steals(Options::new().scheduler(Scheduler::WorkerLocal), &[]).unwrap());
+    assert!(steals(Options::new().profile(Profile::Balanced), one).unwrap());
     assert!(steals(Options::new(), half).unwrap());
+    // One task a steal stays a choice, in code or by variable, and code comes first.
+    assert!(!steals(Options::new(), one).unwrap());
     assert!(!steals(Options::new().steal_half(false), half).unwrap());
+    assert!(steals(Options::new().steal_half(true), one).unwrap());
+    // The other profiles say one task, and the variable beside a profile named by variable overrides it.
+    for profile in [Profile::MixedCompute, Profile::IoResponsive] {
+        assert!(!steals(Options::new().profile(profile), half).unwrap());
+    }
+    let named_and_half: &[_] = &[
+        ("TURUL_RT_NATIVE_PROFILE", "mixed-compute"),
+        ("TURUL_RT_NATIVE_STEAL", "half"),
+    ];
+    assert!(steals(Options::new(), named_and_half).unwrap());
+    assert!(!steals(Options::new().scheduler(Scheduler::Owned), &[]).unwrap());
+    assert!(!settled(Options::new(), 0, &[]).unwrap().turns.steal_half);
     let owned = || Options::new().scheduler(Scheduler::Owned);
     assert!(steals(owned().steal_half(true), &[]).is_err());
     // A variable is for every runtime of the process: where code chose a scheduler that does not steal, it is passed
@@ -1169,6 +1187,7 @@ const HELD: &[(&str, &[(&str, &str)])] = &[
         &[
             ("TURUL_RT_NATIVE_CANDIDATE", "worker-local-slots"),
             ("TURUL_RT_NATIVE_TURN", "adaptive:50"),
+            ("TURUL_RT_NATIVE_STEAL", "one"),
         ],
     ),
     (
@@ -1177,6 +1196,7 @@ const HELD: &[(&str, &[(&str, &str)])] = &[
             ("TURUL_RT_NATIVE_CANDIDATE", "worker-local-slots"),
             ("TURUL_RT_NATIVE_TURN", "tasks:7"),
             ("TURUL_RT_NATIVE_BUSY_EVENTS", "32"),
+            ("TURUL_RT_NATIVE_STEAL", "one"),
         ],
     ),
 ];

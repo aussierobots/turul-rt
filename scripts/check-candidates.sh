@@ -60,8 +60,8 @@ for waits in 1 8; do
     TURUL_RT_NATIVE_FRESH_FIRST="$waits" cargo test --release -p turul-rt-native
 done
 for candidate in worker-local-handoff worker-local-slots worker-local-watched; do
-    echo "== candidate: $candidate, stealing half a queue"
-    TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_STEAL=half cargo test --release -p turul-rt-native
+    echo "== candidate: $candidate, stealing one task"
+    TURUL_RT_NATIVE_CANDIDATE="$candidate" TURUL_RT_NATIVE_STEAL=one cargo test --release -p turul-rt-native
 done
 # The sharing driver changes where a worker's woken tasks are queued, which the schedulers with workers' queues see.
 for candidate in worker-local worker-local-slots worker-local-watched worker-local-selective; do

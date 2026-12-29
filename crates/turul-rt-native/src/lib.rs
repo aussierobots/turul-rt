@@ -334,7 +334,7 @@ const DEFAULT_TURN: Turn = Turn::Adaptive(Duration::from_millis(1));
 /// | second wake-up | [`summon`](Self::summon) | `TURUL_RT_NATIVE_SUMMON`: `never`, `several` or `any` | [`Summon::Several`]; [`Driver::MioFew`] and [`Driver::MioFewShare`] only |
 /// | events a busy look takes | [`busy_events`](Self::busy_events) | `TURUL_RT_NATIVE_BUSY_EVENTS` | as a wait does; the `mio` drivers only |
 /// | wake-up after a full busy look | [`busy_wake`](Self::busy_wake) | `TURUL_RT_NATIVE_BUSY_WAKE`: `yes` or `no` | on; where the look is bounded and the driver is watched |
-/// | stealing half a queue | [`steal_half`](Self::steal_half) | `TURUL_RT_NATIVE_STEAL`: `one` or `half` | one task; schedulers whose workers steal only |
+/// | stealing half a queue | [`steal_half`](Self::steal_half) | `TURUL_RT_NATIVE_STEAL`: `one` or `half` | half; schedulers whose workers steal only |
 /// | next-task slot | [`next_task_slot`](Self::next_task_slot) | `TURUL_RT_NATIVE_NEXT_TASK_SLOT`: `shared` or `private` | the scheduler's own, if it has one; `worker-local` and `worker-local-handoff` only, `private` the second only |
 /// | newest task takes the slot | [`next_task_newest`](Self::next_task_newest) | `TURUL_RT_NATIVE_NEXT_TASK_NEWEST`: `yes` or `no` | off; where there is a slot |
 /// | name lookups under way at once | [`max_dns_lookups`](Self::max_dns_lookups) | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |
@@ -980,7 +980,7 @@ impl Options {
                         scheduler.name()
                     )));
                 }
-                half => steals && half.unwrap_or(preset.is_some_and(|preset| preset.steal_half)),
+                half => steals && half.unwrap_or(preset.is_none_or(|preset| preset.steal_half)),
             },
         };
 

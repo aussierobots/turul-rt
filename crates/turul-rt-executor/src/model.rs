@@ -418,3 +418,33 @@ fn a_task_displaced_from_a_slot_racing_shutdown_is_dropped_once() {
 fn a_task_spawned_from_a_worker_with_an_owned_queue_is_dropped_once() {
     a_task_spawned_from_a_worker_is_dropped_once(|| Executor::with_owned_queues(1));
 }
+
+/// Two workers' queues that steal half, with three tasks waiting on the first.
+fn three_tasks_on_one_of_two_queues(drops: &Arc<AtomicUsize>) -> Arc<Executor> {
+    let executor = Arc::new(Executor::with_queued_handoff(2).with_half_stealing());
+    let run = pin!(executor.run());
+    let identity = run.hold_identity();
+    for _ in 0..3 {
+        executor.spawn(Probe::new(drops)).detach();
+    }
+    drop(identity);
+    executor
+}
+
+/// Shutdown racing with a steal that takes a task and moves another to the thief's queue drops all three once.
+#[test]
+fn a_half_steal_racing_shutdown_drops_each_task_once() {
+    loom::model(|| {
+        let drops = Arc::new(AtomicUsize::new(0));
+        let executor = three_tasks_on_one_of_two_queues(&drops);
+        let thief = {
+            let executor = Arc::clone(&executor);
+            thread::spawn(move || drop(executor.core.find(Some(1), 1)))
+        };
+        executor.shutdown();
+        thief.join().expect("the thief panicked");
+        cleanup::join();
+        assert_eq!(drops.load(Ordering::SeqCst), 3);
+        assert_eq!(executor.registered(), 0);
+    });
+}

@@ -1,6 +1,6 @@
 # How native shares work, against stealing half and lending
 
-Five arms on the Linux machine, four workers, ten paired rounds: native with no setting, native stealing half a queue, the `owned-lending` scheduler, Tokio's defaults and Tokio with an event interval of 7. [`run.sh`](run.sh) runs the four loads, [`stream.py`](stream.py) the streamed replies, [`arms.json`](arms.json) declared before the run what each server is. Rows are in [`rows.tsv`](rows.tsv) (200, every one validated) and [`stream.tsv`](stream.tsv) (100).
+A scheduler experiment, not a qualification: neither Tokio arm is the strongest tested stable Tokio. Five arms on the Linux machine, four workers, ten paired rounds: native with no setting, native stealing half a queue, the `owned-lending` scheduler, Tokio's defaults and Tokio with an event interval of 7. [`run.sh`](run.sh) runs the four loads, [`stream.py`](stream.py) the streamed replies, [`arms.json`](arms.json) declared before the run what each server is. Rows are in [`rows.tsv`](rows.tsv) (200, every one validated) and [`stream.tsv`](stream.tsv) (100).
 
 ## What was measured
 

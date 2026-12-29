@@ -38,7 +38,7 @@ Features make backends available (`native`, on by default, and `tokio`); they ad
 | Native `mio-few` and `mio-few-share` watcher period | `watch_period(..)`, or `native::Options::watch_period` | `TURUL_RT_NATIVE_WATCH` (microseconds) | one millisecond |
 | Native `mio` drivers, events a busy worker takes in one look | `busy_events(32)`, or `native::Options::busy_events` | `TURUL_RT_NATIVE_BUSY_EVENTS` | as many as a wait takes (1024) |
 | Native `mio-few` and `mio-few-share` wake-up after a full bounded look | `busy_wake(false)`, or `native::Options::busy_wake` | `TURUL_RT_NATIVE_BUSY_WAKE` (`yes`, `no`) | `yes` |
-| Native stealing half a queue | `steal_half(true)`, or `native::Options::steal_half` | `TURUL_RT_NATIVE_STEAL` (`one`, `half`) | `one`; schedulers whose workers steal only |
+| Native stealing half a queue | `steal_half(true)`, or `native::Options::steal_half` | `TURUL_RT_NATIVE_STEAL` (`one`, `half`) | `half`; schedulers whose workers steal only |
 | Native next-task slot: what a running task spawns or wakes is run by its worker before its queue | `next_task_slot("shared")`, or `native::Options::next_task_slot` | `TURUL_RT_NATIVE_NEXT_TASK_SLOT` (`shared`, `private`) | the scheduler's own, if it has one; `worker-local` and `worker-local-handoff`, `private` the second only. A `private` slot is not taken by idle workers: what is in it waits for the running poll |
 | Native newest task takes the slot | `next_task_newest(true)`, or `native::Options::next_task_newest` | `TURUL_RT_NATIVE_NEXT_TASK_NEWEST` (`yes`, `no`) | `no`; where there is a slot |
 | Native name lookups under way at once, for each runtime | `max_dns_lookups(64)`, or `native::Options::max_dns_lookups` | `TURUL_RT_NATIVE_MAX_DNS_LOOKUPS` | 64 |

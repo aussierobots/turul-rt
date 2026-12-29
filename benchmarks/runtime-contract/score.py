@@ -43,11 +43,12 @@ WORKLOAD_VERSION = "4"
 # `EVENTS` events.
 MADE = {
     "mcp-long": ("call", "list", "progress", "control", "release", "tool"),
+    "mcp-stream": ("progress", "control", "release"),
     "a2a-live": ("send", "stream", "poll", "control", "live_due", "release", "tool"),
     "combined": ("send", "stream", "poll", "call", "list", "progress", "control", "live_due", "release",
                  "tool", "busy"),
 }
-CASE = re.compile(r"(mcp-long|a2a-live|combined)-\d+k(-ready|-woken)?")
+CASE = re.compile(r"(mcp-long|mcp-stream|a2a-live|combined)-\d+k(-ready|-woken)?")
 STREAMING = ("stream", "progress")
 EVENTS = 16
 # The most a server may answer against what was offered. More means requests held back before the measured window.
