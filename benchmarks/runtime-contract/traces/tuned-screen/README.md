@@ -49,3 +49,5 @@ One row of the screen, `short-shared` at `combined` 75k in round 3, answered mor
 - **ADR-001's qualification is not met.** No load family passes every measure.
 
 What each side needed: Tokio's computing arm changes application code (`block_in_place` around computing calls); native's computing arms are settings only.
+
+The rows here were measured with 2 s of warm-up. The scripts now warm up for 4 s, so that connection attempts dropped at the start of a load are retried before the measured window.

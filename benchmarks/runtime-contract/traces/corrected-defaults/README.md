@@ -40,3 +40,5 @@ So: where computation and responsive calls share the workers, native's tail is a
 ## Beyond capacity
 
 Not a comparison at a fixed rate, and reported as seen: with the four processors full, Tokio's defaults kept control calls at 12 to 22 ms at p99, `balanced` at 45 to 500 ms and `mixed-compute` at 122 to 729 ms. Native degrades worse than Tokio past capacity on these loads.
+
+The rows here were measured with 2 s of warm-up. The scripts now warm up for 4 s, so that connection attempts dropped at the start of a load are retried before the measured window.

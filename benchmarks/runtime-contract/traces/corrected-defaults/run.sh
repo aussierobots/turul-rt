@@ -27,7 +27,7 @@ measure() { # ROUND CASE RATE NAME...
   fi
   for name in "${names[@]}"; do specs+=("$name=${S[$name]}"); done
   local k=$(( (round - 1) / 2 % ${#specs[@]} ))
-  CONTROL_RATE=500 RUNS=1 DURATION=8 WARM=2 RATES="$rate" CASES="$case" \
+  CONTROL_RATE=500 RUNS=1 DURATION=8 WARM=4 RATES="$rate" CASES="$case" \
     python3 -I "$W/turul-http/benchmarks/rpc/ceiling.py" agent "$W/round.tsv" "$b" \
     "${specs[@]:$k}" "${specs[@]:0:$k}" > /dev/null
   sed "s/\trun=1\t/\trun=$round\t/" "$W/round.tsv" >> "$W/rows.tsv"
