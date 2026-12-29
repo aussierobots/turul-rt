@@ -147,6 +147,8 @@ touches '^scripts/check-tokio\.sh$' && run "tokio check self-test (both paths)" 
 touches "$manifests|^scripts/check-tokio\.sh\$" && run "tokio guarantees" scripts/check-tokio.sh
 touches "$manifests|^scripts/check-package\.sh\$|^crates/[^/]+/(README\.md|LICENSE-[A-Z]+)\$|^LICENSE-" && run "packaged crates" scripts/check-package.sh
 touches '^scripts/run-examples\.sh$' && run "examples" scripts/run-examples.sh
+touches '^crates/turul-rt/(src/|Cargo\.toml$)' &&
+  run "facade with no backend" cargo check -p turul-rt --no-default-features --locked
 
 if [[ -z "$packages" ]]; then echo "no package is affected"; fi
 exit "$fail"
