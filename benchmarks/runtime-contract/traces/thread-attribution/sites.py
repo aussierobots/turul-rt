@@ -28,7 +28,7 @@ KINDS = (
 
 
 def frames_of(sample):
-    return [line.split(None, 1)[1] for line in sample[1:] if len(line.split(None, 1)) == 2]
+    return [line.split(None, 1)[1] for line in sample[1:] if len(line.split(None, 1)) == 2 and "[unknown]" not in line]
 
 
 def kind(frames):
