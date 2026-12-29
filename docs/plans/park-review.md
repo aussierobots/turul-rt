@@ -27,7 +27,7 @@ Parking waits for `spawn_blocking` (row 10b). It then accepts the FAIL rows belo
 
 ## Current work
 
-Revised 2026-12-30, after a review found a count of 13.6 timers a request explained from code the load does not run. The aim is unchanged: native ahead of an equally tuned stable Tokio on representative A2A and MCP workloads, through policies configured for each workload, with the limits of ADR-001 and the development default unchanged. Before a cost is explained, the route the load calls is read from the load script and the cost is counted by call site. No new scheduler, reactor or timer and no broad parameter sweep until the evidence names a deficiency. If A2A still fails after two targeted changes, the gap is reported and the maintainer asked whether to park with it.
+Revised 2026-12-30, after a review found a count of 13.6 timers a request explained from code the load does not run. The aim is unchanged: native ahead of an equally tuned stable Tokio on representative A2A and MCP workloads, through policies configured for each workload, with the limits of ADR-001 and the development default unchanged. Before a cost is explained, the route the load calls is read from the load script and the cost is counted by call site. No new scheduler, reactor or timer and no broad parameter sweep until the evidence names a deficiency. Work on a gap stops when the evidence no longer supports a worthwhile improvement, and the gap is then reported (maintainer, 2026-12-30; no fixed number of attempts). Results from real framework integration are reported apart from the synthetic screen. Multicore scalability, unrestricted execution included, stays on this list.
 
 | Order | Work | Owner | Done when | State |
 | --- | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ Also open, outside that order (finished items are in history):
 | The three comparisons on real framework workloads (maintainer, 2026-12-29) | all | after integration |
 | ARM64 validation and performance qualification before final adoption (maintainer, 2026-12-29) | rt | open; does not block integration |
 | The wording of ADR-001 | maintainer | stays Proposed until reviewed |
-| A measured row says whether its server counted or traced, and `score.py` refuses one that did (review, 2026-12-30) | rt, turul-http | open |
+| A measured row says whether its server counted, and `score.py` refuses one that did (review, 2026-12-30). Tracing is applied from outside and cannot be told by the server | rt | done 2026-12-30 |
 | The production mix of operations, to weight the regression screen; unknown, so nothing is weighted | maintainer | to be given, or left unweighted |
 
 Anything promised to the maintainer, or approved by them, is added to one of these two tables when it is said, and leaves only when it is done or they drop it.

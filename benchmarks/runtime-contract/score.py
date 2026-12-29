@@ -126,6 +126,8 @@ def evidence(row):
     for name in ("rt_rev", "http_rev"):
         if row[name] == "unknown" or row[name].endswith("+dirty"):
             raise Refused(f"{who} has {name}={row[name]}, which identifies no source")
+    if "counters=yes" in row["rt_settings"].split(";"):
+        raise Refused(f"{who} counted as it ran, which only explains a result")
     if row["aborted"] != "0":
         raise Refused(f"{who} has aborted={row['aborted']}")
     if DECLARED not in row:

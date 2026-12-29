@@ -1666,6 +1666,9 @@ impl Runtime {
             blocking,
         )?;
         runtime.settings = chosen.report(workers, blocking);
+        // A build that counts costs more than one that does not, so a measurement has to be able to tell.
+        #[cfg(feature = "counters")]
+        runtime.settings.push(("counters", "yes".to_owned()));
         Ok(runtime)
     }
 

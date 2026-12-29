@@ -1783,4 +1783,5 @@ fn the_drivers_and_the_timers_are_counted() {
     assert!(counts["reactor_waits"] > 0, "{counts:?}");
     assert!(counts["reactor_woken"] > 0, "{counts:?}");
     assert_eq!(counts["timers_registered"], 1, "{counts:?}");
+    assert!(runtime.settings().contains(&("counters", "yes".to_owned())));
 }

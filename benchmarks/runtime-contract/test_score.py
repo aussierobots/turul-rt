@@ -186,6 +186,9 @@ class Evidence(unittest.TestCase):
         for name in ("rt_rev", "http_rev", "rt_settings", "binary", "load_cpus", "given"):
             self.refuses(rows([{}, {name: "other"}, {}], [{}] * 3), f"{name} differs|differ in {name}")
 
+    def test_a_server_that_counted(self):
+        self.refuses(rows([{"rt_settings": "backend=native;counters=yes"}] * 3, [{}] * 3), "counted")
+
     def test_two_servers_may_be_set_apart(self):
         made = rows([{"rt_settings": "backend=native"}] * 3, [{"rt_settings": "backend=tokio"}] * 3)
         self.assertIn("control_p99_us", score.compare(made, CASE, "a", "b"))
