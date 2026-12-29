@@ -85,7 +85,7 @@ with open(OUT, "w", encoding="utf-8") as out:
                 time.sleep(3)
                 data = str(SCRATCH / f"{shape}-{arm}.data")
                 subprocess.run(["perf", "record", "-q", "-e", "context-switches", "-c", "1", "--call-graph", "dwarf,8192",
-                                "--user-regs=si,dx",
+                                "--user-regs=ax,bx,cx,dx,si,di,bp,sp,ip,flags,cs,ss,r8,r9,r10,r11,r12,r13,r14,r15",
                                 "-m", "64", "-o", data, "-p", str(server.pid), "--", "sleep", "1"], check=True)
                 load.wait()
             finally:
