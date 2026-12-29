@@ -16,7 +16,7 @@ Pass, fail and inconclusive over the four loads. Inconclusive is no finding, not
 | steal half | 44 / 7 / 15 | 42 / 15 / 9 | 26 / 2 / 38 |
 | `owned-lending` | 41 / 18 / 7 | 38 / 24 / 4 | 22 / 20 / 24 |
 
-- **Stealing half** is mostly indistinguishable from native's default on these loads. It failed `a2a-live` 100k streams (p50 1.12) and `mcp-long` list p99 (1.14), and won `poll` p50 at `a2a-live` 100k and `send` and `poll` p50 at `combined` 50k.
+- **Stealing half** against native's default is mostly inconclusive on these loads, which is no finding either way. It failed `a2a-live` 100k streams (p50 1.12) and `mcp-long` list p99 (1.14), and won `poll` p50 at `a2a-live` 100k and `send` and `poll` p50 at `combined` 50k.
 - **`owned-lending`** loses about as much as it wins against native's default: control p99 up to 2.6 times and `send` p99 up to 2.1 times on `a2a-live`, computing-call p99 1.77 times on `combined`; better live-event p99 on `a2a-live` and 2 to 4 in a hundred less CPU at the median.
 - Against Tokio, every native arm keeps the large p99 wins on `mcp-long` and `combined` and keeps failures on `a2a-live`. Qualification is not met.
 
