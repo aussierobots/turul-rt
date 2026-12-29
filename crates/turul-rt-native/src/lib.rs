@@ -1423,7 +1423,12 @@ impl Backend for NativeBackend {
     }
 
     fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()> {
+        #[cfg(feature = "counters")]
+        let sockets = Arc::clone(&self.1);
         Box::pin(async move {
+            // The first poll is what registers it.
+            #[cfg(feature = "counters")]
+            sockets.timers.fetch_add(1, Ordering::Relaxed);
             async_io::Timer::at(deadline).await;
         })
     }
@@ -1689,15 +1694,18 @@ impl Runtime {
         self.handle.clone()
     }
 
-    /// What a candidate's scheduler has done since the runtime started; empty on the reference.
+    /// What the runtime has done since it started: a candidate's scheduler (nothing of it on the reference), the drivers
+    /// of its own reactors and their watcher, and the timers registered.
     #[cfg(feature = "counters")]
     #[doc(hidden)]
     #[must_use]
     pub fn counts(&self) -> Vec<(&'static str, u64)> {
-        match &self.engine {
+        let mut counts = match &self.engine {
             Engine::Reference(_) => Vec::new(),
             Engine::Own { executor, .. } => executor.counts(),
-        }
+        };
+        counts.extend(self.sockets.counts());
+        counts
     }
 
     /// How many wake-ups the first-party executor has issued, for a benchmark; none for the reference.

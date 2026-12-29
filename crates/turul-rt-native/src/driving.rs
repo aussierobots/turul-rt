@@ -304,6 +304,46 @@ fn wake_all(wake: &mut Vec<Waker>) {
     }
 }
 
+/// What a driver or the watcher did, counted when the `counters` feature is on, for measuring wake-ups. Without the
+/// feature nothing is stored and counting is empty.
+#[derive(Clone, Copy)]
+pub(crate) enum Did {
+    /// A worker with work of its own looked at the reactor without waiting.
+    Looked,
+    /// A worker with nothing to run waited in the reactor.
+    Waited,
+    /// Such a wait ended with nobody to wake.
+    WaitedForNothing,
+    /// A look or a wait woke a task.
+    WokeTask,
+    /// A worker stood by, parked, while another held the reactor.
+    Parked,
+    /// A wake-up unparked a worker that stood by.
+    Unparked,
+    /// A wake-up interrupted a worker waiting in the reactor.
+    Interrupted,
+    /// A worker that stood by was summoned to drive.
+    Summoned,
+    /// A driver let go of the reactor to run its own work.
+    Released,
+    /// The watcher's period ran out.
+    Watched,
+}
+
+#[cfg(feature = "counters")]
+const DID: [&str; 10] = [
+    "reactor_looks",
+    "reactor_waits",
+    "reactor_empty_waits",
+    "reactor_woken",
+    "standby_parks",
+    "standby_unparks",
+    "reactor_interrupts",
+    "drivers_summoned",
+    "reactor_releases",
+    "watcher_periods",
+];
+
 /// Where a reactor's events come from.
 pub(crate) trait Source: Send + Sync + 'static {
     /// What only the worker that holds the reactor touches.
@@ -339,6 +379,8 @@ pub(crate) struct Driving<S: Source> {
     /// The watcher has something to look after.
     watching: AtomicBool,
     stopped: AtomicBool,
+    #[cfg(feature = "counters")]
+    did: [std::sync::atomic::AtomicU64; DID.len()],
 }
 
 impl<S: Source> Driving<S> {
@@ -354,11 +396,30 @@ impl<S: Source> Driving<S> {
             watcher: OnceLock::new(),
             watching: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
+            #[cfg(feature = "counters")]
+            did: Default::default(),
         })
     }
 
     pub(crate) fn source(&self) -> &S {
         &self.source
+    }
+
+    #[inline]
+    #[cfg_attr(not(feature = "counters"), allow(clippy::unused_self))]
+    fn count(&self, did: Did, times: usize) {
+        #[cfg(feature = "counters")]
+        self.did[did as usize].fetch_add(times as u64, std::sync::atomic::Ordering::Relaxed);
+        #[cfg(not(feature = "counters"))]
+        let _ = (did, times);
+    }
+
+    /// The name of each count with its total.
+    #[cfg(feature = "counters")]
+    pub(crate) fn counts(&self) -> impl Iterator<Item = (&'static str, u64)> {
+        DID.iter()
+            .zip(&self.did)
+            .map(|(name, count)| (*name, count.load(std::sync::atomic::Ordering::Relaxed)))
     }
 
     /// Starts the watcher of a watched reactor. It runs until [`Driving::stop`] is called.
@@ -381,6 +442,7 @@ impl<S: Source> Driving<S> {
             }
             pause(own, self.tuning.watch_period, &self.stopped);
             let turns = self.turns.load(Ordering::Relaxed);
+            self.count(Did::Watched, 1);
             if turns == seen {
                 self.look_for_a_driver();
             }
@@ -423,6 +485,7 @@ impl<S: Source> Driving<S> {
             next
         };
         if let Some(next) = summoned {
+            self.count(Did::Summoned, 1);
             next.parker.unpark();
         }
     }
@@ -435,6 +498,7 @@ impl<S: Source> Driving<S> {
 
     /// The reactor was let go of by a worker that will not wait in it next. `summon` says that another should at once.
     fn let_go(&self, summon: bool) {
+        self.count(Did::Released, 1);
         if summon {
             self.summon();
         }
@@ -487,6 +551,8 @@ impl<S: Source> Driving<S> {
         };
         let more = self.turn(&mut polled, Some(Duration::ZERO), wake);
         drop(polled);
+        self.count(Did::Looked, 1);
+        self.count(Did::WokeTask, wake.len());
         self.wake_woken(wake);
         // What a bounded look left is for a worker that stands by, if any does.
         self.let_go(self.wakes_after_look(more));
@@ -502,6 +568,7 @@ impl<S: Source> Driving<S> {
                     while signal.state.load(Ordering::SeqCst) == PARKED
                         && !signal.summoned.load(Ordering::SeqCst)
                     {
+                        self.count(Did::Parked, 1);
                         signal.parker.park();
                     }
                     signal.change(PARKED, RUNNING);
@@ -523,11 +590,14 @@ impl<S: Source> Driving<S> {
             if signal.change(RUNNING, DRIVING) {
                 // A wait takes all it can hold.
                 self.turn(&mut polled, None, wake);
+                self.count(Did::Waited, 1);
+                self.count(Did::WaitedForNothing, usize::from(wake.is_empty()));
                 // Not waiting any more, so that the wake-ups below need no interrupt.
                 signal.change(DRIVING, RUNNING);
             }
             drop(polled);
             let woken = wake.len();
+            self.count(Did::WokeTask, woken);
             self.wake_woken(wake);
             // With nothing of its own to run, it drives again.
             if signal.state.load(Ordering::SeqCst) == NOTIFIED {
@@ -585,8 +655,14 @@ impl<S: Source> Wake for Signal<S> {
 
     fn wake_by_ref(self: &Arc<Self>) {
         match self.state.swap(NOTIFIED, Ordering::SeqCst) {
-            PARKED => self.parker.unpark(),
-            DRIVING => self.driving.source.interrupt(),
+            PARKED => {
+                self.driving.count(Did::Unparked, 1);
+                self.parker.unpark();
+            }
+            DRIVING => {
+                self.driving.count(Did::Interrupted, 1);
+                self.driving.source.interrupt();
+            }
             _ => {}
         }
     }

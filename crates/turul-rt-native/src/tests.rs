@@ -1741,3 +1741,46 @@ fn control_workers_that_cannot_be_had_are_refused() {
     assert!(Runtime::multi_thread_with(Options::new().control_workers(0), 1).is_err());
     assert!(Runtime::multi_thread_with(one.scheduler(Scheduler::Reference), 1).is_err());
 }
+
+/// What a measurement of wake-ups needs beside the executor's counts: what the drivers and the watcher did, and the
+/// timers registered.
+#[cfg(all(unix, feature = "counters"))]
+#[test]
+fn the_drivers_and_the_timers_are_counted() {
+    let runtime = Runtime::settled_by(Options::new(), 2, &|_| Ok(None)).unwrap();
+    let handle = runtime.handle();
+    let (bound, address) = mpsc::channel();
+    let read = handle.spawn(async move {
+        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+        bound.send(listener.local_addr().unwrap()).unwrap();
+        let (mut stream, _) = listener.accept().await.unwrap();
+        poll_fn(|cx| Pin::new(&mut stream).poll_read(cx, &mut [0; 1]))
+            .await
+            .unwrap()
+    });
+    let mut client = std::net::TcpStream::connect(address.recv_timeout(PATIENCE).unwrap()).unwrap();
+    thread::sleep(Duration::from_millis(20));
+    client.write_all(&[1]).unwrap();
+    assert_eq!(runtime.block_on(read).unwrap(), 1);
+    let handle = runtime.handle();
+    runtime.block_on(handle.sleep_until(handle.now() + Duration::from_millis(2)));
+    let counts: std::collections::HashMap<_, _> = runtime.counts().into_iter().collect();
+    for name in [
+        "reactor_looks",
+        "reactor_waits",
+        "reactor_empty_waits",
+        "reactor_woken",
+        "standby_parks",
+        "standby_unparks",
+        "reactor_interrupts",
+        "drivers_summoned",
+        "reactor_releases",
+        "watcher_periods",
+        "timers_registered",
+    ] {
+        assert!(counts.contains_key(name), "{name}: {counts:?}");
+    }
+    assert!(counts["reactor_waits"] > 0, "{counts:?}");
+    assert!(counts["reactor_woken"] > 0, "{counts:?}");
+    assert_eq!(counts["timers_registered"], 1, "{counts:?}");
+}

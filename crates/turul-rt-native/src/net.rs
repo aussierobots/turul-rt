@@ -116,6 +116,9 @@ pub(crate) struct Sockets {
     placed: AtomicUsize,
     /// The places for its name lookups.
     pub(crate) lookups: Lookups,
+    /// The runtime's timers registered so far, each on its first wait.
+    #[cfg(feature = "counters")]
+    pub(crate) timers: std::sync::atomic::AtomicU64,
 }
 
 impl Sockets {
@@ -150,6 +153,21 @@ impl Sockets {
                 .unwrap_or_else(PoisonError::into_inner) = watchers.collect::<io::Result<_>>()?;
         }
         Ok(sockets)
+    }
+
+    /// What the drivers of its reactors and their watchers did, and the timers registered.
+    #[cfg(feature = "counters")]
+    pub(crate) fn counts(&self) -> Vec<(&'static str, u64)> {
+        let mut totals: Vec<(&'static str, u64)> = Vec::new();
+        for (name, count) in self.reactors.iter().flat_map(|reactor| reactor.counts()) {
+            match totals.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, total)) => *total += count,
+                None => totals.push((name, count)),
+            }
+        }
+        let timers = self.timers.load(Ordering::Relaxed);
+        totals.push(("timers_registered", timers));
+        totals
     }
 
     /// The reactor that worker `index` serves.

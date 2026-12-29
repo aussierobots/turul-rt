@@ -72,6 +72,7 @@ echo "== the default scheduler, mio-few driver, busy looks of 32 events"
 TURUL_RT_NATIVE_BUSY_EVENTS=32 cargo test --release -p turul-rt-native
 echo "== the default scheduler, mio-few driver, busy looks of one event and no wake-up after a full one"
 TURUL_RT_NATIVE_BUSY_EVENTS=1 TURUL_RT_NATIVE_BUSY_WAKE=no cargo test --release -p turul-rt-native
-# The schedulers' counters are off in every other build; this keeps them compiling and lint-free.
+# The counters are off in every other build; this keeps them compiling, counting and lint-free.
 cargo clippy -p turul-rt-executor -p turul-rt-native --all-targets \
     --features turul-rt-executor/counters,turul-rt-native/counters -- -D warnings
+cargo test -p turul-rt-native --features counters --lib counted
