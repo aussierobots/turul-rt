@@ -92,7 +92,8 @@ Also open, outside that order:
 | **First priority (maintainer, 2026-12-29).** The stall at `combined` 75k: runtime defect or measurement failure | rt | done: a measurement failure, reproduced 1 in 60. Connection attempts dropped at the start of the load (listen queue of 128, both backends) outlasted the warm-up; the scorer refuses such a row ([report](../../benchmarks/runtime-contract/traces/tuned-screen/README.md)) |
 | A configurable listen backlog, 1024 by default on both backends (maintainer, 2026-12-29) | rt | done (ADR-006 D5a) |
 | TCP keepalive on by default, a user timeout on opened connections only, configurable with `Net::with_tcp` (maintainer, 2026-12-29) | rt | done (ADR-006 D5b); a truly vanished peer, macOS and Windows are untested |
-| The load's start corrections verified on their own, apart from the longer backlog (maintainer, 2026-12-29) | rt, with http | open |
+| The load's start corrections verified on their own, apart from the longer backlog (maintainer, 2026-12-29) | rt-oats | asked 2026-12-29 |
+| Native saturates before Tokio on streamed MCP replies (27.8k/s offered); half stealing and owned-lending close it in a first screen: confirm across workloads before any default is proposed to the maintainer | rt-oats | open, confirmation asked 2026-12-29 |
 | Loads open their connections before the measured warm-up, or wait longer, so dropped attempts stay out of the window | http | asked 2026-12-29 |
 | No further scheduler experiment until the benchmark is shown sound (2026-12-28) | rt | in force |
 | Codex reviews the evidence tests and the plan for corrected baselines (asked 2026-12-28) | rt, maintainer | done: review received 2026-12-29; its items are the rows below |
