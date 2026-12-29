@@ -91,6 +91,8 @@ Lambda, gRPC and the storage that needs Tokio stay on their current implementati
 
 `turul-a2a`'s client starts without waiting for its server's phase 1, on its maintainer's instruction to its session.
 
+`turul-mcp-framework`'s session, in its own design (its ADR-042, proposed): classification arrives with the runtime handle in phase 3, not phase 1, since on plain Tokio types it would be a setting that does nothing; and the work goes to a `feat/0.5.0` branch, so that `main` stays releasable for 0.4.x fixes while the branch depends on these crates by path.
+
 **Tasks workers before `turul-task` exists:** a scope the server owns. Shutdown drains first, awaiting each worker's handle up to the grace, then cancels the scope; a scope alone can only cancel.
 
 ## Baseline method
