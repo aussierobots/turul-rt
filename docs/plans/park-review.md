@@ -32,6 +32,19 @@ Approved on the maintainer's forwarding of Codex's read-only review of turul-rt 
 - **Isolation** ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)): no gain within capacity; in an overload burst it protects latency, shown as diagnostic evidence.
 - **What the review did not do:** rerun benchmarks, reproduce the correctness suites, or audit concurrency at source level.
 
+## Post-park close-out (maintainer, 2026-12-31)
+
+Parking stands; the remaining budget closes bounded gaps. No research, framework work, default changes or publishing.
+
+| # | Step | State |
+| --- | --- | --- |
+| 1 | Independent Opus review of concurrency and architecture, with a devil's advocate: shutdown, cancellation, lost wake-ups, task ownership, stealing, lending, reactor readiness, blocking execution, resource limits | started |
+| 2 | Reassess the nine deferred items, open ADR decisions, traceability gaps and known limitations for what is cheap to settle | to do |
+| 3 | Small, well-understood fixes, missing regression tests, configuration gaps and documentation corrections | to do |
+| 4 | Obvious low-risk overheads that existing evidence already shows | to do |
+| 5 | A prioritised post-park roadmap: evidence, impact, effort, dependencies and acceptance criteria; production blockers, performance and optional apart | to do |
+| 6 | One consolidated report | to do |
+
 ## Open before parking
 
 Anything promised to the maintainer, or approved by them, is added here or below when it is said, and leaves only when it is done or they drop it.
