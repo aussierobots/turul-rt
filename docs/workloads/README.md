@@ -2,7 +2,7 @@
 
 Nothing needs configuring: `#[turul_rt::main]` starts the native backend with a worker for each processor. These guides are for an application that has a reason to set more.
 
-**What you set beyond the default is experimental.** No named profile has met every limit against an equally tuned Tokio, so none is recommended over the default; each is there for you to try on your own load. In campaigns that are now provisional, because their loads never streamed, `mixed-compute` met every limit against Tokio with its own defaults on an MCP-shaped load and on the higher rate of a combined one, which is a different question ([the three comparisons](../../benchmarks/runtime-contract/traces/named-profiles/README.md#the-three-comparisons)). The measurements behind these guides are of synthetic servers on one Linux machine, not of real agent applications.
+**What you set beyond the default is experimental.** No named profile has met every limit against an equally tuned Tokio, so none is recommended over the default; each is there for you to try on your own load. On the current loads native is well ahead of Tokio with its own defaults where computing and quick requests share a server, which is a different question ([the three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md)). The measurements behind these guides are of synthetic servers on one Linux machine, not of real agent applications.
 
 ## Which guide
 
@@ -53,7 +53,7 @@ async fn main() -> Result<(), JoinError> {
 }
 ```
 
-**Automatic classification is planned, not built.** The intention is that the A2A and MCP frameworks classify each operation where they dispatch it, with overrides for an application and for a single tool or skill, so that applications need not name classes. [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework) do not use this runtime yet. Today the application names the class itself; an HTTP handler does it on its request's scope.
+**Automatic classification is planned, not built.** The intention is that the A2A and MCP frameworks classify each operation where they dispatch it, with overrides for an application and for a single tool or skill, so that applications need not name classes. No release of [turul-a2a](https://github.com/aussierobots/turul-a2a) or [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework) uses this runtime yet. Today the application names the class itself; an HTTP handler does it on its request's scope.
 
 ## Scheduling in a paragraph
 

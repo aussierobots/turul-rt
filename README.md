@@ -10,14 +10,20 @@
 [![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#licence)
 [![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-rt%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre-release)](#status)
 
-An async runtime for Rust that lets you choose what runs underneath. Write your program once, then run it on Turul's own native backend, on Tokio, or as WebAssembly in a browser or on WASI.
+An async runtime for MCP servers and A2A agents written in Rust. It starts with defaults that need no configuration, and lets you tune for the way your server works: quick requests beside long tool calls, held event streams, work that must stop when its request does.
 
-- **One API, three backends.** Tasks, cancellation, time and channels work on all of them; TCP sockets on Native and Tokio.
-- **Tasks have owners.** Dropping a scope cancels every task spawned in it.
-- **Tokio is optional.** The default build does not contain it.
-- **Safe Rust.** The crates here forbid `unsafe`; some dependencies use it.
+It runs on its own native backend, on Tokio, or as WebAssembly in a browser or on WASI, from the same source.
 
-> **Pre-release.** This is research and development at version 0.0.1. It is not on crates.io, the API will change, and it is not ready for production.
+> **Pre-release, for research and development.** Version 0.0.1, not on crates.io, not ready for production, and the API will change. [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework) are being built to use it; no release of either does yet.
+
+## What you get
+
+- Everyday `spawn`, `sleep`, `timeout` and channels, with nothing to set up.
+- Work that ends with its owner: cancel a request's scope and its tasks stop.
+- Room for tool calls that compute or block, away from the workers that answer the network.
+- Limits you can set, so that a full server refuses work before accepting it.
+- Tokio only if you ask for it; the default build does not contain it.
+- No `unsafe` code in these crates, and no runtime backend named in yours.
 
 ## Quick start
 
@@ -31,7 +37,9 @@ cargo run -p example-spawn-and-join
 
 The panic it prints is part of the example.
 
-To use it in a program of your own, beside the clone:
+## In your own project
+
+The crates are not published, so depend on them by path:
 
 ```toml
 [dependencies]
@@ -67,80 +75,65 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Nothing needs configuring.
+For HTTP and server-sent events, which an MCP or A2A server needs, add [turul-http](https://github.com/aussierobots/turul-http); for JSON-RPC, [turul-rpc](https://github.com/aussierobots/turul-rpc).
 
-## Configure for your workload
+## Tune for your MCP or A2A workload
 
-**[Workload guides](docs/workloads/README.md)**: which settings to try for your server, what each costs and what has been measured, with examples in code and from the environment. [General default](docs/workloads/balanced.md) · [I/O responsive](docs/workloads/io-responsive.md) · [Mixed compute](docs/workloads/mixed-compute.md) · [Streaming](docs/workloads/streaming.md) · [Overload](docs/workloads/overload.md) · [Cancellation](docs/workloads/cancellation.md)
+Start with the defaults. When you have measured a reason to change, these are the places to look.
 
-Every setting is listed in the [facade's README](crates/turul-rt/README.md#configuration).
-
-## Choose a backend
-
-| Backend | Where it runs | How it is chosen |
+| Your server | What to try | Guide |
 | --- | --- | --- |
-| Native | Linux, macOS | the default; nothing to set |
-| Tokio | the same | build it in, then name it when the program starts |
-| WebAssembly | the browser (`wasm32-unknown-unknown`) and WASI preview 2 (`wasm32-wasip2`) | build for that target; nothing to set |
+| MCP tools or A2A skills that compute for milliseconds, beside status and cancel requests | mark the computing as `Cpu`, give it compute workers, try the `mixed-compute` profile | [Mixed compute](docs/workloads/mixed-compute.md) |
+| Tools that call a database driver or SDK that blocks | `spawn_blocking` | [Calls that block](docs/workloads/mixed-compute.md#calls-that-block) |
+| Progress notifications or task updates on open streams | the defaults, then `io-responsive` | [Streaming](docs/workloads/streaming.md) |
+| Short requests, many of them | the defaults, then `io-responsive` | [I/O responsive](docs/workloads/io-responsive.md) |
+| More requests than it can carry | limits on reserved work | [Overload](docs/workloads/overload.md) |
+| Calls a client can cancel, or that end with a session or agent | a task scope for each | [Cancellation](docs/workloads/cancellation.md) |
 
-For Tokio:
+A setting can be written in code or given when the program starts:
 
-```bash
-TURUL_BACKEND=tokio cargo run -p example-spawn-and-join --features turul-rt/tokio
+```rust
+#[turul_rt::main(profile = "mixed-compute", compute_workers = 2)]
+async fn main() {
+    // Your server.
+}
 ```
 
-In code, `Runtime::builder().backend("tokio")` does the same. A backend that is not in the build is an error; another is never used in its place.
-
-For WebAssembly, the source and the manifest line do not change:
-
 ```bash
-rustup target add wasm32-wasip2 wasm32-unknown-unknown
-CARGO_TARGET_WASM32_WASIP2_RUNNER="wasmtime run" \
-  cargo run -p example-scope-cancellation --target wasm32-wasip2   # needs Wasmtime
-cargo build -p example-scope-cancellation --target wasm32-unknown-unknown
+TURUL_RT_NATIVE_PROFILE=mixed-compute TURUL_RT_NATIVE_COMPUTE_WORKERS=2 ./my-server
 ```
 
-The host's event loop runs everything there, so there are no worker threads, schedulers or sockets ([what differs](crates/turul-rt/README.md#webassembly)).
+Code wins over the environment, and the environment over the defaults. What you set beyond the defaults is experimental, and each guide says what it costs and what has been measured. Today your application says which work computes; having the MCP and A2A frameworks do that for you is planned.
 
-## Which crate
+## Where it runs
 
-| You are writing | Depend on |
+| Backend | Platforms | How it is chosen |
+| --- | --- | --- |
+| Native | Linux, macOS | the default |
+| Tokio | Linux, macOS | enable the `tokio` feature, then set `TURUL_BACKEND=tokio` |
+| WebAssembly | browsers and WASI preview 2 | build for that target |
+
+Sockets are on Native and Tokio. [Choosing a backend](docs/backends.md) has the commands and the differences.
+
+## Documentation
+
+| To | Read |
 | --- | --- |
-| An application | [`turul-rt`](crates/turul-rt) |
-| A library or a backend | [`turul-rt-core`](crates/turul-rt-core) |
-
-The other crates support these two. For HTTP and server-sent events, see [turul-http](https://github.com/aussierobots/turul-http); for JSON-RPC, [turul-rpc](https://github.com/aussierobots/turul-rpc).
-
-## Examples
-
-| Example | Shows |
-| --- | --- |
-| [`spawn-and-join`](examples/spawn-and-join) | Results, panics and aborting a task |
-| [`scope-cancellation`](examples/scope-cancellation) | Tasks that end with their owner |
-| [`token-trees`](examples/token-trees) | Cancellation tokens and their children |
-| [`timeouts-and-intervals`](examples/timeouts-and-intervals) | Deadlines and repeated work |
-| [`mpsc-pipeline`](examples/mpsc-pipeline) | A bounded channel between tasks |
-| [`paused-clock-test`](examples/paused-clock-test) | Testing time without waiting, on the Tokio backend |
-| [`native-scheduling`](examples/native-scheduling) | Setting the native backend's workers and scheduling in code |
-| [`workload-guides`](examples/workload-guides) | A program configured from the environment, and the guides' code |
+| Tune for a workload | [Workload guides](docs/workloads/README.md) |
+| See every setting, its variable and default | [Configuration reference](crates/turul-rt/README.md#configuration) |
+| Run on Tokio or WebAssembly | [Choosing a backend](docs/backends.md) |
+| Try the examples | [Examples](examples/README.md) |
+| Write a library or a backend | [`turul-rt-core`](crates/turul-rt-core) |
+| Understand how it fits together | [Architecture](docs/architecture.md) and [decision records](docs/adr/README.md) |
+| See what was measured, planned and changed | [Documentation index](docs/README.md) and [changelog](CHANGELOG.md) |
 
 ## Status
 
-- **Platforms:** CI tests on Linux, and both WebAssembly targets under Wasmtime and a headless browser; development is on macOS. Windows is untested.
-- **Speed:** the native backend spawns tasks faster than the Tokio backend does (measured on one Mac). Serving requests, three comparisons are kept apart: native's defaults against Tokio's defaults, a native workload profile against Tokio's defaults, and tuned native against an equally tuned Tokio. No result of these on agent-shaped loads is established at present: the loads had a fault and the runs are to be repeated.
-- **Known fault:** an optional scheduler, kept for comparison, can leave a task unfinished if another thread wakes it while the runtime shuts down ([details](docs/upstream/async-executor-drop-race/ISSUE.md)). The default does not use it.
-- **Not built:** channels other than bounded `mpsc`, durable execution.
+**Research is parked** (2026-12-31). On synthetic MCP and A2A loads the native backend is well ahead of Tokio's defaults where computing and quick requests share a server, ahead of a tuned Tokio only in part, and behind it on some A2A traffic. The goal of beating a tuned Tokio is not met. Past what the processors can carry, computing needs to be marked and given workers of its own, or quick requests wait. The next step is to try the runtime in the two frameworks. Tests run on Linux and, for WebAssembly, under Wasmtime and a headless browser; Windows is untested.
 
-It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework), which do not use it yet.
+## Contributing
 
-## Learn more
-
-- [Workload guides](docs/workloads/README.md)
-- [Architecture](docs/architecture.md) and [design decisions](docs/adr/README.md)
-- [Measurements, plans and status](docs/README.md)
-- [Changelog](CHANGELOG.md)
-
-To contribute, read [CLAUDE.md](CLAUDE.md) and run `scripts/verify.sh` before you push.
+Read [CLAUDE.md](CLAUDE.md) and run `scripts/verify.sh` before you push.
 
 ## Licence
 
