@@ -245,6 +245,13 @@ class Evidence(unittest.TestCase):
 
 NAMED = HERE / "traces/named-profiles/confirm-mask.tsv"
 
+# Rows that explain a result and support no comparison: a counted build, and a server with no processor limit.
+UNSCORED = (
+    "traces/instrumentation-cost/disturbed-rows.tsv",
+    "traces/instrumentation-cost/rows.tsv",
+    "traces/multicore-screen/unrestricted.tsv",
+)
+
 
 class Historical(unittest.TestCase):
     """Rows recorded before a row had to say what it ran: kept, marked, and closed to additions."""
@@ -263,9 +270,17 @@ class Historical(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             if "\tload=agent\t" not in text.partition("\n")[0]:
                 continue
-            if str(path.relative_to(HERE)) not in self.listed():
+            if str(path.relative_to(HERE)) not in (*self.listed(), *UNSCORED):
                 for found in score.load(path).values():
                     score.evidence(found)
+
+    def test_every_unscored_row_is_refused(self):
+        for path in UNSCORED:
+            found = score.load(HERE / path)
+            self.assertTrue(found, path)
+            for row in found.values():
+                with self.assertRaises(score.Refused):
+                    score.evidence(row)
 
     def test_a_listed_file_is_read_and_known_as_provisional(self):
         found = score.load(NAMED)
