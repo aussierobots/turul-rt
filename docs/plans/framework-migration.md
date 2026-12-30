@@ -32,6 +32,7 @@ At `turul-a2a` 83e9a6d (0.2.16) 25 source files name `tokio::`; at `turul-mcp-fr
 - **Behaviour that changes on migration:** a limit of 1024 connections and 30 s write and unread-body timeouts.
 - **Before `0.1.0`:** `turul_http::hyper::Server` names its implementation in the path, and `turul-http` ADR-003 to ADR-005 are Proposed.
 - **Runtime:** the frameworks' spawns and `broadcast` channels move to the runtime contract.
+- **Servers with no listener:** migrated code keeps protocol dispatch, tool and agent execution and cancellation independent of listeners and sockets, so a server can later be invoked in memory, over browser messaging or as a standalone WASI component (ADR-001, Host capabilities). Nothing is built for this now.
 
 ## `turul-a2a` (its session's assessment, by reading; branch `feat/dependency-alignment-0.3.0`, unreleased)
 

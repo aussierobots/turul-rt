@@ -232,3 +232,4 @@ The passes in this section are measurements from before the `mio` reactors and t
 | DEFERRED | Ubuntu 26.04 ARM64 VM with Lima and VZ | maintainer | [roadmap.md](roadmap.md) |
 | DEFERRED | Correctness and comparative performance on Linux, epoll and scheduling behaviour, correctness fixes | both | |
 | DEFERRED | ADR-001's framework-default acceptance criteria | maintainer | |
+| DEFERRED | Browser-local and standalone WASI MCP and A2A servers, invoked in memory or over browser messaging; dispatch, tool and agent execution and cancellation stay independent of listeners and sockets (maintainer, 2026-12-30) | frameworks, http | ADR-001 (Host capabilities); blockers today: `turul-mcp-server` and `turul-a2a` need `tokio`, and `turul-a2a` enables `turul-http`'s `hyper` and `tls` |

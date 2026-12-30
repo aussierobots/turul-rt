@@ -400,6 +400,12 @@ Capabilities are checked in two places:
 
 Durable stores and dispatchers for Workers and wasi hosts are decided in ADR-011.
 
+### Browser-local and standalone WASI servers
+
+Future deployment models, preserved and not built (maintainer, 2026-12-30). A server may run with no listener: inside a browser, invoked in memory or over browser messaging, or as a standalone WASI component that its host invokes. So protocol dispatch, tool execution, agent execution and cancellation depend on no HTTP listener and no TCP socket: a transport reaches them through `turul-http`'s `Handler` or below it, on the `turul-rt-core` contract. No transport, relay or subsystem is added for this until one is first implemented.
+
+Blockers seen in the manifests on 2026-12-30 (not built for these targets, so there may be others): `turul-mcp-server` (0.5.0 branch) depends on `tokio`, `tokio-util` and its session storage unconditionally; `turul-a2a` (0.3.0 branch) depends on `tokio` unconditionally and enables `turul-http`'s `hyper` and `tls` features unconditionally. `turul-http` and `turul-sse` gate their native dependencies by target or feature, and `turul-rt` offers no sockets and no blocking execution on these hosts.
+
 ## Durable execution (`turul-task`)
 
 `turul-task` owns the life of accepted work that must outlive the request that created it. A2A tasks and MCP tasks share it; it sits beside `turul-rt`, not inside it, because `spawn` schedules a future in this process while dispatch hands responsibility to another process, invocation or host. Each framework keeps its own protocol states and maps them onto the internal ones below.
@@ -811,3 +817,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-30 | Confirmation: `mcp-stream`, streamed MCP replies, joins the scored loads (maintainer) |
 | 2026-12-30 | Confirmation: multicore scalability is screened beside the four-worker comparison (maintainer) |
 | 2026-12-30 | Confirmation: how the measured window is set is named, and every generator of a run measures one window; the scripts had run `DURATION=8` or `6`, which measure 3.5 or 1.5 s |
+| 2026-12-30 | Browser-local and standalone WASI servers kept as future deployment models, with today's blockers (maintainer) |
