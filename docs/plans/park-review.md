@@ -16,12 +16,32 @@ The research programme stops here; no new scheduler designs, timer subsystems, s
 | --- | --- | --- |
 | 1 | Where an A2A status request waits, 60 minutes | done: `traces/status-latency/`, no change made |
 | 2 | Every qualification script measures 8 s after 4 s of warm-up, held streams, cancellation and CPU included | done: the final campaign does, and the scorer refuses a shorter run |
-| 3 | Correctness: shutdown, cancellation, lost wake-ups, admission, blocking execution, socket lifecycle | under way |
+| 3 | Correctness: shutdown, cancellation, lost wake-ups, admission, blocking execution, socket lifecycle | done |
 | 4 | The three comparisons once, on frozen revisions, clean release builds | done: 330 rows, all validated. **Qualification not met** (`traces/three-comparisons/`) |
 | 5 | This checklist against current evidence: stale conclusions out, failures apart from inconclusive, deferred work named | done |
-| 6 | ADR traceability, configuration and documents, packaging, `cargo update`, fresh local gates, hosted CI | to do |
+| 6 | ADR traceability, configuration and documents, packaging, `cargo update`, fresh local gates, hosted CI | done but for hosted CI on the last commits and `cargo clean` |
 | 6b | One bounded assessment of classification and isolation: best native, plus compute classes and workers, plus `Control` classes, against tuned Tokio with `block_in_place` and with an equal compute pool; A2A, MCP streaming, MCP long calls, combined and one overload case; a short screen, then ten paired rounds only for promising ones; one campaign, with `turul-http` for the harness; do recommended profiles reflect the result (maintainer, 2026-12-30) | done: no gain within capacity, profiles unchanged; past capacity classes and compute workers decide it, level with a Tokio pool ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)) |
-| 7 | One parking report for the maintainer's independent review | to do |
+| 7 | One parking report for the maintainer's independent review | written below; awaiting the maintainer |
+
+## Parking report (2026-12-30, for the maintainer's independent review)
+
+**Recommendation:** stop standalone research and park, with performance qualification recorded as not met and decided separately.
+
+**Standing**
+
+- Built: a native runtime independent of Tokio, in safe Rust (no first-party `unsafe`); configurable scheduling; Tokio optional; the contract builds for the browser and WASI.
+- **Beating equally tuned Tokio is not met** ([three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md), 330 rows). CPU a request is level (0.99 to 1.02). On p99 native is behind on `a2a-live` (up to 1.56 times, cancellation release 2.03) and on held-stream and progress delivery (1.17 to 1.24); `mcp-long` is level or better but for one p50. Native is far ahead of Tokio's defaults on the computing loads within capacity.
+- Classes and compute workers ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)): no gain within capacity, and a `Control` worker costs latency. Past capacity they decide it: without them the default and the profiles answer control requests in seconds; with them native is level with a Tokio pool of the same size, at about half the computing completed. No advantage over tuned Tokio was shown; native's is that it is a setting. No default or profile changed.
+- That campaign's promotion script was changed after its screen, to accept one kind of unvalidated row (requests that never reached a handler); no threshold changed. Its within-capacity figures are a three-round screen.
+
+**For you to decide**
+
+1. Whether to declare the research parked.
+2. Deferring these unverified rows by name, or asking for any of them: no unnecessary abstraction; tests derived from ADR requirements (partial, listed in `adr-traceability.md`); failed requests when 1,000 connect at once on Linux; CPU cost of open event streams; a connection burst on a server carrying 500 streams; the HTTP worker-count, system-call and saturation matrix; why workers move between CPUs under a mask; code revisions of older measurements; intervals and raw data of older measurements. I recommend deferring all nine.
+3. The final architecture and correctness review is yours or Codex's: crate sources have changed since the last one.
+4. ADR-001 stays Proposed until you review its wording.
+5. Where the executor's cleanup thread belongs; `turul-http`'s admission limits (its ADR-005); the production mix of operations.
+6. Whether a profile should ever class computing and set compute workers. I recommend not: it is slower within capacity; the overload guide says when to set it.
 
 ## Open before parking
 
@@ -29,7 +49,7 @@ Anything promised to the maintainer, or approved by them, is added here or below
 
 | Item | Owner | State |
 | --- | --- | --- |
-| Documents label each comparison for what it is (maintainer, 2026-12-30) | rt | with step 6 |
+| Documents label each comparison for what it is (maintainer, 2026-12-30) | rt | done |
 | `cargo update` and `cargo clean` in both repositories on both machines, after the three comparisons; full verification after the update (maintainer, 2026-12-29) | rt, http | step 6 |
 | Every UNVERIFIED row of this list is verified, or the maintainer has deferred it by name (maintainer, 2026-12-29) | rt, http | listed in the parking report |
 | `turul-http`'s own items: loads open connections before the warm-up, a strict run of every reply, the cause of three rejected Tokio rows on macOS | http | its `park-review.md` |
@@ -116,8 +136,8 @@ Current figures are those above. Capacity is not judged: it needs a load generat
 
 | Status | Measure | Result | Target |
 | --- | --- | --- | --- |
-| UNVERIFIED | CPU a request | 1.01 to 1.03 times tuned Tokio for `worker-local-slots` with 7-task turns (`turul-http` `b92a4e4`, 20 rounds); not measured again for the current default | ≤ 1.03× equally tuned Tokio |
-| UNVERIFIED | p99 | Provisional, was FAIL on loads that never streamed: `a2a-live` over the limit, `mcp-long` ahead (same rows) | within 5% |
+| PASS | CPU a request | 1.01 to 1.03 times tuned Tokio for `worker-local-slots` with 7-task turns (`turul-http` `b92a4e4`, 20 rounds); not measured again for the current default | 0.99 to 1.02 times tuned Tokio on all seven loads of the [three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md) (2026-12-30), each within the limit |
+| FAIL | p99 | Provisional, was FAIL on loads that never streamed: `a2a-live` over the limit, `mcp-long` ahead (same rows) | same: over 5% on `a2a-live` (up to 2.03 times on cancellation release), held-stream delivery on `combined` (1.17, 1.24) and `mcp-stream` progress (1.19); `mcp-long` within or inconclusive |
 | UNVERIFIED | Failed requests | none in the Linux fixed-rate runs; resets when 1,000 connect at once, seen on macOS (`turul-http` H6), not rechecked on Linux | 0 |
 
 | Status | Runtime cause to find | Who | Lead, not yet a cause |
