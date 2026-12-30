@@ -19,29 +19,18 @@ The research programme stops here; no new scheduler designs, timer subsystems, s
 | 3 | Correctness: shutdown, cancellation, lost wake-ups, admission, blocking execution, socket lifecycle | done |
 | 4 | The three comparisons once, on frozen revisions, clean release builds | done: 330 rows, all validated. **Qualification not met** (`traces/three-comparisons/`) |
 | 5 | This checklist against current evidence: stale conclusions out, failures apart from inconclusive, deferred work named | done |
-| 6 | ADR traceability, configuration and documents, packaging, `cargo update`, fresh local gates, hosted CI | done but for hosted CI on the last commits and `cargo clean` |
-| 6b | One bounded assessment of classification and isolation: best native, plus compute classes and workers, plus `Control` classes, against tuned Tokio with `block_in_place` and with an equal compute pool; A2A, MCP streaming, MCP long calls, combined and one overload case; a short screen, then ten paired rounds only for promising ones; one campaign, with `turul-http` for the harness; do recommended profiles reflect the result (maintainer, 2026-12-30) | done: no gain within capacity, profiles unchanged; past capacity classes and compute workers decide it, level with a Tokio pool ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)) |
-| 7 | One parking report for the maintainer's independent review | written below; awaiting the maintainer |
+| 6 | ADR traceability, configuration and documents, packaging, `cargo update`, fresh local gates, hosted CI | done |
+| 6b | One bounded assessment of classification and isolation: best native, plus compute classes and workers, plus `Control` classes, against tuned Tokio with `block_in_place` and with an equal compute pool; A2A, MCP streaming, MCP long calls, combined and one overload case; a short screen, then ten paired rounds only for promising ones; one campaign, with `turul-http` for the harness; do recommended profiles reflect the result (maintainer, 2026-12-30) | done: no gain within capacity, profiles unchanged; past capacity classes and compute workers protect latency, equality with a Tokio pool not established ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)) |
+| 7 | One parking report for the maintainer's independent review | reviewed by Codex; research parking approved 2026-12-31 |
 
-## Parking report (2026-12-30, for the maintainer's independent review)
+## Research parked (maintainer, 2026-12-31)
 
-**Recommendation:** stop standalone research and park, with performance qualification recorded as not met and decided separately.
+Approved on the maintainer's forwarding of Codex's read-only review of turul-rt `23d9ff8` and `turul-http` `510cfc8`. **Performance qualification is not met and production readiness is not established.** Nothing is published. The next phase is framework integration and validation. No further performance experiments, subsystems or scheduler changes; every configurable policy and default stays.
 
-**Standing**
-
-- Built: a native runtime independent of Tokio, in safe Rust (no first-party `unsafe`); configurable scheduling; Tokio optional; the contract builds for the browser and WASI.
-- **Beating equally tuned Tokio is not met** ([three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md), 330 rows). CPU a request is level (0.99 to 1.02). On p99 native is behind on `a2a-live` (up to 1.56 times, cancellation release 2.03) and on held-stream and progress delivery (1.17 to 1.24); `mcp-long` is level or better but for one p50. Native is far ahead of Tokio's defaults on the computing loads within capacity.
-- Classes and compute workers ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)): no gain within capacity, and a `Control` worker costs latency. Past capacity they decide it: without them the default and the profiles answer control requests in seconds; with them native is level with a Tokio pool of the same size, at about half the computing completed. No advantage over tuned Tokio was shown; native's is that it is a setting. No default or profile changed.
-- That campaign's promotion script was changed after its screen, to accept one kind of unvalidated row (requests that never reached a handler); no threshold changed. Its within-capacity figures are a three-round screen.
-
-**For you to decide**
-
-1. Whether to declare the research parked.
-2. Deferring these unverified rows by name, or asking for any of them: no unnecessary abstraction; tests derived from ADR requirements (partial, listed in `adr-traceability.md`); failed requests when 1,000 connect at once on Linux; CPU cost of open event streams; a connection burst on a server carrying 500 streams; the HTTP worker-count, system-call and saturation matrix; why workers move between CPUs under a mask; code revisions of older measurements; intervals and raw data of older measurements. I recommend deferring all nine.
-3. The final architecture and correctness review is yours or Codex's: crate sources have changed since the last one.
-4. ADR-001 stays Proposed until you review its wording.
-5. Where the executor's cleanup thread belongs; `turul-http`'s admission limits (its ADR-005); the production mix of operations.
-6. Whether a profile should ever class computing and set compute workers. I recommend not: it is slower within capacity; the overload guide says when to set it.
+- **Built:** a native runtime independent of Tokio in safe Rust, configurable scheduling, Tokio optional, a contract that builds for the browser and WASI.
+- **Beating equally tuned Tokio is not met** ([three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md)): CPU a request level (0.99 to 1.02); p99 behind on `a2a-live` (up to 1.56 times, cancellation release 2.03) and on held-stream and progress delivery (1.17 to 1.24); `mcp-long` level or better but for one p50.
+- **Isolation** ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)): no gain within capacity; in an overload burst it protects latency, shown as diagnostic evidence.
+- **What the review did not do:** rerun benchmarks, reproduce the correctness suites, or audit concurrency at source level.
 
 ## Open before parking
 
@@ -50,21 +39,23 @@ Anything promised to the maintainer, or approved by them, is added here or below
 | Item | Owner | State |
 | --- | --- | --- |
 | Documents label each comparison for what it is (maintainer, 2026-12-30) | rt | done |
-| `cargo update` and `cargo clean` in both repositories on both machines, after the three comparisons; full verification after the update (maintainer, 2026-12-29) | rt, http | step 6 |
-| Every UNVERIFIED row of this list is verified, or the maintainer has deferred it by name (maintainer, 2026-12-29) | rt, http | listed in the parking report |
+| `cargo update` and `cargo clean` in both repositories on both machines, after the three comparisons; full verification after the update (maintainer, 2026-12-29) | rt, http | done in `turul-rt`; `turul-http`'s is recorded in its repository |
+| Every UNVERIFIED row of this list is verified, or the maintainer has deferred it by name (maintainer, 2026-12-29) | rt, http | done but one: the final architecture and correctness review has no source-level concurrency audit |
 | `turul-http`'s own items: loads open connections before the warm-up, a strict run of every reply, the cause of three rejected Tokio rows on macOS | http | its `park-review.md` |
-| The wording of ADR-001, which stays Proposed until reviewed | maintainer | with the parking report |
+| The wording of ADR-001, which stays Proposed until reviewed | maintainer | stays Proposed until the maintainer reviews it |
 
 Decisions for the maintainer, none blocking the work above: whether the executor's cleanup thread stays there or moves to the native backend (`CLAUDE.md` keeps thread creation to backend crates); `turul-http`'s admission limits (its ADR-005); the production mix of operations, without which the screen stays unweighted; the provisional blocking limits (64 threads, 256 waiting), which no measured workload uses.
 
 ## Known gaps, recorded and not chased
+
+- **For production readiness:** the reference `async-executor` scheduler keeps its shutdown race and stays ineligible as a default; where the executor's cleanup thread cannot be started, its tasks wait for the next one, and a destructor that blocks there holds up the rest (ADR-002); ADR-001's ten-minute overload requirement is untested.
 
 From the [three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md) (2026-12-30, `78b2e48`):
 
 - **Cancellation on `a2a-live`, one of the project's own aims:** against tuned Tokio a cancelled request's release is 2.03 times as long at p99 and 1.20 at p50 at 50,000 a second, and 1.20 at p50 at 100,000. Cause not investigated.
 - `a2a-live` 50k: tuned native's p99 for send, poll, control and stream is 27 to 56 in a hundred above tuned Tokio's; `a2a-live` 100k and `mcp-stream` fail fewer measures. A status request waits in the socket and the run queue ([status latency](../../benchmarks/runtime-contract/traces/status-latency/README.md)); the short turns that close most of the default's gap raise stream p99.
 - Computing loads within capacity: native's defaults and profile are far ahead of Tokio's defaults; against tuned Tokio the lead is small or not settled, with one failing measure each at `mcp-long` 40k (control p50), `combined` 50k and 75k (held-stream p99 from due).
-- Past capacity, native's default and profiles (no compute workers) stop answering for seconds on the computing loads: control p99 3.1 s against 57 ms for Tokio with `block_in_place`. With computing classed and two compute workers it is 234 µs, against 201 µs for Tokio with a pool of the same size, both computing about half as much (2026-12-30, [classification](../../benchmarks/runtime-contract/traces/classification/README.md)).
+- Past capacity, native's `mixed-compute` profile (no compute workers) takes seconds on the computing loads: control p99 3.1 s against 57 ms for Tokio with `block_in_place` (diagnostic: 13 of 50 rows did not validate; the default and other profiles were not measured). With computing classed and two compute workers it is 234 µs, against 201 µs for Tokio with a pool of the same size, both computing about half as much, equal latency not established (2026-12-30, [classification](../../benchmarks/runtime-contract/traces/classification/README.md)).
 - Where the system refuses every new thread, `spawn_blocking` answers `NoThread` on both backends (probed 2026-12-30 on Linux, `41cd739`, by lowering the process's thread limit), but `async-io`, which the native backend uses, panics if it cannot start its own helper thread on first use.
 - On `turul-a2a`'s real server native uses 4 to 30% more CPU than Tokio, with 1.5 to 3.6 times the context switches and far more migrations ([integration](../../benchmarks/runtime-contract/traces/a2a-integration/)). Which thread wakes which is not established; it needs a trace run as root.
 - `turul-http`'s multicore screen has native's default behind on `mcp-stream` control p99 at 8 cores; screened only (its `performance.md`).
@@ -91,7 +82,7 @@ The results here are provisional until run again on corrected loads; a row's evi
 | FAIL | `mixed-compute` profile within every limit against Tokio default, `mcp-long` and `combined` | rt | same: `mcp-long` 30k and 40k 13/0/0, `combined` 50k 23/0/0; 75k 21/1/1 (tool p50 1.12) |
 | FAIL | `io-responsive` profile within every limit against Tokio default on `a2a-live` | rt, http | same: 50k 7/6/2, 100k 7/3/5 |
 | FAIL | `mixed-compute` profile beats tuned stable Tokio | rt, http | same, against `event_interval` 7 with `block_in_place`: `mcp-long` 30k 10/0/3, 40k 11/1/1 |
-| FAIL | Control and cancellation past capacity no worse than Tokio (ADR-001, Confirmation) | rt | With the default and the profiles: control p99 during a burst 3.1 s against 57 ms (`block_in_place`). With classes and two compute workers, not defaults: 234 µs against 201 µs (Tokio pool, 1.19, interval 1.00 to 1.42), release 274 against 320 µs, so level is not shown either: [classification](../../benchmarks/runtime-contract/traces/classification/README.md) |
+| FAIL | Control and cancellation past capacity no worse than Tokio (ADR-001, Confirmation) | rt | `mixed-compute`: control p99 during a burst 3.1 s against 57 ms (`block_in_place`); the default and other profiles not measured in this case. With classes and two compute workers, not defaults: 234 µs against 201 µs (Tokio pool, 1.19, interval 1.00 to 1.42) and release 0.93 (0.77 to 1.12), both inconclusive. Diagnostic: 13 of 50 rows did not validate. [classification](../../benchmarks/runtime-contract/traces/classification/README.md) |
 | FAIL | Tuned native beats tuned stable Tokio on `a2a-live` | rt, http | same, short turns with a shared slot (`io-responsive` was not the screened arm): 50k 7/6/2, 100k 9/2/4 |
 | PASS | Profiles settable by builder, macro and environment, with precedence and errors on other backends | rt | built and tested: `native/src/tests.rs`, `turul-rt/src/tests.rs`; ADR-013 D7 and D11 |
 
@@ -112,9 +103,9 @@ The results here are provisional until run again on corrected loads; a row's evi
 | PASS | Public preludes backend-independent | both | rt `6706ed0`; http `703f5f7` |
 | PASS | Builders, macros and selection follow one convention | both | ADR-013 confirmation rows and `check-independence.sh` here; `tests/two_runtimes.rs` in `turul-http` at `345a7cb` |
 | PASS | No backend selection repeated in examples or consumers | both | rt `6706ed0`; http `703f5f7` |
-| UNVERIFIED | No unnecessary crates, abstractions or dependencies | rt | crates and dependencies are checked (ADR-013 D12, `cargo deny`, `check-independence.sh`, `check-tokio.sh`); nothing establishes that there is no unnecessary abstraction |
+| DEFERRED | No unnecessary crates, abstractions or dependencies | rt | crates and dependencies are checked (ADR-013 D12, `cargo deny`, `check-independence.sh`, `check-tokio.sh`); nothing establishes that there is no unnecessary abstraction. Deferred for research parking (maintainer, 2026-12-31) |
 | PASS | First-party safe Rust throughout | both | rt `6706ed0`; http `703f5f7` |
-| UNVERIFIED | Tests derived from ADR requirements | both | traced clause by clause in `adr-traceability.md` in both repositories, which lists what is partial or unverified |
+| DEFERRED | Tests derived from ADR requirements | both | traced clause by clause in `adr-traceability.md` in both repositories, which lists what is partial or unverified. Deferred for research parking (maintainer, 2026-12-31) |
 
 ## Runtime correctness
 
@@ -138,18 +129,18 @@ Current figures are those above. Capacity is not judged: it needs a load generat
 | --- | --- | --- | --- |
 | PASS | CPU a request | 1.01 to 1.03 times tuned Tokio for `worker-local-slots` with 7-task turns (`turul-http` `b92a4e4`, 20 rounds); not measured again for the current default | 0.99 to 1.02 times tuned Tokio on all seven loads of the [three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md) (2026-12-30), each within the limit |
 | FAIL | p99 | Provisional, was FAIL on loads that never streamed: `a2a-live` over the limit, `mcp-long` ahead (same rows) | same: over 5% on `a2a-live` (up to 2.03 times on cancellation release), held-stream delivery on `combined` (1.17, 1.24) and `mcp-stream` progress (1.19); `mcp-long` within or inconclusive |
-| UNVERIFIED | Failed requests | none in the Linux fixed-rate runs; resets when 1,000 connect at once, seen on macOS (`turul-http` H6), not rechecked on Linux | 0 |
+| DEFERRED | Failed requests | none in the Linux fixed-rate runs; resets when 1,000 connect at once, seen on macOS (`turul-http` H6), not rechecked on Linux | 0. Deferred for research parking (maintainer, 2026-12-31) |
 
 | Status | Runtime cause to find | Who | Lead, not yet a cause |
 | --- | --- | --- | --- |
 | PASS | Memory at saturation | rt | live memory is level in every sample; the higher peaks are freed pages the macOS allocator keeps (`turul-http` H5, M2). Linux not measured |
-| UNVERIFIED | CPU cost of open event streams | rt | above Tokio's when measured on the reference executor before the `mio` reactors; not measured since |
-| UNVERIFIED | Burst of connections on a server already carrying 500 event streams | rt | native lost more than Tokio on macOS before the `mio` reactors (`turul-http` `docs/plans/connection-burst-investigation.md`); not measured since |
+| DEFERRED | CPU cost of open event streams | rt | above Tokio's when measured on the reference executor before the `mio` reactors; not measured since. Deferred for research parking (maintainer, 2026-12-31) |
+| DEFERRED | Burst of connections on a server already carrying 500 event streams | rt | native lost more than Tokio on macOS before the `mio` reactors (`turul-http` `docs/plans/connection-burst-investigation.md`); not measured since. Deferred for research parking (maintainer, 2026-12-31) |
 | DEFERRED | Capacity | both | needs a second machine to generate load |
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | Confirmed worker counts, every retained candidate with a plain hyper baseline, system calls, context switches, p99.9 and saturation on the current build | http | not measured on the current settings |
+| DEFERRED | Confirmed worker counts, every retained candidate with a plain hyper baseline, system calls, context switches, p99.9 and saturation on the current build | http | not measured on the current settings. Deferred for research parking (maintainer, 2026-12-31) |
 
 ## Scheduler and application performance
 
@@ -162,15 +153,15 @@ The passes in this section are measurements from before the `mio` reactors and t
 | PASS | Timer overhead | rt | lateness for every candidate and CPU for each fired timer for six: [scheduler-results.md](scheduler-results.md). Finding: native costs more CPU a timer than the Tokio backend, whatever the scheduling policy |
 | PASS | JSON-RPC and SSE workloads, coalescing, first-event and inter-event latency, cancellation | http | batch, stream, mixed, cancel and disconnect at 64 clients (`turul-http` C3) and SSE with coalescing and event latency (S1). Cancel and disconnect were each the only load: see the next row |
 | FAIL | Control and cancellation responsiveness while other load saturates the server | rt, http | As the row above for computing loads ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)); under a CPU mask on `a2a-live` at 100,000 a second control p99 was 1.49 times Tokio's on loads that never streamed (`turul-http` `b92a4e4`) |
-| UNVERIFIED | Why native workers are moved between CPUs far more often than Tokio's under a CPU mask | rt | scheduler trace in `performance-investigation.md`: given the conditions at a wake the kernel moves both alike; native wakes workers whose previous CPU is busy ten times as often. Why it does is not known |
+| DEFERRED | Why native workers are moved between CPUs far more often than Tokio's under a CPU mask | rt | scheduler trace in `performance-investigation.md`: given the conditions at a wake the kernel moves both alike; native wakes workers whose previous CPU is busy ten times as often. Why it does is not known. Deferred for research parking (maintainer, 2026-12-31) |
 | PASS | Retained scheduling policies identified and justified | rt | shortlist decided by the maintainer: `worker-local-watched` and `worker-local-handoff` lead, `worker-local` is the baseline, no candidate deleted before Linux validation. Which policy to keep is open; figures in [scheduler-results.md](scheduler-results.md) and `turul-http` C2, C4 |
 
 ## Evidence and reliability
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | Measurements name their code revisions | both | report headers name revisions; not every run came from a clean tree (the priority section notes one), and some earlier raw rows were not kept |
-| UNVERIFIED | Matching CPU and count intervals, repeats with intervals, raw data kept, honest labels | both | CPU and operations are counted over one window and raw rows are kept; scheduler cells carry intervals, the HTTP cells have two to five runs and ranges only, and the system-call figures are one trace |
+| DEFERRED | Measurements name their code revisions | both | report headers name revisions; not every run came from a clean tree (the priority section notes one), and some earlier raw rows were not kept. Deferred for research parking (maintainer, 2026-12-31) |
+| DEFERRED | Matching CPU and count intervals, repeats with intervals, raw data kept, honest labels | both | CPU and operations are counted over one window and raw rows are kept; scheduler cells carry intervals, the HTTP cells have two to five runs and ranges only, and the system-call figures are one trace. Deferred for research parking (maintainer, 2026-12-31) |
 | DEFERRED | 30-minute comparative soaks | http | first runs use 2-minute soaks |
 | PASS | Overload, recovery and bounded memory | http | `turul-http` O1 on its revision (no failure or leaked handler, median p99 recovers, one native p99 157 to 254 µs; about 105,000 a second served under 250,000 offered) and K1, 2-minute soaks |
 
@@ -197,10 +188,10 @@ The passes in this section are measurements from before the `mio` reactors and t
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | All local gates pass on the final revisions, hosted CI green, pins resolve | both | `turul-rt` `11c7e17`: hosted CI, Clippy, Loom, Safe Rust and Coverage green. Final revisions and pins are checked at the freeze |
+| PASS | All local gates pass on the final revisions, hosted CI green, pins resolve | both | `FRESH=1 scripts/ci-gates.sh` 2026-12-30: all pass but the browser WebAssembly check, which needs ChromeDriver and passes in hosted CI; hosted CI green on `turul-rt` `23d9ff8` and `turul-http` `510cfc8`, which pins `e0eab67` (no runtime source change since) |
 | PASS | README badges reflect real verification, including coverage | rt | all read `main`; line coverage 61.4% at `94590cf` |
-| UNVERIFIED | Documents aligned; final architecture and correctness review | both | Opus review of both repositories applied in `3c17549`; crate sources have changed since, so it is repeated at the freeze. The maintainer's own review is separate |
-| UNVERIFIED | Main pushed and working trees clean | both | checked at the freeze |
+| UNVERIFIED | Documents aligned; final architecture and correctness review | both | Codex reviewed architecture, harness and results read-only (2026-12-31); no source-level concurrency audit since the crates changed |
+| PASS | Main pushed and working trees clean | both | both clean and pushed at the review (2026-12-31) |
 | PASS | Outstanding decisions documented with owners | rt | each open question is the maintainer's and is in the ADR it belongs to ([index](../adr/README.md)); unfinished checks carry their owner in this file |
 
 ## After parking, before framework migration
