@@ -39,6 +39,7 @@ Done 2026-12-31: a source review by two independent reviewers, its faults fixed 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
 | PASS | A human-friendly public API (maintainer, 2026-12-31): review the public API, examples and READMEs for calls that read badly, as `handle.timeout(.., pending::<()>())` and a sleep written as `sleep_until(now() + ..)` do, and address them. `RuntimeHandle::sleep(duration)` is approved; other new public methods are proposed first | rt | reviewed 2026-12-31: `sleep(duration)` added and used; the README, guides and examples no longer use `pending`. Proposed, not added: `turul_rt::spawn`, `sleep` and `timeout` without fetching a handle, and `handle.interval(period)` in place of the hand-written deadline sum |
+| UNVERIFIED | Approved 2026-12-31: `turul_rt::spawn`, `sleep`, `sleep_until`, `timeout`, `spawn_blocking` in the facade and its prelude; the reference scheduler behind an opt-in experimental feature; the private-slot `block_on` hang fixed or its configuration refused; the native shutdown restriction documented, contract unchanged. Interval deferred; held-stream CPU stays post-park | rt | in progress |
 
 ## Open before parking
 
