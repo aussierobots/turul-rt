@@ -12,6 +12,7 @@ short-request p99 during the burst, or a backlog of at least 0.1 s, at least 10%
 Tokio arms are kept beside it."""
 import math
 import pathlib
+import re
 import statistics
 import sys
 
@@ -28,9 +29,20 @@ NAMED = {
 RATES = {"mcp-long": (30000, 40000), "a2a-live": (50000, 100000), "combined": (50000, 75000), "mcp-stream": (18600,)}
 
 
+def never_served(row):
+    """Whether the row's one failure is the cancel driver's: clients that left before any handler had started for them,
+    with every handler that did start released. That is the server being behind, which the case is there to show."""
+    said = re.search(r"(\d+) clients left .*live: 0, entered: (\d+), released: (\d+), .*for (\d+) operations",
+                     row.get("cancel_errors", ""))
+    if row.get("invalid") != "failures 1" or row.get("cancel_failures") != "1" or not said:
+        return False
+    left, entered, released, offered = map(int, said.groups())
+    return entered == released and left == offered - entered
+
+
 def overload(path):
     rows = [dict(f.split("=", 1) for f in line.split("\t")) for line in path.read_text().splitlines()]
-    if bad := [row for row in rows if row.get("validated") != "yes"]:
+    if bad := [row for row in rows if row.get("validated") != "yes" and not never_served(row)]:
         raise SystemExit(f"overload rows not validated: {[(r['server'], r.get('invalid', r.get('error'))) for r in bad]}")
     median = lambda server, key: statistics.median(float(r[key]) for r in rows if r["server"] == server)
     servers = list(dict.fromkeys(r["server"] for r in rows))

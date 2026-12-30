@@ -7,3 +7,6 @@ Planned 2026-12-30, before any run. The three comparisons ([`three-comparisons`]
 - **Arms:** in [`run.sh`](run.sh). `block_in_place` has no arm on `a2a-live`, whose computing yields, and `mcp-stream` computes nothing.
 - **Classification in the harness** is by method name, at dispatch, on `/rpc`; streamed requests are not classed.
 - **Promotion and the choice of Tokio arm:** the rule in [`pick.py`](pick.py). Three screening rounds, then ten paired rounds for promoted arms only, each with the current best native arm and the chosen Tokio arm beside it. The overload case is confirmed only if the screen shows at least 10% on control or short-request p99 or on the backlog. It keeps both Tokio arms.
+
+**Changed after the screen (2026-12-30):** the rule stopped on any unvalidated overload row, and all three baseline (`mixed-compute`) runs had one: the cancel driver reported clients with no release. In each, their number is exactly the requests that never reached a handler (1001, 816 and 928 of 5,600) and every handler that started was released, so it is the server being behind, not a stranded handler. The rule now accepts that one failure and no other. No threshold changed. The overload latencies of those runs are of the requests that were answered.
+
