@@ -1,5 +1,5 @@
-//! Puts a time limit on a future with the handle's `timeout`, and runs work on an interval built from its monotonic clock
-//! and `sleep_until`. Code outside a backend reads time only through the handle.
+//! Sleeps, puts a time limit on a future with the handle's `timeout`, and runs work on an interval built from its
+//! monotonic clock and `sleep_until`. Code outside a backend reads time only through the handle.
 
 use turul_rt::prelude::*;
 
@@ -7,10 +7,10 @@ use turul_rt::prelude::*;
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let handle = RuntimeHandle::current();
 
-    let quick = handle.sleep_until(handle.now() + Duration::from_millis(5));
+    let quick = handle.sleep(Duration::from_millis(5));
     assert_eq!(handle.timeout(Duration::from_secs(5), quick).await, Ok(()));
 
-    let slow = handle.sleep_until(handle.now() + Duration::from_secs(60));
+    let slow = handle.sleep(Duration::from_secs(60));
     assert_eq!(
         handle.timeout(Duration::from_millis(20), slow).await,
         Err(Elapsed)

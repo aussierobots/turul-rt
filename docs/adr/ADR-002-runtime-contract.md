@@ -95,6 +95,10 @@ Rules for a backend that returns an executor:
 
 The released reference does not meet the requirement for a task woken while its executor is dropped (ADR-006 D6, smol-rs/async-executor#167): it is a known non-conforming development implementation, not eligible as a final default (ADR-009 D10).
 
+**Time on the handle.** `sleep_until(deadline)` is what a backend supplies. `sleep(duration)` and `timeout(duration, future)` are the handle's, built on it, so that a caller states a length of time without reading the clock. A duration too long to add to the clock means no end: `timeout` sets no limit and `sleep` does not complete in the life of a process.
+
+**Time on the handle.** `sleep_until(deadline)` is what a backend supplies. `sleep(duration)` and `timeout(duration, future)` are the handle's, built on it, so that a caller states a length of time without reading the clock. A duration too long to add to the clock means no end: `timeout` sets no limit and `sleep` does not complete in the life of a process.
+
 ### D2. What running a task means: `Body`
 
 `Body<Fut>` is the one definition. Both forms run it.
@@ -328,3 +332,5 @@ Owners (one definition each; no wire or persisted artifact here, so no schema di
 | 2026-12-30 | D9, measured, no behaviour change: with computing calls classed at dispatch and two compute workers on four processors, no gain within capacity; in a burst past it (diagnostic evidence), control p99 234 µs against 3.1 s for `mixed-compute` without, computing what a Tokio pool of the same size does, about half as much as without, equal latency not established ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)). |
 | 2026-12-31 | D12: two faults found in review and fixed, each with a test that failed first. On Tokio `shutdown_timeout(grace)` waited without limit for Tokio's own blocking work when no job of the pool was running. `timeout` with a duration too long to add to the clock, the usual way to say no limit, panicked on every backend. How the grace differs on Tokio, and that Tokio's own blocking calls can take the pool's share of its threads, are now said. |
 | 2026-12-31 | D2: the destructor of an output nobody takes is contained; on native its panic ended the process. D6: says when a second `cancel` may return early. Found in review, the first with a test that failed first; `try_current` in a thread-local destructor, which also ended the process, answers that there is no runtime. |
+| 2026-12-31 | `RuntimeHandle::sleep(duration)` added (maintainer approved), and the handle's time operations stated together. |
+| 2026-12-31 | `RuntimeHandle::sleep(duration)` added (maintainer approved), and the handle's time operations stated together. |

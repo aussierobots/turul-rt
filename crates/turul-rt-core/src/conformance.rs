@@ -451,6 +451,26 @@ pub async fn check_time(handle: &RuntimeHandle) {
             .is_ok(),
         "wall clock reads before the Unix epoch"
     );
+    let earlier = handle.now();
+    handle.sleep(pause).await;
+    assert!(handle.now() >= earlier + pause, "`sleep` ended early");
+    assert!(
+        handle
+            .timeout(pause, handle.sleep(Duration::MAX))
+            .await
+            .is_err(),
+        "a sleep without end completed"
+    );
+    let earlier = handle.now();
+    handle.sleep(pause).await;
+    assert!(handle.now() >= earlier + pause, "`sleep` ended early");
+    assert!(
+        handle
+            .timeout(pause, handle.sleep(Duration::MAX))
+            .await
+            .is_err(),
+        "a sleep without end completed"
+    );
     // A limit too long to add to the clock is no limit.
     assert_eq!(
         handle.timeout(Duration::MAX, async { 1 }).await.ok(),

@@ -304,6 +304,15 @@ impl RuntimeHandle {
         Sleep(self.shared.backend.sleep_until(deadline))
     }
 
+    /// Completes once `duration` of the runtime's clock has passed since the call. A duration too long to add to the
+    /// clock does not pass in the life of a process.
+    pub fn sleep(&self, duration: Duration) -> Sleep {
+        // Far enough that no process sees it, near enough that every clock can hold it.
+        const FAR: Duration = Duration::from_secs(30 * 365 * 24 * 60 * 60);
+        let now = self.now();
+        self.sleep_until(now.checked_add(duration).unwrap_or_else(|| now + FAR))
+    }
+
     /// Runs `future` for at most `duration` of the runtime's clock. The future is dropped if it has not finished by then.
     pub async fn timeout<F: Future>(
         &self,

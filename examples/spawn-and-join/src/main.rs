@@ -1,7 +1,5 @@
 //! Spawns tasks on a runtime, awaits their outputs, reads a panic back from a join error and aborts a task.
 
-use std::future::pending;
-
 use turul_rt::prelude::*;
 
 #[turul_rt::main]
@@ -35,7 +33,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // Aborting a task that is waiting makes its handle report a cancellation.
-    let waiting = handle.spawn(pending::<()>());
+    let waiting = handle.spawn(handle.sleep(Duration::from_secs(60)));
     waiting.abort();
     assert!(
         waiting

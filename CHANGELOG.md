@@ -6,6 +6,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- `RuntimeHandle::sleep(duration)`: waits a length of time without reading the clock. `timeout` and the examples read the same way.
 - A panic in the destructor of a task's output that nobody takes (a detached or aborted task) is contained; on native it ended the process. `RuntimeHandle::try_current` from a thread-local destructor answers `None`; it ended the process.
 - Native compute lending: a compute task no longer waits behind a serving worker's own task while other serving workers sleep.
 - `Runtime::shutdown_timeout` on Tokio returns within its grace when Tokio's own blocking work (a name lookup, `tokio::task::spawn_blocking`) is stuck and no blocking job of the runtime is running; it waited without limit.

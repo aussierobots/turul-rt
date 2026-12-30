@@ -16,7 +16,7 @@ pub async fn retry_with_backoff<T, E>(
             Ok(value) => return Ok(value),
             Err(error) if tries >= attempts => return Err(error),
             Err(_) => {
-                handle.sleep_until(handle.now() + delay).await;
+                handle.sleep(delay).await;
                 delay *= 2;
             }
         }

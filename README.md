@@ -39,8 +39,6 @@ turul-rt = { path = "../turul-rt/crates/turul-rt" }
 ```
 
 ```rust
-use std::future::pending;
-
 use turul_rt::prelude::*;
 
 #[turul_rt::main]
@@ -51,13 +49,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let answer = handle.spawn(async { 6 * 7 }).await?;
     println!("the answer is {answer}");
 
-    // Give up on something that takes too long.
-    let slow = handle.timeout(Duration::from_millis(20), pending::<()>()).await;
-    assert!(slow.is_err());
+    // Give up on a call that takes too long.
+    let slow_call = handle.sleep(Duration::from_secs(60));
+    let result = handle.timeout(Duration::from_millis(20), slow_call).await;
+    assert!(result.is_err());
 
     // Dropping a scope cancels its tasks.
     let scope = handle.scope();
-    let task = scope.spawn(pending::<()>());
+    let task = scope.spawn(handle.sleep(Duration::from_secs(60)));
     drop(scope);
     assert!(task.await.is_err());
     Ok(())

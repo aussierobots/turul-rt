@@ -10,16 +10,16 @@ Work has an owner, and ends with it.
 | a process that must survive restarts (durable) | **not built** | |
 
 ```rust
-use std::future::pending;
-
 use turul_rt::prelude::*;
 
 #[turul_rt::main]
 async fn main() {
-    let agent = RuntimeHandle::current().scope();
+    let handle = RuntimeHandle::current();
+    let agent = handle.scope();
     let request = agent.child();
-    let of_request = request.spawn(pending::<()>());
-    let of_agent = agent.spawn(pending::<()>());
+    // Two calls that outlast the example.
+    let of_request = request.spawn(handle.sleep(Duration::from_secs(60)));
+    let of_agent = agent.spawn(handle.sleep(Duration::from_secs(60)));
 
     // The request ends: its work ends, the agent's goes on.
     drop(request);
