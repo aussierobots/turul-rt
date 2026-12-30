@@ -78,6 +78,20 @@ Read from `wstd` 0.6.8's source and not observed, both bearing on D6: its `block
 
 On each target, run and not only compiled: spawn and join, sleep and timeout, cancellation and scopes, drop of the runtime; cancellation releasing timers, tasks, HTTP requests and streaming bodies, observed and not assumed; unsupported settings refused; tasks alive after the browser start function returns. A WASI command and a `wasi:http` handler are shown separately. On WASI under `wasmtime`, including a `wasi:http` request served and one made; in the browser under `wasm-bindgen-test` in a headless browser, including a `fetch`. CI runs them, and checks both targets with Rust 1.94. `scripts/check-independence.sh` shows neither target reaching tokio or a native crate.
 
+## Deferred research: browser-hosted servers
+
+Recorded on 2026-12-30 and not started; nothing is implemented and parking does not wait for it. This section is the one shared assessment: `turul-http`'s adapter record refers to it rather than repeating it. Browser-local servers as a deployment model are in ADR-001 (Host capabilities).
+
+The question to settle before any separate browser-server architecture: can the same server, compiled as a `wasi:http` WASI Preview 2 component, run both standalone and inside a browser? In this order:
+
+1. **Existing `wasi:http` components through `jco`** (Bytecode Alliance) and its in-memory HTTP adapter for WASI Preview 2. That the adapter exists and does this is **unverified**; its availability is the first thing to check.
+2. **Service Worker interception** of requests, dispatched to the existing transport-independent HTTP handlers.
+3. **A SharedWorker with `MessageChannel`** as an in-memory transport for browser-local MCP and A2A servers.
+
+Later opportunities: WebMCP tool registration, and WebRTC as a peer-to-peer transport.
+
+Whatever the route, cancellation, streaming, backpressure and lifecycle behaviour are preserved. Existing standards and adapters come before new transports or dependencies.
+
 ## Revision log
 
 | Date | Change |
@@ -96,3 +110,4 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 | 2026-12-27 | Task classes (ADR-002 D9) are accepted on the WebAssembly backends and treated as `User`: the host loop is the only executor, and `schedules` answers no for each. |
 | 2026-12-27 | Scope: this record hosts applications on WebAssembly. Running a single sandboxed WebAssembly tool inside a server is a future execution provider (ADR-001), neither designed nor enabled here. |
 | 2026-12-30 | Browser-local and standalone WASI servers, with no listener, are future deployment models kept by ADR-001 (Host capabilities). Not designed or built, and no framework crate is shown to compile for these targets (maintainer). |
+| 2026-12-30 | Research on browser-hosted servers recorded as deferred: `wasi:http` through `jco`, Service Worker dispatch, SharedWorker transport; WebMCP and WebRTC later (maintainer, on Codex's recommendation). |
