@@ -6,6 +6,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- `Runtime::shutdown_timeout` on Tokio returns within its grace when Tokio's own blocking work (a name lookup, `tokio::task::spawn_blocking`) is stuck and no blocking job of the runtime is running; it waited without limit.
+- `RuntimeHandle::timeout` with a duration too long to add to the clock, such as `Duration::MAX`, waits without limit; it panicked.
 - The benchmark scorer refuses a run measured for under 8 s; earlier campaigns are kept unscored, and the three comparisons are recorded on the full window.
 - `RuntimeHandle::timeout` asks the backend for a sleep only once its future has to wait, so a future that is ready at once costs no timer. The deadline is unchanged.
 - TCP keepalive is on by default (idle 15 s, interval 15 s, 3 retries) on the connections a `Net` opens and its listeners accept, and opened connections have a 30 s user timeout on Linux-family systems (accepted ones only if asked). `Net::with_tcp` and `TcpOptions` change or remove them; `TcpStream::tcp_options` reads them back. Adds `socket2`. The backend crates' streams implement `AsFd` (`AsSocket` on Windows).

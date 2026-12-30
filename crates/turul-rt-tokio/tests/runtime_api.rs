@@ -105,3 +105,28 @@ fn timeout_returns_the_output_or_drops_the_future_at_the_deadline() {
         assert_eq!(slow, Err(turul_rt_core::Elapsed));
     });
 }
+
+// The threads here stand for code outside the runtime.
+#[allow(clippy::disallowed_methods)]
+#[test]
+fn a_shutdown_grace_bounds_the_wait_for_tokios_own_blocking_work() {
+    let runtime = Runtime::multi_thread(2).expect("builds");
+    let (started, waiting) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    // What tokio resolves names and reads files on, which the runtime's own limits do not count.
+    runtime.handle().spawn(async move {
+        drop(tokio::task::spawn_blocking(move || {
+            started.send(()).expect("the test waits");
+            let _ = held.recv();
+        }));
+    });
+    waiting.recv().expect("the work starts");
+    let (returned, done) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        runtime.shutdown_timeout(std::time::Duration::from_millis(100));
+        let _ = returned.send(());
+    });
+    let ended = done.recv_timeout(std::time::Duration::from_secs(20));
+    drop(release);
+    assert!(ended.is_ok(), "the shutdown outlived its grace");
+}

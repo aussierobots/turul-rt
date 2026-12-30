@@ -418,6 +418,16 @@ pub async fn check_time(handle: &RuntimeHandle) {
             .is_ok(),
         "wall clock reads before the Unix epoch"
     );
+    // A limit too long to add to the clock is no limit.
+    assert_eq!(
+        handle.timeout(Duration::MAX, async { 1 }).await.ok(),
+        Some(1)
+    );
+    let sleep = handle.sleep_until(handle.now() + pause);
+    assert!(
+        handle.timeout(Duration::MAX, sleep).await.is_ok(),
+        "a wait under a limit without end did not finish"
+    );
 }
 
 /// One conformance check: a name for reports and the check itself.

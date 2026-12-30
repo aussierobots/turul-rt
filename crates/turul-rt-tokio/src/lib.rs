@@ -126,10 +126,15 @@ impl Runtime {
         self.settings.clone()
     }
 
-    /// Shuts down as dropping the runtime does, waiting `grace` for running blocking jobs instead of the configured time.
-    pub fn shutdown_timeout(self, grace: Duration) {
+    /// Shuts down as dropping the runtime does, waiting at most `grace` instead of as the drop would.
+    ///
+    /// Tokio has one wait for its workers and its blocking threads together, so `grace` bounds all of it: blocking jobs,
+    /// tokio's own blocking work (name lookups, file operations, `tokio::task::spawn_blocking`) and the destructors of
+    /// pending tasks. A grace shorter than those destructors take returns before they have finished. Inside a tokio
+    /// context it does not wait at all.
+    pub fn shutdown_timeout(mut self, grace: Duration) {
         self.blocking.set_shutdown_grace(grace);
-        drop(self);
+        self.shut_down(true);
     }
 
     /// The handle for this runtime. Every call returns a clone of the same handle. Tasks spawned through it
@@ -149,21 +154,28 @@ impl Runtime {
     }
 }
 
-impl Drop for Runtime {
-    fn drop(&mut self) {
+impl Runtime {
+    /// `bounded`: the caller said how long to wait, whatever is running.
+    fn shut_down(&mut self, bounded: bool) {
         self.blocking.close();
         let Some(inner) = self.inner.take() else {
             return;
         };
         // tokio panics when a runtime is dropped where the thread must not block, which is inside any of its tasks or
         // `block_on`, and gives no way to ask. So the drop does not wait wherever a tokio runtime is current; elsewhere
-        // the field drops as tokio's runtime does, which waits.
+        // `inner` drops as tokio's runtime does, which waits for its blocking threads however long they take.
         if tokio::runtime::Handle::try_current().is_ok() {
             inner.shutdown_background();
-        } else if self.blocking.is_busy() {
+        } else if bounded || self.blocking.is_busy() {
             // Tasks are cancelled first, so that a job waiting for one sees it go.
             inner.shutdown_timeout(self.blocking.shutdown_grace());
         }
+    }
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        self.shut_down(false);
     }
 }
 

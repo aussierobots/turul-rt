@@ -862,7 +862,8 @@ macro_rules! on_backend {
 
 impl Runtime {
     /// Shuts the runtime down as dropping it does, waiting `grace` for running blocking jobs instead of the configured
-    /// time. A job cannot be stopped: one still running after `grace` goes on.
+    /// time. A job cannot be stopped: one still running after `grace` goes on. On Tokio `grace` bounds the whole
+    /// shutdown, Tokio's own blocking work and the destructors of pending tasks included.
     #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     pub fn shutdown_timeout(self, grace: Duration) {
         match self.0 {

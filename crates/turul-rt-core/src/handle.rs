@@ -310,7 +310,8 @@ impl RuntimeHandle {
         duration: Duration,
         future: F,
     ) -> Result<F::Output, Elapsed> {
-        let deadline = self.now() + duration;
+        // A duration too long to add to the clock is no limit.
+        let deadline = self.now().checked_add(duration);
         // Asked of the backend only once the future has to wait: most are ready at once.
         let mut sleep: Option<Sleep> = None;
         let mut future = std::pin::pin!(future);
@@ -318,6 +319,9 @@ impl RuntimeHandle {
             if let Poll::Ready(output) = future.as_mut().poll(cx) {
                 return Poll::Ready(Ok(output));
             }
+            let Some(deadline) = deadline else {
+                return Poll::Pending;
+            };
             let sleep = sleep.get_or_insert_with(|| self.sleep_until(deadline));
             if Pin::new(sleep).poll(cx).is_ready() {
                 return Poll::Ready(Err(Elapsed));

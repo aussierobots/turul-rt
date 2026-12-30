@@ -85,7 +85,7 @@ The builder has methods of the same names, without `_ms` and taking a `Duration`
 - A job beyond the running and waiting ones is refused at once with `SpawnBlockingError::Full`: answer the caller that the server is busy.
 - A cancelled waiting job's closure is dropped on a blocking thread. If cancellations outrun those threads, a later `spawn_blocking` call drops the backlog itself, so do not call it holding a lock such a drop needs.
 - A job that has started cannot be stopped. To let it stop itself, give it a `ScopeHandle` and have it look at `is_cancelled` between steps.
-- Shutting down waits for running jobs up to the grace and then leaves them running; it cannot end them.
+- Shutting down waits for running jobs up to the grace and then leaves them running; it cannot end them. On Tokio there is one wait for everything: `shutdown_timeout` bounds Tokio's own blocking work and the destructors of pending tasks too, and a plain drop with no job running waits for Tokio's own blocking work without limit.
 - A job that waits for another job can wait for ever when every thread is taken.
 - On Tokio, its own name lookups and file operations, and your own `tokio::task::spawn_blocking`, are not counted by these limits. Native resolves names apart from blocking jobs.
 - A job that must stay on its thread has no portable form. On Tokio alone, `turul_rt_tokio::block_in_place` runs it there and has another thread take over the worker's other work; the calling task cannot be cancelled meanwhile, and the job counts against no limit.

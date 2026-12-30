@@ -210,8 +210,8 @@ impl Net {
     }
 
     /// Runs `making` as a task of this runtime, which Tokio needs: it registers a socket with the runtime whose task
-    /// makes it. A caller that gives up drops the scope, which cancels the task. A native socket is registered with no
-    /// runtime's reactor, so it is made where it is asked for.
+    /// makes it. A caller that gives up drops the scope, which cancels the task. A native socket needs no task: see
+    /// `entered`.
     #[cfg(tokio_backend)]
     async fn on_runtime<T: Send + 'static>(
         &self,
@@ -224,8 +224,8 @@ impl Net {
             .map_err(|error| io::Error::other(error.to_string()))?
     }
 
-    /// Polls `making` with this runtime current, so that a native socket is noted as this runtime's. It is registered
-    /// with no runtime's reactor, so no task is needed.
+    /// Polls `making` with this runtime current, which is what a native socket takes its reactor from, so no task is
+    /// needed.
     #[cfg(native_backend)]
     async fn entered<T>(&self, making: impl Future<Output = T>) -> T {
         let mut making = pin!(making);
