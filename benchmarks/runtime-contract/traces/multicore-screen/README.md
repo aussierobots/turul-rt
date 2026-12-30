@@ -36,6 +36,22 @@ Control p99 in microseconds; CPU in microseconds a request. Offered: `mcp-long` 
 - At one core the server uses the whole core on `a2a-live`. **`mcp-long` at one core was not measured**: the harness failed to summarise all 12 runs, probably because the computing calls alone fill the core.
 - This is one rate a core, not capacity, so it gives no scaling efficiency of throughput.
 
+## Held streams: delivery and from due
+
+p99 in microseconds, `a2a-live`, from the same rows. **Delivery** is from production to receipt; **from due** is from when the event's timer was to fire to receipt, which is what ADR-001 judges a scheduled event by. Most of the second is the producer running late, on both backends.
+
+| Cores | Native delivery | Tokio delivery | Native from due | Tokio from due | Tuned native from due | Tuned Tokio from due |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 108 | 19 | 1,540 | 1,523 | 1,553 | 1,293 |
+| 4 | 83 | 23 | 933 | 1,520 | 988 | 1,576 |
+| 6 | 34 | 52 | 738 | 1,663 | 831 | 1,714 |
+| 8 | 110 | 138 | 867 | 1,954 | 729 | 1,780 |
+| 12 | 290 | 124 | 1,877 | 2,420 | 1,013 | 1,879 |
+
+## The windows were short
+
+`DURATION=6 WARM=4` measures 1.5 s of HTTP requests (the last half second is left out too), and 4 s of held streams, whose generator warms up for 2 s of its own. At 500 control requests a second a p99 rests on about 8 of 750. Read these as a screen for large differences only.
+
 ## Unrestricted: no affinity, worker count or processor limit
 
 [`unrestricted.sh`](unrestricted.sh), rows in [`unrestricted.tsv`](unrestricted.tsv): 2026-12-30, 12:26 to 12:40, turul-rt `88eb332`, `turul-http` `6f56107`, three rounds. **Every row is contended:** the load generator shares all 24 logical processors with the server. Every server started 24 workers, and every row is validated and delivered at the offered rate. "Cores" is processor time over wall time, in logical processors; which physical cores were used was not recorded.
