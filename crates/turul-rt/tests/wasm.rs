@@ -54,6 +54,29 @@ async fn keeps_the_contract(handle: &RuntimeHandle) {
     }
 }
 
+/// The functions on the current runtime, run inside a task so that there is one.
+async fn the_everyday_functions_work() {
+    let task = spawn(async {
+        sleep(Duration::from_millis(5)).await;
+        42
+    });
+    let answer = timeout(Duration::from_secs(5), task).await;
+    assert_eq!(answer.expect("in time").expect("finished"), 42);
+
+    let deadline = RuntimeHandle::current().now() + Duration::from_millis(5);
+    sleep_until(deadline).await;
+    assert!(RuntimeHandle::current().now() >= deadline);
+
+    let late = timeout(Duration::from_millis(5), sleep(Duration::from_secs(60))).await;
+    assert_eq!(late, Err(Elapsed));
+
+    let refused = spawn_blocking(|| ()).map(|_| ());
+    assert!(
+        matches!(refused, Err(turul_rt::SpawnBlockingError::Unsupported)),
+        "{refused:?}"
+    );
+}
+
 thread_local! {
     /// How far the body of the `main` below has got.
     static STAGE: Cell<u32> = const { Cell::new(0) };
@@ -99,6 +122,13 @@ mod wasi {
     }
 
     #[test]
+    fn everyday_work_needs_no_handle() {
+        let runtime = Runtime::builder().build().expect("a runtime");
+        let task = runtime.handle().spawn(the_everyday_functions_work());
+        runtime.block_on(task).expect("they work");
+    }
+
+    #[test]
     fn main_runs_its_body_to_the_end() {
         application::main();
         assert_eq!(STAGE.get(), 2);
@@ -124,6 +154,13 @@ mod browser {
     async fn the_runtime_keeps_the_contract() {
         let runtime = Runtime::builder().build().expect("a runtime");
         keeps_the_contract(&runtime.handle()).await;
+    }
+
+    #[wasm_bindgen_test]
+    async fn everyday_work_needs_no_handle() {
+        let runtime = Runtime::builder().build().expect("a runtime");
+        let task = runtime.handle().spawn(the_everyday_functions_work());
+        task.await.expect("they work");
     }
 
     /// Keeps what nothing else handles, so that the test can read it and the runner does not see it.

@@ -12,18 +12,9 @@ if [[ "$runner" != "$locked" ]]; then
   echo "FAIL: wasm-bindgen-test-runner is $runner and Cargo.lock has wasm-bindgen $locked"
   exit 1
 fi
-driver="${CHROMEDRIVER:-${CHROMEWEBDRIVER:+$CHROMEWEBDRIVER/chromedriver}}"
-driver="${driver:-$(command -v chromedriver || true)}"
-if [[ ! -x "$driver" ]]; then
-  echo "FAIL: no ChromeDriver: set CHROMEDRIVER"
-  exit 1
-fi
-
 packages=(-p turul-rt-wasm -p turul-rt)
 CARGO_TARGET_WASM32_WASIP2_RUNNER="wasmtime run" \
   cargo test --locked "${packages[@]}" --target wasm32-wasip2
-CHROMEDRIVER="$driver" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
-  cargo test --locked "${packages[@]}" --target wasm32-unknown-unknown
 # The examples build unchanged for both targets, but for the one that uses Tokio's own clock. Those that set nothing the
 # targets refuse are run as WASI commands.
 examples=(mpsc-pipeline scope-cancellation spawn-and-join timeouts-and-intervals token-trees)
@@ -37,3 +28,13 @@ for target in wasm32-wasip2 wasm32-unknown-unknown; do
   cargo clippy --locked "${packages[@]}" --target "$target" --all-targets -- -D warnings
   cargo "+$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" check --locked "${packages[@]}" --target "$target"
 done
+# The browser tests come last, so that a machine without a ChromeDriver still runs everything else.
+driver="${CHROMEDRIVER:-${CHROMEWEBDRIVER:+$CHROMEWEBDRIVER/chromedriver}}"
+driver="${driver:-$(command -v chromedriver || true)}"
+if [[ ! -x "$driver" ]]; then
+  echo "FAIL: no ChromeDriver: set CHROMEDRIVER"
+  exit 1
+fi
+
+CHROMEDRIVER="$driver" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
+  cargo test --locked "${packages[@]}" --target wasm32-unknown-unknown

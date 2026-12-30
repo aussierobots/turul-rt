@@ -1,6 +1,10 @@
 //! The functions that act on the current runtime.
 
-#![cfg(any(feature = "native", feature = "tokio"))]
+// Threads and several backends; `wasm.rs` checks these functions on WebAssembly.
+#![cfg(all(
+    any(feature = "native", feature = "tokio"),
+    not(target_arch = "wasm32")
+))]
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
