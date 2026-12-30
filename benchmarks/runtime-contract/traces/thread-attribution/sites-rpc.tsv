@@ -1,0 +1,361 @@
+load	rate	arm	sample	kind	switches	a_request
+stream	19000	native	0	thread park (futex)	9769	0.2571
+stream	19000	native	0	reactor wait	2551	0.0671
+stream	19000	native	0	lock	2370	0.0624
+stream	19000	native	0	elsewhere: __syscall_cancel_arch_end	2236	0.0588
+stream	19000	native	0	elsewhere: no user stack	1224	0.0322
+stream	19000	native	0	contended std mutex (futex)	423	0.0111
+stream	19000	native	0	allocator	201	0.0053
+stream	19000	native	0	elsewhere: clock_gettime@@GLIBC_2.17	68	0.0018
+stream	19000	native	0	elsewhere: __memmove_avx512_unaligned_erms	40	0.0011
+stream	19000	native	0	elsewhere: cfree@GLIBC_2.2.5	32	0.0008
+stream	19000	native	0	syscall: not a futex wait	32	0.0008
+stream	19000	native	0	elsewhere: __memcmp_evex_movbe	18	0.0005
+stream	19000	native	0	elsewhere: _int_free_chunk	18	0.0005
+stream	19000	native	0	elsewhere: __sched_yield	16	0.0004
+stream	19000	native	0	elsewhere: __libc_malloc2	12	0.0003
+stream	19000	native	0	elsewhere: __internal_syscall_cancel	10	0.0003
+stream	19000	native	0	elsewhere: send	5	0.0001
+stream	19000	native	0	elsewhere: _int_free_create_chunk	5	0.0001
+stream	19000	native	0	elsewhere: free_perturb	1	0.0000
+stream	19000	native	0	elsewhere: __madvise	1	0.0000
+stream	19000	native	0	elsewhere: _int_free_merge_chunk	1	0.0000
+stream	19000	native	0	elsewhere: __libc_calloc	1	0.0000
+stream	19000	native	0	elsewhere: _int_free_maybe_trim	1	0.0000
+stream	19000	native	0	elsewhere: tcache_put_n	1	0.0000
+stream	19000	native	1	thread park (futex)	9820	0.2584
+stream	19000	native	1	reactor wait	2481	0.0653
+stream	19000	native	1	lock	2301	0.0606
+stream	19000	native	1	elsewhere: __syscall_cancel_arch_end	2050	0.0539
+stream	19000	native	1	elsewhere: no user stack	1343	0.0353
+stream	19000	native	1	contended std mutex (futex)	491	0.0129
+stream	19000	native	1	allocator	175	0.0046
+stream	19000	native	1	elsewhere: clock_gettime@@GLIBC_2.17	69	0.0018
+stream	19000	native	1	elsewhere: __memmove_avx512_unaligned_erms	52	0.0014
+stream	19000	native	1	elsewhere: cfree@GLIBC_2.2.5	23	0.0006
+stream	19000	native	1	elsewhere: _int_free_chunk	22	0.0006
+stream	19000	native	1	elsewhere: __sched_yield	14	0.0004
+stream	19000	native	1	elsewhere: __memcmp_evex_movbe	13	0.0003
+stream	19000	native	1	syscall: not a futex wait	12	0.0003
+stream	19000	native	1	elsewhere: send	11	0.0003
+stream	19000	native	1	elsewhere: __internal_syscall_cancel	11	0.0003
+stream	19000	native	1	elsewhere: __libc_malloc2	8	0.0002
+stream	19000	native	1	elsewhere: _int_free_merge_chunk	6	0.0002
+stream	19000	native	1	elsewhere: tcache_put_n	4	0.0001
+stream	19000	native	1	elsewhere: _int_free_create_chunk	2	0.0001
+stream	19000	native	1	elsewhere: _int_free_maybe_trim	2	0.0001
+stream	19000	native	1	elsewhere: __syscall_cancel	2	0.0001
+stream	19000	native	1	lock: buffer<turul_http::hyper::bridge::Io<turul_http_rpc::meter::Counted<turul_rt::net::TcpStream>>, hyper::proto::	1	0.0000
+stream	19000	native	1	elsewhere: __syscall_cancel_arch_start	1	0.0000
+stream	19000	native	1	elsewhere: heap_for_ptr	1	0.0000
+stream	19000	native	2	thread park (futex)	9705	0.2554
+stream	19000	native	2	reactor wait	2443	0.0643
+stream	19000	native	2	lock	2323	0.0611
+stream	19000	native	2	elsewhere: __syscall_cancel_arch_end	2026	0.0533
+stream	19000	native	2	elsewhere: no user stack	1411	0.0371
+stream	19000	native	2	contended std mutex (futex)	641	0.0169
+stream	19000	native	2	allocator	196	0.0052
+stream	19000	native	2	elsewhere: clock_gettime@@GLIBC_2.17	73	0.0019
+stream	19000	native	2	syscall: not a futex wait	49	0.0013
+stream	19000	native	2	elsewhere: __memmove_avx512_unaligned_erms	35	0.0009
+stream	19000	native	2	elsewhere: cfree@GLIBC_2.2.5	21	0.0006
+stream	19000	native	2	elsewhere: _int_free_chunk	18	0.0005
+stream	19000	native	2	elsewhere: __memcmp_evex_movbe	14	0.0004
+stream	19000	native	2	elsewhere: __sched_yield	12	0.0003
+stream	19000	native	2	elsewhere: __internal_syscall_cancel	11	0.0003
+stream	19000	native	2	elsewhere: __libc_malloc2	9	0.0002
+stream	19000	native	2	elsewhere: send	7	0.0002
+stream	19000	native	2	elsewhere: _int_free_merge_chunk	5	0.0001
+stream	19000	native	2	elsewhere: _int_free_create_chunk	5	0.0001
+stream	19000	native	2	elsewhere: tcache_put_n	2	0.0001
+stream	19000	native	2	lock: drop_glue<turul_rt_core::cancel::CancelledFuture>	1	0.0000
+stream	19000	native	2	lock: drop_glue<turul_rt_core::cancel::Inner>	1	0.0000
+stream	19000	native	2	elsewhere: _int_free_maybe_trim	1	0.0000
+stream	19000	native	2	elsewhere: heap_for_ptr	1	0.0000
+stream	19000	native	2	elsewhere: free_perturb	1	0.0000
+stream	19000	native	2	elsewhere: _mid_memalign	1	0.0000
+stream	19000	native	2	elsewhere: __syscall_cancel	1	0.0000
+stream	19000	native	2	elsewhere: tcache_get_n	1	0.0000
+stream	19000	native	2	elsewhere: arena_for_chunk	1	0.0000
+stream	19000	native	2	elsewhere: __syscall_cancel_arch_start	1	0.0000
+stream	19000	native	2	elsewhere: epoll_ctl	1	0.0000
+stream	19000	tokio	0	other futex wait	5402	0.1422
+stream	19000	tokio	0	lock	2800	0.0737
+stream	19000	tokio	0	reactor wait	1952	0.0514
+stream	19000	tokio	0	contended std mutex (futex)	211	0.0056
+stream	19000	tokio	0	allocator	113	0.0030
+stream	19000	tokio	0	lock: buffer<turul_http::hyper::bridge::Io<turul_http_rpc::meter::Counted<turul_rt::net::TcpStream>>, hyper::proto::	5	0.0001
+stream	19000	tokio	0	lock: drop_glue<turul_http::body::Body>	4	0.0001
+stream	19000	tokio	0	lock: {closure#0}<core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output=()> + core::marker::Send	4	0.0001
+stream	19000	tokio	0	lock: drop_glue<turul_rt_core::cancel::Inner>	4	0.0001
+stream	19000	tokio	0	lock: drop<turul_rt_core::cancel::Inner, alloc::alloc::Global>	4	0.0001
+stream	19000	tokio	0	lock: drop_glue<turul_rt_core::cancel::CancelledFuture>	4	0.0001
+stream	19000	tokio	0	lock: drop_glue<async_channel::Channel<core::result::Result<http_body::frame::Frame<bytes::bytes::Bytes>, turul_http	3	0.0001
+stream	19000	tokio	0	lock: drop<alloc::boxed::Box<tokio::runtime::task::core::Cell<core::pin::Pin<alloc::boxed::Box<(dyn core::future::fu	2	0.0001
+stream	19000	tokio	0	lock: drop_glue<bytes::bytes_mut::Shared>	2	0.0001
+stream	19000	tokio	0	lock: drop<turul_http::body::Body, alloc::alloc::Global>	2	0.0001
+stream	19000	tokio	0	elsewhere: no user stack	2	0.0001
+stream	19000	tokio	0	lock: drop_glue<serde_json::value::Value>	1	0.0000
+stream	19000	tokio	0	lock: <async_channel::Receiver<core::result::Result<http_body::frame::Frame<bytes::bytes::Bytes>, turul_http::error:	1	0.0000
+stream	19000	tokio	0	lock: drop<turul_http::context::Served, alloc::alloc::Global>	1	0.0000
+stream	19000	tokio	0	lock: drop<(dyn futures_core::stream::Stream<Item=core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, tu	1	0.0000
+stream	19000	tokio	1	other futex wait	5282	0.1390
+stream	19000	tokio	1	lock	2955	0.0778
+stream	19000	tokio	1	reactor wait	1945	0.0512
+stream	19000	tokio	1	contended std mutex (futex)	213	0.0056
+stream	19000	tokio	1	allocator	121	0.0032
+stream	19000	tokio	1	elsewhere: __syscall_cancel_arch_end	10	0.0003
+stream	19000	tokio	1	lock: drop_glue<turul_http::body::Body>	1	0.0000
+stream	19000	tokio	1	lock: drop_glue<turul_rt_core::cancel::Inner>	1	0.0000
+stream	19000	tokio	1	lock: drop<turul_rt_core::cancel::Inner, alloc::alloc::Global>	1	0.0000
+stream	19000	tokio	1	lock: <async_channel::Receiver<core::result::Result<http_body::frame::Frame<bytes::bytes::Bytes>, turul_http::error:	1	0.0000
+stream	19000	tokio	1	lock: drop_glue<turul_rt_core::cancel::CancelledFuture>	1	0.0000
+stream	19000	tokio	1	lock: drop_glue<bytes::bytes::Shared>	1	0.0000
+stream	19000	tokio	1	lock: drop<(dyn futures_core::stream::Stream<Item=core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, tu	1	0.0000
+stream	19000	tokio	2	other futex wait	5227	0.1376
+stream	19000	tokio	2	lock	2929	0.0771
+stream	19000	tokio	2	reactor wait	1905	0.0501
+stream	19000	tokio	2	contended std mutex (futex)	223	0.0059
+stream	19000	tokio	2	allocator	123	0.0032
+stream	19000	tokio	2	elsewhere: __syscall_cancel_arch_end	29	0.0008
+stream	19000	tokio	2	elsewhere: no user stack	19	0.0005
+stream	19000	tokio	2	lock: drop_glue<turul_rt_core::cancel::Inner>	7	0.0002
+stream	19000	tokio	2	lock: drop_glue<turul_rt_core::cancel::CancelledFuture>	6	0.0002
+stream	19000	tokio	2	allocator: serde_json::error::make_error	3	0.0001
+stream	19000	tokio	2	lock: drop<turul_rt_core::cancel::Inner, alloc::alloc::Global>	2	0.0001
+stream	19000	tokio	2	lock: <async_channel::Receiver<core::result::Result<http_body::frame::Frame<bytes::bytes::Bytes>, turul_http::error:	2	0.0001
+stream	19000	tokio	2	lock: drop_glue<bytes::bytes_mut::Shared>	2	0.0001
+stream	19000	tokio	2	elsewhere: clock_gettime@@GLIBC_2.17	2	0.0001
+stream	19000	tokio	2	lock: drop_glue<turul_http::body::Body>	1	0.0000
+stream	19000	tokio	2	lock: drop_glue<async_channel::Channel<core::result::Result<http_body::frame::Frame<bytes::bytes::Bytes>, turul_http	1	0.0000
+stream	19000	tokio	2	lock: drop<(dyn futures_core::stream::Stream<Item=turul_rpc_server::streaming::JsonRpcFrame> + core::marker::Send), 	1	0.0000
+stream	19000	tokio	2	lock: drop<turul_rt_core::scope::TaskScope, alloc::alloc::Global>	1	0.0000
+stream	19000	tokio	2	lock: drop<turul_http::body::Body, alloc::alloc::Global>	1	0.0000
+stream	19000	tokio	2	lock: drop<alloc::boxed::Box<tokio::runtime::task::core::Cell<core::pin::Pin<alloc::boxed::Box<(dyn core::future::fu	1	0.0000
+stream	19000	tokio	2	lock: drop<async_channel::Receiver<core::result::Result<http_body::frame::Frame<bytes::bytes::Bytes>, turul_http::er	1	0.0000
+stream	19000	tokio	2	elsewhere: _int_free_merge_chunk	1	0.0000
+stream	19000	tokio	2	elsewhere: send	1	0.0000
+stream	19000	tokio	2	elsewhere: _int_free_chunk	1	0.0000
+stream	19000	tokio	2	elsewhere: _int_free_create_chunk	1	0.0000
+read	100000	native	0	thread park (futex)	18906	0.0945
+read	100000	native	0	reactor wait	2460	0.0123
+read	100000	native	0	contended std mutex (futex)	197	0.0010
+read	100000	native	0	lock: drop_glue<bytes::bytes_mut::Shared>	178	0.0009
+read	100000	native	0	allocator: serde_json::error::make_error	99	0.0005
+read	100000	native	0	lock: drop_key_val<alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrI	21	0.0001
+read	100000	native	0	lock: new<turul_http_rpc::handle::{async_fn_env#0}>	16	0.0001
+read	100000	native	0	elsewhere: __syscall_cancel_arch_end	13	0.0001
+read	100000	native	0	lock: <bytes::bytes_mut::BytesMut>::reserve_inner	10	0.0001
+read	100000	native	0	lock	8	0.0000
+read	100000	native	0	lock: deserialize_any<serde_json::read::StrRead, serde_json::value::de::{impl#0}::deserialize::ValueVisitor>	8	0.0000
+read	100000	native	0	lock: <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer	7	0.0000
+read	100000	native	0	allocator	5	0.0000
+read	100000	native	0	lock: drop_glue<bytes::bytes::Shared>	5	0.0000
+read	100000	native	0	elsewhere: __sched_yield	4	0.0000
+read	100000	native	0	lock: {async_fn#0}<turul_http_rpc::RpcError>	2	0.0000
+read	100000	native	0	lock: drop_glue<serde_json::value::Value>	2	0.0000
+read	100000	native	0	lock: drop<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker	2	0.0000
+read	100000	native	0	elsewhere: __rustc::__rust_dealloc	1	0.0000
+read	100000	native	0	elsewhere: __memmove_avx512_unaligned_erms	1	0.0000
+read	100000	native	0	elsewhere: clone<turul_rt_native::driving::Signal<turul_rt_native::reactor::Reactor>, alloc::alloc::Global>	1	0.0000
+read	100000	native	0	elsewhere: expect<http::header::name::HdrName, http::header::name::InvalidHeaderName>	1	0.0000
+read	100000	native	0	syscall: not a futex wait	1	0.0000
+read	100000	native	0	elsewhere: find_key_index<alloc::collections::btree::node::marker::Mut, alloc::string::String, serde_json::value::Value, 	1	0.0000
+read	100000	native	0	elsewhere: _int_free_chunk	1	0.0000
+read	100000	native	0	elsewhere: <alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value>>::insert	1	0.0000
+read	100000	native	0	elsewhere: {closure#0}<()>	1	0.0000
+read	100000	native	0	lock: drop_glue<[serde_json::value::Value]>	1	0.0000
+read	100000	native	0	elsewhere: <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer	1	0.0000
+read	100000	native	0	allocator: <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer	1	0.0000
+read	100000	native	0	elsewhere: <hyper::proto::h1::role::Server as hyper::proto::h1::Http1Transaction>::parse	1	0.0000
+read	100000	native	0	elsewhere: <turul_rt_executor::Registered<turul_rt_core::task::Body<<turul_rt_core::class::TaskBuilder>::spawn<turul_http	1	0.0000
+read	100000	native	0	elsewhere: drop<turul_rt_executor::Shard, alloc::alloc::Global>	1	0.0000
+read	100000	native	0	elsewhere: <alloc::vec::Vec<core::task::wake::Waker>>::extend_trusted::<core::iter::adapters::map::Map<alloc::vec::drain:	1	0.0000
+read	100000	native	0	elsewhere: drop_kvs<alloc::string::String, serde_json::value::Value>	1	0.0000
+read	100000	native	1	thread park (futex)	18750	0.0938
+read	100000	native	1	reactor wait	2339	0.0117
+read	100000	native	1	contended std mutex (futex)	193	0.0010
+read	100000	native	1	lock: drop_glue<bytes::bytes_mut::Shared>	183	0.0009
+read	100000	native	1	allocator: serde_json::error::make_error	109	0.0005
+read	100000	native	1	lock: new<turul_http_rpc::handle::{async_fn_env#0}>	23	0.0001
+read	100000	native	1	lock: deserialize_any<serde_json::read::StrRead, serde_json::value::de::{impl#0}::deserialize::ValueVisitor>	16	0.0001
+read	100000	native	1	allocator	13	0.0001
+read	100000	native	1	lock: drop_key_val<alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrI	12	0.0001
+read	100000	native	1	lock	11	0.0001
+read	100000	native	1	lock: {async_fn#0}<turul_http_rpc::RpcError>	11	0.0001
+read	100000	native	1	lock: <bytes::bytes_mut::BytesMut>::reserve_inner	11	0.0001
+read	100000	native	1	elsewhere: __syscall_cancel_arch_end	8	0.0000
+read	100000	native	1	syscall: not a futex wait	7	0.0000
+read	100000	native	1	lock: drop_glue<bytes::bytes::Shared>	7	0.0000
+read	100000	native	1	lock: <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer	6	0.0000
+read	100000	native	1	lock: drop_glue<serde_json::value::Value>	6	0.0000
+read	100000	native	1	lock: drop<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker	5	0.0000
+read	100000	native	1	elsewhere: __sched_yield	4	0.0000
+read	100000	native	1	lock: drop_glue<[serde_json::value::Value]>	3	0.0000
+read	100000	native	1	elsewhere: new<alloc::vec::Vec<u8, alloc::alloc::Global>>	2	0.0000
+read	100000	native	1	elsewhere: __rustc::__rdl_alloc	1	0.0000
+read	100000	native	1	elsewhere: unlock	1	0.0000
+read	100000	native	1	elsewhere: __libc_malloc2	1	0.0000
+read	100000	native	1	lock: <hyper::proto::h1::encode::Encoder>::encode_and_end::<bytes::bytes::Bytes>	1	0.0000
+read	100000	native	1	elsewhere: <turul_rt_executor::idle::Idle>::wake_worker	1	0.0000
+read	100000	native	1	elsewhere: <alloc::vec::Vec<core::task::wake::Waker>>::extend_trusted::<core::iter::adapters::map::Map<alloc::vec::drain:	1	0.0000
+read	100000	native	2	thread park (futex)	18730	0.0936
+read	100000	native	2	reactor wait	2474	0.0124
+read	100000	native	2	contended std mutex (futex)	185	0.0009
+read	100000	native	2	lock: drop_glue<bytes::bytes_mut::Shared>	167	0.0008
+read	100000	native	2	allocator: serde_json::error::make_error	106	0.0005
+read	100000	native	2	elsewhere: __syscall_cancel_arch_end	32	0.0002
+read	100000	native	2	lock: drop_key_val<alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrI	21	0.0001
+read	100000	native	2	lock: <bytes::bytes_mut::BytesMut>::reserve_inner	15	0.0001
+read	100000	native	2	lock	13	0.0001
+read	100000	native	2	syscall: not a futex wait	12	0.0001
+read	100000	native	2	lock: new<turul_http_rpc::handle::{async_fn_env#0}>	11	0.0001
+read	100000	native	2	lock: <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer	9	0.0000
+read	100000	native	2	lock: deserialize_any<serde_json::read::StrRead, serde_json::value::de::{impl#0}::deserialize::ValueVisitor>	9	0.0000
+read	100000	native	2	allocator	8	0.0000
+read	100000	native	2	lock: {async_fn#0}<turul_http_rpc::RpcError>	6	0.0000
+read	100000	native	2	lock: drop_glue<serde_json::value::Value>	6	0.0000
+read	100000	native	2	lock: drop_glue<bytes::bytes::Shared>	5	0.0000
+read	100000	native	2	elsewhere: <alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_	4	0.0000
+read	100000	native	2	lock: drop<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker	4	0.0000
+read	100000	native	2	lock: drop_glue<[serde_json::value::Value]>	3	0.0000
+read	100000	native	2	elsewhere: __memmove_avx512_unaligned_erms	3	0.0000
+read	100000	native	2	elsewhere: __sched_yield	2	0.0000
+read	100000	native	2	elsewhere: next<(usize, core::task::wake::Waker)>	2	0.0000
+read	100000	native	2	elsewhere: cfree@GLIBC_2.2.5	2	0.0000
+read	100000	native	2	executor park	2	0.0000
+read	100000	native	2	elsewhere: unlock	2	0.0000
+read	100000	native	2	elsewhere: epoll_ctl	2	0.0000
+read	100000	native	2	lock: drop<turul_rt_native::net::Report, alloc::alloc::Global>	2	0.0000
+read	100000	native	2	lock: drop_glue<turul_rt_native::readiness::State>	2	0.0000
+read	100000	native	2	lock: drop<turul_http::socket::SocketState, alloc::alloc::Global>	2	0.0000
+read	100000	native	2	lock: drop_glue<turul_rt_core::cancel::CancelledFuture>	2	0.0000
+read	100000	native	2	lock: drop<turul_rt_native::reactor::Socket, alloc::alloc::Global>	2	0.0000
+read	100000	native	2	elsewhere: {async_fn#0}	1	0.0000
+read	100000	native	2	elsewhere: drop_glue<http::header::name::Repr<http::header::name::Custom>>	1	0.0000
+read	100000	native	2	elsewhere: <async_task::header::Header>::clone_waker	1	0.0000
+read	100000	native	2	elsewhere: new<hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes>>	1	0.0000
+read	100000	native	2	elsewhere: atomic_load<u8, false>	1	0.0000
+read	100000	native	2	elsewhere: serde_json::ser::format_escaped_str::<&mut alloc::vec::Vec<u8>, serde_json::ser::CompactFormatter>	1	0.0000
+read	100000	native	2	elsewhere: wake_by_ref<async_task::runnable::WithInfo<turul_rt_executor::{impl#10}::spawn::{closure_env#0}<core::result::	1	0.0000
+read	100000	native	2	elsewhere: <turul_rt_executor::Core>::find	1	0.0000
+read	100000	native	2	elsewhere: bytes::bytes::static_drop	1	0.0000
+read	100000	native	2	elsewhere: as_task_ref	1	0.0000
+read	100000	native	2	elsewhere: deserialize_any<serde_json::read::StrRead, serde_json::value::de::{impl#0}::deserialize::ValueVisitor>	1	0.0000
+read	100000	native	2	elsewhere: next_value_seed<core::marker::PhantomData<turul_rpc_core::types::JsonRpcVersion>>	1	0.0000
+read	100000	native	2	lock: <hyper::proto::h1::encode::Encoder>::encode_and_end::<bytes::bytes::Bytes>	1	0.0000
+read	100000	native	2	elsewhere: <serde::private::de::content::ContentVisitor as serde_core::de::Visitor>::visit_seq::<&mut serde_json::value::	1	0.0000
+read	100000	native	2	elsewhere: read<(usize, usize, core::task::wake::Waker)>	1	0.0000
+read	100000	native	2	elsewhere: _mm_movemask_epi8	1	0.0000
+read	100000	native	2	elsewhere: encode_headers<hyper::proto::h1::role::{impl#1}::encode_headers_with_lower_case::LowercaseWriter>	1	0.0000
+read	100000	native	2	allocator: <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer	1	0.0000
+read	100000	native	2	elsewhere: {closure#1}	1	0.0000
+read	100000	native	2	elsewhere: from_parts<turul_http::hyper::server::Guarded>	1	0.0000
+read	100000	native	2	elsewhere: __rustc::__rust_dealloc	1	0.0000
+read	100000	native	2	elsewhere: core::sync::atomic::atomic_sub::<usize, usize>	1	0.0000
+read	100000	native	2	elsewhere: drop<turul_http::unread::Unread<hyper::body::incoming::Incoming>, &alloc::alloc::Global>	1	0.0000
+read	100000	native	2	elsewhere: release_shared	1	0.0000
+read	100000	native	2	elsewhere: drop<turul_rt_executor::Shard, alloc::alloc::Global>	1	0.0000
+read	100000	native	2	elsewhere: core::ptr::drop_glue::<serde_core::private::content::Content>	1	0.0000
+read	100000	native	2	elsewhere: <alloc::vec::Vec<core::task::wake::Waker>>::extend_trusted::<core::iter::adapters::map::Map<alloc::vec::drain:	1	0.0000
+read	100000	native	2	elsewhere: drop<hyper::body::chan::Shared, alloc::alloc::Global>	1	0.0000
+read	100000	native	2	elsewhere: len<alloc::collections::btree::node::marker::Mut, alloc::string::String, serde_json::value::Value, alloc::coll	1	0.0000
+read	100000	native	2	lock: drop_glue<hyper::proto::h1::io::Cursor<alloc::vec::Vec<u8, alloc::alloc::Global>>>	1	0.0000
+read	100000	native	2	elsewhere: _int_free_chunk	1	0.0000
+read	100000	native	2	lock: drop<core::option::Option<turul_http::hyper::server::Responding>, alloc::alloc::Global>	1	0.0000
+read	100000	native	2	lock: drop_glue<hyper::proto::h1::conn::Conn<turul_http::hyper::bridge::Io<turul_http_rpc::meter::Counted<turul_rt::	1	0.0000
+read	100000	native	2	lock: drop<turul_http::unread::Unread<hyper::body::incoming::Incoming>, alloc::alloc::Global>	1	0.0000
+read	100000	native	2	lock: drop_glue<turul_http::hyper::bridge::Io<turul_http_rpc::meter::Counted<turul_rt::net::TcpStream>>>	1	0.0000
+read	100000	native	2	elsewhere: __madvise	1	0.0000
+read	100000	native	2	lock: drop_glue<bytes::bytes_mut::BytesMut>	1	0.0000
+read	100000	tokio	0	other futex wait	12588	0.0629
+read	100000	tokio	0	reactor wait	2564	0.0128
+read	100000	tokio	0	lock: drop_glue<bytes::bytes_mut::Shared>	260	0.0013
+read	100000	tokio	0	allocator: serde_json::error::make_error	122	0.0006
+read	100000	tokio	0	lock	44	0.0002
+read	100000	tokio	0	lock: new<turul_http_rpc::handle::{async_fn_env#0}>	20	0.0001
+read	100000	tokio	0	allocator	20	0.0001
+read	100000	tokio	0	lock: drop_key_val<alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrI	13	0.0001
+read	100000	tokio	0	lock: deserialize_any<serde_json::read::StrRead, serde_json::value::de::{impl#0}::deserialize::ValueVisitor>	10	0.0001
+read	100000	tokio	0	lock: <bytes::bytes_mut::BytesMut>::reserve_inner	10	0.0001
+read	100000	tokio	0	elsewhere: __syscall_cancel_arch_end	9	0.0000
+read	100000	tokio	0	lock: {async_fn#0}<turul_http_rpc::RpcError>	5	0.0000
+read	100000	tokio	0	lock: <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer	5	0.0000
+read	100000	tokio	0	elsewhere: <alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value>>::insert	2	0.0000
+read	100000	tokio	0	lock: drop_glue<serde_json::value::Value>	2	0.0000
+read	100000	tokio	0	lock: drop_glue<bytes::bytes::Shared>	2	0.0000
+read	100000	tokio	0	lock: drop_glue<[serde_json::value::Value]>	2	0.0000
+read	100000	tokio	0	elsewhere: deserialize_integer<serde_json::error::Error, serde_core::de::impls::{impl#56}::deserialize::PrimitiveVisitor>	1	0.0000
+read	100000	tokio	0	syscall: not a futex wait	1	0.0000
+read	100000	tokio	0	elsewhere: can_read_head<turul_http::hyper::bridge::Io<turul_http_rpc::meter::Counted<turul_rt::net::TcpStream>>, bytes::	1	0.0000
+read	100000	tokio	0	elsewhere: __rustc::__rust_dealloc	1	0.0000
+read	100000	tokio	0	elsewhere: <serde::private::de::content::ContentVisitor as serde_core::de::Visitor>::visit_map::<&mut serde_json::value::	1	0.0000
+read	100000	tokio	0	elsewhere: cfree@GLIBC_2.2.5	1	0.0000
+read	100000	tokio	0	elsewhere: core::ptr::drop_glue::<serde_core::private::content::Content>	1	0.0000
+read	100000	tokio	0	elsewhere: atomic_add<usize, usize>	1	0.0000
+read	100000	tokio	0	elsewhere: _int_free_chunk	1	0.0000
+read	100000	tokio	0	lock: drop<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker	1	0.0000
+read	100000	tokio	0	elsewhere: unlock	1	0.0000
+read	100000	tokio	0	elsewhere: try_with<core::cell::RefCell<hyper::common::date::CachedDate>, hyper::common::date::update::{closure_env#0},	1	0.0000
+read	100000	tokio	0	elsewhere: try_update<tokio::runtime::io::scheduled_io::{impl#1}::set_readiness::{closure_env#0}<tokio::runtime::io::driv	1	0.0000
+read	100000	tokio	0	elsewhere: <std::sys::net::connection::socket::TcpStream>::write	1	0.0000
+read	100000	tokio	0	elsewhere: deserialize_option<serde_core::de::impls::OptionVisitor<turul_rpc_core::request::RequestParams>>	1	0.0000
+read	100000	tokio	0	elsewhere: peek	1	0.0000
+read	100000	tokio	0	elsewhere: lock	1	0.0000
+read	100000	tokio	0	elsewhere: no user stack	1	0.0000
+read	100000	tokio	1	other futex wait	12838	0.0642
+read	100000	tokio	1	reactor wait	2521	0.0126
+read	100000	tokio	1	lock	201	0.0010
+read	100000	tokio	1	lock: drop_glue<bytes::bytes_mut::Shared>	105	0.0005
+read	100000	tokio	1	allocator	81	0.0004
+read	100000	tokio	1	allocator: serde_json::error::make_error	56	0.0003
+read	100000	tokio	1	lock: <bytes::bytes_mut::BytesMut>::reserve_inner	8	0.0000
+read	100000	tokio	1	lock: new<turul_http_rpc::handle::{async_fn_env#0}>	7	0.0000
+read	100000	tokio	1	lock: drop_key_val<alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrI	6	0.0000
+read	100000	tokio	1	elsewhere: no user stack	6	0.0000
+read	100000	tokio	1	lock: deserialize_any<serde_json::read::StrRead, serde_json::value::de::{impl#0}::deserialize::ValueVisitor>	5	0.0000
+read	100000	tokio	1	lock: drop_glue<bytes::bytes::Shared>	5	0.0000
+read	100000	tokio	1	lock: <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer	5	0.0000
+read	100000	tokio	1	lock: drop<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker	4	0.0000
+read	100000	tokio	1	elsewhere: __syscall_cancel_arch_end	4	0.0000
+read	100000	tokio	1	lock: {async_fn#0}<turul_http_rpc::RpcError>	3	0.0000
+read	100000	tokio	1	syscall: not a futex wait	2	0.0000
+read	100000	tokio	1	elsewhere: <alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_	1	0.0000
+read	100000	tokio	1	contended std mutex (futex)	1	0.0000
+read	100000	tokio	1	lock: drop_glue<serde_json::value::Value>	1	0.0000
+read	100000	tokio	1	elsewhere: load	1	0.0000
+read	100000	tokio	1	elsewhere: <serde_json::error::JsonUnexpected as core::fmt::Display>::fmt	1	0.0000
+read	100000	tokio	2	other futex wait	12515	0.0626
+read	100000	tokio	2	reactor wait	2427	0.0121
+read	100000	tokio	2	lock: drop_glue<bytes::bytes_mut::Shared>	247	0.0012
+read	100000	tokio	2	allocator: serde_json::error::make_error	138	0.0007
+read	100000	tokio	2	lock: <bytes::bytes_mut::BytesMut>::reserve_inner	12	0.0001
+read	100000	tokio	2	lock: new<turul_http_rpc::handle::{async_fn_env#0}>	12	0.0001
+read	100000	tokio	2	lock: drop_key_val<alloc::string::String, serde_json::value::Value, alloc::collections::btree::node::marker::LeafOrI	8	0.0000
+read	100000	tokio	2	lock: deserialize_any<serde_json::read::StrRead, serde_json::value::de::{impl#0}::deserialize::ValueVisitor>	6	0.0000
+read	100000	tokio	2	allocator	6	0.0000
+read	100000	tokio	2	lock	6	0.0000
+read	100000	tokio	2	elsewhere: __syscall_cancel_arch_end	5	0.0000
+read	100000	tokio	2	lock: {async_fn#0}<turul_http_rpc::RpcError>	5	0.0000
+read	100000	tokio	2	lock: drop_glue<serde_json::value::Value>	5	0.0000
+read	100000	tokio	2	lock: drop_glue<[serde_json::value::Value]>	5	0.0000
+read	100000	tokio	2	lock: drop_glue<bytes::bytes::Shared>	5	0.0000
+read	100000	tokio	2	lock: <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer	5	0.0000
+read	100000	tokio	2	lock: drop<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker	4	0.0000
+read	100000	tokio	2	elsewhere: <alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_	2	0.0000
+read	100000	tokio	2	syscall: not a futex wait	2	0.0000
+read	100000	tokio	2	lock: drop_glue<turul_http::hyper::bridge::Io<turul_http_rpc::meter::Counted<turul_rt::net::TcpStream>>>	2	0.0000
+read	100000	tokio	2	lock: drop<turul_http::unread::Unread<hyper::body::incoming::Incoming>, alloc::alloc::Global>	2	0.0000
+read	100000	tokio	2	lock: drop<(dyn hyper::rt::timer::Timer + core::marker::Send + core::marker::Sync), alloc::alloc::Global>	2	0.0000
+read	100000	tokio	2	lock: drop_glue<bytes::bytes_mut::BytesMut>	2	0.0000
+read	100000	tokio	2	lock: drop_glue<turul_rt_core::cancel::CancelledFuture>	2	0.0000
+read	100000	tokio	2	lock: <hyper::proto::h1::encode::Encoder>::encode_and_end::<bytes::bytes::Bytes>	1	0.0000
+read	100000	tokio	2	elsewhere: lock	1	0.0000
+read	100000	tokio	2	elsewhere: from_raw	1	0.0000
+read	100000	tokio	2	executor park	1	0.0000
+read	100000	tokio	2	elsewhere: std::sys::alloc::unix::dealloc	1	0.0000
+read	100000	tokio	2	elsewhere: httparse::parse_headers_iter_uninit	1	0.0000
+read	100000	tokio	2	elsewhere: _int_free_chunk	1	0.0000
+read	100000	tokio	2	elsewhere: <hyper::proto::h1::conn::Conn<turul_http::hyper::bridge::Io<turul_http_rpc::meter::Counted<turul_rt::net::TcpS	1	0.0000
+read	100000	tokio	2	lock: drop_glue<hyper::proto::h1::conn::Conn<turul_http::hyper::bridge::Io<turul_http_rpc::meter::Counted<turul_rt::	1	0.0000
+read	100000	tokio	2	contended std mutex (futex)	1	0.0000

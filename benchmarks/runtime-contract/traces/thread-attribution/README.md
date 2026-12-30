@@ -58,6 +58,20 @@ These counts are from a build with `counters`, whose cost is not measured: they 
 - The contended lock is one in the C library; one stack looked at by hand was the allocator's arena lock under `realloc`. Its callers were not counted.
 - A park is told from a lock by the value the futex wait expected. Tokio parks on a condition variable, which the script reports as `other futex wait`; that this is its park is inferred. Callers above the C library's `syscall` were not recovered.
 
+## Again with the timer fixes, on the rpc server
+
+[`sites_rpc.py`](sites_rpc.py), rows in [`sites-rpc.tsv`](sites-rpc.tsv): 2026-12-30, turul-rt `e431fa0`, `turul-http` `6f56107` and the turul-rt it was built beside, defaults, four workers, three samples of 2 s. `oha` offered streamed calls at 19,000 a second and `echo` calls at 100,000, every one answered. This server and these loads are not those of the tables above, so the two are not before and after. Worker switches a request, median of the three:
+
+| Load | Server | Parked | Reactor wait | Lock | All |
+| --- | --- | --- | --- | --- | --- |
+| streamed | native | 0.257 | 0.065 to 0.154 | 0.074 | 0.500 |
+| | Tokio | 0.139 | 0.051 | 0.083 | 0.277 |
+| plain | native | 0.094 | 0.012 | | 0.109 |
+| | Tokio | 0.063 | 0.013 | | 0.078 |
+
+- Native still switches more: 1.8 times Tokio's on streams and 1.4 times on plain calls. Parking is the largest part of the excess, 0.12 a streamed request and 0.03 a plain one.
+- Native's streamed reactor wait has a range because 0.09 a request were stacks cut short, in the C library's cancellable system call or with no user frame; they are probably reactor waits, which was not shown.
+
 ## Not measured
 
 Who woke which thread: it needs kernel tracing, which this account may not read. While a load runs: `sudo perf record -a -g -e sched:sched_waking -e sched:sched_switch -o /tmp/wake.data -- sleep 3`.
