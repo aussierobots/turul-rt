@@ -25,13 +25,49 @@ For the A2A and MCP frameworks when their migration starts; neither repository c
 
 What a framework knows about an operation is declarative metadata and optional: without it every operation is `User`. Execution providers for sandboxed WebAssembly tools, GPU work and remote execution are architecture only (ADR-001) and are not queued.
 
-## Queued tasks
+## After parking: what remains
 
-- **Workload-aware scheduling** (requested 2026-12-23): the Control, User, Cpu and Blocking classes with protected control, bounded compute capacity and lending of idle capacity, prototyped on the existing mechanisms. It follows the current comparisons with Tokio. Approved to build on 2026-12-26; what is open is in [park-review.md](park-review.md).
-- **Native run queue**: on one worker its `push` and `pop` are the largest cost of a message ([performance-investigation.md](performance-investigation.md)).
-- **Compile-time specialisation of the Tokio spawn path**: deferred 2026-12-26; assessed 2026-12-28 and not recommended ([`traces/spawn-paths`](../../benchmarks/runtime-contract/traces/spawn-paths/README.md)).
-- **Adapting a worker's turn to the load** inside one configuration: to be investigated, not started (ADR-009 D7).
-- **A lighter spawn wrapper on the Tokio backend.** A spawn and join inside a worker takes 322 ns through the contract and 207 ns on Tokio directly ([performance-investigation.md](performance-investigation.md), Compile-time specialisation). The indirect calls are a few nanoseconds of that; the rest is the wrapper's work and allocation. Measure where the time goes on the current code, then reduce it with no change to the public API and no specialised or generated design. It follows the current comparisons with Tokio.
+Written 2026-12-31 from the parking checklist ([park-review.md](park-review.md)), the traceability table, and a source review of the executor, backends and resource limits made that day. Sizes: **S** one working session, **M** a few, **L** a design first and then several.
+
+### Production blockers
+
+| Gap | Evidence | Impact | Size | Needs | Done when |
+| --- | --- | --- | --- | --- | --- |
+| Performance qualification on real framework loads | [three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md): tuned native does not beat tuned Tokio | native cannot become the frameworks' default | L | framework integration | the three comparisons pass on real A2A and MCP servers |
+| Past capacity without compute workers, control requests take seconds | [classification](../../benchmarks/runtime-contract/traces/classification/README.md), diagnostic | a burst of computing stalls control and cancellation | M | classification by the frameworks; a decision on a default | control and cancellation p99 no worse than Tokio's in a validated overload run |
+| ARM64 and Linux correctness on a second machine | not run | unknown faults on the deployment platform | M | the VM below | every gate of both repositories passes there |
+| Ten minutes at twice the expected load, and long soaks | never run (ADR-001) | leaks or drift would be unseen | M | a second load machine | memory level, nothing stranded, over the ADR's durations |
+| The reference scheduler loses a task in a shutdown race and ships in every native build, selectable by a variable | ADR-006 D6, `docs/upstream/async-executor-drop-race/` | a mis-set variable gives a non-conforming runtime | S | a maintainer decision to put it behind a feature | a default build cannot select it |
+
+### Performance opportunities
+
+| Gap | Evidence | Likely impact | Size | Needs | Done when |
+| --- | --- | --- | --- | --- | --- |
+| Timers on `async-io`'s helper thread | [held-stream cost](../../benchmarks/runtime-contract/traces/held-stream-cost/README.md): 58% of native's wake-ups; 1.66 times Tokio's processor time | CPU of held streams and timer-heavy servers; not shown | L | a timer queue in the runtime's reactor, with loom models | held-stream CPU within 1.03 times Tokio's, lateness no worse |
+| `a2a-live` tail and cancellation release | [status latency](../../benchmarks/runtime-contract/traces/status-latency/README.md), three comparisons | release is 2.03 times tuned Tokio's at p99; cause not investigated | M | a trace on the real A2A server | cancellation release p99 within 1.05 times |
+| Native run queue cost a message | [performance-investigation.md](performance-investigation.md) | messaging only; effect on servers not shown | M | | 10% fewer instructions a message with the loom models passing |
+| Each accept makes three shutdown wakers | source review; not measured | connection churn only | M | a measurement first | accept allocations fall and shutdown tests pass |
+| Lighter Tokio spawn wrapper | [spawn paths](../../benchmarks/runtime-contract/traces/spawn-paths/README.md), performance-investigation.md: 322 ns against 207 | the Tokio backend's spawn cost | M | | the difference halved with no API change |
+
+### Optional improvements
+
+| Gap | Evidence | Impact | Size | Done when |
+| --- | --- | --- | --- | --- |
+| A native shutdown hangs when a task blocks its worker waiting on another task | ADR-006 D6, reproduced | misuse only; Tokio with several workers returns | S, plus a decision: destroying tasks before the join weakens what `drop` promises | the case returns, or the maintainer keeps the order |
+| A private slot can hang `block_on` inside a task | ADR-009 D13, reproduced | experimental setting, off | S | the call returns |
+| Ten schedulers, seven drivers, many settings; the rule for waking the next worker is repeated in each policy | source review | every change has many arms; one arm had missed a case | M, plus a decision on which policies to keep | one owner of the rule, or fewer policies |
+| Loom models with two workers cover only the default | source review | a lost wake-up in another policy would not be modelled | S | a two-worker model for each retained policy |
+| On Tokio an accepted blocking job can wait behind Tokio's own blocking calls | ADR-002 D12 | only above 512 such calls | M | threads of the pool's own, or left documented |
+| What the traceability table lists as partial or unverified | [adr-traceability.md](adr-traceability.md) | unproven clauses, no known fault | M | each row verified or struck by its ADR |
+| Workload-turn adaptation inside one configuration | ADR-009 D7 | unknown | L | a failing measure improves by 10% |
+| Browser-local and WASI servers | ADR-014, deferred research | a future deployment model | L | decided after the framework migrations |
+
+### Decisions waiting for the maintainer
+
+- ADR-001 and ADR-009 remain Proposed.
+- The reference scheduler behind a feature, and how many experimental policies to keep.
+- Whether the executor's cleanup thread belongs in the executor or the native backend.
+- The blocking limits (64 running, 256 waiting) are provisional.
 
 ## Bare-metal Linux performance validation
 

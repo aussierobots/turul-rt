@@ -34,16 +34,7 @@ Approved on the maintainer's forwarding of Codex's read-only review of turul-rt 
 
 ## Post-park close-out (maintainer, 2026-12-31)
 
-Parking stands; the remaining budget closes bounded gaps. No research, framework work, default changes or publishing.
-
-| # | Step | State |
-| --- | --- | --- |
-| 1 | Independent Opus review of concurrency and architecture, with a devil's advocate: shutdown, cancellation, lost wake-ups, task ownership, stealing, lending, reactor readiness, blocking execution, resource limits | started |
-| 2 | Reassess the nine deferred items, open ADR decisions, traceability gaps and known limitations for what is cheap to settle | to do |
-| 3 | Small, well-understood fixes, missing regression tests, configuration gaps and documentation corrections | to do |
-| 4 | Obvious low-risk overheads that existing evidence already shows | to do |
-| 5 | A prioritised post-park roadmap: evidence, impact, effort, dependencies and acceptance criteria; production blockers, performance and optional apart | to do |
-| 6 | One consolidated report | to do |
+Done 2026-12-31: a source review by two independent reviewers, its faults fixed or recorded, two deferred burst rows closed on Linux, the cost of held streams measured, and what remains ordered in [roadmap.md](roadmap.md#after-parking-what-remains). Research stays parked; no default changed.
 
 ## Open before parking
 
@@ -195,7 +186,7 @@ The passes in this section are measurements from before the `mio` reactors and t
 | --- | --- | --- | --- |
 | PASS | All local gates pass on the final revisions, hosted CI green, pins resolve | both | `FRESH=1 scripts/ci-gates.sh` 2026-12-30: all pass but the browser WebAssembly check, which needs ChromeDriver and passes in hosted CI; hosted CI green on `turul-rt` `23d9ff8` and `turul-http` `510cfc8`, which pins `e0eab67` (no runtime source change since) |
 | PASS | README badges reflect real verification, including coverage | rt | all read `main`; line coverage 61.4% at `94590cf` |
-| UNVERIFIED | Documents aligned; final architecture and correctness review | both | Codex reviewed architecture, harness and results read-only (2026-12-31); no source-level concurrency audit since the crates changed |
+| PASS | Documents aligned; final architecture and correctness review | both | source review of the executor and task contract, and of the backends, blocking and limits (2026-12-31): no blocker; the faults found are fixed with tests that failed first, or are on the [roadmap](roadmap.md#after-parking-what-remains). Documents checked for settings, variables, links and stale statements |
 | PASS | Main pushed and working trees clean | both | both clean and pushed at the review (2026-12-31) |
 | PASS | Outstanding decisions documented with owners | rt | each open question is the maintainer's and is in the ADR it belongs to ([index](../adr/README.md)); unfinished checks carry their owner in this file |
 
