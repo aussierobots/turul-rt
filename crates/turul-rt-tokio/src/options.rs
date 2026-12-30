@@ -225,7 +225,10 @@ fn switch(name: &str, variable: &impl Fn(&str) -> Option<OsString>) -> io::Resul
 mod tests {
     use std::ffi::OsString;
 
-    use super::{BUSY_EVENTS, EVENT_INTERVAL, Options, interval};
+    use super::{
+        BUSY_EVENTS, DISABLE_LIFO_SLOT, EAGER_DRIVER_HANDOFF, EVENT_INTERVAL,
+        GLOBAL_QUEUE_INTERVAL, Options, interval,
+    };
 
     #[test]
     fn an_interval_is_a_whole_number_above_nought() {
@@ -250,6 +253,23 @@ mod tests {
             .resolve(variable, true)
             .expect("applies");
         assert_eq!(resolved, Options::new().event_interval(13).busy_events(32));
+    }
+
+    #[test]
+    fn every_setting_has_its_variable() {
+        let only = |wanted: &'static str, value: &'static str| {
+            move |name: &str| (name == wanted).then(|| OsString::from(value))
+        };
+        let resolved = Options::new().resolve(only(GLOBAL_QUEUE_INTERVAL, "31"), true);
+        assert_eq!(
+            resolved.expect("applies"),
+            Options::new().global_queue_interval(31)
+        );
+        // These two need a build with `--cfg tokio_unstable`, and are refused, not dropped, without it.
+        for name in [EAGER_DRIVER_HANDOFF, DISABLE_LIFO_SLOT] {
+            let resolved = Options::new().resolve(only(name, "1"), true);
+            assert_eq!(resolved.is_ok(), cfg!(tokio_unstable), "{name}");
+        }
     }
 
     #[test]

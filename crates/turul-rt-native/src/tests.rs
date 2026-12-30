@@ -592,6 +592,18 @@ fn a_runtime_shows_the_settings_in_force_not_those_asked_for() {
     );
     assert_eq!(current("workers"), "0");
     assert_eq!(current("compute_workers"), "0");
+    let pools = shown(
+        Options::new(),
+        3,
+        &[
+            ("TURUL_RT_NATIVE_COMPUTE_WORKERS", "2"),
+            ("TURUL_RT_NATIVE_COMPUTE_LENDING", "1"),
+            ("TURUL_RT_NATIVE_CONTROL_WORKERS", "1"),
+        ],
+    );
+    assert_eq!(pools("compute_workers"), "2");
+    assert_eq!(pools("compute_lending"), "1");
+    assert_eq!(pools("control_workers"), "1");
     let asked = shown(Options::new(), 2, &[("TURUL_RT_NATIVE_TURN", "tasks:7")]);
     assert_eq!(asked("turn"), "tasks:7");
     let elapsed = Turn::Elapsed(Duration::from_micros(250));

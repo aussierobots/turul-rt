@@ -27,7 +27,9 @@ fn overdue_timers_fire_once_in_deadline_order() {
             })
             .collect();
         while armed.load(Ordering::SeqCst) < tasks.len() {
-            handle.sleep_until(handle.now() + Duration::from_millis(1)).await;
+            handle
+                .sleep_until(handle.now() + Duration::from_millis(1))
+                .await;
         }
         // The only worker is held past every deadline.
         std::thread::sleep(Duration::from_millis(60));

@@ -261,6 +261,48 @@ fn the_attribute_sets_the_native_settings() {
     assert!(std::panic::catch_unwind(unread).is_err());
 }
 
+/// The settings for computing and `Control` workers, by the builder and by the attribute.
+#[cfg(feature = "native")]
+#[test]
+fn the_pool_settings_reach_native_by_builder_and_attribute() {
+    let runtime = Runtime::builder()
+        .backend("native")
+        .worker_threads(2)
+        .compute_workers(2)
+        .compute_lending(1)
+        .control_workers(1)
+        .build()
+        .expect("builds");
+    let settings = runtime.settings();
+    for (name, value) in [
+        ("compute_workers", "2"),
+        ("compute_lending", "1"),
+        ("control_workers", "1"),
+    ] {
+        assert!(settings.contains(&(name, value.to_owned())), "{name}");
+    }
+
+    #[turul_rt::main(
+        backend = "native",
+        worker_threads = 2,
+        compute_workers = 1,
+        compute_lending = 1,
+        control_workers = 1
+    )]
+    async fn all() {}
+    all();
+    // Each is shown to arrive by a value the runtime refuses.
+    #[turul_rt::main(backend = "native", worker_threads = 2, compute_workers = 0)]
+    async fn no_compute() {}
+    #[turul_rt::main(backend = "native", worker_threads = 2, compute_lending = 1)]
+    async fn lends_to_nothing() {}
+    #[turul_rt::main(backend = "native", worker_threads = 2, control_workers = 0)]
+    async fn no_control() {}
+    for main in [no_compute as fn(), lends_to_nothing, no_control] {
+        assert!(std::panic::catch_unwind(main).is_err());
+    }
+}
+
 /// A setting with no value the runtime refuses is shown to arrive by being set a second time in the native options.
 #[cfg(feature = "native")]
 #[test]
