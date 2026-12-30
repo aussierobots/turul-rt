@@ -25,6 +25,20 @@ Prepared 2026-12-28. The decision is the maintainer's; approving the report on t
 
 Parking waits for `spawn_blocking` (row 10b). It then accepts the FAIL rows below as known limits, and leaves open: the UNVERIFIED rows (mostly HTTP runs that are `turul-http`'s, and tests and concurrency models traced to ADRs), the wording of ADR-001 and ADR-009, which stay Proposed, and the example application.
 
+## Parking readiness (maintainer, 2026-12-30, after Codex's review)
+
+The research programme stops here; no new scheduler designs, timer subsystems, speculative optimisations or framework work. Configurable policies and defaults stay. An honestly recorded performance gap does not by itself hold up parking. Nothing is published, no production default changes and parking is not declared without the maintainer's approval. In order:
+
+| Step | Work | State |
+| --- | --- | --- |
+| 1 | Where an A2A status request waits, 60 minutes | done: `traces/status-latency/`, no change made |
+| 2 | Every qualification script measures 8 s after 4 s of warm-up, held streams, cancellation and CPU included | the final campaign does (`traces/three-comparisons/`); the scorer is to refuse shorter runs |
+| 3 | Correctness: shutdown, cancellation, lost wake-ups, admission, blocking execution, socket lifecycle | under way |
+| 4 | The three comparisons once, on frozen revisions, clean release builds | running: turul-rt `78b2e48`, `turul-http` `e80d2bc`, ten rounds, on the measuring machine |
+| 5 | This checklist against current evidence: stale conclusions out, failures apart from inconclusive, deferred work named | to do |
+| 6 | ADR traceability, configuration and documents, packaging, `cargo update`, fresh local gates, hosted CI | to do |
+| 7 | One parking report for the maintainer's independent review | to do |
+
 ## Current work
 
 Revised 2026-12-30, after a review found a count of 13.6 timers a request explained from code the load does not run. The aim is unchanged: native ahead of an equally tuned stable Tokio on representative A2A and MCP workloads, through policies configured for each workload, with the limits of ADR-001 and the development default unchanged. Before a cost is explained, the route the load calls is read from the load script and the cost is counted by call site. No new scheduler, reactor or timer and no broad parameter sweep until the evidence names a deficiency. Work on a gap stops when the evidence no longer supports a worthwhile improvement, and the gap is then reported (maintainer, 2026-12-30; no fixed number of attempts). Results from real framework integration are reported apart from the synthetic screen. Multicore scalability, unrestricted execution included, stays on this list.
