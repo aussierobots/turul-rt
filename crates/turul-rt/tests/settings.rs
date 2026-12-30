@@ -129,3 +129,26 @@ fn a_tokio_variable_is_read_by_every_build() {
         "{said}"
     );
 }
+
+#[cfg(all(feature = "native", feature = "tokio"))]
+#[test]
+fn a_backend_named_in_code_wins_over_the_variable() {
+    const VARIABLE: &str = turul_rt::BACKEND;
+    if std::env::var_os(VARIABLE).is_some_and(|name| name == "tokio") {
+        let named = Runtime::builder().backend("native").build();
+        assert_eq!(named.expect("a native runtime").backend(), "native");
+        let unnamed = Runtime::builder().build();
+        assert_eq!(unnamed.expect("a tokio runtime").backend(), "tokio");
+        return;
+    }
+    let child = std::process::Command::new(std::env::current_exe().expect("this test"))
+        .args(["--exact", "a_backend_named_in_code_wins_over_the_variable"])
+        .env(VARIABLE, "tokio")
+        .output()
+        .expect("a child process");
+    let said = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && said.contains("1 passed"),
+        "{said}"
+    );
+}

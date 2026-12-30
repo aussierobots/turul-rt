@@ -64,6 +64,8 @@ absent "the tokio backend does not depend on the facade or the native backend" "
 absent "the wasm backend names no tokio and no other backend" "^tokio$|^turul-rt$|^turul-rt-(tokio|native)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-wasm
 absent "the executor names no tokio, runtime contract, backend, transport or protocol crate" "^tokio$|^turul-rt$|^turul-rt-(core|tokio|native|wasm|macros|fixtures)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-executor
 
+absent "the macro crate depends on no crate of ours" "^turul-rt$|^turul-rt-(core|tokio|native|wasm|executor|fixtures)$|^turul-(http|sse|task)$|$protocols" -p turul-rt-macros
+
 for target in wasm32-unknown-unknown wasm32-wasip2; do
   TARGET=$target absent "the facade on $target reaches no tokio and no native backend" "^tokio$|^mio$|^turul-rt-(tokio|native|executor)$" -p turul-rt
 done

@@ -59,7 +59,7 @@ Counts come from `cargo test … -- --list`; re-derive them with the gate comman
 | Execution providers (sandboxed tools, accelerators, remote) | Architecture only (ADR-001) | none | – | – | **Deferred** | No API until a first implementation |
 | Execution classes | `Control`, `User`, `Blocking`, `Cpu`, weighted | `core/src/class.rs`; native compute workers, control workers and lending | `turul-rt-native/src/tests.rs` (isolation, scope ownership, lending bound, refusals) | – | **Partial** | Weights, `Blocking` and inheritance settings not built (ADR-002 D9) |
 | Time: clocks | Monotonic and wall through the handle; no direct `Instant::now` outside backends | `handle_api` clocks, `check_time`; `clippy.toml` (gate) | ✓ | ✓ | **Verified** | |
-| Time rule 3 | After a gap all overdue timers fire once, in deadline order | tokio `timers_due_in_one_advance_fire_in_deadline_order` | no | ✓ (paused clock) | **Partial** | No gap test on native; `Interval` is not built |
+| Time rule 3 | After a gap all overdue timers fire once, in deadline order | tokio `timers_due_in_one_advance_fire_in_deadline_order` (paused clock); native `overdue_timers_fire_once_in_deadline_order` (current-thread) | ✓ | ✓ (paused clock) | **Verified** | `Interval` is not built |
 | Time rule 4 | Signed or leased values re-validated after a gap | none | – | – | **Deferred** | Framework behaviour |
 | Virtual time | Manual first; auto-advance later | tokio `virtual_time.rs` (10), `paused-clock-test` example | `Unsupported` by design (ADR-006) | ✓ | Manual on tokio: **Verified**; native and auto-advance: **Deferred** | ADR-008 |
 | Sync: `mpsc` | Bounded back-pressure, close on last sender drop, FIFO | `mpsc.rs` (9), `check_mpsc` | ✓ | ✓ | **Verified** (bounded) | Unbounded `mpsc` not built |
@@ -121,10 +121,10 @@ Added 2026-12-22 with the facade and core split. In the rows above, `turul-rt` b
 
 | Row | What it requires | Checked by | Status |
 | --- | --- | --- | --- |
-| C1 | No library or backend depends on the facade | `check-independence.sh` (the macro crate is not checked) | **Partial** |
+| C1 | No library or backend depends on the facade | `check-independence.sh` | **Verified** |
 | C2 | Tokio only through its backend | `check-tokio.sh`, `check-independence.sh` | **Verified** |
 | C3 | Each feature set builds, lints and tests | `run-examples.sh`, six feature sets | **Verified** |
-| C4 | A backend must be there and none stands in | `a_backend_must_be_there_and_none_stands_in_for_another`; no test that a named backend wins over `TURUL_BACKEND` | **Partial** |
+| C4 | A backend must be there and none stands in | `a_backend_must_be_there_and_none_stands_in_for_another`, `a_backend_named_in_code_wins_over_the_variable` | **Verified** |
 | C5 | What is absent is refused by name | `what_is_asked_for_and_absent_is_refused_by_name`, `an_unnamed_runtime_is_native_or_nothing` | **Verified** |
 | C6 | Backends together in one process | `runtimes_of_each_backend_run_in_one_process` | **Verified** |
 | C7 | The preludes are the same under every feature set | `check-independence.sh`; `tests/prelude.rs` imports every name, compiled under each set | **Verified** |
@@ -141,7 +141,7 @@ Added 2026-12-22 with the facade and core split. In the rows above, `turul-rt` b
 
 ## Part 2. What stays unverified or deferred
 
-Unverified: public-API independence by tool; `cargo-semver-checks`; `panic = "abort"`; a task moving between workers on Tokio; a long-gap timer test on native.
+Unverified: public-API independence by tool; `cargo-semver-checks`; `panic = "abort"`; a task moving between workers on Tokio.
 Left with the HTTP crates and not traced again here (they are `turul-http`'s): accept-error retry; zero grace; the stale pooled connection retry; the head at its limit and `max_headers`; the undetected-disconnect cases; trailers across a connection; the pool tests on native.
 Deferred by decision: class weights and inheritance settings, `spawn_local`, a grace for pending tasks at shutdown, `HostCapabilities`, the cooperative budget, the other sync primitives, `Interval`, HTTP/2, CORS, other hosts, durable execution, Lambda and AWS, frameworks.
 Known and not addressed: `RuntimeHandle::timeout` fixes its deadline at its first poll; the runtime handle is installed outside `catch_unwind`, so a task dropped during thread-local destruction could panic in `Drop`; a `RuntimeHandle` that outlives its Tokio runtime panics on sleep.
