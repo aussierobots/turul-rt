@@ -62,6 +62,6 @@ Control p99 in microseconds; CPU in microseconds a request. Offered: `mcp-long` 
 | | Tokio, tuned | 5.22 | 21.7 | 386 |
 
 - For `mcp-long` the named profile is the tuned native setting, so there is one arm for both.
-- Native uses more CPU a request than Tokio in every arrangement, 2 to 13 in a hundred.
+- Native uses more CPU a request than Tokio in every arrangement, 1 to 13 in a hundred.
 - On `mcp-long` tuned native's control p99 is below tuned Tokio's; on `a2a-live` the two are level or close.
 - Against one worker a core on the same loads, 24 workers use more CPU a request (`mcp-long` 32,000: 103 to 110 us against 78 at four cores).
