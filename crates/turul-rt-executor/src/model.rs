@@ -550,3 +550,60 @@ fn no_wake_up_is_lost_with_an_owned_queue() {
 fn no_wake_up_is_lost_with_a_lending_queue() {
     a_task_from_outside_runs_to_its_end(|| Executor::with_lending_queues(1));
 }
+
+/// Two workers and two tasks spawned from outside, each holding its worker until the other runs: both workers must be
+/// awake, whichever takes which wake-up.
+#[test]
+fn no_wake_up_is_lost_with_two_workers_on_the_default() {
+    loom::model(|| {
+        let executor = Arc::new(Executor::with_queued_handoff(2).with_half_stealing());
+        let flag = || Arc::new((Mutex::new(false), loom::sync::Condvar::new()));
+        let (a, b) = (flag(), flag());
+        let worker = |executor: &Arc<Executor>| {
+            let executor = Arc::clone(executor);
+            thread::spawn(move || {
+                let waker = Waker::from(StdArc::new(Unpark(thread::current())));
+                let mut cx = Context::from_waker(&waker);
+                let mut run = pin!(executor.run());
+                while run.as_mut().poll(&mut cx).is_pending() {
+                    thread::park();
+                }
+            })
+        };
+        let workers = [worker(&executor), worker(&executor)];
+        for (own, other) in [(a.clone(), b.clone()), (b.clone(), a.clone())] {
+            executor.spawn(Meets { own, other }).detach();
+        }
+        for flag in [&a, &b] {
+            let mut started = lock(&flag.0);
+            while !*started {
+                started = flag.1.wait(started).unwrap();
+            }
+        }
+        executor.shutdown();
+        for worker in workers {
+            worker.join().expect("the worker panicked");
+        }
+        cleanup::join();
+    });
+}
+
+/// Says that it has started, then waits on its thread for the other to start.
+struct Meets {
+    own: Arc<(Mutex<bool>, loom::sync::Condvar)>,
+    other: Arc<(Mutex<bool>, loom::sync::Condvar)>,
+}
+
+impl Future for Meets {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<()> {
+        *lock(&self.own.0) = true;
+        self.own.1.notify_all();
+        let mut started = lock(&self.other.0);
+        while !*started {
+            started = self.other.1.wait(started).unwrap();
+        }
+        Poll::Ready(())
+    }
+}

@@ -280,6 +280,17 @@ impl Core {
         }
     }
 
+    /// Whether `borrow` would find a task.
+    fn can_borrow(&self) -> bool {
+        self.source.get().is_some_and(|(source, most)| {
+            source.upgrade().is_some_and(|source| {
+                source.running.load(Ordering::SeqCst) >= source.shards.len()
+                    && !source.queue.is_empty()
+                    && self.lent.load(Ordering::SeqCst) < *most
+            })
+        })
+    }
+
     /// A waiting task of `source` for a worker here to run: only when the source's own workers are all running one, and
     /// fewer than the bound here are.
     /// The task comes with the executor it was taken from.
@@ -623,12 +634,15 @@ impl Core {
             }),
             Policy::Selective => {
                 self.idle.wake_up(sleeping, index);
-                let waiting = !self.queue.is_empty() || self.has_queued_locally();
-                if waiting {
+                // The write of `woken` above, then the look at the queues.
+                fence(Ordering::SeqCst);
+                if !self.queue.is_empty() || self.has_queued_locally() || self.can_borrow() {
                     self.wake_a_worker();
                 }
             }
-            Policy::Owned => self.idle.wake_up(sleeping, index),
+            Policy::Owned => self
+                .idle
+                .wake_up_and_hand_on(sleeping, index, || self.asks_to_hand_on(false)),
             Policy::Lending => self.idle.wake_up_and_hand_on(sleeping, index, || {
                 self.asks_to_hand_on(self.has_a_backlog())
             }),
@@ -747,6 +761,8 @@ impl Core {
 
     /// Counts the request to wake that follows when `waiting` says that work still waits, and returns `waiting`.
     fn asks_to_hand_on(&self, waiting: bool) -> bool {
+        // A wake-up may have been for a task of the executor these workers lend to.
+        let waiting = waiting || self.can_borrow();
         if waiting {
             self.note(Event::AskedToWake);
         }

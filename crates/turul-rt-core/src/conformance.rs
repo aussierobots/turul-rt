@@ -5,8 +5,8 @@
 
 use std::future::{Future, pending, poll_fn};
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::Poll;
 use std::time::Duration;
 
@@ -181,6 +181,39 @@ pub async fn check_panic(handle: &RuntimeHandle) {
         payload.downcast_ref::<&str>(),
         Some(&"conformance: expected panic")
     );
+
+    // An output that nobody takes is destroyed by the runtime, which contains its destructor's panic too: detached,
+    // and aborted while its last poll runs.
+    drop(handle.spawn(async { PanicsOnDrop }));
+    let own: Arc<Mutex<Option<JoinHandle<PanicsOnDrop>>>> = Arc::default();
+    let (go, gate) = crate::sync::mpsc::channel::<()>(1);
+    let task = handle.spawn({
+        let own = Arc::clone(&own);
+        async move {
+            let _ = gate.recv().await;
+            if let Some(handle) = own.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+                handle.abort();
+            }
+            PanicsOnDrop
+        }
+    });
+    *own.lock().unwrap_or_else(PoisonError::into_inner) = Some(task);
+    go.send(()).await.expect("the task waits");
+    let task = own.lock().unwrap_or_else(PoisonError::into_inner).take();
+    // A backend may cancel such a task or let it finish; an output that arrives is kept from its destructor.
+    match task.expect("kept above").await {
+        Ok(output) => std::mem::forget(output),
+        Err(error) => assert!(error.is_cancelled()),
+    }
+    assert_eq!(handle.spawn(async { 1 }).await.ok(), Some(1));
+}
+
+struct PanicsOnDrop;
+
+impl Drop for PanicsOnDrop {
+    fn drop(&mut self) {
+        panic!("conformance: expected panic in an output's destructor");
+    }
 }
 
 /// Blocking jobs run off the workers, report what they did once started, and are refused as unsupported where there

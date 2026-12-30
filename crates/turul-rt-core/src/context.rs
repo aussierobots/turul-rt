@@ -13,13 +13,17 @@ pub(crate) fn install(handle: Option<RuntimeHandle>) -> Option<RuntimeHandle> {
     CURRENT.with(|current| current.replace(handle))
 }
 
-/// The handle installed on this thread, if any.
+/// The handle installed on this thread, if any. A thread-local destructor may ask after this slot has gone, and is
+/// answered that there is none.
 pub(crate) fn installed() -> Option<RuntimeHandle> {
-    CURRENT.with(|current| {
-        let handle = current.take();
-        current.set(handle.clone());
-        handle
-    })
+    CURRENT
+        .try_with(|current| {
+            let handle = current.take();
+            current.set(handle.clone());
+            handle
+        })
+        .ok()
+        .flatten()
 }
 
 // The process default is shared by every thread, which needs a `Sync` handle. On wasm32 handles carry no `Send` or

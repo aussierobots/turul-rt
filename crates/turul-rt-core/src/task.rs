@@ -515,7 +515,7 @@ where
     } else {
         Body::new(handle, future)
     };
-    let task = executor::Task::Own(executor.spawn(body).fallible());
+    let task = executor::Task::Own(executor.spawn(executor::Contained { body }).fallible());
     JoinHandle {
         repr: Repr::Executor(executor::Handle::new(task, executor::Task::cancel)),
         returned: false,
@@ -533,7 +533,10 @@ where
     T: Send + 'static,
     Fut: Future<Output = Result<T, JoinError>> + Send + 'static,
 {
-    let task = executor::Task::Reference(executor.spawn(Body::new(handle, future)).fallible());
+    let body = executor::Contained {
+        body: Body::new(handle, future),
+    };
+    let task = executor::Task::Reference(executor.spawn(body).fallible());
     JoinHandle {
         repr: Repr::Executor(executor::Handle::new(task, executor::Task::cancel)),
         returned: false,
@@ -547,6 +550,7 @@ where
 ))]
 mod executor {
     use std::future::Future;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::pin::Pin;
     use std::task::{Context, Poll, Waker};
 
@@ -555,14 +559,54 @@ mod executor {
     use super::JoinError;
 
     pub(super) type Outcome<T> = Result<T, JoinError>;
+
+    /// The result while the executor holds it. One that nobody takes is destroyed by the executor, where a panic ends
+    /// the process, so its destructor's panic is contained here.
+    pub(super) struct Kept<T>(Option<Outcome<T>>);
+
+    impl<T> Drop for Kept<T> {
+        fn drop(&mut self) {
+            if let Some(outcome) = self.0.take() {
+                let _ = catch_unwind(AssertUnwindSafe(|| drop(outcome)));
+            }
+        }
+    }
+
+    impl<T> Kept<T> {
+        fn take(mut self) -> Outcome<T> {
+            self.0.take().expect("taken only here")
+        }
+    }
+
+    pin_project_lite::pin_project! {
+        /// A task's body whose result is [`Kept`].
+        pub(super) struct Contained<F> {
+            #[pin]
+            pub(super) body: F,
+        }
+    }
+
+    impl<F, T> Future for Contained<F>
+    where
+        F: Future<Output = Outcome<T>>,
+    {
+        type Output = Kept<T>;
+
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Kept<T>> {
+            self.project()
+                .body
+                .poll(cx)
+                .map(|outcome| Kept(Some(outcome)))
+        }
+    }
     pub(super) type Cancel<T> = Pin<Box<dyn Future<Output = Option<Outcome<T>>> + Send>>;
 
     /// A task as the executor that allocated it gives it, which only differs in the type.
     pub(super) enum Task<T> {
         #[cfg(feature = "executor")]
-        Own(async_task::FallibleTask<Outcome<T>>),
+        Own(async_task::FallibleTask<Kept<T>>),
         #[cfg(feature = "reference-executor")]
-        Reference(async_executor::FallibleTask<Outcome<T>>),
+        Reference(async_executor::FallibleTask<Kept<T>>),
     }
 
     impl<T> Task<T> {
@@ -590,9 +634,9 @@ mod executor {
         pub(super) fn cancel(self) -> Cancel<T> {
             match self {
                 #[cfg(feature = "executor")]
-                Self::Own(task) => Box::pin(task.cancel()),
+                Self::Own(task) => Box::pin(async { task.cancel().await.map(Kept::take) }),
                 #[cfg(feature = "reference-executor")]
-                Self::Reference(task) => Box::pin(task.cancel()),
+                Self::Reference(task) => Box::pin(async { task.cancel().await.map(Kept::take) }),
             }
         }
     }
@@ -603,9 +647,9 @@ mod executor {
         fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
             match self.get_mut() {
                 #[cfg(feature = "executor")]
-                Self::Own(task) => Pin::new(task).poll(cx),
+                Self::Own(task) => Pin::new(task).poll(cx).map(|kept| kept.map(Kept::take)),
                 #[cfg(feature = "reference-executor")]
-                Self::Reference(task) => Pin::new(task).poll(cx),
+                Self::Reference(task) => Pin::new(task).poll(cx).map(|kept| kept.map(Kept::take)),
             }
         }
     }

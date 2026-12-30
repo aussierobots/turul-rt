@@ -113,7 +113,8 @@ impl CancellationToken {
         self.inner.cancelled.load(Ordering::Acquire)
     }
 
-    /// Cancels this token and every descendant. Idempotent.
+    /// Cancels this token and every descendant. Idempotent. Where another thread is already cancelling this token, the
+    /// call may return before that thread has reached every descendant.
     pub fn cancel(&self) {
         cancel_inner(&self.inner);
     }
