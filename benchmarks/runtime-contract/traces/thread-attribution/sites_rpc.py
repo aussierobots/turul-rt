@@ -4,8 +4,10 @@
 SERVER is that server with both backends and line tables; TURUL_HTTP_DIR holds its sources, for the request bodies.
 `oha` offers streamed calls or plain ones at a fixed rate and `perf record` takes three samples of two seconds. The
 stacks are read after every load has ended."""
+import ast
 import collections
 import concurrent.futures
+import json
 import os
 import pathlib
 import re
@@ -16,12 +18,15 @@ import time
 HTTP, SERVER, SCRATCH, OUT = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3]), sys.argv[4]
 sites = (pathlib.Path(__file__).parent / "sites.py").read_text()
 exec(sites[sites.index("WORKERS ="):sites.index("with open(OUT")])
-sys.path.insert(0, str(HTTP / "benchmarks/rpc"))
-import ceiling
+# The load script runs its study when imported: take only the two bodies from its source.
+bodies = {"json": json}
+for node in ast.parse((HTTP / "benchmarks/rpc/ceiling.py").read_text()).body:
+    if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("ECHO", "STREAM"):
+        exec(compile(ast.Module([node], []), "ceiling.py", "exec"), bodies)
 
 SAMPLES, SPAN = 3, 2
 # name, path, body, requests a second, connections
-LOADS = (("stream", "/rpc/stream", ceiling.STREAM, 19000, 128), ("read", "/rpc", ceiling.ECHO, 100000, 128))
+LOADS = (("stream", "/rpc/stream", bodies["STREAM"], 19000, 128), ("read", "/rpc", bodies["ECHO"], 100000, 128))
 ARMS = {"native": "native", "tokio": "tokio"}
 
 taken = []
