@@ -448,3 +448,105 @@ fn a_half_steal_racing_shutdown_drops_each_task_once() {
         assert_eq!(executor.registered(), 0);
     });
 }
+
+/// Parks until first polled, hands out its waker, and finishes on the next poll.
+struct WaitsOnce {
+    slot: Arc<Mutex<Option<Waker>>>,
+    main: Thread,
+    waited: bool,
+}
+
+impl Future for WaitsOnce {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if self.waited {
+            return Poll::Ready(());
+        }
+        self.waited = true;
+        *lock(&self.slot) = Some(cx.waker().clone());
+        self.main.unpark();
+        Poll::Pending
+    }
+}
+
+/// A task spawned from outside as the worker goes to sleep, and then woken from outside, runs to its end: neither
+/// wake-up is lost. A lost one leaves both threads parked, which the model reports.
+fn a_task_from_outside_runs_to_its_end(build: fn() -> Executor) {
+    loom::model(move || {
+        let executor = Arc::new(build());
+        let worker = {
+            let executor = Arc::clone(&executor);
+            thread::spawn(move || {
+                let waker = Waker::from(StdArc::new(Unpark(thread::current())));
+                let mut cx = Context::from_waker(&waker);
+                let mut run = pin!(executor.run());
+                while run.as_mut().poll(&mut cx).is_pending() {
+                    thread::park();
+                }
+            })
+        };
+        let slot = Arc::new(Mutex::new(None::<Waker>));
+        let mut task = pin!(executor.spawn(WaitsOnce {
+            slot: Arc::clone(&slot),
+            main: thread::current(),
+            waited: false,
+        }));
+        loop {
+            let given = lock(&slot).take();
+            if let Some(waker) = given {
+                waker.wake();
+                break;
+            }
+            thread::park();
+        }
+        let waker = Waker::from(StdArc::new(Unpark(thread::current())));
+        let mut cx = Context::from_waker(&waker);
+        while task.as_mut().poll(&mut cx).is_pending() {
+            thread::park();
+        }
+        executor.shutdown();
+        worker.join().expect("the worker panicked");
+        cleanup::join();
+    });
+}
+
+#[test]
+fn no_wake_up_is_lost_on_the_shared_queue() {
+    a_task_from_outside_runs_to_its_end(|| Executor::new(1));
+}
+
+#[test]
+fn no_wake_up_is_lost_with_a_local_queue() {
+    a_task_from_outside_runs_to_its_end(|| Executor::with_local_queues(1));
+}
+
+#[test]
+fn no_wake_up_is_lost_with_queued_handoff_and_half_stealing() {
+    a_task_from_outside_runs_to_its_end(|| Executor::with_queued_handoff(1).with_half_stealing());
+}
+
+#[test]
+fn no_wake_up_is_lost_with_a_private_slot() {
+    a_task_from_outside_runs_to_its_end(private_slot);
+}
+
+#[test]
+fn no_wake_up_is_lost_with_a_stealable_slot() {
+    a_task_from_outside_runs_to_its_end(|| Executor::with_stealable_slots(1));
+}
+
+#[test]
+fn no_wake_up_is_lost_with_selective_wakes() {
+    a_task_from_outside_runs_to_its_end(|| Executor::with_selective_wakes(1));
+}
+
+#[test]
+fn no_wake_up_is_lost_with_an_owned_queue() {
+    a_task_from_outside_runs_to_its_end(|| Executor::with_owned_queues(1));
+}
+
+#[test]
+fn no_wake_up_is_lost_with_a_lending_queue() {
+    a_task_from_outside_runs_to_its_end(|| Executor::with_lending_queues(1));
+}
