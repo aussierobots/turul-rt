@@ -35,3 +35,33 @@ Control p99 in microseconds; CPU in microseconds a request. Offered: `mcp-long` 
 - **At eight and twelve cores** tuned native's control p99 is lower than tuned Tokio's on both loads. Both cross the second L3 there, and at twelve the load shares the cores.
 - At one core the server uses the whole core on `a2a-live`. **`mcp-long` at one core was not measured**: the harness failed to summarise all 12 runs, probably because the computing calls alone fill the core.
 - This is one rate a core, not capacity, so it gives no scaling efficiency of throughput.
+
+## Unrestricted: no affinity, worker count or processor limit
+
+[`unrestricted.sh`](unrestricted.sh), rows in [`unrestricted.tsv`](unrestricted.tsv): 2026-12-30, 12:26 to 12:40, turul-rt `88eb332`, `turul-http` `6f56107`, three rounds. **Every row is contended:** the load generator shares all 24 logical processors with the server. Every server started 24 workers, and every row is validated and delivered at the offered rate. "Cores" is processor time over wall time, in logical processors; which physical cores were used was not recorded.
+
+| Load | Server | Cores | CPU us a request | Control p99 us |
+| --- | --- | --- | --- | --- |
+| `mcp-long` 32,000 | native | 3.46 | 106.7 | 1,379 |
+| | native, `mixed-compute` | 3.56 | 109.8 | 130 |
+| | Tokio | 3.41 | 105.1 | 7,949 |
+| | Tokio, tuned | 3.34 | 102.9 | 217 |
+| `mcp-long` 96,000 | native | 8.79 | 91.2 | 1,510 |
+| | native, `mixed-compute` | 8.92 | 92.5 | 610 |
+| | Tokio | 8.58 | 89.0 | 10,909 |
+| | Tokio, tuned | 8.80 | 91.3 | 690 |
+| `a2a-live` 80,000 | native | 2.53 | 31.4 | 115 |
+| | native, `io-responsive` | 2.62 | 32.6 | 118 |
+| | native, tuned | 2.64 | 32.8 | 113 |
+| | Tokio | 2.29 | 28.5 | 115 |
+| | Tokio, tuned | 2.33 | 29.0 | 110 |
+| `a2a-live` 240,000 | native | 5.59 | 23.2 | 472 |
+| | native, `io-responsive` | 5.72 | 23.8 | 351 |
+| | native, tuned | 5.66 | 23.5 | 430 |
+| | Tokio | 5.14 | 21.4 | 365 |
+| | Tokio, tuned | 5.22 | 21.7 | 386 |
+
+- For `mcp-long` the named profile is the tuned native setting, so there is one arm for both.
+- Native uses more CPU a request than Tokio in every arrangement, 2 to 13 in a hundred.
+- On `mcp-long` tuned native's control p99 is below tuned Tokio's; on `a2a-live` the two are level or close.
+- Against one worker a core on the same loads, 24 workers use more CPU a request (`mcp-long` 32,000: 103 to 110 us against 78 at four cores).
