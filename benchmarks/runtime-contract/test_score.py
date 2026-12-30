@@ -48,7 +48,7 @@ def row(server, run, **changed):
     case = changed.get("case", CASE)
     fields = {**EVIDENCE, **whole(case), "case": CASE, "server": server, "run": str(run), "offered_per_s": "100000", "active": "1000",
               "workers": "4", "server_cpus": "0,1,2,3", "per_s": "100000", "rate_ratio": "1.0", "failures": "0",
-              "stranded": "0", "leaked": "0", "cpu_us_per_op": "10.0", "control_p99_us": "200"}
+              "stranded": "0", "leaked": "0", "cpu_us_per_op": "10.0", "control_p99_us": "200", "control_samples": "4250"}
     return declared({key: str(value) for key, value in {**fields, **changed}.items()})
 
 
@@ -245,14 +245,27 @@ class Evidence(unittest.TestCase):
 
 NAMED = HERE / "traces/named-profiles/confirm-mask.tsv"
 
-# Rows that explain a result and support no comparison: a counted build, a server with no processor limit, and a screen
-# with no declared arms.
+# Rows that explain a result and support no comparison: a counted build, a server with no processor limit, a screen
+# with no declared arms, and campaigns measured for under 8 s.
 UNSCORED = (
+    "traces/corrected-defaults/rows.tsv",
+    "traces/tuned-screen/confirm.tsv",
+    "traces/tuned-screen/rows.tsv",
+    "traces/tuned-steal/rows.tsv",
+    "traces/work-distribution/rows.tsv",
     "traces/instrumentation-cost/disturbed-rows.tsv",
     "traces/instrumentation-cost/rows.tsv",
     "traces/multicore-screen/unrestricted.tsv",
     "traces/status-latency/rows.tsv",
 )
+
+
+class Window(unittest.TestCase):
+    def test_a_run_measured_for_under_eight_seconds_is_refused(self):
+        for samples in ("1750", "", "many"):
+            with self.assertRaisesRegex(score.Refused, "under 8 s"):
+                score.evidence(row("a", 1, control_samples=samples))
+        score.evidence(row("a", 1, control_samples="4000"))
 
 
 class Historical(unittest.TestCase):

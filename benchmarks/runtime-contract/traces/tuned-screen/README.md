@@ -1,5 +1,7 @@
 # Screen of tuned arms, both sides
 
+**Not scorable under the current rules:** these runs measured 3.5 s, under the 8 s a comparison now needs, so `report.py` refuses the rows. The figures are what was reported then. The comparisons that stand are in [`three-comparisons`](../three-comparisons/README.md).
+
 Chooses the one arm a side and load that the confirmation campaign runs: native against stable Tokio, each tuned. At most five arms a side, frozen here before the first run, three to five rounds, on the same machine, processors and loads as the confirmation.
 
 | Load | Native | Tokio |

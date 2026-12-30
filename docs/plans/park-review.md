@@ -15,10 +15,10 @@ The research programme stops here; no new scheduler designs, timer subsystems, s
 | Step | Work | State |
 | --- | --- | --- |
 | 1 | Where an A2A status request waits, 60 minutes | done: `traces/status-latency/`, no change made |
-| 2 | Every qualification script measures 8 s after 4 s of warm-up, held streams, cancellation and CPU included | the final campaign does (`traces/three-comparisons/`); the scorer is to refuse shorter runs |
+| 2 | Every qualification script measures 8 s after 4 s of warm-up, held streams, cancellation and CPU included | done: the final campaign does, and the scorer refuses a shorter run |
 | 3 | Correctness: shutdown, cancellation, lost wake-ups, admission, blocking execution, socket lifecycle | under way |
-| 4 | The three comparisons once, on frozen revisions, clean release builds | running: turul-rt `78b2e48`, `turul-http` `e80d2bc`, ten rounds, on the measuring machine |
-| 5 | This checklist against current evidence: stale conclusions out, failures apart from inconclusive, deferred work named | to do |
+| 4 | The three comparisons once, on frozen revisions, clean release builds | done: 330 rows, all validated. **Qualification not met** (`traces/three-comparisons/`) |
+| 5 | This checklist against current evidence: stale conclusions out, failures apart from inconclusive, deferred work named | done |
 | 6 | ADR traceability, configuration and documents, packaging, `cargo update`, fresh local gates, hosted CI | to do |
 | 7 | One parking report for the maintainer's independent review | to do |
 
@@ -28,7 +28,6 @@ Anything promised to the maintainer, or approved by them, is added here or below
 
 | Item | Owner | State |
 | --- | --- | --- |
-| The scorer refuses a run measured for less than 8 s; the campaigns it then refuses are superseded by the three comparisons and go in the same commit | rt | waits for the campaign's rows |
 | `NoThread` shown by the system refusing a thread, on both backends; tested so far with a starter that reports failure and keeps the work | rt | one-off probe on the measuring machine after the campaign |
 | Documents label each comparison for what it is (maintainer, 2026-12-30) | rt | with step 6 |
 | `cargo update` and `cargo clean` in both repositories on both machines, after the three comparisons; full verification after the update (maintainer, 2026-12-29) | rt, http | step 6 |
@@ -40,9 +39,10 @@ Decisions for the maintainer, none blocking the work above: whether the executor
 
 ## Known gaps, recorded and not chased
 
-To be restated from the three comparisons when they finish.
+From the [three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md) (2026-12-30, `78b2e48`):
 
-- `a2a-live`: tuned native's status p99 is about 17 µs behind tuned Tokio's, in the socket wait and the run queue ([status latency](../../benchmarks/runtime-contract/traces/status-latency/README.md)). The short turns that close most of the default's gap raise stream p99.
+- `a2a-live` 50k: tuned native's p99 for send, poll, control and stream is 27 to 56 in a hundred above tuned Tokio's; `a2a-live` 100k and `mcp-stream` fail fewer measures. A status request waits in the socket and the run queue ([status latency](../../benchmarks/runtime-contract/traces/status-latency/README.md)); the short turns that close most of the default's gap raise stream p99.
+- Computing loads within capacity: native's defaults and profile are far ahead of Tokio's defaults; against tuned Tokio the lead is small or not settled, with one failing measure each at `mcp-long` 40k (control p50), `combined` 50k and 75k (held-stream p99 from due).
 - Past capacity native degrades worse than Tokio on the computing loads (control p99 45 to 730 ms against 12 to 22 ms, found 2026-12-29).
 - On `turul-a2a`'s real server native uses 4 to 30% more CPU than Tokio, with 1.5 to 3.6 times the context switches and far more migrations ([integration](../../benchmarks/runtime-contract/traces/a2a-integration/)). Which thread wakes which is not established; it needs a trace run as root.
 - `turul-http`'s multicore screen has native's default behind on `mcp-stream` control p99 at 8 cores; screened only (its `performance.md`).
@@ -64,13 +64,13 @@ The results here are provisional until run again on corrected loads; a row's evi
 
 | Status | Item | Who | Evidence |
 | --- | --- | --- | --- |
-| UNVERIFIED | Default against default Tokio on the combined workload | http | Provisional, was FAIL on loads that never streamed: `a2a-live` and `combined` at 100,000/s, 10 runs: 15 of 34 ratios fail under a mask and 13 pinned; `combined` held-stream delivery p99 7.60 and 3.68 times (`turul-http` `bc54283`, on `turul-rt` `694f766`) |
-| UNVERIFIED | Default within limits on each single workload against default Tokio | rt, http | Provisional, was FAIL on loads that never streamed: A2A over; `mcp-long` within (`turul-http` `e852430`) |
-| UNVERIFIED | `mixed-compute` profile within every limit against Tokio default, `mcp-long` 30k and 60k and `combined` 100k | rt | Provisional, was PASS on loads that never streamed: [three comparisons](../../benchmarks/runtime-contract/traces/named-profiles/README.md#the-three-comparisons); not `combined` 50k, one p50 inconclusive |
-| UNVERIFIED | `io-responsive` profile within every limit against Tokio default on `a2a-live` | rt, http | Provisional, was FAIL on loads that never streamed: same: tail measures inconclusive |
-| UNVERIFIED | `mixed-compute` profile beats tuned stable Tokio | rt, http | Provisional, was FAIL on loads that never streamed: confirmed over ten rounds ([qualification](../../benchmarks/runtime-contract/traces/qualification/README.md)): against `block_in_place` under a mask, `control` p99 0.63 of Tokio's at 60,000 `mcp-long` and 1.14 at 30,000, and no case meets every limit against the best Tokio arrangement |
+| FAIL | Default against default Tokio on the combined workload | rt, http | [three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md) (2026-12-30, `78b2e48`): 50k 19/0/4, 75k 12/5/6 (pass/fail/inconclusive; p50 of send, poll, control, release and tool) |
+| FAIL | Default within limits on each single workload against default Tokio | rt, http | same: `mcp-long` within; `a2a-live` 7/5/3 and 6/4/5 and `mcp-stream` 2/4/1 are not |
+| FAIL | `mixed-compute` profile within every limit against Tokio default, `mcp-long` and `combined` | rt | same: `mcp-long` 30k and 40k 13/0/0, `combined` 50k 23/0/0; 75k 21/1/1 (tool p50 1.12) |
+| FAIL | `io-responsive` profile within every limit against Tokio default on `a2a-live` | rt, http | same: 50k 7/6/2, 100k 7/3/5 |
+| FAIL | `mixed-compute` profile beats tuned stable Tokio | rt, http | same, against `event_interval` 7 with `block_in_place`: `mcp-long` 30k 10/0/3, 40k 11/1/1 |
 | UNVERIFIED | Control and cancellation past capacity no worse than Tokio (ADR-001, Confirmation) | rt | Provisional, was FAIL on loads that never streamed: [overload study](../../benchmarks/runtime-contract/traces/overload/README.md): probe p99 1.3 to 2.3 times, cancellation 1.5 to 1.9, in every arrangement; a connection used again soon waits behind the queue on both ([why](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)) |
-| UNVERIFIED | `io-responsive` profile beats tuned stable Tokio | rt, http | Provisional, was FAIL on loads that never streamed: no setting passes A2A: `worker-local-slots` with 7-task turns fails 7 of 34 ratios under a mask and 2 pinned, 5 and 3 with 32 events a busy look, mostly A2A tail latency (`turul-http` `bc54283`, on `turul-rt` `694f766`) |
+| FAIL | Tuned native beats tuned stable Tokio on `a2a-live` | rt, http | same, short turns with a shared slot (`io-responsive` was not the screened arm): 50k 7/6/2, 100k 9/2/4 |
 | PASS | Profiles settable by builder, macro and environment, with precedence and errors on other backends | rt | built and tested: `native/src/tests.rs`, `turul-rt/src/tests.rs`; ADR-013 D7 and D11 |
 
 ## What the unverified rows are waiting for

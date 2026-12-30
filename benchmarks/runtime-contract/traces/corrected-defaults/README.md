@@ -1,5 +1,7 @@
 # Comparisons with Tokio's defaults, on loads that stream
 
+**Not scorable under the current rules:** these runs measured 3.5 s, under the 8 s a comparison now needs, so `report.py` refuses the rows. The figures are what was reported then. The comparisons that stand are in [`three-comparisons`](../three-comparisons/README.md).
+
 The first two of the three comparisons of ADR-001: native's default against Tokio's defaults, and native's profile for a workload against Tokio's defaults. The third, both tuned, is a campaign of its own. Ten paired rounds on the Linux machine, four workers, the server held to four processors with its threads free to move among them. [`run.sh`](run.sh) runs it, [`arms.json`](arms.json) declared before it ran what each server is, and [`rows.tsv`](rows.tsv) holds the rows.
 
 ## What was measured

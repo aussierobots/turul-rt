@@ -1,5 +1,7 @@
 # Tuned native against tuned stable Tokio, stealing one task and half
 
+**Not scorable under the current rules:** these runs measured 3.5 s, under the 8 s a comparison now needs, so `report.py` refuses the rows. The figures are what was reported then. The comparisons that stand are in [`three-comparisons`](../three-comparisons/README.md).
+
 [`run.sh`](run.sh) runs it on the Linux machine, four workers, ten paired rounds; [`arms.json`](arms.json) declared before the run what each arm is; [`rows.tsv`](rows.tsv) holds the 180 rows. 2026-12-30, 06:54 to 07:31, turul-rt `718b440`, `turul-http` `f49254a`, workload version 4. `python3 ../../score.py rows.tsv -- ARM BASELINE` scores a pair (scoring rules 3).
 
 | Load | Native | Tokio (chosen by the [screen](../tuned-screen/README.md)) |

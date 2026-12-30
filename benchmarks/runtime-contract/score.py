@@ -53,6 +53,8 @@ STREAMING = ("stream", "progress")
 EVENTS = 16
 # The most a server may answer against what was offered. More means requests held back before the measured window.
 MOST_ANSWERED = 1.02
+# The control requests of 8 s at the 500 a second a campaign offers: a run with fewer was measured for less.
+LEAST_CONTROL_SAMPLES = 4000
 # Computing calls, judged like the other operations in a current campaign and not by the rules of the historical rows.
 COMPUTING = ("tool", "busy")
 # Files of rows recorded before a row had to say what it ran, by SHA-256. No file is added to the list.
@@ -135,6 +137,9 @@ def evidence(row):
     for name in ("given", "rt_settings"):
         if row[name] != row[DECLARED].get(name):
             raise Refused(f"{who}: {name} is not what was declared, {row[name]}")
+    samples = row.get("control_samples", "")
+    if not (samples.isdigit() and int(samples) >= LEAST_CONTROL_SAMPLES):
+        raise Refused(f"{who} was measured for under 8 s: control_samples={samples}")
     case = CASE.fullmatch(row["case"])
     if not case:
         raise Refused(f"{who} is of no known load")
