@@ -20,3 +20,26 @@ Medians, microseconds; CPU a request. **native, short turns** changes `TURN=task
 - **`mcp-stream`:** shortening the turn alone removes the gap, so the status request was waiting for a busy worker to look at its sockets, before it was read, dispatched or classified. A control class cannot shorten that wait.
 - **`a2a-live`:** the turn alone does not help, and raises stream p99. Tuned native is still behind both Tokio arms on control p99; where the rest of that wait is was not measured here.
 - Held events, from due to receipt: native 846, tuned native 851, Tokio 1,596, tuned Tokio 1,677 (their generator warmed up for 2 s).
+
+## Where a status request waits on `a2a-live`, stage by stage
+
+2026-12-30, turul-rt `f11dbe7`, `turul-http` `e80d2bc`, five rounds, `a2a-live` 50,000 on four CPUs, control requests from a client that stamps each with its send time. Each server ran untouched and with a server-side probe. [`stage.py`](stage.py) runs it and [`stage_an.py`](stage_an.py) prints the figures; [`probe.patch`](probe.patch) goes on top of `probe.rs` from [`queue-wait`](../queue-wait/turul-rt-8a651bd.patch). Raw rows are archived outside the repository (`2026-12-30-a2a-stages.tar.zst`, sha256 `9f539a5b`…, two copies). Not independently checked.
+
+Control p99, microseconds:
+
+| | Native | Native tuned | Tokio tuned |
+| --- | --- | --- | --- |
+| Untouched (range over rounds) | 187 (174 to 210) | 109 (99 to 113) | 92 (90 to 93) |
+| With the probe | 208 | 157 | 101 |
+
+Median stage of the requests near each server's own p99, with the probe:
+
+| Stage | Native | Native tuned | Tokio tuned |
+| --- | --- | --- | --- |
+| Sent to a thread's `epoll_wait` returning with it | 148 | 33 | 18 |
+| Woken task waiting to be polled | 49 | 94 | 71 |
+| Read, handled, written and received | 10 | 10 | 10 |
+
+- **Native's default** waits mostly in the socket, for a busy worker to look. Short turns remove most of that, and raise stream p99.
+- **Tuned native** is about 17 µs behind tuned Tokio untouched, spread over the socket wait and the run queue. The handler and the write are the same on all three.
+- **No change made.** The remaining difference is smaller than the probe's own effect on tuned native (44%), so these figures do not say what to change, and nothing seen here would shorten the wait without the shorter turns that cost stream p99.

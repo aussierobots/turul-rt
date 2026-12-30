@@ -1,0 +1,76 @@
+diff --git a/crates/turul-rt/src/net.rs b/crates/turul-rt/src/net.rs
+index 1942b50..7afc0ee 100644
+--- a/crates/turul-rt/src/net.rs
++++ b/crates/turul-rt/src/net.rs
+@@ -294,7 +294,7 @@ impl Net {
+             #[cfg(target_arch = "wasm32")]
+             Kind::Wasm => return Err(no_sockets()),
+         };
+-        let stream = TcpStream(socket);
++        let stream = TcpStream(socket, Default::default());
+         #[cfg(not(target_arch = "wasm32"))]
+         options::apply(
+             &stream.socket(),
+@@ -375,12 +375,12 @@ impl TcpListener {
+             Listening::Native(ref listener) => listener
+                 .accept()
+                 .await
+-                .map(|(stream, peer)| (TcpStream(Connected::Native(stream)), peer)),
++                .map(|(stream, peer)| (TcpStream(Connected::Native(stream), Default::default()), peer)),
+             #[cfg(tokio_backend)]
+             Listening::Tokio(ref listener) => listener
+                 .accept()
+                 .await
+-                .map(|(stream, peer)| (TcpStream(Connected::Tokio(stream)), peer)),
++                .map(|(stream, peer)| (TcpStream(Connected::Tokio(stream), Default::default()), peer)),
+         }?;
+         // As with the other socket options: a connection that is already dead must not stop the listener.
+         #[cfg(any(native_backend, tokio_backend))]
+@@ -428,7 +428,7 @@ enum Connected {
+ }
+ 
+ /// A connected TCP socket, as a `futures-io` byte stream.
+-pub struct TcpStream(Connected);
++pub struct TcpStream(Connected, turul_rt_core::probe::Socket);
+ 
+ impl TcpStream {
+     /// Connects on the current runtime; [`Net::connect`] for another.
+@@ -483,7 +483,13 @@ impl futures_io::AsyncRead for TcpStream {
+         cx: &mut Context<'_>,
+         buf: &mut [u8],
+     ) -> Poll<io::Result<usize>> {
+-        forward!(self, poll_read(cx, buf))
++        let polled = forward!(self, poll_read(cx, buf));
++        if let Poll::Ready(Ok(n)) = polled
++            && n > 0
++        {
++            self.1.read(&buf[..n]);
++        }
++        polled
+     }
+ }
+ 
+@@ -493,11 +499,21 @@ impl futures_io::AsyncWrite for TcpStream {
+         cx: &mut Context<'_>,
+         buf: &[u8],
+     ) -> Poll<io::Result<usize>> {
+-        forward!(self, poll_write(cx, buf))
++        let began = turul_rt_core::probe::now();
++        let polled = forward!(self, poll_write(cx, buf));
++        if let Poll::Ready(Ok(n)) = polled {
++            self.1.wrote(began, n);
++        }
++        polled
+     }
+ 
+     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+-        forward!(self, poll_flush(cx))
++        let began = turul_rt_core::probe::now();
++        let polled = forward!(self, poll_flush(cx));
++        if polled.is_ready() {
++            self.1.flushed(began);
++        }
++        polled
+     }
+ 
+     fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
