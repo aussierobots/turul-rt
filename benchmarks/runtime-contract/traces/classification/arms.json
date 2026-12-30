@@ -1,0 +1,46 @@
+{
+ "mixed-compute": {
+  "given": "TURUL_RT_NATIVE_PROFILE=mixed-compute",
+  "rt_settings": "backend=native;workers=4;scheduler=worker-local-slots;driver=mio-few;turn=adaptive:50;admit_shared=yes;fresh_first=none;steal_half=no;next_task_slot=shared;next_task_newest=no;watch_period_us=1000;summon=several;busy_events=none;busy_wake=-;dns_lookups=64;dns_waiting=none;compute_workers=0;compute_lending=0;control_workers=0;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "mixed-compute-cpu": {
+  "given": "TURUL_RPC_TASK_CLASSES=1,TURUL_RT_NATIVE_COMPUTE_WORKERS=2,TURUL_RT_NATIVE_PROFILE=mixed-compute",
+  "rt_settings": "backend=native;workers=4;scheduler=worker-local-slots;driver=mio-few;turn=adaptive:50;admit_shared=yes;fresh_first=none;steal_half=no;next_task_slot=shared;next_task_newest=no;watch_period_us=1000;summon=several;busy_events=none;busy_wake=-;dns_lookups=64;dns_waiting=none;compute_workers=2;compute_lending=0;control_workers=0;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "mixed-compute-cpu-control": {
+  "given": "TURUL_RPC_CONTROL_CLASS=1,TURUL_RPC_TASK_CLASSES=1,TURUL_RT_NATIVE_COMPUTE_WORKERS=2,TURUL_RT_NATIVE_CONTROL_WORKERS=1,TURUL_RT_NATIVE_PROFILE=mixed-compute",
+  "rt_settings": "backend=native;workers=4;scheduler=worker-local-slots;driver=mio-few;turn=adaptive:50;admit_shared=yes;fresh_first=none;steal_half=no;next_task_slot=shared;next_task_newest=no;watch_period_us=1000;summon=several;busy_events=none;busy_wake=-;dns_lookups=64;dns_waiting=none;compute_workers=2;compute_lending=0;control_workers=1;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "short-shared": {
+  "given": "TURUL_RT_NATIVE_BUSY_EVENTS=32,TURUL_RT_NATIVE_NEXT_TASK_NEWEST=yes,TURUL_RT_NATIVE_NEXT_TASK_SLOT=shared,TURUL_RT_NATIVE_TURN=tasks:7",
+  "rt_settings": "backend=native;workers=4;scheduler=worker-local-handoff;driver=mio-few;turn=tasks:7;admit_shared=yes;fresh_first=none;steal_half=yes;next_task_slot=shared;next_task_newest=yes;watch_period_us=1000;summon=several;busy_events=32;busy_wake=yes;dns_lookups=64;dns_waiting=none;compute_workers=0;compute_lending=0;control_workers=0;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "short-shared-control": {
+  "given": "TURUL_RPC_CONTROL_CLASS=1,TURUL_RT_NATIVE_BUSY_EVENTS=32,TURUL_RT_NATIVE_CONTROL_WORKERS=1,TURUL_RT_NATIVE_NEXT_TASK_NEWEST=yes,TURUL_RT_NATIVE_NEXT_TASK_SLOT=shared,TURUL_RT_NATIVE_TURN=tasks:7",
+  "rt_settings": "backend=native;workers=4;scheduler=worker-local-handoff;driver=mio-few;turn=tasks:7;admit_shared=yes;fresh_first=none;steal_half=yes;next_task_slot=shared;next_task_newest=yes;watch_period_us=1000;summon=several;busy_events=32;busy_wake=yes;dns_lookups=64;dns_waiting=none;compute_workers=0;compute_lending=0;control_workers=1;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "short-shared-cpu": {
+  "given": "TURUL_RPC_TASK_CLASSES=1,TURUL_RT_NATIVE_BUSY_EVENTS=32,TURUL_RT_NATIVE_COMPUTE_WORKERS=2,TURUL_RT_NATIVE_NEXT_TASK_NEWEST=yes,TURUL_RT_NATIVE_NEXT_TASK_SLOT=shared,TURUL_RT_NATIVE_TURN=tasks:7",
+  "rt_settings": "backend=native;workers=4;scheduler=worker-local-handoff;driver=mio-few;turn=tasks:7;admit_shared=yes;fresh_first=none;steal_half=yes;next_task_slot=shared;next_task_newest=yes;watch_period_us=1000;summon=several;busy_events=32;busy_wake=yes;dns_lookups=64;dns_waiting=none;compute_workers=2;compute_lending=0;control_workers=0;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "short-shared-cpu-control": {
+  "given": "TURUL_RPC_CONTROL_CLASS=1,TURUL_RPC_TASK_CLASSES=1,TURUL_RT_NATIVE_BUSY_EVENTS=32,TURUL_RT_NATIVE_COMPUTE_WORKERS=2,TURUL_RT_NATIVE_CONTROL_WORKERS=1,TURUL_RT_NATIVE_NEXT_TASK_NEWEST=yes,TURUL_RT_NATIVE_NEXT_TASK_SLOT=shared,TURUL_RT_NATIVE_TURN=tasks:7",
+  "rt_settings": "backend=native;workers=4;scheduler=worker-local-handoff;driver=mio-few;turn=tasks:7;admit_shared=yes;fresh_first=none;steal_half=yes;next_task_slot=shared;next_task_newest=yes;watch_period_us=1000;summon=several;busy_events=32;busy_wake=yes;dns_lookups=64;dns_waiting=none;compute_workers=2;compute_lending=0;control_workers=1;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "tokio-e7-global": {
+  "given": "TURUL_RT_TOKIO_EVENT_INTERVAL=7,TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL=7",
+  "rt_settings": "backend=tokio;workers=4;event_interval=7;global_queue_interval=7;busy_events=default;eager_driver_handoff=no;lifo_slot=yes;tokio_unstable=no;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "tokio-e7-global-pool": {
+  "given": "TURUL_RPC_COMPUTE_WORKERS=2,TURUL_RT_TOKIO_EVENT_INTERVAL=7,TURUL_RT_TOKIO_GLOBAL_QUEUE_INTERVAL=7",
+  "rt_settings": "backend=tokio;workers=4;event_interval=7;global_queue_interval=7;busy_events=default;eager_driver_handoff=no;lifo_slot=yes;tokio_unstable=no;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "tokio-e7-inplace": {
+  "given": "TURUL_RPC_BLOCK_IN_PLACE=1,TURUL_RT_TOKIO_EVENT_INTERVAL=7",
+  "rt_settings": "backend=tokio;workers=4;event_interval=7;global_queue_interval=default;busy_events=default;eager_driver_handoff=no;lifo_slot=yes;tokio_unstable=no;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ },
+ "tokio-e7-pool": {
+  "given": "TURUL_RPC_COMPUTE_WORKERS=2,TURUL_RT_TOKIO_EVENT_INTERVAL=7",
+  "rt_settings": "backend=tokio;workers=4;event_interval=7;global_queue_interval=default;busy_events=default;eager_driver_handoff=no;lifo_slot=yes;tokio_unstable=no;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none"
+ }
+}
