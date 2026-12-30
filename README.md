@@ -19,14 +19,14 @@ An agent answers quick status and cancel requests while tool calls run long and 
 ```mermaid
 flowchart TB
     subgraph apps["Your application"]
-        direction LR
+        direction TB
         mcp(["MCP server"])
         a2a(["A2A agent"])
         services(["Services and tools"])
     end
 
     subgraph rt["turul-rt"]
-        direction LR
+        direction TB
         structure["Structured<br/>concurrency and<br/>cancellation"]
         everyday["Tasks, timeouts<br/>and channels"]
         resources["Resource<br/>limits"]
@@ -35,7 +35,7 @@ flowchart TB
     end
 
     subgraph runs["Where it runs"]
-        direction LR
+        direction TB
         native["Turul Native<br/>Linux and macOS"]
         browser["Browser<br/>WebAssembly"]
         wasi["WASI preview 2<br/>WebAssembly"]
