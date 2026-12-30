@@ -99,14 +99,6 @@ The results here are provisional until run again on corrected loads; a row's evi
 | FAIL | Tuned native beats tuned stable Tokio on `a2a-live` | rt, http | same, short turns with a shared slot (`io-responsive` was not the screened arm): 50k 7/6/2, 100k 9/2/4 |
 | PASS | Profiles settable by builder, macro and environment, with precedence and errors on other backends | rt | built and tested: `native/src/tests.rs`, `turul-rt/src/tests.rs`; ADR-013 D7 and D11 |
 
-## What the unverified rows are waiting for
-
-| Waiting for | Rows | Owner |
-| --- | --- | --- |
-| A Linux run | failed requests in a connection burst; CPU of open event streams; a burst onto 500 streams; every retained candidate with a plain hyper baseline | http |
-| Work at the desk, possible now | gaps in the tests traced to ADRs; revisions and intervals in the reports | rt, with http for its own |
-| The freeze | unnecessary abstractions (a review's judgement); documents aligned and final review; main pushed and trees clean | rt, http |
-
 ## Architecture and Rust practice
 
 | Status | Item | Who | Evidence |
@@ -142,13 +134,13 @@ Current figures are those above. Capacity is not judged: it needs a load generat
 | --- | --- | --- | --- |
 | PASS | CPU a request | 1.01 to 1.03 times tuned Tokio for `worker-local-slots` with 7-task turns (`turul-http` `b92a4e4`, 20 rounds); not measured again for the current default | 0.99 to 1.02 times tuned Tokio on all seven loads of the [three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md) (2026-12-30), each within the limit |
 | FAIL | p99 | Provisional, was FAIL on loads that never streamed: `a2a-live` over the limit, `mcp-long` ahead (same rows) | same: over 5% on `a2a-live` (up to 2.03 times on cancellation release), held-stream delivery on `combined` (1.17, 1.24) and `mcp-stream` progress (1.19); `mcp-long` within or inconclusive |
-| DEFERRED | Failed requests | none in the Linux fixed-rate runs; resets when 1,000 connect at once, seen on macOS (`turul-http` H6), not rechecked on Linux | 0. Deferred for research parking (maintainer, 2026-12-31) |
+| PASS | Failed requests | none in the Linux fixed-rate runs, and none when 1,000 connect at once, three times on each backend, [connection-burst](../../benchmarks/runtime-contract/traces/connection-burst/README.md); the resets seen on macOS (`turul-http` H6) are not explained | 0 |
 
 | Status | Runtime cause to find | Who | Lead, not yet a cause |
 | --- | --- | --- | --- |
 | PASS | Memory at saturation | rt | live memory is level in every sample; the higher peaks are freed pages the macOS allocator keeps (`turul-http` H5, M2). Linux not measured |
-| DEFERRED | CPU cost of open event streams | rt | above Tokio's when measured on the reference executor before the `mio` reactors; not measured since. Deferred for research parking (maintainer, 2026-12-31) |
-| DEFERRED | Burst of connections on a server already carrying 500 event streams | rt | native lost more than Tokio on macOS before the `mio` reactors (`turul-http` `docs/plans/connection-burst-investigation.md`); not measured since. Deferred for research parking (maintainer, 2026-12-31) |
+| FAIL | CPU cost of open event streams | rt | 1.66 times Tokio's processor time holding 1,000 streams on Linux (1.57 to 1.95, five rounds), 4.3 times its thread wake-ups, the same memory. Lead: `async-io`'s timer thread makes 58% of native's wake-ups. Not chased: see the roadmap. [held-stream-cost](../../benchmarks/runtime-contract/traces/held-stream-cost/README.md) |
+| PASS | Burst of connections on a server already carrying 500 event streams | rt | no connection lost on either backend when 500 arrive beside 500 held streams, three times each, on Linux, [connection-burst](../../benchmarks/runtime-contract/traces/connection-burst/README.md); how long they took is not measured |
 | DEFERRED | Capacity | both | needs a second machine to generate load |
 
 | Status | Item | Who | Evidence |

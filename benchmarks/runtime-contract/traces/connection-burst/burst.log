@@ -1,0 +1,21 @@
+native settings http_rev=9801f94998d70217e72fdc36b0ab399bc7326e8cc1f256a4dda48ee71845fb7e rt_rev=dbe14947e6183100a7b729f5876a49cfeeb41f6c3e640a3cb694dac1741c5cd9 backend=native workers=4 cpu_workers=0 compute_runtime=0 task_classes=false control_class=false block_in_place=false rt_settings=backend=native;workers=4;scheduler=worker-local-handoff;driver=mio-few;turn=adaptive:1000;admit_shared=yes;fresh_first=none;steal_half=yes;next_task_slot=none;next_task_newest=no;watch_period_us=1000;summon=several;busy_events=none;busy_wake=-;dns_lookups=64;dns_waiting=none;compute_workers=0;compute_lending=0;control_workers=0;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none
+native alone 1000 {'ok': 1000} 0.08
+native alone 1000 {'ok': 1000} 0.01
+native alone 1000 {'ok': 1000} 0.01
+native beside 500 streams 500 {'ok': 500} 0.01
+native beside 500 streams 500 {'ok': 500} 0.01
+native beside 500 streams 500 {'ok': 500} 0.01
+native streams: 0 events=11000	per_s=1000	delivery_p50_us=10	delivery_p99_us=26	late_p50_us=9	late_p99_us=102	due_p50_us=20	due_p99_us=113	outstanding=0	unfinished=0	failures=0
+tokio settings http_rev=9801f94998d70217e72fdc36b0ab399bc7326e8cc1f256a4dda48ee71845fb7e rt_rev=dbe14947e6183100a7b729f5876a49cfeeb41f6c3e640a3cb694dac1741c5cd9 backend=tokio workers=4 cpu_workers=0 compute_runtime=0 task_classes=false control_class=false block_in_place=false rt_settings=backend=tokio;workers=4;event_interval=default;global_queue_interval=default;busy_events=default;eager_driver_handoff=no;lifo_slot=yes;tokio_unstable=no;blocking_threads=64;blocking_waiting=256;blocking_idle_ms=10000;blocking_grace_ms=30000;reserved_tasks=none
+tokio alone 1000 {'ok': 1000} 0.08
+tokio alone 1000 {'ok': 1000} 0.01
+tokio alone 1000 {'ok': 1000} 0.01
+tokio beside 500 streams 500 {'ok': 500} 0.02
+tokio beside 500 streams 500 {'ok': 500} 0.02
+tokio beside 500 streams 500 {'ok': 500} 0.02
+tokio streams: 0 events=11000	per_s=1000	delivery_p50_us=11	delivery_p99_us=156	late_p50_us=1324	late_p99_us=1920	due_p50_us=1354	due_p99_us=1964	outstanding=0	unfinished=0	failures=0
+exit 0
+7.0.0-2018-nvidia-bos
+24
+4096
+ 06:42:22 up 6 days, 15:30, 12 users,  load average: 0.61, 1.83, 1.20

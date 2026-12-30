@@ -1,0 +1,14 @@
+# native thread turul-http-rpc: 0 wake-ups a second, 0.0000 cores
+# native thread turul-rt-native: 263 wake-ups a second, 0.0005 cores
+# native thread turul-rt-native: 937 wake-ups a second, 0.0079 cores
+# native thread turul-rt-native: 1080 wake-ups a second, 0.0089 cores
+# native thread turul-rt-native: 859 wake-ups a second, 0.0074 cores
+# native thread turul-rt-native: 997 wake-ups a second, 0.0091 cores
+# native thread turul-http-rpc: 0 wake-ups a second, 0.0000 cores
+# native thread async-io: 5701 wake-ups a second, 0.0180 cores
+# tokio thread turul-http-rpc: 0 wake-ups a second, 0.0000 cores
+# tokio thread tokio-rt-worker: 556 wake-ups a second, 0.0039 cores
+# tokio thread tokio-rt-worker: 620 wake-ups a second, 0.0045 cores
+# tokio thread tokio-rt-worker: 559 wake-ups a second, 0.0039 cores
+# tokio thread tokio-rt-worker: 578 wake-ups a second, 0.0043 cores
+# tokio thread turul-http-rpc: 0 wake-ups a second, 0.0000 cores

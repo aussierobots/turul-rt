@@ -1,0 +1,17 @@
+# before: 0 builds or loads, load 1.74 1.57 1.18
+backend	round	cores	rss_empty_kib	rss_held_kib	events	events_per_s	wakes_per_s
+native	1	0.0345	5780	33420	22000	2000	9956
+tokio	1	0.0177	5828	33752	22000	2000	2289
+tokio	2	0.0169	5724	33648	22000	2000	2251
+native	2	0.0281	5712	33428	22000	2000	9756
+native	3	0.0279	5764	33368	22000	2000	9585
+tokio	3	0.0169	5688	33576	22000	2000	2174
+tokio	4	0.0160	5844	33780	22000	2000	2370
+native	4	0.0306	5656	33400	22000	2000	9679
+native	5	0.0283	5808	33488	22000	2000	9737
+tokio	5	0.0181	5828	33956	22000	2000	2105
+# median native: cores 0.0283, KiB a stream 27.7, wake-ups a second 9737
+# median tokio: cores 0.0169, KiB a stream 27.9, wake-ups a second 2251
+# native / tokio processor time, per round: median 1.662, range 1.565 to 1.951
+# exit 0
+# after: 1 builds or loads, load 0.25 1.05 1.04
