@@ -361,3 +361,4 @@ The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-t
 | 2026-12-28 | D14 and D15: what is counted and traced before wake-ups, ordering or a budget are changed. No behaviour changes. |
 | 2026-12-28 | Every `stream` and `progress` figure from the `turul-http` agent loads is withdrawn, wherever this record quotes one: the loads measured an error reply ([investigation](../plans/performance-investigation.md)). |
 | 2026-12-28 | Evidence status: every result from the application loads is historical and provisional; the slot screen over HTTP needs reconfirming; scheduler experiments wait for a current workload. |
+| 2026-12-30 | Evidence on the profiles, no behaviour change: none sets compute workers, which within capacity is the faster choice; past capacity they are far worse than with computing classed onto compute workers ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)). No profile is changed. |

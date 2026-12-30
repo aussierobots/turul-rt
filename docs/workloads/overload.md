@@ -50,7 +50,7 @@ On an MCP-shaped load offered more than four processors could carry ([overload](
 - Admission lowered latency by refusing computing: fewer computing calls completed. Count what you refuse as well as what you answer.
 - On both backends, a connection that sends again within a few milliseconds waits far longer than one left idle, longer on native ([why](../../benchmarks/runtime-contract/traces/busy-connection-waits/README.md)).
 
-`Control` and compute workers ([mixed compute](mixed-compute.md)) are the other means; neither has been shown to make native match Tokio past capacity.
+**If computing can be offered faster than the processors can do it, class it and give it compute workers** ([mixed compute](mixed-compute.md)). In a burst of 6 processor-seconds of computing a second on four processors ([classification](../../benchmarks/runtime-contract/traces/classification/README.md)), control p99 was 3.1 s on native without them and 234 µs with two, level with a Tokio compute pool of the same size; about half as much computing was completed. A `Control` worker added nothing to that, and within capacity it raises control latency.
 
 The HTTP side of this guide: [turul-http, overload](https://github.com/aussierobots/turul-http/blob/main/docs/workloads/overload.md).
 
