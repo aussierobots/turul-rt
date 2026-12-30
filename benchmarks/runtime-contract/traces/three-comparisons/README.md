@@ -23,6 +23,20 @@ Inconclusive is no finding either way; it does not show the two as equal.
 | `a2a-live` | `io-responsive` | short turns, shared newest-task slot | `event_interval=7`, `global_queue_interval=7` |
 | `mcp-stream` | `io-responsive` | short turns, shared newest-task slot, not screened on this load | `event_interval=7`, `global_queue_interval=7`, not screened on this load |
 
+## Every failing measure of tuned against tuned
+
+The figure is native over tuned Tokio; `release` is how long a cancelled request takes to be released.
+
+| Load | Failing measures |
+| --- | --- |
+| `mcp-long` 30k | none (three inconclusive) |
+| `mcp-long` 40k | control p50 1.15 |
+| `combined` 50k | held-stream p99 from due 1.17 |
+| `combined` 75k | held-stream p99 from due 1.24 |
+| `a2a-live` 50k | **release p99 2.03**, release p50 1.20, stream p99 1.56, send p99 1.31, poll p99 1.29, control p99 1.27 |
+| `a2a-live` 100k | stream p99 1.15, release p50 1.20 |
+| `mcp-stream` 19k | progress p99 1.19 |
+
 ## What they say
 
 - **Qualification is not met.** Tuned native fails at least one measure on six of the seven loads.

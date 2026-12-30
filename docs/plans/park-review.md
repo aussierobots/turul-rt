@@ -20,6 +20,7 @@ The research programme stops here; no new scheduler designs, timer subsystems, s
 | 4 | The three comparisons once, on frozen revisions, clean release builds | done: 330 rows, all validated. **Qualification not met** (`traces/three-comparisons/`) |
 | 5 | This checklist against current evidence: stale conclusions out, failures apart from inconclusive, deferred work named | done |
 | 6 | ADR traceability, configuration and documents, packaging, `cargo update`, fresh local gates, hosted CI | to do |
+| 6b | One bounded assessment of classification and isolation: best native, plus compute classes and workers, plus `Control` classes, against tuned Tokio with `block_in_place` and with an equal compute pool; A2A, MCP streaming, MCP long calls, combined and one overload case; a short screen, then ten paired rounds only for promising ones; one campaign, with `turul-http` for the harness; do recommended profiles reflect the result (maintainer, 2026-12-30) | started |
 | 7 | One parking report for the maintainer's independent review | to do |
 
 ## Open before parking
@@ -28,7 +29,6 @@ Anything promised to the maintainer, or approved by them, is added here or below
 
 | Item | Owner | State |
 | --- | --- | --- |
-| `NoThread` shown by the system refusing a thread, on both backends; tested so far with a starter that reports failure and keeps the work | rt | one-off probe on the measuring machine after the campaign |
 | Documents label each comparison for what it is (maintainer, 2026-12-30) | rt | with step 6 |
 | `cargo update` and `cargo clean` in both repositories on both machines, after the three comparisons; full verification after the update (maintainer, 2026-12-29) | rt, http | step 6 |
 | Every UNVERIFIED row of this list is verified, or the maintainer has deferred it by name (maintainer, 2026-12-29) | rt, http | listed in the parking report |
@@ -41,9 +41,11 @@ Decisions for the maintainer, none blocking the work above: whether the executor
 
 From the [three comparisons](../../benchmarks/runtime-contract/traces/three-comparisons/README.md) (2026-12-30, `78b2e48`):
 
+- **Cancellation on `a2a-live`, one of the project's own aims:** against tuned Tokio a cancelled request's release is 2.03 times as long at p99 and 1.20 at p50 at 50,000 a second, and 1.20 at p50 at 100,000. Cause not investigated.
 - `a2a-live` 50k: tuned native's p99 for send, poll, control and stream is 27 to 56 in a hundred above tuned Tokio's; `a2a-live` 100k and `mcp-stream` fail fewer measures. A status request waits in the socket and the run queue ([status latency](../../benchmarks/runtime-contract/traces/status-latency/README.md)); the short turns that close most of the default's gap raise stream p99.
 - Computing loads within capacity: native's defaults and profile are far ahead of Tokio's defaults; against tuned Tokio the lead is small or not settled, with one failing measure each at `mcp-long` 40k (control p50), `combined` 50k and 75k (held-stream p99 from due).
 - Past capacity native degrades worse than Tokio on the computing loads (control p99 45 to 730 ms against 12 to 22 ms, found 2026-12-29).
+- Where the system refuses every new thread, `spawn_blocking` answers `NoThread` on both backends (probed 2026-12-30 on Linux, `41cd739`, by lowering the process's thread limit), but `async-io`, which the native backend uses, panics if it cannot start its own helper thread on first use.
 - On `turul-a2a`'s real server native uses 4 to 30% more CPU than Tokio, with 1.5 to 3.6 times the context switches and far more migrations ([integration](../../benchmarks/runtime-contract/traces/a2a-integration/)). Which thread wakes which is not established; it needs a trace run as root.
 - `turul-http`'s multicore screen has native's default behind on `mcp-stream` control p99 at 8 cores; screened only (its `performance.md`).
 
