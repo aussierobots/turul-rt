@@ -18,7 +18,7 @@ A document changes in the same commit as what it describes. One document owns ea
 
 ## Measurements
 
-Each report names the revision and machine it was measured on and describes only those. All are from one macOS host.
+Each report names the revision and machine it was measured on and describes only those. All are from one macOS host, except the Linux sections of `performance-investigation.md`.
 
 | Report | Subject |
 | --- | --- |

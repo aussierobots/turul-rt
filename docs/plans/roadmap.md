@@ -4,12 +4,12 @@ The milestones and their exit criteria are in [ADR-001](../adr/ADR-001-shared-ru
 
 | Order | Stage | State |
 | --- | --- | --- |
-| 1 | Current research and development: the native backend and its candidate schedulers, HTTP and SSE. The work now is performance: the target is in ADR-001, Confirmation | in progress |
+| 1 | Current research and development: the native backend and its candidate schedulers, HTTP and SSE. The performance target is in ADR-001, Confirmation | built; performance work stopped at parking |
 | 1a | WebAssembly for the browser and WASI, required before parking: the runtime backend (`turul-rt-wasm`) and HTTP on those hosts (`turul-http`) | built: backend, facade and startup here, HTTP adapters in `turul-http`; both check them in their gates |
-| 1b | Performance on bare-metal Linux x86_64 (below) | started |
+| 1b | Performance on bare-metal Linux x86_64 (below) | measured there; stopped at parking |
 | 2 | Park Turul RT and Turul HTTP | research parked 2026-12-31 (maintainer); performance qualification not met, production readiness not established ([park-review.md](park-review.md)) |
 | 3 | Linux ARM64 validation (below) | recorded, deferred |
-| 4 | Turul A2A, then Turul MCP Framework migration | not started; waits for 3 |
+| 4 | Turul A2A, then Turul MCP Framework migration | experimental integration begun (approved 2026-12-29); no production default changes before qualification and 3 |
 
 ## Framework integration of task classes
 
