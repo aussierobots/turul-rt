@@ -17,9 +17,9 @@ export CONTROL_RATE=500 RUNS=1 WARM=4 DURATION=13
 b=$W/server
 n=$b:default
 short=TURN=tasks:7,BUSY_EVENTS=32,NEXT_TASK_SLOT=shared,NEXT_TASK_NEWEST=yes
-# Computing calls classed so, with four workers for them; and control calls classed so, with one worker for them. All
+# Computing calls classed so, with two workers for them; and control calls classed so, with one worker for them. All
 # run on the same four processors.
-cpu=TURUL_RPC_TASK_CLASSES=1,COMPUTE_WORKERS=4
+cpu=TURUL_RPC_TASK_CLASSES=1,COMPUTE_WORKERS=2
 control=TURUL_RPC_CONTROL_CLASS=1,CONTROL_WORKERS=1
 global=$b,EVENT_INTERVAL=7,GLOBAL_QUEUE_INTERVAL=7
 declare -A S=(
@@ -31,9 +31,9 @@ declare -A S=(
   [short-shared-cpu-control]="$n,$short,$cpu,$control"
   [short-shared-control]="$n,$short,$control"
   [tokio-e7-inplace]="$b,EVENT_INTERVAL=7,TURUL_RPC_BLOCK_IN_PLACE=1"
-  [tokio-e7-pool]="$b,EVENT_INTERVAL=7,TURUL_RPC_COMPUTE_WORKERS=4"
+  [tokio-e7-pool]="$b,EVENT_INTERVAL=7,TURUL_RPC_COMPUTE_WORKERS=2"
   [tokio-e7-global]="$global"
-  [tokio-e7-global-pool]="$global,TURUL_RPC_COMPUTE_WORKERS=4"
+  [tokio-e7-global-pool]="$global,TURUL_RPC_COMPUTE_WORKERS=2"
 )
 # Each load with its arms: the current best native arm first. `a2a-live`'s computing yields, so `block_in_place` has
 # nothing to hand on there; `mcp-stream` computes nothing, so only the control class applies to it.
