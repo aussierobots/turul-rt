@@ -95,3 +95,4 @@ On each target, run and not only compiled: spawn and join, sleep and timeout, ca
 | 2026-12-28 | `spawn_blocking` (ADR-002 D12) is `Unsupported` on both WebAssembly targets, which have no thread for it; `check_blocking` holds that there. |
 | 2026-12-27 | Task classes (ADR-002 D9) are accepted on the WebAssembly backends and treated as `User`: the host loop is the only executor, and `schedules` answers no for each. |
 | 2026-12-27 | Scope: this record hosts applications on WebAssembly. Running a single sandboxed WebAssembly tool inside a server is a future execution provider (ADR-001), neither designed nor enabled here. |
+| 2026-12-30 | Browser-local and standalone WASI servers, with no listener, are future deployment models kept by ADR-001 (Host capabilities). Not designed or built, and no framework crate is shown to compile for these targets (maintainer). |

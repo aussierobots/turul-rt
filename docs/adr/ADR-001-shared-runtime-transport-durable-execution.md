@@ -404,7 +404,14 @@ Durable stores and dispatchers for Workers and wasi hosts are decided in ADR-011
 
 Future deployment models, preserved and not built (maintainer, 2026-12-30). A server may run with no listener: inside a browser, invoked in memory or over browser messaging, or as a standalone WASI component that its host invokes. So protocol dispatch, tool execution, agent execution and cancellation depend on no HTTP listener and no TCP socket: a transport reaches them through `turul-http`'s `Handler` or below it, on the `turul-rt-core` contract. No transport, relay or subsystem is added for this until one is first implemented.
 
-Blockers seen in the manifests on 2026-12-30 (not built for these targets, so there may be others): `turul-mcp-server` (0.5.0 branch) depends on `tokio`, `tokio-util` and its session storage unconditionally; `turul-a2a` (0.3.0 branch) depends on `tokio` unconditionally and enables `turul-http`'s `hyper` and `tls` features unconditionally. `turul-http` and `turul-sse` gate their native dependencies by target or feature, and `turul-rt` offers no sockets and no blocking execution on these hosts.
+Migration constraints, read from manifests on 2026-12-30. Compatibility with these targets is **unverified** until a cross-compilation shows it, for every crate named here.
+
+| Crate (branch) | Mandatory | Optional |
+| --- | --- | --- |
+| `turul-mcp-server` (0.5.0) | `tokio`, `tokio-util`, its session storage | `turul-http`, `turul-rt-core`, `hyper`, its server state storage |
+| `turul-a2a` (0.3.0) | `tokio`; `turul-http` with its `hyper` and `tls` features | `sqlx`, the AWS SDK, `tonic`, `tower`, `tokio-stream` |
+
+In the manifests of `turul-http` and `turul-sse`, native dependencies are gated by target or feature; `turul-rt` offers no sockets and no blocking execution on these hosts.
 
 ## Durable execution (`turul-task`)
 
