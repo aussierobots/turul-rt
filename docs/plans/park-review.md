@@ -36,6 +36,10 @@ Approved on the maintainer's forwarding of Codex's read-only review of turul-rt 
 
 Done 2026-12-31: a source review by two independent reviewers, its faults fixed or recorded, two deferred burst rows closed on Linux, the cost of held streams measured, and what remains ordered in [roadmap.md](roadmap.md#after-parking-what-remains). Research stays parked; no default changed.
 
+| Status | Item | Who | Evidence |
+| --- | --- | --- | --- |
+| UNVERIFIED | A human-friendly public API (maintainer, 2026-12-31): review the public API, examples and READMEs for calls that read badly, as `handle.timeout(.., pending::<()>())` and a sleep written as `sleep_until(now() + ..)` do, and address them. `RuntimeHandle::sleep(duration)` is approved; other new public methods are proposed first | rt | not reviewed yet |
+
 ## Open before parking
 
 Anything promised to the maintainer, or approved by them, is added here or below when it is said, and leaves only when it is done or they drop it.
