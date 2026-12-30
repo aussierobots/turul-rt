@@ -14,6 +14,8 @@ An async runtime for MCP servers and A2A agents written in Rust. It starts with 
 
 It runs on its own native backend, on Tokio, or as WebAssembly in a browser or on WASI, from the same source.
 
+**Safe Rust:** every crate here forbids `unsafe`, and the build checks it. Some dependencies use `unsafe`; [the audit lists them](docs/plans/unsafe-audit.tsv).
+
 > **Pre-release, for research and development.** Version 0.0.1, not on crates.io, not ready for production, and the API will change. [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework) are being built to use it; no release of either does yet.
 
 ## What you get
@@ -23,7 +25,7 @@ It runs on its own native backend, on Tokio, or as WebAssembly in a browser or o
 - Room for tool calls that compute or block, away from the workers that answer the network.
 - Limits you can set, so that a full server refuses work before accepting it.
 - Tokio only if you ask for it; the default build does not contain it.
-- No `unsafe` code in these crates, and no runtime backend named in yours.
+- No runtime backend named in your code.
 
 ## Quick start
 
