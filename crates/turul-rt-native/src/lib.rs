@@ -13,12 +13,15 @@ use std::future::Future;
 use std::future::poll_fn;
 use std::io;
 use std::pin::pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+#[cfg(feature = "experimental-reference-scheduler")]
+use std::sync::{Mutex, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+#[cfg(feature = "experimental-reference-scheduler")]
 use async_executor::Executor as ReferenceExecutor;
 use turul_rt_core::Lent;
 use turul_rt_core::testing::{TestOptions, TestRuntime};
@@ -42,6 +45,7 @@ mod readiness;
 mod tests;
 
 /// The reference executor behind its backend. Shutdown takes it away, which cancels every task still pending.
+#[cfg(feature = "experimental-reference-scheduler")]
 type Slot = Mutex<Option<Arc<ReferenceExecutor<'static>>>>;
 
 /// A named, complete set of settings for what an application is for, named for how the work behaves. All are
@@ -212,7 +216,10 @@ impl Scheduler {
 
     fn engine_with(self, workers: usize, turns: Turns) -> Engine {
         match self {
+            #[cfg(feature = "experimental-reference-scheduler")]
             Self::Reference => Engine::reference(),
+            #[cfg(not(feature = "experimental-reference-scheduler"))]
+            Self::Reference => unreachable!("refused when the options were settled"),
             Self::Borrowed => Engine::own(workers, false, Executor::with_local_queues, turns),
             Self::WorkerLocal => Engine::own(workers, true, Executor::with_local_queues, turns),
             Self::BorrowedSlots => {
@@ -1322,6 +1329,7 @@ fn park_on<F: Future>(future: F) -> F::Output {
 /// What runs the tasks of one runtime.
 #[derive(Clone)]
 enum Engine {
+    #[cfg(feature = "experimental-reference-scheduler")]
     Reference(Arc<Slot>),
     /// `scoped`: the workers make the runtime current, so that tasks carry no handle.
     Own {
@@ -1331,6 +1339,7 @@ enum Engine {
 }
 
 impl Engine {
+    #[cfg(feature = "experimental-reference-scheduler")]
     fn reference() -> Self {
         Self::Reference(Arc::new(Mutex::new(Some(Arc::new(
             ReferenceExecutor::new(),
@@ -1351,6 +1360,7 @@ impl Engine {
     }
 }
 
+#[cfg(feature = "experimental-reference-scheduler")]
 fn reference_executor(slot: &Slot) -> Option<Arc<ReferenceExecutor<'static>>> {
     slot.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
@@ -1389,6 +1399,7 @@ impl Backend for NativeBackend {
                 executor,
                 scoped: *scoped,
             }),
+            #[cfg(feature = "experimental-reference-scheduler")]
             Engine::Reference(_) => None,
         }
     }
@@ -1415,8 +1426,10 @@ impl Backend for NativeBackend {
         }
     }
 
+    #[cfg(feature = "experimental-reference-scheduler")]
     fn reference_executor(&self) -> Option<Arc<ReferenceExecutor<'static>>> {
         match &self.0 {
+            #[cfg(feature = "experimental-reference-scheduler")]
             Engine::Reference(slot) => reference_executor(slot),
             Engine::Own { .. } => None,
         }
@@ -1457,6 +1470,7 @@ fn worker(
 ) -> Box<dyn FnOnce() + Send> {
     let reactor = sockets.reactor_of(index);
     match engine {
+        #[cfg(feature = "experimental-reference-scheduler")]
         Engine::Reference(slot) => {
             let executor = reference_executor(slot).expect("the runtime has not been shut down");
             Box::new(move || {
@@ -1650,6 +1664,13 @@ impl Runtime {
         variable: &impl Fn(&str) -> io::Result<Option<String>>,
     ) -> io::Result<Self> {
         let chosen = options.settle(workers, variable)?;
+        if chosen.scheduler == Scheduler::Reference
+            && !cfg!(feature = "experimental-reference-scheduler")
+        {
+            return Err(inapplicable(
+                "the reference scheduler needs the feature experimental-reference-scheduler".into(),
+            ));
+        }
         let engine = chosen.scheduler.engine_with(workers, chosen.turns);
         let blocking = options.blocking.unwrap_or_default();
         let mut runtime = Self::start(
@@ -1704,6 +1725,7 @@ impl Runtime {
     #[must_use]
     pub fn counts(&self) -> Vec<(&'static str, u64)> {
         let mut counts = match &self.engine {
+            #[cfg(feature = "experimental-reference-scheduler")]
             Engine::Reference(_) => Vec::new(),
             Engine::Own { executor, .. } => executor.counts(),
         };
@@ -1716,6 +1738,7 @@ impl Runtime {
     #[must_use]
     pub fn wake_ups(&self) -> Option<usize> {
         match &self.engine {
+            #[cfg(feature = "experimental-reference-scheduler")]
             Engine::Reference(_) => None,
             Engine::Own { executor, .. } => Some(executor.wake_ups()),
         }
@@ -1733,6 +1756,16 @@ impl Runtime {
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
         let _entered = self.handle.enter();
         if !self.workers.is_empty() {
+            // Called by a task, what waits for this worker alone must be able to run elsewhere meanwhile.
+            let serving = match &self.engine {
+                Engine::Own { executor, .. } => Some(executor),
+                #[cfg(feature = "experimental-reference-scheduler")]
+                Engine::Reference(_) => None,
+            };
+            let _left = [serving, self.compute.as_ref(), self.control.as_ref()]
+                .into_iter()
+                .flatten()
+                .find_map(|executor| executor.leave_identity());
             // Called by a task, this is a worker that may be the only one to serve a reactor of the runtime's own.
             if let Some(reactor) = self
                 .own_worker()
@@ -1743,6 +1776,7 @@ impl Runtime {
             return async_io::block_on(future);
         }
         match &self.engine {
+            #[cfg(feature = "experimental-reference-scheduler")]
             Engine::Reference(slot) => {
                 let executor =
                     reference_executor(slot).expect("the runtime has not been shut down");
@@ -1788,6 +1822,7 @@ impl Runtime {
             self.side_workers.clear();
         }
         match &self.engine {
+            #[cfg(feature = "experimental-reference-scheduler")]
             Engine::Reference(slot) => {
                 // The executor is dropped after the lock is released: dropping it runs the destructors of the tasks it
                 // holds, and a destructor may spawn, which takes the lock.

@@ -9,7 +9,7 @@ use turul_rt::prelude::*;
 async fn main() -> std::io::Result<()> {
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     println!("listening on {}", listener.local_addr()?);
-    RuntimeHandle::current().spawn(async {}).await.ok();
+    spawn(async {}).await.ok();
     Ok(())
 }
 ```

@@ -35,14 +35,19 @@ use std::io;
 pub use turul_rt_core::*;
 pub use turul_rt_macros::{main, test};
 
-/// What an application imports, for `use turul_rt::prelude::*;`: the contract's everyday items, the [`Runtime`] and
-/// its sockets. It names no backend, and holds the same items whatever features are on.
+mod current;
+
+/// What an application imports, for `use turul_rt::prelude::*;`: the contract's everyday items, the [`Runtime`], its
+/// sockets and the functions on the current runtime. It names no backend, and holds the same items whatever features are on.
 pub mod prelude {
     pub use turul_rt_core::prelude::*;
 
     pub use crate::Runtime;
     pub use crate::net::{Net, TcpListener, TcpStream};
+    pub use crate::{sleep, sleep_until, spawn, spawn_blocking, timeout};
 }
+
+pub use current::{sleep, sleep_until, spawn, spawn_blocking, timeout};
 
 /// What only the native backend takes, for [`Builder::native`]. It is experimental.
 #[cfg(native_backend)]

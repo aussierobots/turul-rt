@@ -4,12 +4,8 @@ use turul_rt::prelude::*;
 
 #[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let handle = RuntimeHandle::current();
-
     // Each task runs on the runtime; awaiting its handle returns the output.
-    let squares: Vec<_> = (1..=5u64)
-        .map(|n| handle.spawn(async move { n * n }))
-        .collect();
+    let squares: Vec<_> = (1..=5u64).map(|n| spawn(async move { n * n })).collect();
     let mut total = 0;
     for square in squares {
         total += square.await?;
@@ -18,7 +14,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("the squares of 1 to 5 add up to {total}");
 
     // A panic is captured. The error prints the panic message, and carries the payload to inspect or to re-raise.
-    let failing = handle.spawn(async { panic!("the task failed on purpose") });
+    let failing = spawn(async { panic!("the task failed on purpose") });
     let error = failing.await.expect_err("the task panicked");
     assert!(error.is_panic());
     println!("{error}");
@@ -33,7 +29,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // Aborting a task that is waiting makes its handle report a cancellation.
-    let waiting = handle.spawn(handle.sleep(Duration::from_secs(60)));
+    let waiting = spawn(sleep(Duration::from_secs(60)));
     waiting.abort();
     assert!(
         waiting
@@ -44,7 +40,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("the waiting task was cancelled");
 
     // The task context: inside a task, the current handle is the one that spawned it.
-    let same = handle.spawn({
+    let handle = RuntimeHandle::current();
+    let same = spawn({
         let expected = handle.clone();
         async move { turul_rt::RuntimeHandle::current() == expected }
     });

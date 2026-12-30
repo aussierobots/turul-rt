@@ -1,7 +1,6 @@
 //! A scope owns the tasks spawned through it. Cancelling it, or dropping it, cancels them; a child scope is cancelled
 //! with its parent, and a child's cancellation does not reach the parent.
 
-use std::future::pending;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -27,9 +26,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guard = OnDrop(Arc::clone(&dropped));
     let in_request = request.spawn(async move {
         let _guard = guard;
-        pending::<()>().await;
+        sleep(Duration::from_secs(60)).await;
     });
-    let in_server = server.spawn(pending::<()>());
+    let in_server = server.spawn(sleep(Duration::from_secs(60)));
 
     // Ending the request cancels its task and leaves the server's task running.
     request.cancel();

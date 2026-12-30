@@ -5,8 +5,6 @@ use turul_rt::prelude::*;
 
 #[turul_rt::main(current_thread)]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let handle = RuntimeHandle::current();
-
     let root = CancellationToken::new();
     let leaf = root.child_token().child_token();
     let sibling = root.child_token();
@@ -14,7 +12,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A task waits for the leaf to be cancelled.
     let waiter = {
         let leaf = leaf.clone();
-        handle.spawn(async move {
+        spawn(async move {
             leaf.cancelled().await;
             "the leaf was cancelled"
         })

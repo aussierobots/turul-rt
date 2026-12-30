@@ -13,8 +13,8 @@ mkdir -p "$bin"
 
 cd "$repo"
 CARGO_TARGET_DIR="$bin/target-tokio" cargo build --release --quiet -p turul-rt-contract-harness
-CARGO_TARGET_DIR="$bin/target-native" cargo build --release --quiet -p turul-rt-contract-harness --no-default-features --features native
-CARGO_TARGET_DIR="$bin/target-counters" cargo build --release --quiet -p turul-rt-contract-harness --no-default-features --features counters
+CARGO_TARGET_DIR="$bin/target-native" cargo build --release --quiet -p turul-rt-contract-harness --no-default-features --features native,turul-rt-native/experimental-reference-scheduler
+CARGO_TARGET_DIR="$bin/target-counters" cargo build --release --quiet -p turul-rt-contract-harness --no-default-features --features counters,turul-rt-native/experimental-reference-scheduler
 (cd benchmarks/baseline/tokio-baseline && CARGO_TARGET_DIR="$bin/target-baseline" cargo build --release --quiet)
 native="$bin/target-native/release/turul-rt-contract-harness"
 counted="$bin/target-counters/release/turul-rt-contract-harness"

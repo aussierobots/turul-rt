@@ -1797,3 +1797,46 @@ fn the_drivers_and_the_timers_are_counted() {
     assert_eq!(counts["timers_registered"], 1, "{counts:?}");
     assert!(runtime.settings().contains(&("counters", "yes".to_owned())));
 }
+
+/// The blocking call runs on the worker whose private slot holds what it waits for, so the slot has to be given up.
+#[test]
+fn block_on_inside_a_task_runs_a_child_that_went_to_a_private_slot() {
+    let options = Options::new()
+        .scheduler(Scheduler::WorkerLocalHandoff)
+        .next_task_slot(NextTask::Private);
+    for (options, class) in [
+        (options, TaskClass::User),
+        (options.compute_workers(2), TaskClass::Cpu),
+    ] {
+        let runtime = std::sync::Arc::new(Runtime::multi_thread_with(options, 3).unwrap());
+        let inner = std::sync::Arc::clone(&runtime);
+        let (done, result) = std::sync::mpsc::channel();
+        drop(runtime.handle().task().class(class).spawn(async move {
+            let child = inner.handle().task().class(class).spawn(async { 7 });
+            done.send(inner.block_on(child)).unwrap();
+        }));
+        let answer = result
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the child never ran");
+        assert_eq!(answer.expect("the child finished"), 7);
+    }
+}
+
+/// The reference loses a task in a shutdown race, so nothing but a build that asks for it may select it.
+#[cfg(not(feature = "experimental-reference-scheduler"))]
+#[test]
+fn a_standard_build_refuses_the_reference_scheduler() {
+    for refused in [
+        Runtime::multi_thread_with(Scheduler::Reference, 2),
+        Runtime::current_thread_with(Scheduler::Reference),
+    ] {
+        let error = refused.err().expect("the reference was built");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(
+            error
+                .to_string()
+                .contains("experimental-reference-scheduler"),
+            "{error}"
+        );
+    }
+}

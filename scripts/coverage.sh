@@ -14,7 +14,7 @@ cargo llvm-cov --no-report -p turul-rt -p turul-rt-core -p turul-rt-macros -p tu
 # A native scheduler other than the default runs its code only when it is selected, so each runs the suites that start a
 # native runtime.
 for candidate in reference borrowed worker-local borrowed-slots worker-local-slots worker-local-watched worker-local-selective; do
-  TURUL_RT_NATIVE_CANDIDATE="$candidate" cargo llvm-cov --no-report -p turul-rt-native >&2
+  TURUL_RT_NATIVE_CANDIDATE="$candidate" cargo llvm-cov --no-report -p turul-rt-native --features experimental-reference-scheduler >&2
 done
 cargo llvm-cov report --json --output-path "$json" >&2
 python3 - "$json" "$out" <<'PY'

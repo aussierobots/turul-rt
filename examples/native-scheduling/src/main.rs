@@ -20,10 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let total = runtime.block_on(async {
-        let handle = RuntimeHandle::current();
-        let squares: Vec<_> = (1..=5u64)
-            .map(|n| handle.spawn(async move { n * n }))
-            .collect();
+        let squares: Vec<_> = (1..=5u64).map(|n| spawn(async move { n * n })).collect();
         let mut total = 0;
         for square in squares {
             total += square.await?;

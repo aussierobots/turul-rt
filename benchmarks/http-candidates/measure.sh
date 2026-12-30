@@ -12,7 +12,7 @@ repo="$(cd "$here/../.." && pwd)"
 work="${1:?a directory to work in}" rt="${2:?a turul-rt revision}" http="${3:?a turul-http revision}" before="${4:?a turul-rt revision to compare with}"
 http_repo="${TURUL_HTTP_REPO:-$repo/../turul-http}"
 # The owned schedulers are left out: the server places no connections, so one worker would take them all.
-candidates="reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched worker-local-selective"
+candidates="borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched worker-local-selective"
 
 clone() { # directory turul-rt-revision
   rm -rf "$1"
@@ -60,7 +60,7 @@ if wanted adapter; then
   : > "$here/adapter.tsv"
   for round in 1 2 3; do
     for side in before now; do
-      in_clone "$side" SERVERS="reference worker-local worker-local-watched" TRANSPORTS=http \
+      in_clone "$side" SERVERS="worker-local worker-local-watched" TRANSPORTS=http \
         WORKLOADS="unary concurrent stream mixed" RUNS=1 DURATION=8 OUT="$work/adapter-$side.tsv" benchmarks/rpc/run.sh capacity
       sed "s/^/side=$side	round=$round	/" "$work/adapter-$side.tsv" >> "$here/adapter.tsv"
       cp "$work/adapter-$side.env" "$here/adapter-$side.env"

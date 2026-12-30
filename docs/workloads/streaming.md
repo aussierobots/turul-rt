@@ -20,7 +20,7 @@ async fn main() {
         let mut due = clock.now();
         for number in 0..3 {
             due += Duration::from_millis(5);
-            clock.sleep_until(due).await;
+            sleep_until(due).await;
             // Waits while the reader is eight events behind; fails once the reader is gone.
             if events.send(number).await.is_err() {
                 return;

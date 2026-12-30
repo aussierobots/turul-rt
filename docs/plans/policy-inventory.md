@@ -14,7 +14,7 @@ What there is to choose in a runtime, its standing, what was measured and what t
 
 **Supported**: the choice of backend, `worker_threads` and `current_thread` ([ADR-013](../adr/ADR-013-runtime-facade-and-bootstrap.md)).
 
-**Rejected**: none. `reference` may not become the default, because it can lose a task, and stays for comparison.
+**Rejected**: none. `reference` may not become the default, because it can lose a task; it stays for comparison, built only with the feature `experimental-reference-scheduler`.
 
 Every setting below is **experimental** and native's alone. Unless a row says otherwise, each is set alike in [`native::Options`](../../crates/turul-rt-native/src/lib.rs), on the builder, on `#[turul_rt::main]` and by a `TURUL_RT_NATIVE_*` variable.
 
@@ -41,7 +41,7 @@ The executor's lifecycle suite runs on a shared queue, local queues, slots, hand
 | `worker-local-selective` | wakes only for work that would otherwise wait | HTTP screen (`7a86038`, masked, 5 runs): 1.75 times the native default over CPU, p50 and p99 together. macOS: cheaper in 18 cells, dearer in 5 | two loom models |
 | `borrowed`, `borrowed-slots` | as `worker-local` and `-slots`, each task holding its runtime's handle | macOS: cheaper in 19 and 18 cells, dearer in 5 and 6. No Linux figures | |
 | `owned`, `owned-lending` | a task belongs to one worker | HTTP with `mio-per-worker` (`f1447db`): A2A stream p99 3 to 12 times Tokio's, combined held-stream delivery p99 47 to 135 times. macOS, `owned`: spawning from inside a worker takes 118 ns against plain Tokio's 207, a spawn and join 377 against 180, a message pair 1,274 against 388 | |
-| `reference` | `async-executor`, not the first-party executor | comparison baseline; not eligible as a default ([the fault](../upstream/async-executor-drop-race/ISSUE.md)) | |
+| `reference` | `async-executor`, not the first-party executor | comparison baseline; needs the feature `experimental-reference-scheduler`; not eligible as a default ([the fault](../upstream/async-executor-drop-race/ISSUE.md)) | |
 
 ## Drivers (`driver`, `TURUL_RT_NATIVE_DRIVER`)
 

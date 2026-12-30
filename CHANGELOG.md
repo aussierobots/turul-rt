@@ -6,6 +6,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- `turul_rt::spawn`, `sleep`, `sleep_until`, `timeout` and `spawn_blocking`, in the prelude too: everyday work on the current runtime without fetching a handle.
+- The native `reference` scheduler is built only with the feature `experimental-reference-scheduler`; without it a runtime that would use it is refused.
+- `Runtime::block_on` inside a task no longer hangs with a private next-task slot.
 - `RuntimeHandle::sleep(duration)`: waits a length of time without reading the clock. `timeout` and the examples read the same way.
 - A panic in the destructor of a task's output that nobody takes (a detached or aborted task) is contained; on native it ended the process. `RuntimeHandle::try_current` from a thread-local destructor answers `None`; it ended the process.
 - Native compute lending: a compute task no longer waits behind a serving worker's own task while other serving workers sleep.

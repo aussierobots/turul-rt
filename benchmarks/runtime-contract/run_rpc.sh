@@ -16,7 +16,7 @@ cd "$repo"
 for counted in "" count-allocations; do
   suffix=${counted:+-counted}
   CARGO_TARGET_DIR="$bin/target-tokio$suffix" cargo build --release --quiet -p turul-rt-contract-harness ${counted:+--features $counted}
-  CARGO_TARGET_DIR="$bin/target-native$suffix" cargo build --release --quiet -p turul-rt-contract-harness --no-default-features --features "native${counted:+,$counted}"
+  CARGO_TARGET_DIR="$bin/target-native$suffix" cargo build --release --quiet -p turul-rt-contract-harness --no-default-features --features "native,turul-rt-native/experimental-reference-scheduler${counted:+,$counted}"
   (cd benchmarks/baseline/tokio-baseline && CARGO_TARGET_DIR="$bin/target-baseline$suffix" cargo build --release --quiet ${counted:+--features $counted})
 done
 benchmarks/baseline/env.sh > "$here/rpc-env.tsv"

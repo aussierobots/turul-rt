@@ -18,11 +18,13 @@ exclude = ["tests/test_attribute.rs"]
 [features]
 # The first-party schedulers count what they do (`Runtime::counts`). Off by default.
 counters = ["turul-rt-executor/counters"]
+# The scheduler on `async-executor`, kept to measure the others against. It loses a task in a shutdown race.
+experimental-reference-scheduler = ["dep:async-executor", "turul-rt-core/reference-executor"]
 
 [dependencies]
-turul-rt-core = { workspace = true, features = ["executor", "reference-executor"] }
+turul-rt-core = { workspace = true, features = ["executor"] }
 turul-rt-executor = { workspace = true }
-async-executor = { workspace = true }
+async-executor = { workspace = true, optional = true }
 async-io = { workspace = true }
 atomic-waker = { workspace = true }
 async-channel = { workspace = true }
@@ -37,7 +39,7 @@ loom = { workspace = true }
 
 [dev-dependencies]
 turul-rt = { workspace = true }
-turul-rt-core = { workspace = true, features = ["conformance", "executor", "reference-executor"] }
+turul-rt-core = { workspace = true, features = ["conformance", "executor"] }
 dhat = { workspace = true }
 
 [lints]

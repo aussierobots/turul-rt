@@ -1436,6 +1436,22 @@ impl Executor {
         }
     }
 
+    /// On a worker thread of this executor with private slots: moves what waits in the slot to where any worker may take
+    /// it, and stops the thread being that worker until the guard is dropped. For a thread about to block inside a poll,
+    /// which would otherwise hold the task it may be waiting for. Returns `None` on any other thread or executor.
+    #[must_use]
+    pub fn leave_identity(&self) -> Option<Identity> {
+        let index = self.core.own_index().filter(|_| self.core.private_slots)?;
+        if self.core.give_up_slot(index) {
+            self.core.wake_a_worker();
+        }
+        Some(Identity {
+            worker: WORKER.with(|slot| slot.replace(None)),
+            between_polls: BETWEEN_POLLS.with(|slot| slot.replace(false)),
+            _this_thread: PhantomData,
+        })
+    }
+
     /// A future that runs tasks until the executor shuts down. Each worker drives one, for example with
     /// `async_io::block_on`, which also lets the worker wait in the I/O reactor while it has nothing to run.
     #[must_use]

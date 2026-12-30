@@ -43,20 +43,24 @@ use turul_rt::prelude::*;
 
 #[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let handle = RuntimeHandle::current();
-
     // Spawn a task and wait for its result.
-    let answer = handle.spawn(async { 6 * 7 }).await?;
+    let task = spawn(async {
+        sleep(Duration::from_millis(5)).await;
+        6 * 7
+    });
+    let answer = timeout(Duration::from_secs(5), task).await??;
     println!("the answer is {answer}");
 
-    // Give up on a call that takes too long.
-    let slow_call = handle.sleep(Duration::from_secs(60));
-    let result = handle.timeout(Duration::from_millis(20), slow_call).await;
-    assert!(result.is_err());
+    // A time limit on a handle stops the waiting, not the task. Abort it to stop it.
+    let mut slow = spawn(sleep(Duration::from_secs(60)));
+    if timeout(Duration::from_millis(20), &mut slow).await.is_err() {
+        slow.abort();
+    }
+    assert!(slow.await.is_err());
 
-    // Dropping a scope cancels its tasks.
-    let scope = handle.scope();
-    let task = scope.spawn(handle.sleep(Duration::from_secs(60)));
+    // Work that belongs to a request goes on a scope. Dropping the scope cancels it.
+    let scope = RuntimeHandle::current().scope();
+    let task = scope.spawn(sleep(Duration::from_secs(60)));
     drop(scope);
     assert!(task.await.is_err());
     Ok(())

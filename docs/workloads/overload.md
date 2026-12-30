@@ -17,7 +17,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The third is refused: answer "busy" instead of starting it.
     assert!(handle.try_reserve().is_err());
 
-    handle.spawn(first.hold(async {})).await?;
+    spawn(first.hold(async {})).await?;
     assert!(handle.try_reserve().is_ok());
     drop(second);
     Ok(())

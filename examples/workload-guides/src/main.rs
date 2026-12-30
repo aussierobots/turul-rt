@@ -1,8 +1,6 @@
 //! A small agent-like job that says nothing about how it is run, so that the workload guides' variables decide it:
 //! a status call, a computing call, a call that blocks, admitted work and work that ends with its owner.
 
-use std::future::pending;
-
 use turul_rt::TaskClass;
 use turul_rt::prelude::*;
 
@@ -25,14 +23,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(computed.await?, 500_500);
 
     // Synchronous work, on a thread kept for it.
-    let read = handle.spawn_blocking(|| std::thread::current().name().map(str::len))?;
+    let read = spawn_blocking(|| std::thread::current().name().map(str::len))?;
     read.await?;
 
     let place = handle.try_reserve()?;
-    handle.spawn(place.hold(async {})).await?;
+    spawn(place.hold(async {})).await?;
 
     let scope = handle.scope();
-    let waiting = scope.spawn(pending::<()>());
+    let waiting = scope.spawn(sleep(Duration::from_secs(60)));
     drop(scope);
     assert!(matches!(waiting.await, Err(JoinError::Cancelled)));
 

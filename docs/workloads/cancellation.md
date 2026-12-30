@@ -14,12 +14,11 @@ use turul_rt::prelude::*;
 
 #[turul_rt::main]
 async fn main() {
-    let handle = RuntimeHandle::current();
-    let agent = handle.scope();
+    let agent = RuntimeHandle::current().scope();
     let request = agent.child();
     // Two calls that outlast the example.
-    let of_request = request.spawn(handle.sleep(Duration::from_secs(60)));
-    let of_agent = agent.spawn(handle.sleep(Duration::from_secs(60)));
+    let of_request = request.spawn(sleep(Duration::from_secs(60)));
+    let of_agent = agent.spawn(sleep(Duration::from_secs(60)));
 
     // The request ends: its work ends, the agent's goes on.
     drop(request);
@@ -31,11 +30,13 @@ async fn main() {
 }
 ```
 
-`CancellationToken` does the same without owning tasks, with `child_token()`, `cancel()` and `cancelled().await`. `handle.timeout(duration, future)` gives up on work that takes too long.
+`CancellationToken` does the same without owning tasks, with `child_token()`, `cancel()` and `cancelled().await`. `timeout(duration, future)` gives up on work that takes too long.
 
 ## Cancellation does not stop a computation
 
 A cancelled task is stopped the next time it would run: at an await. One that computes without awaiting runs on, and one waiting for a compute worker is dropped when a worker reaches it. `TaskClass::Blocking` changes nothing here. The same holds for a [blocking job](mixed-compute.md#calls-that-block): one still waiting is discarded when it is aborted or its scope is cancelled, and one that has started runs to its end, its handle reporting what it did. A computation that must stop early has to look:
+
+Do not block a worker waiting for another task, with `block_on` of your own or a blocking channel: the worker runs nothing else meanwhile, and on Turul Native dropping the runtime then never returns. Await the task.
 
 ```rust
 use turul_rt::ScopeHandle;

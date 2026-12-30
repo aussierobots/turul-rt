@@ -22,6 +22,8 @@ native = ["dep:turul-rt-native"]
 tokio = ["dep:turul-rt-tokio"]
 # The first-party schedulers count what they do.
 counters = ["turul-rt-native?/counters"]
+# The native backend's scheduler on `async-executor`, for measurement only.
+experimental-reference-scheduler = ["turul-rt-native?/experimental-reference-scheduler"]
 
 [dependencies]
 turul-rt-core = { workspace = true }

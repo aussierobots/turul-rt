@@ -175,6 +175,10 @@ The crates and their dependencies are drawn in [`docs/architecture.md`](../archi
 
 **D13. Workload guides** (decided 2026-12-28). [`docs/workloads/`](../workloads/README.md) is the developer's way in by workload: an overview with a selection matrix, and a guide each for the general default, `io-responsive`, `mixed-compute`, streaming, overload and cancellation. The configuration reference stays the facade's README; a guide links to it and does not repeat its table. A guide says which of what it describes is experimental and what has not been measured or was found worse, and gives no figure a report owns. Its Rust code is compiled and run, and each command it shows that sets a variable is run as written, so a guide cannot describe a setting that does not work.
 
+### Functions on the current runtime
+
+The facade offers `spawn`, `sleep`, `sleep_until`, `timeout` and `spawn_blocking` as functions, in its root and its prelude, so that application code need not fetch a handle for everyday work. Each does what the method of the same name on `RuntimeHandle::current()` does and adds no task, allocation or wrapper. `spawn`, `sleep`, `sleep_until` and `spawn_blocking` take the runtime at the call; `timeout` takes it when first polled, as the method reads the clock then. Outside a runtime they panic as `RuntimeHandle::current()` does. With several runtimes, the current one is used: the one whose task or `block_on` is running, not the one that made the future. The contract crate has no such functions: a library holds a handle or a scope, which says whose work it is. A task spawned by `spawn` belongs to no scope, and a time limit on its handle stops the waiting, not the task.
+
 ## Consequences
 
 - Applications use one crate and one prelude. Examples are ordinary applications of it.
@@ -264,3 +268,4 @@ Implementation is approved, and the decision was accepted on 2026-12-25.
 | 2026-12-28 | D8: `Runtime::settings()`, what a runtime runs with, for the evidence of a measurement. |
 | 2026-12-29 | D11: Tokio's variables are read by every build and the `tuning` feature is gone; `turul_rt_tokio::block_in_place`, a facility of that backend only, and no portable form (both approved by the maintainer) |
 | 2026-12-29 | The facade's `Net::listener()` sets one listener's backlog (ADR-006 D5a); `Net::bind` keeps its form and takes the default of 1024. A per-listener setting, so it has no attribute or variable |
+| 2026-12-31 | `spawn`, `sleep`, `sleep_until`, `timeout` and `spawn_blocking` as functions of the facade on the current runtime (maintainer approved). |

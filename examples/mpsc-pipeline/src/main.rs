@@ -5,15 +5,13 @@ use turul_rt::prelude::*;
 
 #[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let handle = RuntimeHandle::current();
-
     let (tx, rx) = mpsc::channel::<u32>(2);
 
     let producers: Vec<_> = [0u32, 100]
         .into_iter()
         .map(|base| {
             let tx = tx.clone();
-            handle.spawn(async move {
+            spawn(async move {
                 for i in 0..5 {
                     // Waits while two messages are already queued.
                     tx.send(base + i).await.expect("the consumer is alive");
@@ -24,7 +22,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The original sender is dropped here, so only the producers keep the channel open.
     drop(tx);
 
-    let consumer = handle.spawn(async move {
+    let consumer = spawn(async move {
         let mut received = Vec::new();
         while let Some(value) = rx.recv().await {
             received.push(value);
