@@ -245,11 +245,13 @@ class Evidence(unittest.TestCase):
 
 NAMED = HERE / "traces/named-profiles/confirm-mask.tsv"
 
-# Rows that explain a result and support no comparison: a counted build, and a server with no processor limit.
+# Rows that explain a result and support no comparison: a counted build, a server with no processor limit, and a screen
+# with no declared arms.
 UNSCORED = (
     "traces/instrumentation-cost/disturbed-rows.tsv",
     "traces/instrumentation-cost/rows.tsv",
     "traces/multicore-screen/unrestricted.tsv",
+    "traces/status-latency/rows.tsv",
 )
 
 
