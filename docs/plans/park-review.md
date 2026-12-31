@@ -1,12 +1,12 @@
 # Pre-park review checklist
 
-Started 22 December 2026. Parking is not complete until the maintainer's independent review.
+Started 22 December 2026. **Parked 31 December 2026** on the maintainer's instruction, with performance qualification not met and production readiness not established.
 
 **Status:** PASS has evidence on a named revision. FAIL is checked and not met. UNVERIFIED has not been checked. DEFERRED is by decision to later. `rt` is this repository, `http` is `turul-http`.
 
 turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and keeps their statuses in its own `docs/plans/park-review.md`; they are not copied here. turul-rt owns the runtime causes. Neither reruns the other's recorded results; each runs its own gates against a new pin of the other.
 
-**Parking is deferred.** From 2026-12-23 both repositories are in a performance phase. It reports three mandatory comparisons at fixed rates, always apart and none replacing another (ADR-001, Confirmation; maintainer, 2026-12-28): native default against Tokio default, a native profile against Tokio default, and tuned native against equally tuned stable Tokio, the engineering qualification. A profile is recommended only after the third passes with no worker pinned to a core. Experimental Tokio is a separate research control.
+The performance phase from 2026-12-23 reported three mandatory comparisons at fixed rates, always apart and none replacing another (ADR-001, Confirmation; maintainer, 2026-12-28): native default against Tokio default, a native profile against Tokio default, and tuned native against equally tuned stable Tokio, the engineering qualification. A profile is recommended only after the third passes with no worker pinned to a core. Experimental Tokio is a separate research control.
 
 ## Parking readiness (maintainer, 2026-12-30, after Codex's review)
 
