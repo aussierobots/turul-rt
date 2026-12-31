@@ -1,5 +1,12 @@
 # turul-rt
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/turul/logo-dark.png">
+  <img src="docs/assets/turul/logo-light.png" alt="Turul RT" width="600">
+</picture>
+
+[Project website](https://aussierobots.com.au/turul-rt.html) · [Turul family](https://aussierobots.com.au/turul.html)
+
 [![CI](https://github.com/aussierobots/turul-rt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/ci.yml?query=branch%3Amain)
 [![Clippy](https://github.com/aussierobots/turul-rt/actions/workflows/clippy.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/clippy.yml?query=branch%3Amain)
 [![Miri](https://github.com/aussierobots/turul-rt/actions/workflows/miri.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-rt/actions/workflows/miri.yml?query=branch%3Amain)
@@ -152,6 +159,11 @@ Research and development. Performance research is parked, and [what has and has 
 ## Contributing
 
 Read [CLAUDE.md](CLAUDE.md) and run `scripts/verify.sh` before you push.
+
+## Brand artwork
+
+[Turul logos and icons](docs/assets/turul/README.md) are © 2026 Toast Technology Pty Ltd.
+All rights reserved. The software licences exclude the [brand artwork](docs/assets/turul/ARTWORK-NOTICE.md).
 
 ## Licence
 
