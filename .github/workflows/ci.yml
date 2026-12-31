@@ -45,7 +45,8 @@ jobs:
         run: rustup toolchain install nightly --profile minimal --component miri
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny
+          # The test runner has to be the version of `wasm-bindgen` in turul-http's Cargo.lock.
+          tool: cargo-deny,wasmtime,wasm-bindgen@0.2.131
       - name: Run the gates at the pinned turul-http commit
         run: scripts/check-turul-http.sh
 
