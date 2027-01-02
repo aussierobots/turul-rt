@@ -9,7 +9,7 @@ The milestones and their exit criteria are in [ADR-001](../adr/ADR-001-shared-ru
 | 1b | Performance on bare-metal Linux x86_64 (below) | measured there; stopped at parking |
 | 2 | Park Turul RT and Turul HTTP | research parked 2026-12-31 (maintainer); performance qualification not met, production readiness not established ([park-review.md](park-review.md)) |
 | 3 | Linux ARM64 validation (below) | recorded, deferred |
-| 4 | Turul A2A, then Turul MCP Framework migration | experimental integration begun (approved 2026-12-29); no production default changes before qualification and 3 |
+| 4 | Turul A2A, then Turul MCP Framework migration | experimental integration begun 2026-12-29; since 2026-12-30 the frameworks finish their current work and then wait (maintainer), and more starts when the maintainer says. Qualification and 3 come before any production adoption |
 
 ## Framework integration of task classes
 
@@ -37,6 +37,15 @@ Written 2026-12-31 from the parking checklist ([park-review.md](park-review.md))
 | Past capacity without compute workers, control requests take seconds | [classification](../../benchmarks/runtime-contract/traces/classification/README.md), diagnostic | a burst of computing stalls control and cancellation | M | classification by the frameworks; a decision on a default | control and cancellation p99 no worse than Tokio's in a validated overload run |
 | ARM64 and Linux correctness on a second machine | not run | unknown faults on the deployment platform | M | the VM below | every gate of both repositories passes there |
 | Ten minutes at twice the expected load, and long soaks | never run (ADR-001) | leaks or drift would be unseen | M | a second load machine | memory level, nothing stranded, over the ADR's durations |
+
+### Before the public API is stable
+
+| Gap | Evidence | Impact | Size | Done when |
+| --- | --- | --- | --- | --- |
+| A scope can be cancelled but not awaited | ADR-002 D3 and D9; [migration plan](framework-migration.md) | only a task's handle shows that it has ended and released what it held: a framework keeps every handle, and detached tasks cannot be waited for | M | integration shows the frameworks' own registries are enough, or ADR-002 is amended with a wait on a scope |
+| The contract crate names concrete executors | ADR-013 D12; features add methods to `Backend` | harder third-party backends and separate versioning | S to measure, L to change | the cost of removing the executor form is measured on framework loads, and the maintainer keeps or removes it before `turul-rt-core` is published |
+| That no public API names tokio or another backend type is checked by hand | [traceability](adr-traceability.md), ADR-001 drivers 1a and 8 | a type could leak with clean dependency graphs | S to M | a public-API report and a compatibility check fail a gate |
+| Browser and WASI behaviour is shown in part | ADR-014; `turul-http` ADR-003 lists what its adapters do not show; stress on those hosts deferred | streaming or cancellation may differ by host | M | each supported host runs the streaming and cancellation checks, or its limit is written where users read it |
 
 ### Performance opportunities
 
@@ -79,7 +88,7 @@ Requested 2026-12-24, ahead of parking: the performance work moves to a Linux x8
 
 ## Linux ARM64 validation
 
-Runs after both repositories are parked and before either framework is migrated. Until then the VM is not provisioned. Hosted CI on Linux continues as it is.
+Runs before either framework adopts these crates in production; experimental integration does not wait for it (maintainer, 2026-12-29). Until then the VM is not provisioned. Hosted CI on Linux continues as it is.
 
 **Machine.** A persistent Ubuntu 26.04 ARM64 virtual machine under Lima on the macOS host, with Apple's Virtualization framework (the `vz` driver), 8 CPUs, 16 GB of memory and a 100 GB disk. Both repositories are cloned onto the machine's own Linux filesystem, not a shared mount.
 
@@ -92,7 +101,7 @@ Runs after both repositories are parked and before either framework is migrated.
 
 **Reading the figures.** A virtual machine's timings are comparative evidence: they compare runtimes on the same machine and are not figures for Linux hardware.
 
-**Exit.** Linux correctness faults are resolved. No framework is migrated while one is open.
+**Exit.** Linux correctness faults are resolved. No framework adopts the crates in production while one is open.
 
 ## The framework migration plan
 

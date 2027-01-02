@@ -1,6 +1,6 @@
 # Framework migration plan (draft)
 
-**Integration approved by the maintainer on 2026-12-29, as development work.** `turul-a2a` 0.3.0, `turul-mcp-framework` 0.5.0 and `turul-rt`/`turul-http` 0.1.0 are internal milestones: nothing is published, and no production default changes until qualification. Integration starts once each framework's Tokio baselines are recorded. ARM64 validation and performance qualification are required before final adoption and do not block experimental integration. Brief: [roadmap](roadmap.md#the-framework-migration-plan). Started 2026-12-29; both framework sessions have returned their assessments.
+**Integration approved by the maintainer on 2026-12-29, as development work.** `turul-a2a` 0.3.0, `turul-mcp-framework` 0.5.0 and `turul-rt`/`turul-http` 0.1.0 are internal milestones: nothing is published, and no production default changes until qualification. Integration starts once each framework's Tokio baselines are recorded. ARM64 validation and performance qualification are required before final adoption and do not block experimental integration. Since 2026-12-30 the framework sessions finish their current work and then wait; more starts when the maintainer says. Brief: [roadmap](roadmap.md#the-framework-migration-plan). Started 2026-12-29; both framework sessions have returned their assessments.
 
 What ADR-001 already says changes in each framework is in [adr-001-impact.md](adr-001-impact.md), and where they use Tokio in [baseline-inventory.md](baseline-inventory.md). This plan does not repeat them.
 

@@ -6,6 +6,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Documents: the engineering rules are condensed in `CLAUDE.md`; ADR-001 and ADR-009 list what is settled and open; the roadmap lists what is needed before the public API is stable.
 - `turul_rt::spawn`, `sleep`, `sleep_until`, `timeout` and `spawn_blocking`, in the prelude too: everyday work on the current runtime without fetching a handle.
 - The native `reference` scheduler is built only with the feature `experimental-reference-scheduler`; without it a runtime that would use it is refused.
 - `Runtime::block_on` inside a task no longer hangs with a private next-task slot.

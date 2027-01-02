@@ -5,7 +5,7 @@
 //!
 //! Backends implement [`Backend`] in their own crates (`turul-rt-tokio` is the tokio one). Every spawned task carries
 //! the handle that spawned it, which [`RuntimeHandle::current`] returns while the task runs; outside a task it returns
-//! the process default. There is no free-function facade yet.
+//! the process default. The functions that take no handle (`spawn`, `sleep`, `timeout`) are `turul-rt`'s.
 
 #[cfg(feature = "conformance")]
 pub mod conformance;

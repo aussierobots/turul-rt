@@ -2,7 +2,7 @@
 
 Started 22 December 2026. **Parked 31 December 2026** on the maintainer's instruction, with performance qualification not met and production readiness not established.
 
-**Status:** PASS has evidence on a named revision. FAIL is checked and not met. UNVERIFIED has not been checked. DEFERRED is by decision to later. `rt` is this repository, `http` is `turul-http`.
+**Status:** PASS has evidence on a named revision. FAIL is checked and not met. UNVERIFIED has not been checked. DEFERRED is by decision to later. PARTIAL is met in part, with the missing part named. INCONCLUSIVE was measured and shows neither pass nor fail. `rt` is this repository, `http` is `turul-http`.
 
 turul-http owns the HTTP, SSE, overload, soak and transport-packaging items and keeps their statuses in its own `docs/plans/park-review.md`; they are not copied here. turul-rt owns the runtime causes. Neither reruns the other's recorded results; each runs its own gates against a new pin of the other.
 
@@ -41,6 +41,7 @@ Done 2026-12-31: a source review by two independent reviewers, its faults fixed 
 | PASS | A human-friendly public API (maintainer, 2026-12-31): review the public API, examples and READMEs for calls that read badly, as `handle.timeout(.., pending::<()>())` and a sleep written as `sleep_until(now() + ..)` do, and address them. `RuntimeHandle::sleep(duration)` is approved; other new public methods are proposed first | rt | reviewed 2026-12-31: `sleep(duration)` added and used; the README, guides and examples no longer use `pending`. Proposed, not added: `turul_rt::spawn`, `sleep` and `timeout` without fetching a handle, and `handle.interval(period)` in place of the hand-written deadline sum |
 | PASS | Approved 2026-12-31: `turul_rt::spawn`, `sleep`, `sleep_until`, `timeout`, `spawn_blocking` in the facade and its prelude; the reference scheduler behind an opt-in experimental feature; the private-slot `block_on` hang fixed or its configuration refused; the native shutdown restriction documented, contract unchanged. Interval deferred; held-stream CPU stays post-park | rt | done 2026-12-31: facade functions in `current.rs` with `tests/current_runtime.rs` (both backends, several runtimes, no runtime, cancellation after a time limit, prelude beside std); feature `experimental-reference-scheduler`, refused without it; slot hang fixed, failing test first; restriction written in the cancellation guide and native README |
 | PASS | README for a first-time user, led by MCP and A2A strengths: diagram, one program, benefits, then configuration; Tokio only under backends; performance detail in [performance.md](../performance.md) (maintainer, 2026-12-31) | rt | its program run natively and under Wasmtime and built for the browser; links and anchors checked |
+| PARTIAL | Engineering rules and open requirements after an external review (maintainer, 2027-01-02): short rules file, levels S1 to S5, stale statements removed, settled and open parts of ADR-001 and ADR-009, gaps on the [roadmap](roadmap.md#before-the-public-api-is-stable). `turul-http` recorded its gaps; its rules file is not yet changed | rt, http | links checked; `scripts/verify.sh` passes except the browser tests, which need a ChromeDriver |
 
 ## Open before parking
 

@@ -285,6 +285,14 @@ The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-t
 | C12 | A `block_on` entered again on a current-thread runtime runs its tasks | `a_current_thread_runtime_entered_again_still_runs_its_tasks` on the first-party executor; its form on the reference is ignored because it waits for ever | **met** by the first-party executor; **not met** by the reference |
 | C8 | Soak tiers and a Linux host | 1,800 s of HTTP and event streams on macOS at `f43860e`, one after the other, responses checked, each ending with no error, failed connection or handler left: `worker-local` 215,398,090 requests, resident memory 1.024× over the run; `reference` 215,382,077 and 1.038×. From console output that is not kept | the longer tiers, the other candidates and Linux not done |
 
+## Settled and open
+
+Written 2027-01-02 for the maintainer's later review; the status stays Proposed.
+
+- **Settled**, built and relied on: one executor crate (D1), the lent executor (D5), semantics that no policy changes (D6), the development default and that choosing one removes nothing (D10), destroying a task (D11), profiles named for their use (D12), and the reference kept behind a feature for measurement (D2).
+- **Open**: a final default (D10); whether worker affinity or class-aware scheduling is selected, and stuck-worker hand-off, `spawn_local` and per-worker reactors and timers (D9); how many experimental policies to keep.
+- **Research, parked**: reactor wake-ups (D7) and D13 to D15. What they added stays configurable and experimental; their unanswered hypotheses ask for no acceptance.
+
 ## Decisions for the maintainer
 
 1. Decided 2026-12-24: the development default, and that selecting a default deletes nothing (D10). A final default is open.
@@ -365,3 +373,4 @@ The screen ([`traces/next-task`](../../benchmarks/runtime-contract/traces/next-t
 | 2026-12-31 | D13: says that a private slot can hang a `block_on` made inside a task, found in review and reproduced; the setting stays experimental and off. Compute lending now also hands a waiting compute task on when a serving worker takes its own task; it waited for that task with serving workers asleep. |
 | 2026-12-31 | D13: `Runtime::block_on` inside a task gives up a private slot, which hung it. |
 | 2026-12-31 | D2: the reference candidate is built only with the feature `experimental-reference-scheduler` (ADR-006). It is kept, for measurement. |
+| 2027-01-02 | Settled and open parts listed for review. No decision or status changed. |

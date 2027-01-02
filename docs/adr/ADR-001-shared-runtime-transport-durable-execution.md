@@ -69,21 +69,41 @@ The decision consists of:
 
 ## What is built
 
-This record describes more than exists. On 2026-12-25:
+This record describes more than exists. On 2027-01-02:
 
 | Described here | State |
 | --- | --- |
 | Handles, tasks, scopes, cancellation, bounded `mpsc`, clocks, socket traits, the facade | built (ADR-002, ADR-013) |
 | Native, Tokio and WebAssembly backends | built (ADR-006, ADR-009, ADR-014) |
 | HTTP/1.1 server and client with TLS, `wasi:http` both ways, browser `fetch`, SSE | built, in the `turul-http` repository |
-| Execution classes, stuck-worker monitor, `spawn_local`, `shutdown(grace)`, the cooperative budget | not built (ADR-002 D9, D10) |
+| `TaskClass`, compute and `Control` workers (experimental), `shutdown_timeout`, `spawn_blocking` | built (ADR-002 D9, D12) |
+| Stuck-worker monitor, `spawn_local`, the cooperative budget | not built (ADR-002 D9, D10) |
 | `Interval`, virtual time that is backend-independent or advances itself, the other synchronisation primitives | not built |
 | `HostCapabilities`, the frameworks' execution profiles, start-up validation | not built |
-| The free functions over the current handle, `AbortHandle` | not built |
+| `spawn`, `sleep`, `timeout` and `spawn_blocking` on the current runtime | built in the facade (ADR-013) |
+| `AbortHandle` | not built |
 | `turul-task`, `turul-lambda-runtime`, `turul-aws`, the Workers and browser-bridge adapters | not built, and no crate |
 | Tracing, `RuntimeMetrics`, signal handling, stdio | not built |
-| Native as the A2A and MCP default | not reached: no framework is ported, and the gate under Confirmation decides |
+| Native as the A2A and MCP default | not reached: no released framework uses these crates, and the gate under Confirmation decides |
 | Public-API report, `cargo-semver-checks` | not run |
+
+## Settled and open
+
+Written 2027-01-02 for the maintainer's later review; the status stays Proposed. *Settled* is built and relied on, and could be accepted as it stands. *Open* is not built, not shown or not answered.
+
+| Decision above | Settled | Open |
+| --- | --- | --- |
+| 1 Four foundations | kept separate: runtime here, HTTP and SSE in `turul-http` | durable execution and host capabilities are not built |
+| 2 Runtime handles, 4 own sync and cancellation types, 11 `MaybeSend` | built (ADR-002) | the other synchronisation primitives |
+| 3 Lifetimes | scopes and cancellation; a task's handle reports its end | no scope can be awaited; subscription and durable lifetimes are the frameworks' and `turul-task`'s |
+| 5 Time model | clocks through the handle | `Interval`, virtual time that advances itself |
+| 6 Execution classes | the class names; scheduling knows no protocol (ADR-002 D9) | whether class-aware scheduling or weights become a default |
+| 7 One request-handler contract | built in `turul-http`, under its ADRs | client gaps ([migration plan](../plans/framework-migration.md)) |
+| 8 Durable execution, 9 execution profiles | nothing | all of both |
+| 10 Dependency policy | tokio kept out of the runtime graphs, checked in CI | public APIs are checked by hand only |
+| 12 Tokio optional | built (ADR-013) | |
+| Admission limits | the runtime's places (ADR-002 D11) | the other limits, proposed below |
+| Confirmation | three comparisons and their thresholds | qualification is not met |
 
 ## Architecture overview
 
@@ -825,3 +845,4 @@ In the A2A and MCP frameworks, protocol and schema crates stay independent of an
 | 2026-12-30 | Confirmation: multicore scalability is screened beside the four-worker comparison (maintainer) |
 | 2026-12-30 | Confirmation: how the measured window is set is named, and every generator of a run measures one window; the scripts had run `DURATION=8` or `6`, which measure 3.5 or 1.5 s |
 | 2026-12-30 | Browser-local and standalone WASI servers kept as future deployment models, with today's blockers (maintainer) |
+| 2027-01-02 | What is built brought up to date; settled and open parts listed for review. No decision or status changed. |

@@ -12,6 +12,8 @@ What there is to choose in a runtime, its standing, what was measured and what t
 | Experimental | on `main`, selectable and covered by the suites; off unless chosen, or the development default; may change |
 | Rejected | not offered, because it cannot be made correct or the maintainer removed it. A disappointing figure under one configuration is not grounds |
 
+**Promotion.** An experimental scheduler, driver or setting becomes Supported, or a default, only with its correctness, lifecycle, conformance and fairness suites passing, a measured advantage on a named workload with nothing lost elsewhere (for a final default, [ADR-009](../adr/ADR-009-executor-scheduling-policy.md) D10) and the maintainer's approval.
+
 **Supported**: the choice of backend, `worker_threads` and `current_thread` ([ADR-013](../adr/ADR-013-runtime-facade-and-bootstrap.md)).
 
 **Rejected**: none. `reference` may not become the default, because it can lose a task; it stays for comparison, built only with the feature `experimental-reference-scheduler`.
